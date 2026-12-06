@@ -9,8 +9,9 @@ SIGN_CN="LocalOCR Local Dev"
 
 RUN_AFTER_BUILD=false
 ADHOC_ONLY=false
+LITE_INTEL=false
 RELEASE_DIR=""
-RELEASE_VERSION="v1.0.0"
+RELEASE_VERSION="v1.1.0"
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -22,13 +23,17 @@ while [ $# -gt 0 ]; do
             ADHOC_ONLY=true
             shift
             ;;
+        --lite-intel)
+            LITE_INTEL=true
+            shift
+            ;;
         --release-dir)
             RELEASE_DIR="${2:-}"
             ADHOC_ONLY=true
             shift 2
             ;;
         --version)
-            RELEASE_VERSION="${2:-v1.0.0}"
+            RELEASE_VERSION="${2:-v1.1.0}"
             shift 2
             ;;
         *)
@@ -143,36 +148,64 @@ EOF
 sign_app_bundle() {
     local app_bundle="$1"
     local identity="$2"
+    local exe_name="$3"
     if [ -d "$app_bundle/Contents/Resources/runtime/bin" ]; then
         for tool in "$app_bundle/Contents/Resources/runtime/bin/"*; do
             [ -f "$tool" ] && codesign --force --sign "$identity" "$tool"
         done
     fi
-    codesign --force --sign "$identity" "$app_bundle/Contents/MacOS/LocalOCR"
+    codesign --force --sign "$identity" "$app_bundle/Contents/MacOS/$exe_name"
     codesign --force --sign "$identity" "$app_bundle"
 }
 
-ensure_helper_binaries
+if [ "$LITE_INTEL" = true ]; then
+    PRODUCT_NAME="LocalOCRLite"
+    APP_DISPLAY_NAME="LocalOCR Lite.app"
+    INFO_PLIST_SRC="$RESOURCES/Info-Lite.plist"
+    EXPECTED_BUNDLE_ID="local.wenkaijie.localocr.lite"
+    ARTIFACT_STEM="LocalOCR-Lite-${RELEASE_VERSION}-Intel-macOS26"
+    VOL_NAME="LocalOCR Lite ${RELEASE_VERSION}"
 
-echo "Building LocalOCR (release)..."
-swift build --package-path "$APP_DIR" -c release --product LocalOCR
-BIN_DIR="$(swift build --package-path "$APP_DIR" -c release --show-bin-path)"
-BIN_PATH="$BIN_DIR/LocalOCR"
+    echo "Building LocalOCRLite (x86_64 release for Intel macOS 26)..."
+    swift build --package-path "$APP_DIR" -c release --arch x86_64 --product "$PRODUCT_NAME"
+    BIN_DIR="$(swift build --package-path "$APP_DIR" -c release --arch x86_64 --show-bin-path)"
+    BIN_PATH="$BIN_DIR/$PRODUCT_NAME"
+    if [ ! -x "$BIN_PATH" ]; then
+        echo "Error: compiled binary not found at $BIN_PATH" >&2
+        exit 1
+    fi
+    file "$BIN_PATH"
+else
+    PRODUCT_NAME="LocalOCR"
+    APP_DISPLAY_NAME="LocalOCR.app"
+    INFO_PLIST_SRC="$RESOURCES/Info.plist"
+    EXPECTED_BUNDLE_ID="local.wenkaijie.localocr"
+    ARTIFACT_STEM="LocalOCR-${RELEASE_VERSION}-arm64"
+    VOL_NAME="LocalOCR ${RELEASE_VERSION}"
 
-if [ ! -x "$BIN_PATH" ]; then
-    echo "Error: compiled binary not found at $BIN_PATH" >&2
-    exit 1
+    ensure_helper_binaries
+    echo "Building LocalOCR (arm64 release)..."
+    swift build --package-path "$APP_DIR" -c release --product "$PRODUCT_NAME"
+    BIN_DIR="$(swift build --package-path "$APP_DIR" -c release --show-bin-path)"
+    BIN_PATH="$BIN_DIR/$PRODUCT_NAME"
+    if [ ! -x "$BIN_PATH" ]; then
+        echo "Error: compiled binary not found at $BIN_PATH" >&2
+        exit 1
+    fi
 fi
 
 STAGING="$(mktemp -d "${TMPDIR:-/tmp}/.localocr.XXXXXX")"
 trap 'rm -rf "$STAGING"' EXIT
 
-APP_BUNDLE="$STAGING/LocalOCR.app"
+APP_BUNDLE="$STAGING/$APP_DISPLAY_NAME"
 mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
-cp -X "$RESOURCES/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
-cp -X "$BIN_PATH" "$APP_BUNDLE/Contents/MacOS/LocalOCR"
+cp -X "$INFO_PLIST_SRC" "$APP_BUNDLE/Contents/Info.plist"
+cp -X "$BIN_PATH" "$APP_BUNDLE/Contents/MacOS/$PRODUCT_NAME"
 cp -X "$ICNS" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
-stage_runtime_bundle "$APP_BUNDLE"
+
+if [ "$LITE_INTEL" = false ]; then
+    stage_runtime_bundle "$APP_BUNDLE"
+fi
 
 xattr -cr "$APP_BUNDLE"
 
@@ -188,37 +221,37 @@ else
     echo "Signing release bundle with ad-hoc '-'..."
 fi
 
-if ! sign_app_bundle "$APP_BUNDLE" "$SIGN_TARGET" 2>/dev/null; then
+if ! sign_app_bundle "$APP_BUNDLE" "$SIGN_TARGET" "$PRODUCT_NAME" 2>/dev/null; then
     echo "Warning: signing with '$SIGN_TARGET' failed, falling back to ad-hoc '-'." >&2
-    sign_app_bundle "$APP_BUNDLE" "-"
+    sign_app_bundle "$APP_BUNDLE" "-" "$PRODUCT_NAME"
 fi
 
 codesign --verify --deep --strict "$APP_BUNDLE"
 
 if [ -n "$RELEASE_DIR" ]; then
     mkdir -p "$RELEASE_DIR"
-    ZIP_OUT="$RELEASE_DIR/LocalOCR-${RELEASE_VERSION}-arm64.zip"
-    DMG_OUT="$RELEASE_DIR/LocalOCR-${RELEASE_VERSION}-arm64.dmg"
+    ZIP_OUT="$RELEASE_DIR/${ARTIFACT_STEM}.zip"
+    DMG_OUT="$RELEASE_DIR/${ARTIFACT_STEM}.dmg"
     DMG_STAGE="$STAGING/dmg_root"
     mkdir -p "$DMG_STAGE"
-    cp -R "$APP_BUNDLE" "$DMG_STAGE/LocalOCR.app"
+    cp -R "$APP_BUNDLE" "$DMG_STAGE/$APP_DISPLAY_NAME"
     ln -s /Applications "$DMG_STAGE/Applications"
 
     rm -f "$ZIP_OUT" "$DMG_OUT"
     ditto -c -k --sequesterRsrc --keepParent "$APP_BUNDLE" "$ZIP_OUT"
-    hdiutil create -volname "LocalOCR ${RELEASE_VERSION}" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_OUT" >/dev/null
+    hdiutil create -volname "$VOL_NAME" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_OUT" >/dev/null
     echo "Release artifacts created:"
     ls -lh "$DMG_OUT" "$ZIP_OUT"
     exit 0
 fi
 
 OUT_DIR="$HOME/Applications"
-INSTALLED="$OUT_DIR/LocalOCR.app"
+INSTALLED="$OUT_DIR/$APP_DISPLAY_NAME"
 mkdir -p "$OUT_DIR"
 
 if [ -e "$INSTALLED" ]; then
     IDENTIFIER="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$INSTALLED/Contents/Info.plist" 2>/dev/null || true)"
-    if [ "$IDENTIFIER" = "local.wenkaijie.localocr" ]; then
+    if [ "$IDENTIFIER" = "$EXPECTED_BUNDLE_ID" ]; then
         rm -rf "$INSTALLED"
     else
         echo "Refusing to overwrite unexpected app at $INSTALLED (CFBundleIdentifier=$IDENTIFIER)" >&2

@@ -49,6 +49,8 @@ public final class AppSettings {
         static let comicPDFCompressionEnabled = "localocr.comicPDFCompressionEnabled"
         static let dismissedUpgradeIDs = "localocr.dismissedUpgradeIDs"
         static let lastModelUpdateCheckTime = "localocr.lastModelUpdateCheckTime"
+        static let computeDeviceMode = "localocr.computeDeviceMode"
+        static let appLanguage = "localocr.appLanguage"
     }
 
     nonisolated public static let defaultVLMModel = "mlx-community/PaddleOCR-VL-1.6-5bit"
@@ -253,6 +255,14 @@ public final class AppSettings {
         didSet { defaults.set(lastModelUpdateCheckTime, forKey: Keys.lastModelUpdateCheckTime) }
     }
 
+    public var computeDeviceMode: ComputeDeviceMode {
+        didSet { defaults.set(computeDeviceMode.rawValue, forKey: Keys.computeDeviceMode) }
+    }
+
+    public var appLanguage: AppLanguage {
+        didSet { defaults.set(appLanguage.rawValue, forKey: Keys.appLanguage) }
+    }
+
     public var modelsDirectoryURL: URL {
         URL(fileURLWithPath: (ocrBasePath as NSString).expandingTildeInPath, isDirectory: true)
             .appendingPathComponent("models", isDirectory: true)
@@ -428,5 +438,17 @@ public final class AppSettings {
 
         self.dismissedUpgradeIDs = Set(defaults.stringArray(forKey: Keys.dismissedUpgradeIDs) ?? [])
         self.lastModelUpdateCheckTime = defaults.double(forKey: Keys.lastModelUpdateCheckTime)
+        if let rawCompute = defaults.string(forKey: Keys.computeDeviceMode),
+           let mode = ComputeDeviceMode(rawValue: rawCompute) {
+            self.computeDeviceMode = mode
+        } else {
+            self.computeDeviceMode = .autoHardware
+        }
+        if let rawLang = defaults.string(forKey: Keys.appLanguage),
+           let lang = AppLanguage(rawValue: rawLang) {
+            self.appLanguage = lang
+        } else {
+            self.appLanguage = .system
+        }
     }
 }

@@ -91,8 +91,8 @@ public struct VisionOCREngine: Sendable {
 
     public init() {}
 
-    /// Warms up Vision's ANE pipeline in the background so the first user screenshot is ~130ms.
-    public func warmup() async {
+    /// Warms up Vision's ANE pipeline (or CPU path) in the background so the first user screenshot is ~130ms.
+    public func warmup(cpuOnly: Bool = false) async {
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         guard let ctx = CGContext(
             data: nil,
@@ -107,6 +107,11 @@ public struct VisionOCREngine: Sendable {
         ctx.fill(CGRect(x: 0, y: 0, width: 64, height: 32))
         guard let cgImage = ctx.makeImage() else { return }
 
+        if cpuOnly {
+            _ = try? await recognizeWithLegacyVNRequest(cgImage: cgImage, cpuOnly: true)
+            return
+        }
+
         var docRequest = RecognizeDocumentsRequest()
         docRequest.textRecognitionOptions.recognitionLanguages = Self.defaultLanguages
         docRequest.textRecognitionOptions.automaticallyDetectLanguage = true
@@ -114,13 +119,29 @@ public struct VisionOCREngine: Sendable {
         _ = try? await docRequest.perform(on: cgImage)
     }
 
-    public func recognize(imageURL: URL) async throws -> VisionAnalysisResult {
+    public func recognize(imageURL: URL, cpuOnly: Bool = false) async throws -> VisionAnalysisResult {
         let clock = ContinuousClock()
         let start = clock.now
 
         guard let source = CGImageSourceCreateWithURL(imageURL as CFURL, nil),
               let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
             throw VisionOCRError.imageLoadFailed(imageURL.path)
+        }
+
+        if cpuOnly {
+            let lines = try await recognizeWithLegacyVNRequest(cgImage: cgImage, cpuOnly: true)
+            let (assembled, isVerticalJP) = VerticalTextLayout.assembleReadingOrder(lines)
+            let elapsed = Self.elapsedMilliseconds(since: start, clock: clock)
+            return VisionAnalysisResult(
+                text: assembled,
+                lines: lines,
+                tableCount: 0,
+                listCount: 0,
+                paragraphCount: assembled.isEmpty ? 0 : 1,
+                hasTitle: false,
+                isVerticalJapanese: isVerticalJP,
+                elapsedMs: elapsed
+            )
         }
 
         var docRequest = RecognizeDocumentsRequest()
@@ -171,6 +192,48 @@ public struct VisionOCREngine: Sendable {
             isVerticalJapanese: isVerticalJP,
             elapsedMs: elapsed
         )
+    }
+
+    private func recognizeWithLegacyVNRequest(cgImage: CGImage, cpuOnly: Bool) async throws -> [VisionLine] {
+        try await Task.detached(priority: .userInitiated) {
+            var capturedLines: [VisionLine] = []
+            var capturedError: Error?
+            let request = VNRecognizeTextRequest { req, err in
+                if let err {
+                    capturedError = err
+                    return
+                }
+                guard let observations = req.results as? [VNRecognizedTextObservation] else { return }
+                for obs in observations {
+                    guard let top = obs.topCandidates(1).first else { continue }
+                    let box = obs.boundingBox
+                    let minY = max(0.0, 1.0 - Double(box.maxY))
+                    let maxY = max(minY, 1.0 - Double(box.minY))
+                    capturedLines.append(VisionLine(
+                        text: top.string,
+                        confidence: top.confidence,
+                        minX: Double(box.minX),
+                        maxX: Double(box.maxX),
+                        minY: minY,
+                        maxY: maxY,
+                        isTitle: false,
+                        languageCodes: []
+                    ))
+                }
+            }
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = true
+            request.automaticallyDetectsLanguage = true
+            request.usesCPUOnly = cpuOnly
+            request.recognitionLanguages = ["zh-Hans", "zh-Hant", "ja-JP", "en-US", "ko-KR"]
+
+            let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+            try handler.perform([request])
+            if let capturedError {
+                throw capturedError
+            }
+            return capturedLines
+        }.value
     }
 
     private static func mapObservation(_ obs: RecognizedTextObservation) -> VisionLine {

@@ -43,6 +43,29 @@ HEADER_FOOTER_LABELS = {"header", "footer", "number"}
 SKIP_VLM_LABELS = {"image"}
 
 
+def configure_mlx_runtime(compute_device: Optional[str] = None) -> str:
+    """Configure MLX default device (GPU/NAX vs CPU) and adaptive cache limit."""
+    import mlx.core as mx
+
+    dev_raw = (compute_device or os.environ.get("LOCALOCR_COMPUTE_DEVICE", "auto")).strip().lower()
+    dev = "cpu" if dev_raw == "cpu" else "auto"
+    mx.set_default_device(mx.cpu if dev == "cpu" else mx.gpu)
+
+    try:
+        cache_mb = int(os.environ.get("LOCALOCR_MLX_CACHE_MB", "1536"))
+    except ValueError:
+        cache_mb = 1536
+    if dev == "cpu":
+        cache_mb = min(cache_mb, 512)
+    cache_bytes = max(256, cache_mb) * 1024 * 1024
+    if hasattr(mx, "set_cache_limit"):
+        try:
+            mx.set_cache_limit(cache_bytes)
+        except Exception:
+            pass
+    return dev
+
+
 @dataclass
 class RegionResult:
     label: str
@@ -581,6 +604,7 @@ class OcrEngine:
         self._batch_supported = "paddleocr" not in self.model_id.lower()
 
     def ensure_loaded(self) -> None:
+        configure_mlx_runtime()
         from mlx_vlm import load
         from mlx_vlm.utils import get_model_path, load_config, load_model
 
@@ -649,27 +673,41 @@ class OcrEngine:
     def _run_vlm_batch(self, images: List[Image.Image], prompts: List[str]) -> List[str]:
         if not images:
             return []
-        if len(images) == 1 or not self._batch_supported:
+        dev = os.environ.get("LOCALOCR_COMPUTE_DEVICE", "auto").strip().lower()
+        try:
+            chunk_size = int(os.environ.get("LOCALOCR_VLM_BATCH_SIZE", "2"))
+        except ValueError:
+            chunk_size = 2
+        if dev == "cpu":
+            chunk_size = 1
+        chunk_size = max(1, chunk_size)
+        if len(images) == 1 or not self._batch_supported or chunk_size <= 1:
             return [self._run_vlm(im, p) for im, p in zip(images, prompts)]
         from mlx_vlm import batch_generate
 
         try:
-            scaled_images = [self._downscale_for_vlm(im) for im in images]
-            formatted_prompts = [self._format_prompt(p) for p in prompts]
-            batch_res = batch_generate(
-                self._vlm_model,
-                self._vlm_processor,
-                images=scaled_images,
-                prompts=formatted_prompts,
-                max_tokens=self.max_tokens,
-                temperature=0.0,
-                group_by_shape=True,
-                track_image_sizes=True,
-                verbose=False,
-            )
-            texts = getattr(batch_res, "texts", None)
-            if isinstance(texts, list) and len(texts) == len(images):
-                return [str(t).strip() for t in texts]
+            collected: List[str] = []
+            for start in range(0, len(images), chunk_size):
+                sub_images = images[start : start + chunk_size]
+                sub_prompts = prompts[start : start + chunk_size]
+                scaled_images = [self._downscale_for_vlm(im) for im in sub_images]
+                formatted_prompts = [self._format_prompt(p) for p in sub_prompts]
+                batch_res = batch_generate(
+                    self._vlm_model,
+                    self._vlm_processor,
+                    images=scaled_images,
+                    prompts=formatted_prompts,
+                    max_tokens=self.max_tokens,
+                    temperature=0.0,
+                    group_by_shape=True,
+                    track_image_sizes=True,
+                    verbose=False,
+                )
+                texts = getattr(batch_res, "texts", None)
+                if not isinstance(texts, list) or len(texts) != len(sub_images):
+                    raise RuntimeError("batch_generate returned mismatched count")
+                collected.extend(str(t).strip() for t in texts)
+            return collected
         except Exception as exc:
             self._batch_supported = False
             print(f"[MLX-OCR] batch_generate 回退并禁用批处理 ({self.model_id}): {exc}", file=sys.stderr)
@@ -782,7 +820,11 @@ class OcrEngine:
                 md_blocks.append(text)
 
         self._page_counter += 1
-        if self._page_counter % 8 == 0:
+        try:
+            clear_interval = max(1, int(os.environ.get("LOCALOCR_CACHE_CLEAR_PAGES", "8")))
+        except ValueError:
+            clear_interval = 8
+        if self._page_counter % clear_interval == 0:
             import mlx.core as mx
             mx.clear_cache()
         return PageResult(

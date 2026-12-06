@@ -14,24 +14,32 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     public var id: String { rawValue }
 
     public var title: String {
+        localizedTitle(.zhHans)
+    }
+
+    public func localizedTitle(_ lang: AppLanguage) -> String {
         switch self {
-        case .general: "通用与环境"
-        case .ocr: "OCR 引擎"
-        case .subtitle: "视频字幕"
-        case .models: "模型管理"
-        case .lan: "局域网服务"
-        case .translation: "翻译引擎"
+        case .general: L10n.t("通用与环境", "General", lang)
+        case .ocr: L10n.t("OCR 引擎", "OCR Engine", lang)
+        case .subtitle: L10n.t("视频字幕", "Subtitles", lang)
+        case .models: L10n.t("模型管理", "Models", lang)
+        case .lan: L10n.t("局域网服务", "LAN Web", lang)
+        case .translation: L10n.t("翻译引擎", "Translation", lang)
         }
     }
 
     public var subtitle: String {
+        localizedSubtitle(.zhHans)
+    }
+
+    public func localizedSubtitle(_ lang: AppLanguage) -> String {
         switch self {
-        case .general: "全局快捷键、提示音、工作路径与本地运行环境自检"
-        case .ocr: "Apple Vision 与本地 MLX 混合调度策略及内存释放"
-        case .subtitle: "Whisper CoreML + Metal 视频字幕配置与专业术语库"
-        case .models: "VLM / 翻译 / 版面 / Whisper 模型目录、下载与直系更新检查"
-        case .lan: "同一 Wi-Fi 下手机/平板/电脑免密上传文档与视频"
-        case .translation: "免费在线 + Apple 离线 + 本地 MLX 精翻（支持双语字幕与 PDF 原位翻译）"
+        case .general: L10n.t("界面语言、硬件加速档案、全局快捷键与本地环境自检", "Language, hardware acceleration profile, hotkeys, and environment diagnostics", lang)
+        case .ocr: L10n.t("Apple Vision 与本地 MLX 调度策略、纯 CPU 软解及内存释放", "Vision/MLX hybrid routing, Pure CPU software mode, and memory management", lang)
+        case .subtitle: L10n.t("Whisper CoreML + Metal 视频字幕配置与专业术语库", "Whisper CoreML + Metal video subtitle settings and terminology glossary", lang)
+        case .models: L10n.t("OCR / 翻译 / 漫画 / Whisper 分类模型目录、一键下载与更新检查", "Categorized OCR, translation, manga & Whisper downloads and updates", lang)
+        case .lan: L10n.t("同一 Wi-Fi 下手机/平板/电脑免密上传文档与视频", "Zero-login LAN workspace for phones, tablets, and computers on the same Wi-Fi", lang)
+        case .translation: L10n.t("免费在线 + Apple 离线 + 本地 MLX 精翻（支持双语字幕与 PDF 原位翻译）", "Online + Apple Offline + Local MLX translation with glossaries and SQLite TM", lang)
         }
     }
 
@@ -74,6 +82,8 @@ final class UIInteractionState {
     var discoveredModels: DiscoveredModels
     var discoveredWhisperModels: [DiscoveredWhisperModel] = []
     var selectedSettingsTab: SettingsTab = .general
+    var selectedModelCategory: ModelDownloadCategory = .ocr
+    let hardwareProfile: HardwareProfile = HardwareProfile.detect()
     var subtitleTermsDraft: String = ""
     var subtitleTermsSavedMessage: String?
     var translationTestInput: String = "君の名は。This is an Apple Silicon local OCR & translation test."

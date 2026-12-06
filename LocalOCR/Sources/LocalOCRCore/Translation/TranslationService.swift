@@ -196,8 +196,17 @@ public final class TranslationService: Sendable {
                 outEngine = "Google (兜底)"
             }
         case .appleOffline:
-            outText = try await translateAppleOffline(text: trimmed, targetLang: targetLang)
-            outEngine = "Apple 离线"
+            do {
+                outText = try await translateAppleOffline(text: trimmed, targetLang: targetLang)
+                outEngine = "Apple 离线"
+            } catch {
+                if effOpts.fallbackToOnlineOnAppleUnavailable {
+                    outText = try await translateGoogle(text: trimmed, targetLang: targetLang)
+                    outEngine = "Google (Fallback)"
+                } else {
+                    throw error
+                }
+            }
         case .customAPI:
             outText = try await translateOpenAICompat(text: trimmed, targetLang: targetLang, options: effOpts, batchMode: false, hasContext: false)
             let shortModel = effOpts.apiModel.isEmpty ? "AI" : effOpts.apiModel

@@ -187,7 +187,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     }
 
     func closeOnboardingAndOpenMain() {
-        for window in NSApp.windows where window.title == "欢迎使用 LocalOCR" {
+        for window in NSApp.windows where window.identifier?.rawValue.contains("onboarding") == true || window.title.contains("LocalOCR") && window.title.contains("Welcome") || window.title == "欢迎使用 LocalOCR" {
             window.close()
         }
         showMainWindow()
@@ -196,13 +196,13 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     func showSettingsWindow() {
         refreshAllScannedState()
         if let existing = NSApp.windows.first(where: {
-            $0.identifier?.rawValue.contains("settings") == true || $0.title == "LocalOCR 设置"
+            $0.identifier?.rawValue.contains("settings") == true || $0.title.contains("设置") || $0.title.contains("Settings")
         }) {
             if existing.isMiniaturized { existing.deminiaturize(nil) }
             var frame = existing.frame
-            if frame.width < 760 || frame.height < 560 {
-                let targetW = max(frame.width, 800)
-                let targetH = max(frame.height, 600)
+            if frame.width < 780 || frame.height < 580 {
+                let targetW = max(frame.width, 860)
+                let targetH = max(frame.height, 640)
                 frame.origin.y -= (targetH - frame.height)
                 frame.size = NSSize(width: targetW, height: targetH)
                 existing.setFrame(frame, display: true)

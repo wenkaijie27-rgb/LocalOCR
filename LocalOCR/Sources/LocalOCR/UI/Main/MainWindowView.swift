@@ -11,6 +11,9 @@ struct MainWindowView: View {
     let openSettings: () -> Void
     let onDroppedURLs: ([URL]) -> Void
 
+    private var lang: AppLanguage { settings.appLanguage }
+    private func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
+
     private var isDropTargeted: Bool { uiState.mainDropTargeted }
     private var isHeroHovered: Bool { uiState.hoveredID == "main-hero-capture" }
 
@@ -85,7 +88,7 @@ struct MainWindowView: View {
 
             HoverGlassPillButton(
                 id: "main-mlx-status",
-                title: "MLX · \(mlxManager.status.displayText)",
+                title: "MLX · \(mlxManager.status.localizedDisplayText(lang))",
                 copiedTitle: nil,
                 systemImage: mlxManager.status.isWarm ? "flame.fill" : "moon.zzz",
                 uiState: uiState,
@@ -95,11 +98,11 @@ struct MainWindowView: View {
                     coordinator.unloadMLXMemory()
                 }
             }
-            .help(mlxManager.status.isWarm ? "点击释放 MLX 占用的统一内存" : "按需加载，闲置自动休眠")
+            .help(mlxManager.status.isWarm ? t("点击释放 MLX 占用的统一内存", "Click to unload MLX memory") : t("按需加载，闲置自动休眠", "Loads on demand and sleeps when idle"))
 
             HoverGlassPillButton(
                 id: "main-open-settings",
-                title: "设置",
+                title: t("设置", "Settings"),
                 copiedTitle: nil,
                 systemImage: "gearshape",
                 uiState: uiState,
@@ -118,7 +121,7 @@ struct MainWindowView: View {
                         .offset(x: 1, y: -1)
                 }
             }
-            .help("设置")
+            .help(t("设置", "Settings"))
         }
     }
 
@@ -137,7 +140,7 @@ struct MainWindowView: View {
                         .symbolEffect(.pulse, isActive: isBusy)
                 }
 
-                Text(isDropTargeted ? "松开以识别文件" : heroTitle)
+                Text(isDropTargeted ? t("松开以识别文件", "Release to OCR") : heroTitle)
                     .font(.system(size: 17, weight: .semibold))
 
                 HStack(spacing: 6) {
@@ -193,7 +196,7 @@ struct MainWindowView: View {
                     .padding(.vertical, 3)
                     .background(.tint.opacity(0.16), in: Capsule())
 
-                Text(item.activeFormat.displayName)
+                Text(item.activeFormat.localizedDisplayName(lang))
                     .font(.caption2.weight(.medium))
                     .foregroundStyle(.secondary)
 
@@ -215,7 +218,7 @@ struct MainWindowView: View {
 
             HStack(alignment: .top, spacing: 10) {
                 ScrollView {
-                    Text(item.currentText.isEmpty ? "（无文本）" : item.currentText)
+                    Text(item.currentText.isEmpty ? t("（无文本）", "(Empty)") : item.currentText)
                         .font(.system(size: 13, design: item.activeFormat == .markdown ? .monospaced : .default))
                         .lineSpacing(3)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -227,7 +230,7 @@ struct MainWindowView: View {
                     Divider().opacity(0.25)
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 4) {
-                            Text("译文")
+                            Text(t("译文", "Translation"))
                                 .font(.caption2.weight(.semibold))
                                 .foregroundStyle(.secondary)
                             if let eng = item.translationEngineLabel {
@@ -243,7 +246,7 @@ struct MainWindowView: View {
                             if item.isTranslating {
                                 HStack(spacing: 6) {
                                     ProgressView().controlSize(.small)
-                                    Text("翻译中…").font(.caption).foregroundStyle(.secondary)
+                                    Text(t("翻译中…", "Translating…")).font(.caption).foregroundStyle(.secondary)
                                 }
                                 .frame(maxWidth: .infinity, minHeight: 70, alignment: .center)
                             } else {
@@ -264,7 +267,8 @@ struct MainWindowView: View {
                 if item.mlxMarkdown != nil {
                     HoverGlassPillButton(
                         id: "main-latest-md-\(item.id.uuidString)",
-                        title: "复制 MD",
+                        title: t("复制 MD", "Copy MD"),
+                        copiedTitle: t("✓ 已复制", "✓ Copied"),
                         systemImage: "doc.richtext",
                         uiState: uiState
                     ) {
@@ -274,7 +278,8 @@ struct MainWindowView: View {
 
                 HoverGlassPillButton(
                     id: "main-latest-txt-\(item.id.uuidString)",
-                    title: "复制原文",
+                    title: t("复制原文", "Copy Text"),
+                    copiedTitle: t("✓ 已复制", "✓ Copied"),
                     systemImage: "doc.on.clipboard",
                     uiState: uiState
                 ) {
@@ -284,7 +289,8 @@ struct MainWindowView: View {
                 if let tr = item.translatedText, !tr.isEmpty {
                     HoverGlassPillButton(
                         id: "main-latest-copytr-\(item.id.uuidString)",
-                        title: "复制译文",
+                        title: t("复制译文", "Copy Trans"),
+                        copiedTitle: t("✓ 已复制", "✓ Copied"),
                         systemImage: "doc.on.clipboard.fill",
                         uiState: uiState
                     ) {
@@ -294,7 +300,7 @@ struct MainWindowView: View {
 
                 HoverGlassPillButton(
                     id: "main-latest-tr-\(item.id.uuidString)",
-                    title: item.translatedText == nil ? "翻译" : "重翻",
+                    title: item.translatedText == nil ? t("翻译", "Translate") : t("重翻", "Retry"),
                     copiedTitle: nil,
                     systemImage: "character.bubble",
                     uiState: uiState
@@ -307,7 +313,7 @@ struct MainWindowView: View {
                 if item.mlxMarkdown == nil && !item.isRefiningMLX {
                     HoverGlassPillButton(
                         id: "main-latest-mlx-\(item.id.uuidString)",
-                        title: "用 MLX 重识",
+                        title: t("用 MLX 重识", "Refine via MLX"),
                         copiedTitle: nil,
                         systemImage: "sparkles",
                         uiState: uiState
@@ -323,9 +329,9 @@ struct MainWindowView: View {
 
     private var emptyTipCard: some View {
         VStack(spacing: 8) {
-            Text("截取屏幕任意区域，自动写入剪贴板")
+            Text(t("截取屏幕任意区域，自动写入剪贴板", "Capture any screen area and copy text automatically"))
                 .font(.callout.weight(.medium))
-            Text("短文本由 Apple Vision 毫秒级直出；表格、公式或复杂排版先秒出快速文本，再由 MLX 自动升级为 Markdown。也可直接拖入图片或 PDF。")
+            Text(t("短文本由 Apple Vision 毫秒级直出；表格、公式或复杂排版先秒出快速文本，再由 MLX 自动升级为 Markdown。也可直接拖入图片或 PDF。", "Apple Vision extracts text in milliseconds; complex tables/math auto-upgrade to Markdown via MLX. You can also drop images, PDFs, or videos here."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -340,13 +346,13 @@ struct MainWindowView: View {
     private var recentHistoryList: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("最近识别")
+                Text(t("最近识别", "Recent History"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
                 HoverGlassPillButton(
                     id: "main-clear-history",
-                    title: "清空",
+                    title: t("清空", "Clear"),
                     copiedTitle: nil,
                     uiState: uiState,
                     compact: true
@@ -402,7 +408,8 @@ struct MainWindowView: View {
             HStack(spacing: 8) {
                 HoverGlassPillButton(
                     id: "history-copy-\(item.id.uuidString)",
-                    title: item.activeFormat == .markdown ? "复制 MD" : "复制",
+                    title: item.activeFormat == .markdown ? t("复制 MD", "Copy MD") : t("复制", "Copy"),
+                    copiedTitle: t("✓ 已复制", "✓ Copied"),
                     systemImage: "doc.on.clipboard",
                     uiState: uiState,
                     compact: true
@@ -413,7 +420,8 @@ struct MainWindowView: View {
                 if item.mlxMarkdown != nil && item.activeFormat == .markdown {
                     HoverGlassPillButton(
                         id: "history-copy-txt-\(item.id.uuidString)",
-                        title: "纯文本",
+                        title: t("纯文本", "Plain"),
+                        copiedTitle: t("✓ 已复制", "✓ Copied"),
                         uiState: uiState,
                         compact: true
                     ) {
@@ -422,7 +430,7 @@ struct MainWindowView: View {
                 } else if item.mlxMarkdown == nil && !item.isRefiningMLX {
                     HoverGlassPillButton(
                         id: "history-mlx-\(item.id.uuidString)",
-                        title: "MLX 重识",
+                        title: t("MLX 重识", "MLX"),
                         copiedTitle: nil,
                         uiState: uiState,
                         compact: true
@@ -477,19 +485,19 @@ struct MainWindowView: View {
 
     private var heroTitle: String {
         switch coordinator.status {
-        case .capturing: "正在框选区域…"
-        case .analyzingVision: "Vision 识别中…"
-        case .visionCopiedRefiningMLX: "MLX 精识别中…"
-        default: "截屏识别"
+        case .capturing: t("正在框选区域…", "Selecting Region…")
+        case .analyzingVision: t("Vision 识别中…", "Vision OCR…")
+        case .visionCopiedRefiningMLX: t("MLX 精识别中…", "Refining via MLX…")
+        default: t("截屏识别", "Capture Screen")
         }
     }
 
     private var heroSubtitle: String {
         switch coordinator.status {
-        case .capturing: "框选文字或按空格选取窗口，Esc 取消"
-        case .analyzingVision: "正在调用 Apple Neural Engine"
-        case .visionCopiedRefiningMLX: "已先复制快速文本，完成后自动覆盖为 Markdown"
-        default: "智能调度 Vision / MLX · 自动写入剪贴板"
+        case .capturing: t("框选文字或按空格选取窗口，Esc 取消", "Drag to select region or press Space for window, Esc cancels")
+        case .analyzingVision: t("正在调用 Apple Neural Engine", "Running on Apple Neural Engine")
+        case .visionCopiedRefiningMLX: t("已先复制快速文本，完成后自动覆盖为 Markdown", "Quick text copied; upgrading to Markdown via MLX")
+        default: t("智能调度 Vision / MLX · 自动写入剪贴板", "Smart Vision / MLX · Auto-copy to Clipboard")
         }
     }
 

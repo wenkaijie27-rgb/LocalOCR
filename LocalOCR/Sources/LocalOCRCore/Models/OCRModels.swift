@@ -12,6 +12,13 @@ public enum OutputFormat: String, CaseIterable, Sendable, Codable, Identifiable 
         case .markdown: "Markdown"
         }
     }
+
+    public func localizedDisplayName(_ lang: AppLanguage) -> String {
+        switch self {
+        case .plainText: L10n.t("纯文本", "Plain Text", lang)
+        case .markdown: "Markdown"
+        }
+    }
 }
 
 public enum RoutingMode: String, CaseIterable, Sendable, Codable, Identifiable {
@@ -26,6 +33,14 @@ public enum RoutingMode: String, CaseIterable, Sendable, Codable, Identifiable {
         case .auto: "智能调度 (推荐)"
         case .visionOnly: "仅 Vision 极速"
         case .alwaysMLX: "始终 MLX 精识别"
+        }
+    }
+
+    public func localizedDisplayName(_ lang: AppLanguage) -> String {
+        switch self {
+        case .auto: L10n.t("智能调度 (推荐)", "Smart Hybrid (Recommended)", lang)
+        case .visionOnly: L10n.t("仅 Vision 极速", "Vision Only (Instant)", lang)
+        case .alwaysMLX: L10n.t("始终 MLX 精识别", "Always MLX VLM", lang)
         }
     }
 }
@@ -44,6 +59,16 @@ public enum MLXServerStatus: Equatable, Sendable {
         case .warm: "已热驻"
         case .unloading: "释放中…"
         case .error(let msg): "异常: \(msg)"
+        }
+    }
+
+    public func localizedDisplayText(_ lang: AppLanguage) -> String {
+        switch self {
+        case .stopped: L10n.t("休眠中", "Sleeping", lang)
+        case .starting: L10n.t("唤醒中…", "Waking…", lang)
+        case .warm: L10n.t("已热驻", "Warm", lang)
+        case .unloading: L10n.t("释放中…", "Unloading…", lang)
+        case .error(let msg): L10n.t("异常: \(msg)", "Error: \(msg)", lang)
         }
     }
 

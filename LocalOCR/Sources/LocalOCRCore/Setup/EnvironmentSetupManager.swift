@@ -264,23 +264,10 @@ public final class EnvironmentSetupManager {
     }
 
     public nonisolated static func readHardwareSummary() -> String {
-        var brand = ""
-        var size = 0
-        sysctlbyname("machdep.cpu.brand_string", nil, &size, nil, 0)
-        if size > 0 {
-            var buf = [CChar](repeating: 0, count: size)
-            if sysctlbyname("machdep.cpu.brand_string", &buf, &size, nil, 0) == 0 {
-                let bytes = buf.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
-                brand = String(decoding: bytes, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-        }
-        let memGB = Int((Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824.0).rounded())
+        let profile = HardwareProfile.detect()
         let osVer = ProcessInfo.processInfo.operatingSystemVersion
         let osStr = "macOS \(osVer.majorVersion).\(osVer.minorVersion)"
-        if brand.isEmpty {
-            return "\(osStr) · \(memGB) GB 统一内存"
-        }
-        return "\(brand) · \(memGB) GB 统一内存 · \(osStr)"
+        return "\(profile.summaryBadge(lang: .zhHans)) · \(osStr)"
     }
 
     // MARK: - Automatic Zero-CLI Python + MLX Setup & Self-Healing
@@ -743,7 +730,9 @@ public final class EnvironmentSetupManager {
             [ -f "$tool" ] && codesign --force --sign "$HASH" "$tool"
           done
         fi
-        codesign --force --sign "$HASH" "$APP/Contents/MacOS/LocalOCR"
+        for bin in "$APP/Contents/MacOS/"*; do
+          [ -f "$bin" ] && codesign --force --sign "$HASH" "$bin"
+        done
         codesign --force --sign "$HASH" "$APP"
         codesign --verify --deep --strict "$APP"
         """

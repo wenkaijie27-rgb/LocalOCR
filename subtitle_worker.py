@@ -190,6 +190,7 @@ def run_subtitle_single_file(
     language: str = "zh",
     formats: Optional[List[str]] = None,
     prompt: Optional[str] = None,
+    cpu_only: bool = False,
     progress_cb: Optional[Callable[[int, str], None]] = None,
     cancel_check: Optional[Callable[[], bool]] = None,
 ) -> Optional[dict]:
@@ -278,6 +279,8 @@ def run_subtitle_single_file(
             "-pp",
             "-of", str(out_prefix),
         ]
+        if cpu_only:
+            w_cmd.append("-ng")
         if want_srt or want_ass:
             w_cmd.append("-osrt")
         if "vtt" in fmt_list:

@@ -19,6 +19,36 @@ public enum TranslationEngine: String, CaseIterable, Codable, Hashable, Sendable
         }
     }
 
+    public func localizedDisplayName(_ lang: AppLanguage) -> String {
+        switch self {
+        case .google: L10n.t("Google 免费翻译 (默认)", "Google Translate (Free Default)", lang)
+        case .microsoft: L10n.t("微软翻译 (免费在线)", "Microsoft Edge Translate (Free)", lang)
+        case .appleOffline: L10n.t("Apple 系统离线翻译", "Apple On-Device Translation", lang)
+        case .localMLX: L10n.t("本地 MLX 精翻模型", "Local MLX Translator", lang)
+        case .customAPI: L10n.t("云端 AI (BYOK OpenAI 兼容)", "Cloud AI (BYOK OpenAI-Compat)", lang)
+        }
+    }
+
+    public func localizedShortLabel(_ lang: AppLanguage) -> String {
+        switch self {
+        case .google: "Google"
+        case .microsoft: "Microsoft"
+        case .appleOffline: L10n.t("Apple 离线", "Apple Offline", lang)
+        case .localMLX: L10n.t("本地 MLX", "Local MLX", lang)
+        case .customAPI: L10n.t("云端 AI", "Cloud AI", lang)
+        }
+    }
+
+    public func localizedTierDescription(_ lang: AppLanguage) -> String {
+        switch self {
+        case .google: L10n.t("默认轻量层 · 零显存、响应极快，适合日常文本与快速翻译", "Lightweight · Zero RAM footprint, instant online response", lang)
+        case .microsoft: L10n.t("默认轻量层 · 微软在线接口，自动衔接 Google 兜底", "Lightweight · Microsoft Edge API with automatic Google fallback", lang)
+        case .appleOffline: L10n.t("系统原生层 · 100% 本地离线，无需第三方权重包", "System Native · 100% offline using macOS language packs", lang)
+        case .localMLX: L10n.t("本地精翻层 · HY-MT1.5 / Qwen3，术语对齐且不破坏 Markdown 与字幕时间轴", "Local Neural MT · HY-MT1.5 / Qwen3 preserving Markdown, SRT & glossaries", lang)
+        case .customAPI: L10n.t("顶级 AI 层 · 接入 DeepSeek / OpenAI / Claude / Gemini / Ollama，享地道上下文译文", "Custom BYOK · DeepSeek / OpenAI / Claude / Gemini / local Ollama", lang)
+        }
+    }
+
     public var shortLabel: String {
         switch self {
         case .google: "Google"
@@ -108,6 +138,17 @@ public enum TranslationPersona: String, CaseIterable, Codable, Hashable, Sendabl
         case .subtitle: "影视字幕"
         case .technical: "软件/技术文档"
         case .custom: "自定义人设"
+        }
+    }
+
+    public func localizedDisplayName(_ lang: AppLanguage) -> String {
+        switch self {
+        case .general: L10n.t("通用自然", "General Natural", lang)
+        case .comic: L10n.t("漫画汉化组", "Manga Scanlation", lang)
+        case .academic: L10n.t("学术论文", "Academic Paper", lang)
+        case .subtitle: L10n.t("影视字幕", "Video Subtitles", lang)
+        case .technical: L10n.t("软件/技术文档", "Technical Docs", lang)
+        case .custom: L10n.t("自定义人设", "Custom Prompt", lang)
         }
     }
 
@@ -227,6 +268,14 @@ public enum SubtitleTranslateMode: String, CaseIterable, Codable, Hashable, Send
         case .bilingual: "双语 (原上译下)"
         }
     }
+
+    public func localizedDisplayName(_ lang: AppLanguage) -> String {
+        switch self {
+        case .none: L10n.t("无翻译", "Original Only", lang)
+        case .translatedOnly: L10n.t("转换为译文", "Translated Only", lang)
+        case .bilingual: L10n.t("双语 (原上译下)", "Bilingual (Orig/Trans)", lang)
+        }
+    }
 }
 
 public struct TranslationRequestOptions: Sendable, Equatable {
@@ -238,6 +287,7 @@ public struct TranslationRequestOptions: Sendable, Equatable {
     public var apiKey: String
     public var apiModel: String
     public var usePersistentCache: Bool
+    public var fallbackToOnlineOnAppleUnavailable: Bool
 
     public static let `default` = TranslationRequestOptions()
 
@@ -249,7 +299,8 @@ public struct TranslationRequestOptions: Sendable, Equatable {
         apiBaseURL: String = BYOKProviderPreset.deepseek.defaultBaseURL,
         apiKey: String = "",
         apiModel: String = BYOKProviderPreset.deepseek.defaultModel,
-        usePersistentCache: Bool = true
+        usePersistentCache: Bool = true,
+        fallbackToOnlineOnAppleUnavailable: Bool = false
     ) {
         self.persona = persona
         self.customPersonaPrompt = customPersonaPrompt
@@ -259,6 +310,7 @@ public struct TranslationRequestOptions: Sendable, Equatable {
         self.apiKey = apiKey
         self.apiModel = apiModel
         self.usePersistentCache = usePersistentCache
+        self.fallbackToOnlineOnAppleUnavailable = fallbackToOnlineOnAppleUnavailable
     }
 }
 
@@ -293,6 +345,14 @@ public enum ComicSFXStrategy: String, CaseIterable, Codable, Hashable, Sendable,
         case .sideNote: "旁侧小字白描边注释（推荐）"
         case .skip: "仅译对白与旁白（跳过拟声词）"
         case .replace: "全量无损修补并重嵌"
+        }
+    }
+
+    public func localizedDisplayName(_ lang: AppLanguage) -> String {
+        switch self {
+        case .sideNote: L10n.t("旁侧小字白描边注释（推荐）", "Side Halo Notes (Recommended)", lang)
+        case .skip: L10n.t("仅译对白与旁白（跳过拟声词）", "Dialogue & Narration Only (Skip SFX)", lang)
+        case .replace: L10n.t("全量无损修补并重嵌", "Inpaint & Replace All", lang)
         }
     }
 

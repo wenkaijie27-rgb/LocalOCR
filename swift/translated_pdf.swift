@@ -41,6 +41,8 @@ struct CLIOptions {
     let lamaModelURL: URL?
     let compressJPEG: Double?
     let renderPagesDir: URL?
+    let computeDevice: String
+    let workers: Int
 }
 
 func parseCLIOptions() -> CLIOptions? {
@@ -49,6 +51,8 @@ func parseCLIOptions() -> CLIOptions? {
     var lamaPath: String? = nil
     var compressJPEG: Double? = nil
     var renderPagesPath: String? = nil
+    var computeDevice: String = "auto"
+    var workers: Int = 1
 
     var idx = 4
     while idx < args.count {
@@ -64,6 +68,15 @@ func parseCLIOptions() -> CLIOptions? {
         } else if flag == "--render-pages-dir", idx + 1 < args.count {
             renderPagesPath = args[idx + 1]
             idx += 2
+        } else if flag == "--compute-device", idx + 1 < args.count {
+            let val = args[idx + 1].lowercased()
+            computeDevice = (val == "cpu") ? "cpu" : "auto"
+            idx += 2
+        } else if flag == "--workers", idx + 1 < args.count {
+            if let w = Int(args[idx + 1]) {
+                workers = max(1, min(2, w))
+            }
+            idx += 2
         } else {
             idx += 1
         }
@@ -75,7 +88,9 @@ func parseCLIOptions() -> CLIOptions? {
         outputURL: URL(fileURLWithPath: args[3]),
         lamaModelURL: lamaPath.map { URL(fileURLWithPath: $0) },
         compressJPEG: compressJPEG,
-        renderPagesDir: renderPagesPath.map { URL(fileURLWithPath: $0, isDirectory: true) }
+        renderPagesDir: renderPagesPath.map { URL(fileURLWithPath: $0, isDirectory: true) },
+        computeDevice: computeDevice,
+        workers: computeDevice == "cpu" ? 1 : workers
     )
 }
 
@@ -182,7 +197,7 @@ final class LaMaCoreMLInpainter {
     private let maskIsPixelBuffer: Bool
     private let outputIsPixelBuffer: Bool
 
-    init?(packageURL: URL) {
+    init?(packageURL: URL, computeDevice: String = "auto") {
         guard FileManager.default.fileExists(atPath: packageURL.path) else { return nil }
         do {
             let compiledURL: URL
@@ -211,7 +226,7 @@ final class LaMaCoreMLInpainter {
             }
 
             let config = MLModelConfiguration()
-            config.computeUnits = .all
+            config.computeUnits = (computeDevice == "cpu") ? .cpuOnly : .all
             let loaded = try MLModel(contentsOf: compiledURL, configuration: config)
             self.model = loaded
 
@@ -1454,7 +1469,7 @@ func buildTranslatedPDF(options: CLIOptions) throws {
     let jsonData = try Data(contentsOf: jsonURL)
     let docJSON = try JSONDecoder().decode(TranslatedDocumentJSON.self, from: jsonData)
     let verticalEnabled = docJSON.vertical_typesetting ?? true
-    let lamaInpainter = options.lamaModelURL.flatMap { LaMaCoreMLInpainter(packageURL: $0) }
+    let lamaInpainter = options.lamaModelURL.flatMap { LaMaCoreMLInpainter(packageURL: $0, computeDevice: options.computeDevice) }
     let ext = sourceURL.pathExtension.lowercased()
 
     let fm = FileManager.default
@@ -1483,7 +1498,141 @@ func buildTranslatedPDF(options: CLIOptions) throws {
             throw NSError(domain: "translated-pdf", code: 2, userInfo: [NSLocalizedDescriptionKey: "无法创建输出 PDF 上下文 (errno=\(errno): \(errStr), outBytes=\(nameBytes))"])
         }
 
-        for pageIdx in 0..<pdfDoc.pageCount {
+        if options.workers >= 2, options.computeDevice != "cpu", let jpegQuality = options.compressJPEG, pdfDoc.pageCount >= 4 {
+            let workerInpainters: [LaMaCoreMLInpainter?] = [
+                lamaInpainter,
+                options.lamaModelURL.flatMap { LaMaCoreMLInpainter(packageURL: $0, computeDevice: options.computeDevice) },
+            ]
+            struct ChunkJob {
+                let pageIdx: Int
+                let box: CGRect
+                let bgImage: CGImage
+                let blocks: [TranslatedBlockJSON]
+            }
+            struct ChunkResult {
+                let jpegBG: CGImage?
+                let texts: [PreparedTextDraw]
+                let flatJPEG: CGImage?
+            }
+
+            let chunkSize = 4
+            let workerQueue = DispatchQueue(label: "localocr.translated_pdf.workers", qos: .userInitiated, attributes: .concurrent)
+
+            for chunkStart in stride(from: 0, to: pdfDoc.pageCount, by: chunkSize) {
+                let chunkEnd = min(pdfDoc.pageCount, chunkStart + chunkSize)
+                var jobs: [ChunkJob?] = [ChunkJob?](repeating: nil, count: chunkEnd - chunkStart)
+                for offset in 0..<(chunkEnd - chunkStart) {
+                    autoreleasepool {
+                        let pageIdx = chunkStart + offset
+                        guard let page = pdfDoc.page(at: pageIdx) else { return }
+                        let box = page.bounds(for: .mediaBox)
+                        let longest = max(box.width, box.height)
+                        guard longest > 1 else { return }
+                        let scale = min(2.4, max(0.8, 1650.0 / longest))
+                        let w = max(16, Int((box.width * scale).rounded()))
+                        let h = max(16, Int((box.height * scale).rounded()))
+                        let cs = CGColorSpaceCreateDeviceRGB()
+                        guard let bctx = CGContext(
+                            data: nil,
+                            width: w,
+                            height: h,
+                            bitsPerComponent: 8,
+                            bytesPerRow: w * 4,
+                            space: cs,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                        ) else { return }
+                        bctx.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+                        bctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+                        bctx.saveGState()
+                        bctx.scaleBy(x: scale, y: scale)
+                        bctx.translateBy(x: -box.origin.x, y: -box.origin.y)
+                        page.draw(with: .mediaBox, to: bctx)
+                        bctx.restoreGState()
+                        guard let bgCG = bctx.makeImage() else { return }
+                        let blocks = pagesByNumber[pageIdx + 1] ?? []
+                        jobs[offset] = ChunkJob(pageIdx: pageIdx, box: box, bgImage: bgCG, blocks: blocks)
+                    }
+                }
+
+                let resultsLock = NSLock()
+                var results = [ChunkResult?](repeating: nil, count: jobs.count)
+                let group = DispatchGroup()
+                let nextIdxLock = NSLock()
+                var nextOffset = 0
+
+                for wIdx in 0..<2 {
+                    group.enter()
+                    let workerLaMa = workerInpainters[wIdx]
+                    workerQueue.async {
+                        defer { group.leave() }
+                        while true {
+                            nextIdxLock.lock()
+                            let myOffset = nextOffset
+                            if myOffset < jobs.count {
+                                nextOffset += 1
+                            }
+                            nextIdxLock.unlock()
+                            if myOffset >= jobs.count { break }
+                            guard let job = jobs[myOffset] else { continue }
+                            autoreleasepool {
+                                if let comp = renderCompositeBitmap(
+                                    box: job.box,
+                                    maxSide: 1650.0,
+                                    drawBackground: { bctx in bctx.draw(job.bgImage, in: job.box) },
+                                    blocks: job.blocks,
+                                    verticalEnabled: verticalEnabled,
+                                    lamaInpainter: workerLaMa,
+                                    canvasProvider: { BitmapCanvas.render(cgImage: job.bgImage) },
+                                    includeText: false
+                                ),
+                                   let jpegBG = encodeJPEGImage(comp.image, quality: jpegQuality) {
+                                    var flatImg: CGImage? = nil
+                                    if options.renderPagesDir != nil,
+                                       let flat = renderCompositeBitmap(
+                                           box: job.box,
+                                           maxSide: 1800.0,
+                                           drawBackground: { bctx in bctx.draw(job.bgImage, in: job.box) },
+                                           blocks: job.blocks,
+                                           verticalEnabled: verticalEnabled,
+                                           lamaInpainter: workerLaMa,
+                                           canvasProvider: { BitmapCanvas.render(cgImage: job.bgImage) },
+                                           includeText: true
+                                       ) {
+                                        flatImg = flat.image
+                                    }
+                                    resultsLock.lock()
+                                    results[myOffset] = ChunkResult(jpegBG: jpegBG, texts: comp.texts, flatJPEG: flatImg)
+                                    resultsLock.unlock()
+                                }
+                            }
+                        }
+                    }
+                }
+                group.wait()
+
+                for offset in 0..<jobs.count {
+                    try autoreleasepool {
+                        guard let job = jobs[offset] else { return }
+                        var box = job.box
+                        let pageInfo: [CFString: Any] = [kCGPDFContextMediaBox: Data(bytes: &box, count: MemoryLayout<CGRect>.size)]
+                        ctx.beginPDFPage(pageInfo as CFDictionary)
+                        if let res = results[offset], let jpegBG = res.jpegBG {
+                            ctx.draw(jpegBG, in: box)
+                            drawPreparedTexts(res.texts, pageRect: box, in: ctx)
+                        } else {
+                            ctx.draw(job.bgImage, in: box)
+                        }
+                        ctx.endPDFPage()
+
+                        if let pagesDir = options.renderPagesDir, let flat = results[offset]?.flatJPEG {
+                            let jpgURL = pagesDir.appendingPathComponent(String(format: "page_%04d.jpg", job.pageIdx + 1))
+                            try writeJPEGFile(flat, to: jpgURL, quality: 0.88)
+                        }
+                    }
+                }
+            }
+        } else {
+            for pageIdx in 0..<pdfDoc.pageCount {
             try autoreleasepool {
                 guard let page = pdfDoc.page(at: pageIdx) else { return }
                 var box = page.bounds(for: .mediaBox)
@@ -1545,6 +1694,7 @@ func buildTranslatedPDF(options: CLIOptions) throws {
                     try writeJPEGFile(flat.image, to: jpgURL, quality: 0.88)
                 }
             }
+        }
         }
         ctx.closePDF()
     } else {
@@ -1615,7 +1765,7 @@ func buildTranslatedPDF(options: CLIOptions) throws {
 }
 
 guard let opts = parseCLIOptions() else {
-    fputs("Usage: translated-pdf <source_pdf_or_image> <translation_layout_json> <output_pdf_path> [--lama-model <path>] [--compress-jpeg <q>] [--render-pages-dir <dir>]\n", stderr)
+    fputs("Usage: translated-pdf <source_pdf_or_image> <translation_layout_json> <output_pdf_path> [--lama-model <path>] [--compress-jpeg <q>] [--render-pages-dir <dir>] [--compute-device <auto|cpu>] [--workers <1|2>]\n", stderr)
     exit(1)
 }
 

@@ -15,7 +15,7 @@ struct LocalOCRApp: App {
         .windowResizability(.contentMinSize)
         .windowStyle(.hiddenTitleBar)
 
-        Window("批量 OCR", id: "batch") {
+        Window("批量 OCR / Batch OCR", id: "batch") {
             BatchOCRWindowView(
                 settings: lifecycle.settings,
                 batchManager: lifecycle.batchManager,
@@ -27,7 +27,7 @@ struct LocalOCRApp: App {
         .defaultSize(width: 660, height: 650)
         .windowResizability(.contentMinSize)
 
-        Window("视频生成字幕", id: "subtitle") {
+        Window("视频生成字幕 / Subtitles", id: "subtitle") {
             SubtitleWindowView(
                 settings: lifecycle.settings,
                 subtitleManager: lifecycle.subtitleManager,
@@ -39,7 +39,7 @@ struct LocalOCRApp: App {
         .defaultSize(width: 650, height: 640)
         .windowResizability(.contentMinSize)
 
-        Window("欢迎使用 LocalOCR", id: "onboarding") {
+        Window("欢迎使用 LocalOCR / Welcome", id: "onboarding") {
             OnboardingView(
                 settings: lifecycle.settings,
                 downloadManager: lifecycle.downloadManager,
@@ -58,7 +58,7 @@ struct LocalOCRApp: App {
         .defaultSize(width: 720, height: 640)
         .windowResizability(.contentMinSize)
 
-        Window("LocalOCR 设置", id: "settings") {
+        Window("LocalOCR 设置 / Settings", id: "settings") {
             SettingsView(
                 settings: lifecycle.settings,
                 coordinator: lifecycle.coordinator,
@@ -67,16 +67,17 @@ struct LocalOCRApp: App {
                 hotKeyManager: lifecycle.hotKeyManager,
                 lanProxy: lifecycle.lanProxy,
                 downloadManager: lifecycle.downloadManager,
+                setupManager: lifecycle.setupManager,
                 updateChecker: lifecycle.updateChecker,
                 uiState: lifecycle.uiState,
                 openOnboarding: {
                     lifecycle.showOnboardingWindow()
                 }
             )
-            .frame(minWidth: 760, minHeight: 560)
+            .frame(minWidth: 780, minHeight: 580)
         }
         .defaultLaunchBehavior(.suppressed)
-        .defaultSize(width: 820, height: 610)
+        .defaultSize(width: 860, height: 640)
         .windowResizability(.contentMinSize)
     }
 }

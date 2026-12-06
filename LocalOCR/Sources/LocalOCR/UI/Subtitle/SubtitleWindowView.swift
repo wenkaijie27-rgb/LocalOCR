@@ -8,6 +8,9 @@ struct SubtitleWindowView: View {
     let subtitleManager: SubtitleManager
     let uiState: UIInteractionState
 
+    private var lang: AppLanguage { settings.appLanguage }
+    private func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
+
     private var isDropTargeted: Bool { uiState.subtitleDropTargeted }
 
     private var whisperChoices: [DiscoveredWhisperModel] {
@@ -51,16 +54,16 @@ struct SubtitleWindowView: View {
     private var headerRow: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text("视频生成字幕")
+                Text(t("视频生成字幕", "Video Subtitles"))
                     .font(.title3.weight(.semibold))
-                Text("拖入视频 / 音频或文件夹即自动生成 · Whisper CoreML + Metal 硬件加速")
+                Text(t("拖入视频 / 音频或文件夹即自动生成 · Whisper CoreML + Metal 硬件加速", "Drop video, audio, or folders · Whisper CoreML + Metal acceleration"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             Spacer()
             HoverGlassPillButton(
                 id: "sub-add-files",
-                title: "添加视频/文件夹",
+                title: t("添加视频/文件夹", "Add Media/Folders"),
                 copiedTitle: nil,
                 systemImage: "plus",
                 uiState: uiState
@@ -75,9 +78,9 @@ struct SubtitleWindowView: View {
             Image(systemName: isDropTargeted ? "arrow.down.circle.fill" : "captions.bubble")
                 .font(.title2)
                 .foregroundStyle(isDropTargeted ? Color.accentColor : Color.secondary)
-            Text(isDropTargeted ? "松开立即加入队列" : "拖放 MP4 / MOV / MKV / MP3 或 .srt / .ass / .vtt 字幕到此处")
+            Text(isDropTargeted ? t("松开立即加入队列", "Release to queue media") : t("拖放 MP4 / MOV / MKV / MP3 或 .srt / .ass / .vtt 字幕到此处", "Drop MP4 / MOV / MKV / MP3 or .srt / .ass / .vtt subtitles here"))
                 .font(.callout.weight(.medium))
-            Text("支持音视频转录或已有字幕直接翻译 · 开启双语默认原文在上、译文在下")
+            Text(t("支持音视频转录或已有字幕直接翻译 · 开启双语默认原文在上、译文在下", "Supports media transcription and subtitle file translation · Bilingual puts Original above Translation"))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
@@ -96,12 +99,12 @@ struct SubtitleWindowView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
                 HStack(spacing: 6) {
-                    Text("识别语言")
+                    Text(t("识别语言", "Source Lang"))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                     Picker("", selection: $settings.subtitleLanguage) {
-                        ForEach(SubtitleLanguage.allCases) { lang in
-                            Text(lang.displayName).tag(lang)
+                        ForEach(SubtitleLanguage.allCases) { item in
+                            Text(item.localizedDisplayName(lang)).tag(item)
                         }
                     }
                     .labelsHidden()
@@ -110,7 +113,7 @@ struct SubtitleWindowView: View {
                 }
 
                 HStack(spacing: 6) {
-                    Text("Whisper 模型")
+                    Text(t("Whisper 模型", "Whisper Model"))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                     Picker("", selection: $settings.subtitleModel) {
@@ -124,7 +127,7 @@ struct SubtitleWindowView: View {
             }
 
             HStack(spacing: 8) {
-                Text("导出格式")
+                Text(t("导出格式", "Formats"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 ForEach(SubtitleExportFormat.allCases) { fmt in
@@ -135,7 +138,7 @@ struct SubtitleWindowView: View {
                         HStack(spacing: 5) {
                             Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                                 .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
-                            Text(fmt.displayName)
+                            Text(fmt.localizedDisplayName(lang))
                                 .font(.caption)
                         }
                         .padding(.horizontal, 10)
@@ -155,13 +158,13 @@ struct SubtitleWindowView: View {
             }
 
             HStack(spacing: 8) {
-                Text("字幕翻译")
+                Text(t("字幕翻译", "Translation"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
 
                 Picker("", selection: $settings.subtitleTranslateMode) {
                     ForEach(SubtitleTranslateMode.allCases) { mode in
-                        Text(mode.displayName).tag(mode)
+                        Text(mode.localizedDisplayName(lang)).tag(mode)
                     }
                 }
                 .pickerStyle(.segmented)
@@ -171,8 +174,8 @@ struct SubtitleWindowView: View {
 
                 if settings.subtitleTranslateMode != .none {
                     Picker("", selection: $settings.translationTargetLang) {
-                        ForEach(TranslationLanguage.allCases) { lang in
-                            Text(lang.displayName).tag(lang)
+                        ForEach(TranslationLanguage.allCases) { item in
+                            Text(item.displayName).tag(item)
                         }
                     }
                     .labelsHidden()
@@ -181,7 +184,7 @@ struct SubtitleWindowView: View {
 
                     Picker("", selection: $settings.translationEngine) {
                         ForEach(TranslationEngine.allCases.filter { $0 != .appleOffline }) { eng in
-                            Text(eng.shortLabel).tag(eng)
+                            Text(eng.localizedShortLabel(lang)).tag(eng)
                         }
                     }
                     .labelsHidden()
@@ -198,7 +201,7 @@ struct SubtitleWindowView: View {
                 }
 
                 Spacer()
-                Toggle("拖入即自动开始", isOn: $settings.subtitleAutoStartOnDrop)
+                Toggle(t("拖入即自动开始", "Auto-start on Drop"), isOn: $settings.subtitleAutoStartOnDrop)
                     .toggleStyle(.checkbox)
                     .font(.caption)
             }
@@ -208,13 +211,13 @@ struct SubtitleWindowView: View {
     private var outputLocationSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("输出位置")
+                Text(t("输出位置", "Output Folder"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
                 Picker("", selection: $settings.subtitleUseCustomOutputDir) {
-                    Text("原视频所在目录 (默认)").tag(false)
-                    Text("自定义输出目录").tag(true)
+                    Text(t("原视频所在目录 (默认)", "Same as Source (Default)")).tag(false)
+                    Text(t("自定义输出目录", "Custom Folder")).tag(true)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -232,7 +235,7 @@ struct SubtitleWindowView: View {
                     Spacer()
                     HoverGlassPillButton(
                         id: "sub-choose-outdir",
-                        title: "更改…",
+                        title: t("更改…", "Change…"),
                         copiedTitle: nil,
                         uiState: uiState,
                         compact: true
@@ -251,14 +254,14 @@ struct SubtitleWindowView: View {
     private var queueSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("字幕任务队列 (\(subtitleManager.items.count))")
+                Text(t("字幕任务队列 (\(subtitleManager.items.count))", "Subtitle Queue (\(subtitleManager.items.count))"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
                 if !subtitleManager.items.isEmpty && !subtitleManager.jobState.isRunning {
                     HoverGlassPillButton(
                         id: "sub-clear-queue",
-                        title: "清空列表",
+                        title: t("清空列表", "Clear Queue"),
                         copiedTitle: nil,
                         uiState: uiState,
                         compact: true
@@ -270,7 +273,7 @@ struct SubtitleWindowView: View {
 
             ScrollView {
                 if subtitleManager.items.isEmpty {
-                    Text("队列为空，可直接拖入视频或点击右上角“添加视频/文件夹”")
+                    Text(t("队列为空，可直接拖入视频或点击右上角“添加视频/文件夹”", "Queue empty — drop media files or click Add Media/Folders above"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, minHeight: 110)
@@ -319,7 +322,7 @@ struct SubtitleWindowView: View {
         switch item.status {
         case .queued:
             HStack(spacing: 6) {
-                Text("排队中")
+                Text(t("排队中", "Queued"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                 if !subtitleManager.jobState.isRunning {
@@ -336,7 +339,7 @@ struct SubtitleWindowView: View {
             HStack(spacing: 6) {
                 ProgressView()
                     .controlSize(.small)
-                Text("提取音轨…")
+                Text(t("提取音轨…", "Extracting audio…"))
                     .font(.caption2)
                     .foregroundStyle(.tint)
             }
@@ -356,8 +359,8 @@ struct SubtitleWindowView: View {
                 if let first = outputs.first {
                     HoverGlassPillButton(
                         id: "sub-copy-\(item.id)",
-                        title: "复制字幕",
-                        copiedTitle: "✓ 已复制",
+                        title: t("复制字幕", "Copy Sub"),
+                        copiedTitle: t("✓ 已复制", "✓ Copied"),
                         uiState: uiState,
                         compact: true
                     ) {
@@ -368,7 +371,7 @@ struct SubtitleWindowView: View {
                     }
                     HoverGlassPillButton(
                         id: "sub-reveal-\(item.id)",
-                        title: "定位文件",
+                        title: t("定位文件", "Reveal"),
                         copiedTitle: nil,
                         uiState: uiState,
                         compact: true
@@ -402,15 +405,17 @@ struct SubtitleWindowView: View {
                     }
                 }
             case .completed(let completed, let total, let elapsed, let summary):
-                Text(String(format: "✓ 字幕生成完成 (%d/%d) · 总耗时 %.1fs · 保存至: %@", completed, total, elapsed, summary))
+                Text(L10n.isEnglish(lang)
+                    ? String(format: "✓ Subtitles done (%d/%d) in %.1fs · Saved to: %@", completed, total, elapsed, summary)
+                    : String(format: "✓ 字幕生成完成 (%d/%d) · 总耗时 %.1fs · 保存至: %@", completed, total, elapsed, summary))
                     .font(.caption)
                     .foregroundStyle(.green)
             case .cancelled:
-                Text("已停止字幕生成")
+                Text(t("已停止字幕生成", "Subtitle generation cancelled"))
                     .font(.caption)
                     .foregroundStyle(.orange)
             case .failed(let msg):
-                Text("失败: \(msg)")
+                Text("\(t("失败", "Failed")): \(msg)")
                     .font(.caption)
                     .foregroundStyle(.red)
             default:
@@ -420,7 +425,7 @@ struct SubtitleWindowView: View {
             HStack {
                 Spacer()
                 if subtitleManager.jobState.isRunning {
-                    Button("停止生成") {
+                    Button(t("停止生成", "Stop")) {
                         subtitleManager.cancel()
                     }
                     .buttonStyle(.glass)
@@ -428,7 +433,7 @@ struct SubtitleWindowView: View {
                     Button {
                         subtitleManager.startQueue()
                     } label: {
-                        Label("开始生成字幕", systemImage: "captions.bubble.fill")
+                        Label(t("开始生成字幕", "Generate Subtitles"), systemImage: "captions.bubble.fill")
                             .padding(.horizontal, 12)
                             .padding(.vertical, 4)
                     }
@@ -442,10 +447,10 @@ struct SubtitleWindowView: View {
     private func progressMetricsText(_ p: SubtitleRunningProgress) -> String {
         var parts = ["\(p.overallPercent)%"]
         if p.elapsedSec >= 1 {
-            parts.append(String(format: "已用 %.0fs", p.elapsedSec))
+            parts.append(String(format: t("已用 %.0fs", "Elapsed %.0fs"), p.elapsedSec))
         }
         if let eta = p.etaSec, eta >= 1 {
-            parts.append(String(format: "剩余 ~%.0fs", eta))
+            parts.append(String(format: t("剩余 ~%.0fs", "ETA ~%.0fs"), eta))
         }
         return parts.joined(separator: " · ")
     }

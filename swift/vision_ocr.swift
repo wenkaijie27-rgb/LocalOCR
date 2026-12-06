@@ -72,6 +72,7 @@ struct Config {
     var renderPrefix: String = "page"
     var outPath: String? = nil
     var recursive: Bool = false
+    var cpuOnly: Bool = false
 }
 
 func printUsage() {
@@ -92,6 +93,7 @@ func printUsage() {
       --format <jpg|png>  --render-pdf 图片格式 (默认: png)
       --page <num>        --render-pdf 仅渲染指定页 (1-based)
       --prefix <name>     --render-pdf 输出文件名前缀 (默认: page)
+      --cpu-only          强制仅使用 CPU 运算（禁用 ANE/GPU）
       -h, --help          显示帮助
     """
     FileHandle.standardError.write(Data((msg + "\n").utf8))
@@ -172,6 +174,8 @@ func parseArgs() -> Config? {
             i += 1
             guard i < args.count else { fputs("缺少 --prefix 参数\n", stderr); return nil }
             cfg.renderPrefix = args[i]
+        case "--cpu-only":
+            cfg.cpuOnly = true
         default:
             if arg.hasPrefix("-") {
                 fputs("未知参数: \(arg)\n", stderr)
@@ -474,6 +478,10 @@ func buildBlocksAndReadingOrder(_ lines: [InternalLine]) -> (text: String, block
 }
 
 func recognizeWithDocumentRequestSync(_ cgImage: CGImage, config: Config) throws -> (text: String, lines: [InternalLine], blocks: [StreamBlockResult], isVertical: Bool, tableCount: Int) {
+    if config.cpuOnly {
+        let (text, lines, blocks, isVert) = try recognizeWithVNTextRequest(cgImage, config: config)
+        return (text, lines, blocks, isVert, 0)
+    }
     if #available(macOS 26.0, *), config.level == .accurate {
         final class Box: @unchecked Sendable {
             var result: Result<(String, [InternalLine], Int), Error>?
@@ -563,6 +571,7 @@ func recognizeWithVNTextRequest(_ cgImage: CGImage, config: Config) throws -> (S
 
     request.recognitionLevel = config.level
     request.usesLanguageCorrection = true
+    request.usesCPUOnly = config.cpuOnly
     if #available(macOS 13.0, *) {
         request.automaticallyDetectsLanguage = config.autoDetectLanguage
     }

@@ -15,11 +15,27 @@ public enum BatchEngineMode: String, CaseIterable, Codable, Hashable, Sendable, 
         }
     }
 
+    public func localizedDisplayName(_ lang: AppLanguage) -> String {
+        switch self {
+        case .auto: L10n.t("智能调度 (推荐)", "Smart Hybrid (Rec.)", lang)
+        case .vision: L10n.t("极速 Vision", "Fast Vision", lang)
+        case .mlx: L10n.t("全量高精度 MLX", "Full High-Prec. MLX", lang)
+        }
+    }
+
     public var hint: String {
         switch self {
         case .auto: "纯文本走 Vision (~0.25s/页)，表格/公式/多列自动升级 MLX"
         case .vision: "全部使用 Apple Vision 神经引擎，速度最快"
         case .mlx: "逐页运行 MLX-VLM 深度版面识别（最慢，适合极复杂扫描件）"
+        }
+    }
+
+    public func localizedHint(_ lang: AppLanguage) -> String {
+        switch self {
+        case .auto: L10n.t("纯文本走 Vision (~0.25s/页)，表格/公式/多列自动升级 MLX", "Plain pages use Vision (~0.25s/pg); tables/math escalate to MLX", lang)
+        case .vision: L10n.t("全部使用 Apple Vision 神经引擎，速度最快", "Runs all pages on Apple Vision Neural Engine for top speed", lang)
+        case .mlx: L10n.t("逐页运行 MLX-VLM 深度版面识别（最慢，适合极复杂扫描件）", "Runs MLX-VLM layout OCR on every page (best for dense academic scans)", lang)
         }
     }
 }
@@ -45,6 +61,19 @@ public enum BatchExportFormat: String, CaseIterable, Codable, Hashable, Sendable
         case .plainText: "纯文本 (.txt)"
         case .docx: "Word (.docx)"
         case .html: "网页 (.html)"
+        case .json: "JSON (.json)"
+        }
+    }
+
+    public func localizedDisplayName(_ lang: AppLanguage) -> String {
+        switch self {
+        case .searchablePDF: L10n.t("原文件 OCR（双层 PDF）", "Searchable Dual-Layer PDF", lang)
+        case .markdown: "Markdown (.md)"
+        case .translatedPDF: L10n.t("原位翻译 PDF（漫画/排版）", "Translated PDF (Manga/Layout)", lang)
+        case .translatedCBZ: L10n.t("漫画翻译包 (.cbz)", "Translated Manga (.cbz)", lang)
+        case .plainText: L10n.t("纯文本 (.txt)", "Plain Text (.txt)", lang)
+        case .docx: "Word (.docx)"
+        case .html: L10n.t("网页 (.html)", "Web Page (.html)", lang)
         case .json: "JSON (.json)"
         }
     }

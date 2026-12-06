@@ -284,7 +284,10 @@ public final class OCRCoordinator {
 
         let visionResult: VisionAnalysisResult
         do {
-            visionResult = try await visionEngine.recognize(imageURL: fileURL)
+            visionResult = try await visionEngine.recognize(
+                imageURL: fileURL,
+                cpuOnly: settings.computeDeviceMode == .cpuOnly
+            )
         } catch {
             setStatus(.error(error.localizedDescription))
             scheduleIdleReset(after: .seconds(3.0))

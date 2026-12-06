@@ -78,8 +78,9 @@ PERSONA_PROMPTS = {
     "technical": "You are a senior software engineer translating technical documentation. Keep code identifiers, CLI flags, API symbols, URLs, and Markdown code blocks untouched.",
 }
 
-_mt_cache: dict[str, tuple] = {}
+_mt_cache: dict[tuple[str, str], tuple] = {}
 _mt_lock = threading.Lock()
+_runtime_compute_device = "cpu" if os.environ.get("LOCALOCR_COMPUTE_DEVICE", "auto").strip().lower() == "cpu" else "auto"
 _ms_token_lock = threading.Lock()
 _ms_token_cache: tuple[Optional[str], float] = (None, 0.0)
 
@@ -263,6 +264,17 @@ def unload_translation_models() -> None:
         gc.collect()
         if "mlx.core" in sys.modules:
             sys.modules["mlx.core"].clear_cache()
+
+
+def set_translation_compute_device(device: str) -> str:
+    """Switch MLX translation device ('auto' or 'cpu') and clear cached weights if changed."""
+    global _runtime_compute_device
+    eff = "cpu" if str(device).strip().lower() == "cpu" else "auto"
+    os.environ["LOCALOCR_COMPUTE_DEVICE"] = eff
+    if eff != _runtime_compute_device:
+        _runtime_compute_device = eff
+        unload_translation_models()
+    return eff
 
 
 def _google_code(lang: str) -> str:
@@ -449,13 +461,18 @@ def translate_microsoft_batch(
 
 
 def _get_mlx_mt(model_id: str):
+    import mlx.core as mx
     from mlx_lm import load
 
+    dev = "cpu" if os.environ.get("LOCALOCR_COMPUTE_DEVICE", _runtime_compute_device).strip().lower() == "cpu" else "auto"
+    mx.set_default_device(mx.cpu if dev == "cpu" else mx.gpu)
+
+    key = (model_id, dev)
     with _mt_lock:
-        pair = _mt_cache.get(model_id)
+        pair = _mt_cache.get(key)
         if pair is None:
             pair = load(model_id)
-            _mt_cache[model_id] = pair
+            _mt_cache[key] = pair
         return pair
 
 

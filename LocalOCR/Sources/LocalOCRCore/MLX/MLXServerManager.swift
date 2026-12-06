@@ -106,6 +106,16 @@ public final class MLXServerManager {
         return healthy
     }
 
+    public func syncComputeDevice(_ mode: ComputeDeviceMode) async {
+        guard status == .warm else { return }
+        var req = URLRequest(url: baseURL.appendingPathComponent("api/runtime/compute_device"))
+        req.httpMethod = "POST"
+        req.timeoutInterval = 4.0
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["compute_device": mode.rawValue])
+        _ = try? await URLSession.shared.data(for: req)
+    }
+
     public func touchActivity() {
         scheduleIdleUnload()
     }
@@ -167,6 +177,10 @@ public final class MLXServerManager {
         var env = ProcessInfo.processInfo.environment
         env["HF_HOME"] = URL(fileURLWithPath: basePath).appendingPathComponent("models").path
         env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        for (k, v) in HardwareProfile.detect().environmentVariables {
+            env[k] = v
+        }
+        env["LOCALOCR_COMPUTE_DEVICE"] = settings.computeDeviceMode.rawValue
         proc.environment = env
 
         let logHandle = Self.openServerLogHandle()

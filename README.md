@@ -1,65 +1,59 @@
-# LocalOCR — Apple Silicon 本地全能 OCR、漫画原位精翻与双语字幕工作站
+# LocalOCR — macOS 全能 OCR、漫画原位精翻与双语字幕工作站
 
-[![macOS](https://img.shields.io/badge/macOS-26%2B%20Apple%20Silicon-black?logo=apple)](https://developer.apple.com)
+[![macOS](https://img.shields.io/badge/macOS-26%2B%20Apple%20Silicon%20%7C%20Intel-black?logo=apple)](https://developer.apple.com)
 [![Swift](https://img.shields.io/badge/Swift-6.2%2B%20SwiftUI-F05138?logo=swift)](https://swift.org)
 [![MLX](https://img.shields.io/badge/MLX-GPU%20%2B%20Neural%20Accelerator-blue)](https://github.com/ml-explore/mlx)
 
-**LocalOCR** 是一款专为 Apple Silicon Mac（M1–M6 系列）打造的本地优先桌面应用，结合 **Apple Vision（ANE/GPU）**、**MLX / Metal 4（GPU + Neural Accelerator）**、**原生 CoreML / PDFKit** 与 **whisper.cpp**，实现零命令行上手的截图识字翻译、复杂版面 PDF/文档识别、漫画原位无痕精翻以及音视频多语双语字幕生成。
+**LocalOCR** 是一款专为 **Apple Silicon Mac（M1–M6 系列）** 打造的本地优先全能文档识别与翻译工作站，同时提供针对 **Intel Mac（macOS 26 Tahoe）** 的超轻量特别版 **LocalOCR Lite**。
 
 ---
 
-## 直接下载安装（普通用户推荐 · 零命令行）
+## 下载安装（普通用户推荐 · 零命令行）
 
-1. 前往 [**GitHub Releases**](https://github.com/wenkaijie27-rgb/LocalOCR/releases) 下载最新轻量安装包 **`LocalOCR-v1.0.0-arm64.dmg`**（约 3~5 MB，不含任何臃肿模型）。
-2. 双击 `.dmg`，将 **LocalOCR.app** 拖入 **Applications（应用程序）**。
-3. **首次打开提示**：由于开源项目暂未使用付费 Apple Developer 证书公证，首次双击如遇“无法验证开发者”拦截，请前往 **系统设置 → 隐私与安全性 → 仍要打开**（或按住 `Control` 点击应用图标选择 **打开**）即可放行。
-4. 跟随应用内 **6 步可视化引导向导**：
-   - **一键自动配置环境**：App 自动释放内置后端与原生 PDFKit 工具，并用轻量 `uv` 托管安装 Python 3.12 + MLX 依赖（无需安装 Xcode / Homebrew / 无需输密码，支持国内镜像自动切换与一键报错自愈）。
-   - **按需勾选模型（全部支持跳过）**：分步挑选「文档 OCR 模型」「翻译与漫画视觉模型」「视频生成字幕引擎与模型」——用不到的功能直接跳过，不占硬盘。
-   - **授权与持久化签名**：按提示授予屏幕录制权限；可在向导最后一步启用「本机持久化签名」，以后同证书更新尽量保留权限。
+前往 [**GitHub Releases**](https://github.com/wenkaijie27-rgb/LocalOCR/releases) 选择对应你 Mac 的轻量化安装包：
+
+| 版本 | 适用机型与系统 | 安装包 | 定位与体积 |
+| --- | --- | --- | --- |
+| **LocalOCR 满血版 (`v1.1.0`)** | Apple Silicon **M1–M6** (macOS 26+) | `LocalOCR-v1.1.0-arm64.dmg` | 全功能工作站（~4 MB，模型按需一键下载） |
+| **LocalOCR Lite 极简版 (`v1.1.0`)** | **Intel x86_64 Mac** (仅 macOS 26 Tahoe) | `LocalOCR-Lite-v1.1.0-Intel-macOS26.dmg` | 零 Python/MLX，纯截图 Vision OCR + 侧栏即时翻译（~1 MB） |
+
+> **首次打开提示**：由于开源免费版暂未购买付费 Apple Developer ID 证书，首次打开如遇 Gatekeeper 提示“无法验证开发者”，请前往 **系统设置 → 隐私与安全性 → 仍要打开**（或按住 `Control` 点击应用选 **打开**）即可放行；随后可在引导向导最后一步启用 **本机持久化签名**，日后同证书更新尽量保留系统权限。
 
 ---
 
-## 核心功能矩阵
+## `v1.1.0` 重点升级
 
-1. **菜单栏截图识字 + 即时分栏翻译**
-   - 全局快捷键一键框选截图，`Vision` 毫秒级提取纯文本与日语竖排，复杂表格/公式自动路由至 `MLX` 引擎。
-   - 弹窗右侧自带实时译文对照栏，支持一键将译文写入剪贴板。
-
-2. **批量文档 / PDF OCR 与双层可检索导出**
-   - 纯文本页走 Apple Vision，表格 / 公式 / 多栏版面自动升级 `PP-DocLayoutV3 + PaddleOCR-VL-1.6` 或 `DeepSeek-OCR-2`。
-   - 原生 Swift `searchable-pdf` 合成保留原画质的透明可搜索双层 PDF，支持 `.md` / `.docx` / `.txt` / `.html` / `.json`。
-
-3. **漫画翻译引擎 2.0（原位翻译 PDF & `.cbz` 漫画包）**
-   - **视觉检测与背景重建**：可选 `ogkalu/comic-text-and-bubble-detector`（`CoreMLExecutionProvider`）与原生 `LaMa.mlpackage`（CoreML GPU/ANE 加速），搭配外框保护纸色擦除、零白块贴纸、竖长气泡 CoreText 竖排中文与拟声词白描边旁注。
-   - **三层翻译体系**：Google / Bing 免密钥直连 + 本地 MLX 专项模型（`HY-MT1.5` / `TranslateGemma` / `Qwen3`）+ BYOK OpenAI-Compatible API + SQLite 翻译记忆（TM）+ 独立术语表。
-
-4. **音视频自动转录 & 三态双语字幕**
-   - 拖入视频/音频（`.mp4/.mov/.mkv/.mp3/.wav` 等）或现有 `.srt/.vtt/.ass` 字幕文件，通过 `whisper.cpp`（Metal GPU + CoreML ANE Encoder）自动转录。
-   - 导出支持 **无翻译 / 仅译文 / 双语字幕（原文在上、译文在下）**，输出 `.srt` / `.vtt` / `.ass` / `.txt`。
-
-5. **局域网 Web 工作台 & 模型更新中心**
-   - 内置 FastAPI + 响应式 WebUI（`web_ui.html`）与二维码分享，同一局域网下手机、平板或 Intel Mac 浏览器可直接上传文件借用本机 M 系列算力。
-   - 严格“同直系 + 同参数量”模型更新红点检测（如 `HY-MT1.5-1.8B` → `HY-MT2.0-1.8B`）。
+1. **M1–M6 全系硬件自适应档案 (`HardwareProfile`)**
+   - 启动后端服务时按芯片代数（M1–M6）、层级（Base/Pro/Max/Ultra）与统一内存自动下发调优参数：
+     - **M3+ 动态缓存**：自动提升 VLM `batch_generate` 并发块数。
+     - **M5 / M6 GPU Neural Accelerators (NAX)**：大批量 Prefill 吞吐与缓存水位自适应。
+     - **M6 双 ANE / Ultra / M5 Pro & Max Multi-Die**：开启 `comic-text-detector` 2 路线程检测与 `translated-pdf` 2 路 CoreML `LaMa` 并发修补流水线。
+     - **QoS 分核调度**：音频抽取、PDF 栅格化、ZIP 归档与持久化缓存优先运行在 `.utility` E-Core，避免抢占前台推理算力。
+2. **全链路「纯 CPU 软解模式」开关（高级可选）**
+   - 支持在设置中一键切换至纯 CPU 软解，完整覆盖全部 5 大本地引擎：`Vision` (`VNRecognizeTextRequest.usesCPUOnly`)、`MLX` (`mx.set_default_device(mx.cpu)`)、`ONNX` (`CPUExecutionProvider`)、`CoreML LaMa` (`.cpuOnly`)、`whisper-cli` (`-ng`)。
+3. **设置「模型管理」满窗重构 + 4 分类标签栏**
+   - 移除固定高度限制，铺满设置窗口；顶部新增 **文档 OCR / 本地翻译 / 漫画视觉 / 视频字幕** 四大分类标签栏，并将 Whisper 模型与 CoreML ANE 编码器下载整合至「视频字幕」标签内。
+4. **全界面实时双语切换（简体中文 / English）**
+   - 支持「跟随系统 / 简体中文 / English」实时热切换，覆盖菜单栏弹窗、主窗口、批量 OCR、视频字幕、6 步引导向导与设置中心。
+5. **LocalOCR Lite（Intel macOS 26 极简特别版）**
+   - 完全移除 Python、MLX、批量 PDF/文档、漫画与视频字幕模块，仅保留驻留菜单栏的 **极速截图 Vision OCR（含竖排日文）+ 侧栏双语对照翻译（Google / Microsoft / Apple 离线带自动在线兜底 / BYOK）+ 持久化签名权限向导**。
 
 ---
 
 ## 开发者从源码构建（可选）
 
-仅在需要修改源码或自行打包时使用：
-
 ```bash
 git clone https://github.com/wenkaijie27-rgb/LocalOCR.git
 cd LocalOCR
 
-# 可选：准备本地开发 Python 环境（若直接使用 GUI 引导页配置，这一步也可省略）
-python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
-
 # 运行单元测试
 swift test --package-path LocalOCR \
-  -Xswiftc -external-plugin-path \
-  -Xswiftc /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing#/Library/Developer/CommandLineTools/usr/bin/swift-plugin-server
+  -Xswiftc -plugin-path \
+  -Xswiftc /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing
 
-# 一键编译原生辅助工具 + Release .app 并安装到 ~/Applications/LocalOCR.app
+# 打包 Apple Silicon 满血版并安装到 ~/Applications/LocalOCR.app
 bash LocalOCR/build.sh --run
+
+# 交叉编译打包 Intel macOS 26 Lite 特别版到指定目录
+bash LocalOCR/build.sh --lite-intel --release-dir /tmp/release --version v1.1.0
 ```

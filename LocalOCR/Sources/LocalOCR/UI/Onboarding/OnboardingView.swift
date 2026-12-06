@@ -11,36 +11,66 @@ enum OnboardingStep: Int, CaseIterable, Identifiable {
 
     var id: Int { rawValue }
 
-    var shortTitle: String {
+    func localizedShortTitle(_ lang: AppLanguage) -> String {
         switch self {
-        case .welcome: "1. 欢迎"
-        case .environment: "2. 运行环境"
-        case .ocrModels: "3. OCR 模型"
-        case .translationAndManga: "4. 翻译/漫画"
-        case .subtitleModels: "5. 视频字幕"
-        case .permissions: "6. 系统权限"
+        case .welcome: L10n.t("1. 欢迎", "1. Welcome", lang)
+        case .environment: L10n.t("2. 运行环境", "2. Runtime", lang)
+        case .ocrModels: L10n.t("3. OCR 模型", "3. OCR Models", lang)
+        case .translationAndManga: L10n.t("4. 翻译/漫画", "4. MT & Manga", lang)
+        case .subtitleModels: L10n.t("5. 视频字幕", "5. Subtitles", lang)
+        case .permissions: L10n.t("6. 系统权限", "6. Permissions", lang)
         }
     }
 
-    var headline: String {
+    func localizedHeadline(_ lang: AppLanguage) -> String {
         switch self {
-        case .welcome: "欢迎使用 LocalOCR"
-        case .environment: "一键配置本地 AI 运行环境"
-        case .ocrModels: "选择高精度文档 OCR 模型（可跳过）"
-        case .translationAndManga: "选择本地翻译与漫画视觉模型（可跳过）"
-        case .subtitleModels: "配置视频生成字幕引擎与模型（可跳过）"
-        case .permissions: "系统权限与更新持久化授权"
+        case .welcome: L10n.t("欢迎使用 LocalOCR", "Welcome to LocalOCR", lang)
+        case .environment: L10n.t("一键配置本地 AI 运行环境", "One-Click Local AI Runtime Setup", lang)
+        case .ocrModels: L10n.t("选择高精度文档 OCR 模型（可跳过）", "Select Document OCR Models (Optional)", lang)
+        case .translationAndManga: L10n.t("选择本地翻译与漫画视觉模型（可跳过）", "Select Local MT & Manga Models (Optional)", lang)
+        case .subtitleModels: L10n.t("配置视频生成字幕引擎与模型（可跳过）", "Setup Video Subtitle Engine & Models (Optional)", lang)
+        case .permissions: L10n.t("系统权限与更新持久化授权", "Permissions & Persistent Local Signing", lang)
         }
     }
 
-    var subtitle: String {
+    func localizedSubtitle(_ lang: AppLanguage) -> String {
         switch self {
-        case .welcome: "全能 Apple Silicon 本地文档识别、漫画原位精翻与双语字幕工作站，无需任何命令行操作。"
-        case .environment: "自动同步内置原生引擎并通过独立 uv 构建 Python + MLX 环境；若遇到网络波动将自动切换国内镜像并自愈修复。"
-        case .ocrModels: "内置 Apple Vision 已可秒识纯文本；如需识别复杂表格、公式或生成双层 PDF，建议下载默认推荐组合。"
-        case .translationAndManga: "内置 Google/Bing 免密钥翻译与自定义 API；下载本地精翻与 CoreML 漫画视觉模型后可完全离线精翻漫画面板。"
-        case .subtitleModels: "仅当您需要将视频/音频直接转录为双语字幕时才需安装此项；不需要可直接跳过。"
-        case .permissions: "授予「屏幕录制」权限即可全局快捷键截屏识别；启用本机持久化签名后，未来覆盖更新无需重复授权。"
+        case .welcome:
+            L10n.t(
+                "全能 Apple Silicon 本地文档识别、漫画原位精翻与双语字幕工作站，无需任何命令行操作。",
+                "All-in-one Apple Silicon document OCR, manga translation, and bilingual subtitle workstation — zero CLI required.",
+                lang
+            )
+        case .environment:
+            L10n.t(
+                "自动同步内置原生引擎并通过独立 uv 构建 Python + MLX 环境；若遇到网络波动将自动切换国内镜像并自愈修复。",
+                "Syncs bundled native tools and provisions an isolated Python + MLX environment via standalone uv with automatic self-healing.",
+                lang
+            )
+        case .ocrModels:
+            L10n.t(
+                "内置 Apple Vision 已可秒识纯文本；如需识别复杂表格、公式或生成双层 PDF，建议下载默认推荐组合。",
+                "Built-in Apple Vision handles plain text instantly; download the recommended VLM & layout models for tables, math, and PDFs.",
+                lang
+            )
+        case .translationAndManga:
+            L10n.t(
+                "内置 Google/Bing 免密钥翻译与自定义 API；下载本地精翻与 CoreML 漫画视觉模型后可完全离线精翻漫画面板。",
+                "Built-in Google/Bing & BYOK work immediately; download local MLX MT and CoreML manga models for 100% offline manga translation.",
+                lang
+            )
+        case .subtitleModels:
+            L10n.t(
+                "仅当您需要将视频/音频直接转录为双语字幕时才需安装此项；不需要可直接跳过。",
+                "Only needed if you transcribe video/audio into bilingual subtitles locally; skip otherwise.",
+                lang
+            )
+        case .permissions:
+            L10n.t(
+                "授予「屏幕录制」权限即可全局快捷键截屏识别；启用本机持久化签名后，未来覆盖更新无需重复授权。",
+                "Grant Screen Recording for hotkey screenshot OCR; enable persistent local signing so future updates retain permissions.",
+                lang
+            )
         }
     }
 
@@ -63,6 +93,9 @@ struct OnboardingView: View {
     @Bindable var uiState: UIInteractionState
     let onRefreshAll: () -> Void
     let onFinish: () -> Void
+
+    private var lang: AppLanguage { settings.appLanguage }
+    private func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
 
     private var currentStep: OnboardingStep {
         get { OnboardingStep(rawValue: uiState.onboardingStepRaw) ?? .welcome }
@@ -149,7 +182,7 @@ struct OnboardingView: View {
                         Image(systemName: isDone ? "checkmark.circle.fill" : (isSkipped ? "forward.fill" : "\(step.rawValue + 1).circle.fill"))
                             .font(.caption2)
                             .foregroundStyle(isDone ? Color.green : (isCurrent ? Color.accentColor : Color.secondary))
-                        Text(step.shortTitle)
+                        Text(step.localizedShortTitle(lang))
                             .font(.caption2.weight(isCurrent ? .bold : .medium))
                             .lineLimit(1)
                     }
@@ -197,9 +230,21 @@ struct OnboardingView: View {
                     .foregroundStyle(.white)
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text(currentStep.headline)
-                    .font(.title3.weight(.bold))
-                Text(currentStep.subtitle)
+                HStack {
+                    Text(currentStep.localizedHeadline(lang))
+                        .font(.title3.weight(.bold))
+                    Spacer()
+                    if currentStep == .welcome {
+                        Picker("", selection: $settings.appLanguage) {
+                            ForEach(AppLanguage.allCases) { item in
+                                Text(item.displayName).tag(item)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(width: 165)
+                    }
+                }
+                Text(currentStep.localizedSubtitle(lang))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -232,7 +277,7 @@ struct OnboardingView: View {
             HStack(spacing: 8) {
                 Image(systemName: "cpu.fill")
                     .foregroundStyle(.cyan)
-                Text("本机硬件：\(health.hardwareSummary.isEmpty ? EnvironmentSetupManager.readHardwareSummary() : health.hardwareSummary)")
+                Text("\(t("本机硬件", "Hardware")): \(uiState.hardwareProfile.summaryBadge(lang: lang))")
                     .font(.caption.weight(.medium))
             }
             .padding(10)
@@ -243,33 +288,33 @@ struct OnboardingView: View {
                 featureCard(
                     icon: "camera.viewfinder",
                     color: .cyan,
-                    title: "极速截图识字 + 即时翻译",
-                    detail: "内置 Apple Vision 毫秒级提取文字，弹窗侧边直接对照翻译，可一键将译文放入剪贴板。"
+                    title: t("极速截图识字 + 即时翻译", "Instant Capture OCR + Live Translation"),
+                    detail: t("内置 Apple Vision 毫秒级提取文字，弹窗侧边直接对照翻译，可一键将译文放入剪贴板。", "Built-in Apple Vision extracts text in ms with instant side-by-side translation and auto-copy.")
                 )
                 featureCard(
                     icon: "doc.richtext.fill",
                     color: .blue,
-                    title: "批量文档与双层可检索 PDF",
-                    detail: "复杂表格、数学公式自动路由至 MLX 视觉大模型，保留原画质导出透明文字层 PDF 与 Word。"
+                    title: t("批量文档与双层可检索 PDF", "Batch Docs & Dual-Layer PDFs"),
+                    detail: t("复杂表格、数学公式自动路由至 MLX 视觉大模型，保留原画质导出透明文字层 PDF 与 Word。", "Tables and math escalate to MLX VLMs while exporting lossless searchable PDF and Word files.")
                 )
                 featureCard(
                     icon: "paintpalette.fill",
                     color: .orange,
-                    title: "漫画原位精翻引擎 2.0",
-                    detail: "GPU/ANE 气泡实例分割 + LaMa 无损修补 + 竖排嵌字与拟声词旁注，输出高清 PDF / CBZ。"
+                    title: t("漫画原位精翻引擎 2.0", "Manga Translation Engine 2.0"),
+                    detail: t("GPU/ANE 气泡实例分割 + LaMa 无损修补 + 竖排嵌字与拟声词旁注，输出高清 PDF / CBZ。", "GPU/ANE bubble detection, CoreML LaMa inpainting, and vertical/side-note typesetting to PDF/CBZ.")
                 )
                 featureCard(
                     icon: "film.stack.fill",
                     color: .purple,
-                    title: "视频字幕与局域网共享",
-                    detail: "按需启用 Whisper 本地转录生成双语字幕，并支持手机/浏览器访问本机算力。"
+                    title: t("视频字幕与局域网共享", "Video Subtitles & LAN Workspace"),
+                    detail: t("按需启用 Whisper 本地转录生成双语字幕，并支持手机/浏览器访问本机算力。", "Optional local Whisper bilingual subtitle generation plus zero-login Wi-Fi web access.")
                 )
             }
 
             HStack(spacing: 8) {
                 Image(systemName: "sparkles")
                     .foregroundStyle(.yellow)
-                Text("接下来只需跟着向导点击几下：自动配置 AI 运行环境 → 按需挑选你要用的功能模型（可随时跳过）→ 授予录屏权限。")
+                Text(t("接下来只需跟着向导点击几下：自动配置 AI 运行环境 → 按需挑选你要用的功能模型（可随时跳过）→ 授予录屏权限。", "Follow the wizard: auto-setup AI runtime → pick optional models you need (skippable) → grant Screen Recording."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -302,17 +347,17 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 8) {
                 envStatusRow(
-                    title: "内置后端脚本与原生 Swift PDF/OCR 工具",
+                    title: t("内置后端脚本与原生 Swift PDF/OCR 工具", "Bundled Scripts & Native Swift PDF/OCR Tools"),
                     ok: health.runtimeSynced && health.helpersReady,
-                    detail: "vision-ocr (含原生 PDFKit 渲染) / searchable-pdf / translated-pdf"
+                    detail: "vision-ocr (PDFKit) / searchable-pdf / translated-pdf"
                 )
                 envStatusRow(
-                    title: "独立 Python 3.12 虚拟环境 (.venv)",
+                    title: t("独立 Python 3.12 虚拟环境 (.venv)", "Isolated Python 3.12 Virtual Env (.venv)"),
                     ok: health.pythonReady,
-                    detail: "通过轻量级 uv 自动部署，无需手动安装 Homebrew 或配置全局 Python"
+                    detail: t("通过轻量级 uv 自动部署，无需手动安装 Homebrew 或配置全局 Python", "Provisioned via standalone uv without touching system Python")
                 )
                 envStatusRow(
-                    title: "MLX GPU & CoreML 推理核心依赖",
+                    title: t("MLX GPU & CoreML 推理核心依赖", "MLX GPU & CoreML Core Dependencies"),
                     ok: health.mlxReady,
                     detail: "mlx · mlx-lm · mlx-vlm · onnxruntime · fastapi"
                 )
@@ -320,7 +365,7 @@ struct OnboardingView: View {
             .padding(12)
             .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-            Toggle("中国大陆网络优化（使用清华 PyPI 与国内下载镜像）", isOn: $settings.useHFMirror)
+            Toggle(t("中国大陆网络优化（使用清华 PyPI 与国内下载镜像）", "China Network Mirror (Tsinghua PyPI & hf-mirror)"), isOn: $settings.useHFMirror)
                 .font(.callout)
 
             HStack(spacing: 10) {
@@ -336,7 +381,9 @@ struct OnboardingView: View {
                     }
                 } label: {
                     Label(
-                        (health.pythonReady && health.mlxReady) ? "重新校验 / 修复环境" : "一键自动配置环境",
+                        (health.pythonReady && health.mlxReady)
+                            ? t("重新校验 / 修复环境", "Verify / Repair Runtime")
+                            : t("一键自动配置环境", "Auto-Setup Runtime"),
                         systemImage: (health.pythonReady && health.mlxReady) ? "arrow.clockwise.circle.fill" : "wand.and.stars"
                     )
                 }
@@ -344,7 +391,7 @@ struct OnboardingView: View {
                 .disabled(setupManager.isWorking)
 
                 if setupManager.isWorking {
-                    Button("取消") {
+                    Button(t("取消", "Cancel")) {
                         setupManager.cancel()
                     }
                     .buttonStyle(.glass)
@@ -352,7 +399,7 @@ struct OnboardingView: View {
 
                 Spacer()
 
-                Button(uiState.onboardingShowSetupLogs ? "收起详细日志" : "查看实时日志") {
+                Button(uiState.onboardingShowSetupLogs ? t("收起详细日志", "Hide Logs") : t("查看实时日志", "View Logs")) {
                     uiState.onboardingShowSetupLogs.toggle()
                 }
                 .buttonStyle(.glass)
@@ -398,7 +445,7 @@ struct OnboardingView: View {
                                 refreshHealth()
                             }
                         } label: {
-                            Label("一键自动诊断修复并重试", systemImage: "wrench.and.screwdriver.fill")
+                            Label(t("一键自动诊断修复并重试", "Auto-Diagnose & Retry"), systemImage: "wrench.and.screwdriver.fill")
                         }
                         .buttonStyle(.glassProminent)
                         .disabled(setupManager.isWorking)
@@ -436,7 +483,7 @@ struct OnboardingView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            Text(ok ? "就绪" : "待配置")
+            Text(ok ? t("就绪", "Ready") : t("待配置", "Pending"))
                 .font(.caption.weight(.medium))
                 .foregroundStyle(ok ? Color.green : Color.secondary)
         }
@@ -448,14 +495,14 @@ struct OnboardingView: View {
                 selectableModelRow(item, selection: $uiState.selectedOnboardingRepos)
             }
 
-            Toggle("使用国内镜像加速下载 (hf-mirror.com)", isOn: $settings.useHFMirror)
+            Toggle(t("使用国内镜像加速下载 (hf-mirror.com)", "Use China Mirror (hf-mirror.com)"), isOn: $settings.useHFMirror)
                 .font(.callout)
 
             downloadProgressBox
 
             HStack {
                 if downloadManager.isDownloading {
-                    Button("取消下载") { downloadManager.cancel() }
+                    Button(t("取消下载", "Cancel")) { downloadManager.cancel() }
                         .buttonStyle(.glass)
                 } else if !missingSelectedOCRRepos.isEmpty {
                     Button {
@@ -468,13 +515,13 @@ struct OnboardingView: View {
                             refreshHealth()
                         }
                     } label: {
-                        Label("下载所选 OCR 模型 (\(missingSelectedOCRRepos.count))", systemImage: "arrow.down.circle.fill")
+                        Label(t("下载所选 OCR 模型 (\(missingSelectedOCRRepos.count))", "Download Selected OCR Models (\(missingSelectedOCRRepos.count))"), systemImage: "arrow.down.circle.fill")
                     }
                     .buttonStyle(.glassProminent)
                     .disabled(!health.pythonReady)
                 }
                 if !health.pythonReady && !missingSelectedOCRRepos.isEmpty {
-                    Text("提示：请先在上一步完成 Python 环境配置")
+                    Text(t("提示：请先在上一步完成 Python 环境配置", "Tip: Complete the Python runtime setup step first"))
                         .font(.caption2)
                         .foregroundStyle(.orange)
                 }
@@ -487,7 +534,7 @@ struct OnboardingView: View {
             HStack(spacing: 8) {
                 Image(systemName: "info.circle.fill")
                     .foregroundStyle(.cyan)
-                Text("Google / Bing 免密钥在线翻译及自定义 API 无需下载模型即可直接启用；勾选下方推荐项可解锁完全离线精翻与漫画无损去字。")
+                Text(t("Google / Bing 免密钥在线翻译及自定义 API 无需下载模型即可直接启用；勾选下方推荐项可解锁完全离线精翻与漫画无损去字。", "Google/Bing & BYOK work without weights; check items below for offline local MT & CoreML manga inpainting."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -499,14 +546,14 @@ struct OnboardingView: View {
                 selectableModelRow(item, selection: $uiState.selectedTranslationAndMangaRepos)
             }
 
-            Toggle("使用国内镜像加速下载 (hf-mirror.com)", isOn: $settings.useHFMirror)
+            Toggle(t("使用国内镜像加速下载 (hf-mirror.com)", "Use China Mirror (hf-mirror.com)"), isOn: $settings.useHFMirror)
                 .font(.callout)
 
             downloadProgressBox
 
             HStack {
                 if downloadManager.isDownloading {
-                    Button("取消下载") { downloadManager.cancel() }
+                    Button(t("取消下载", "Cancel")) { downloadManager.cancel() }
                         .buttonStyle(.glass)
                 } else if !missingSelectedTranslationMangaRepos.isEmpty {
                     Button {
@@ -519,7 +566,7 @@ struct OnboardingView: View {
                             refreshHealth()
                         }
                     } label: {
-                        Label("下载所选翻译/漫画模型 (\(missingSelectedTranslationMangaRepos.count))", systemImage: "arrow.down.circle.fill")
+                        Label(t("下载所选翻译/漫画模型 (\(missingSelectedTranslationMangaRepos.count))", "Download Selected MT/Manga Models (\(missingSelectedTranslationMangaRepos.count))"), systemImage: "arrow.down.circle.fill")
                     }
                     .buttonStyle(.glassProminent)
                     .disabled(!health.pythonReady)
@@ -532,25 +579,25 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 8) {
                 envStatusRow(
-                    title: "FFmpeg 音轨提取工具",
+                    title: t("FFmpeg 音轨提取工具", "FFmpeg Audio Extractor"),
                     ok: health.ffmpegReady,
-                    detail: "用于从 MP4/MOV/MKV 视频中高速抽取 16kHz 音频流"
+                    detail: t("用于从 MP4/MOV/MKV 视频中高速抽取 16kHz 音频流", "Extracts 16kHz audio tracks from MP4/MOV/MKV videos")
                 )
                 envStatusRow(
-                    title: "whisper-cli 本地推理引擎",
+                    title: t("whisper-cli 本地推理引擎", "whisper-cli Local Inference Engine"),
                     ok: health.whisperReady,
-                    detail: "支持 Metal GPU + Apple Neural Engine 协同加速"
+                    detail: t("支持 Metal GPU + Apple Neural Engine 协同加速", "Metal GPU + Apple Neural Engine accelerated")
                 )
                 envStatusRow(
-                    title: "Whisper large-v3-turbo-q5_0 模型 (~547 MB)",
+                    title: t("Whisper large-v3-turbo-q5_0 模型 (~547 MB)", "Whisper large-v3-turbo-q5_0 (~547 MB)"),
                     ok: health.whisperModelReady,
-                    detail: "含 CoreML ANE 编码器加速包，支持中英日等多语种精准时间轴"
+                    detail: t("含 CoreML ANE 编码器加速包，支持中英日等多语种精准时间轴", "Includes CoreML ANE encoder for accurate multilingual timestamps")
                 )
             }
             .padding(12)
             .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-            Toggle("使用国内镜像加速下载 Whisper 模型 (hf-mirror.com)", isOn: $settings.useHFMirror)
+            Toggle(t("使用国内镜像加速下载 Whisper 模型 (hf-mirror.com)", "Use China Mirror for Whisper (hf-mirror.com)"), isOn: $settings.useHFMirror)
                 .font(.callout)
 
             HStack(spacing: 10) {
@@ -565,15 +612,15 @@ struct OnboardingView: View {
                 } label: {
                     Label(
                         (health.ffmpegReady && health.whisperReady && health.whisperModelReady)
-                            ? "字幕组件已全部就绪 ✓"
-                            : "一键安装字幕引擎与模型",
+                            ? t("字幕组件已全部就绪 ✓", "Subtitle Stack Ready ✓")
+                            : t("一键安装字幕引擎与模型", "Install Subtitle Engine & Models"),
                         systemImage: "arrow.down.circle.fill"
                     )
                 }
                 .buttonStyle(.glassProminent)
                 .disabled(setupManager.isConfiguringSubtitle)
 
-                Text("若首次需自动安装 Homebrew，系统会弹窗请求输入一次 Mac 登录密码。")
+                Text(t("若首次需自动安装 Homebrew，系统会弹窗请求输入一次 Mac 登录密码。", "May prompt once for your macOS password if Homebrew needs installing."))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -608,9 +655,11 @@ struct OnboardingView: View {
                         .font(.system(size: 20))
                         .foregroundStyle(health.screenRecordingGranted ? Color.green : Color.orange)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("屏幕录制权限（必需 · 用于截图识字与实时翻译）")
+                        Text(t("屏幕录制权限（必需 · 用于截图识字与实时翻译）", "Screen Recording Permission (Required for Capture OCR)"))
                             .font(.callout.weight(.semibold))
-                        Text(health.screenRecordingGranted ? "已授权，随时可使用全局快捷键截图识别。" : "尚未授权。点击「立即申请」或在「系统设置 → 隐私与安全性 → 录屏与系统录音」开启 LocalOCR。")
+                        Text(health.screenRecordingGranted
+                            ? t("已授权，随时可使用全局快捷键截图识别。", "Granted. Ready for hotkey screenshot OCR.")
+                            : t("尚未授权。点击「立即申请」或在「系统设置 → 隐私与安全性 → 录屏与系统录音」开启 LocalOCR。", "Not granted yet. Click Request or enable LocalOCR in System Settings → Privacy & Security → Screen Recording."))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -618,18 +667,18 @@ struct OnboardingView: View {
                     Spacer()
                     if !health.screenRecordingGranted {
                         HStack(spacing: 6) {
-                            Button("立即申请") {
+                            Button(t("立即申请", "Request")) {
                                 _ = EnvironmentSetupManager.requestScreenRecordingAccess()
                                 refreshHealth()
                             }
                             .buttonStyle(.glassProminent)
-                            Button("打开系统设置") {
+                            Button(t("打开系统设置", "Open Settings")) {
                                 EnvironmentSetupManager.openScreenRecordingSettings()
                             }
                             .buttonStyle(.glass)
                         }
                     } else {
-                        Text("已授权")
+                        Text(t("已授权", "Granted"))
                             .font(.caption.weight(.bold))
                             .foregroundStyle(.green)
                     }
@@ -642,20 +691,20 @@ struct OnboardingView: View {
                         .font(.system(size: 18))
                         .foregroundStyle(health.accessibilityGranted ? Color.green : Color.secondary)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("辅助功能权限（可选 · 增强部分窗口快捷键响应）")
+                        Text(t("辅助功能权限（可选 · 增强部分窗口快捷键响应）", "Accessibility Permission (Optional · Hotkey Reliability)"))
                             .font(.callout.weight(.semibold))
-                        Text(health.accessibilityGranted ? "已启用" : "非强制，按需开启。")
+                        Text(health.accessibilityGranted ? t("已启用", "Enabled") : t("非强制，按需开启。", "Optional."))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
                     if !health.accessibilityGranted {
-                        Button("前往设置") {
+                        Button(t("前往设置", "Open Settings")) {
                             EnvironmentSetupManager.openAccessibilitySettings()
                         }
                         .buttonStyle(.glass)
                     } else {
-                        Text("已启用")
+                        Text(t("已启用", "Enabled"))
                             .font(.caption.weight(.bold))
                             .foregroundStyle(.green)
                     }
@@ -668,15 +717,15 @@ struct OnboardingView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "signature")
                         .foregroundStyle(.cyan)
-                    Text("更新不掉权限：启用本机持久化签名")
+                    Text(t("更新不掉权限：启用本机持久化签名", "Keep Permissions Across Updates: Local Persistent Signing"))
                         .font(.callout.weight(.semibold))
                     Spacer()
-                    Button("刷新权限状态") {
+                    Button(t("刷新权限状态", "Refresh")) {
                         refreshHealth()
                     }
                     .buttonStyle(.glass)
                 }
-                Text("开源免费版未购买付费 Apple 开发者公证证书，macOS TCC 依赖应用签名证书识别身份。点击下方按钮会在您本机钥匙串生成持久自签证书并重签应用；若应用放在「应用程序」目录，弹窗时输入一次 Mac 密码即可。完成后今后本地构建或同证书更新将尽量保留录屏权限。")
+                Text(t("开源免费版未购买付费 Apple 开发者公证证书，macOS TCC 依赖应用签名证书识别身份。点击下方按钮会在您本机钥匙串生成持久自签证书并重签应用；若应用放在「应用程序」目录，弹窗时输入一次 Mac 密码即可。完成后今后同证书更新将尽量保留录屏权限。", "Free open-source releases use ad-hoc signing. Clicking below generates a persistent self-signed certificate in your Keychain and re-signs the app so macOS TCC preserves permissions across updates."))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -687,7 +736,7 @@ struct OnboardingView: View {
                             refreshHealth()
                         }
                     } label: {
-                        Label("启用本机持久化签名", systemImage: "checkmark.shield.fill")
+                        Label(t("启用本机持久化签名", "Apply Persistent Local Signature"), systemImage: "checkmark.shield.fill")
                     }
                     .buttonStyle(.glass)
                     .disabled(setupManager.isSigningApp)
@@ -726,17 +775,17 @@ struct OnboardingView: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(item.displayName)
+                        Text(item.localizedName(lang))
                             .font(.callout.weight(.semibold))
                         if item.isRecommendedDefault {
-                            Text("推荐")
+                            Text(t("推荐", "Recommended"))
                                 .font(.caption2.weight(.semibold))
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 1)
                                 .background(.tint.opacity(0.18), in: Capsule())
                         }
                     }
-                    Text(item.description)
+                    Text(item.localizedDescription(lang))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
@@ -744,7 +793,7 @@ struct OnboardingView: View {
 
                 Spacer()
 
-                Text(isInstalled ? "已安装" : item.sizeDescription)
+                Text(isInstalled ? t("已安装", "Installed") : item.sizeDescription)
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(isInstalled ? Color.green : Color.secondary)
             }
@@ -788,7 +837,7 @@ struct OnboardingView: View {
                         refreshHealth()
                     }
                 } label: {
-                    Label("上一步", systemImage: "chevron.left")
+                    Label(t("上一步", "Back"), systemImage: "chevron.left")
                 }
                 .buttonStyle(.glass)
                 .disabled(downloadManager.isDownloading || setupManager.isWorking || setupManager.isConfiguringSubtitle)
@@ -797,7 +846,7 @@ struct OnboardingView: View {
             Spacer()
 
             if currentStep == .environment || currentStep == .ocrModels || currentStep == .translationAndManga || currentStep == .subtitleModels {
-                Button("跳过此步") {
+                Button(t("跳过此步", "Skip")) {
                     uiState.skippedOnboardingStepsRaw.insert(currentStep.rawValue)
                     if let next = OnboardingStep(rawValue: currentStep.rawValue + 1) {
                         setStep(next)
@@ -813,7 +862,7 @@ struct OnboardingView: View {
                     settings.hasCompletedOnboarding = true
                     onFinish()
                 } label: {
-                    Label("完成并开始使用 LocalOCR", systemImage: "checkmark.circle.fill")
+                    Label(t("完成并开始使用 LocalOCR", "Finish & Launch LocalOCR"), systemImage: "checkmark.circle.fill")
                 }
                 .buttonStyle(.glassProminent)
             } else {
@@ -823,7 +872,10 @@ struct OnboardingView: View {
                         refreshHealth()
                     }
                 } label: {
-                    Label(currentStep == .welcome ? "开始配置" : "下一步", systemImage: "chevron.right")
+                    Label(
+                        currentStep == .welcome ? t("开始配置", "Get Started") : t("下一步", "Next"),
+                        systemImage: "chevron.right"
+                    )
                 }
                 .buttonStyle(.glassProminent)
                 .disabled(downloadManager.isDownloading || setupManager.isWorking || setupManager.isConfiguringSubtitle)

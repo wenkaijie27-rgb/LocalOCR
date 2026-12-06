@@ -20,6 +20,9 @@ struct StatusPopoverView: View {
     let onDroppedURLs: ([URL]) -> Void
     let onLayoutModeChanged: () -> Void
 
+    private var lang: AppLanguage { settings.appLanguage }
+    private func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
+
     private var isDropTargeted: Bool { uiState.popoverDropTargeted }
 
     private var shouldShowSplitTranslation: Bool {
@@ -44,7 +47,7 @@ struct StatusPopoverView: View {
                         Image(systemName: "text.viewfinder")
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(.white)
-                        Text("截屏识别")
+                        Text(t("截屏识别", "Capture OCR"))
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(.white)
                     }
@@ -66,9 +69,9 @@ struct StatusPopoverView: View {
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(.tint)
                             VStack(alignment: .leading, spacing: 1) {
-                                Text("批量 OCR / 翻译 PDF…")
+                                Text(t("批量 OCR / 翻译 PDF…", "Batch OCR / PDF…"))
                                     .font(.system(size: 12.5, weight: .semibold))
-                                Text("PDF / 图片 / 文件夹")
+                                Text(t("PDF / 图片 / 文件夹", "PDF / Image / Folder"))
                                     .font(.system(size: 10.5))
                                     .foregroundStyle(.secondary)
                             }
@@ -91,9 +94,9 @@ struct StatusPopoverView: View {
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(.tint)
                             VStack(alignment: .leading, spacing: 1) {
-                                Text("视频生成字幕…")
+                                Text(t("视频生成字幕…", "Video Subtitles…"))
                                     .font(.system(size: 12.5, weight: .semibold))
-                                Text("拖入音视频或 .srt / .ass 字幕")
+                                Text(t("拖入音视频或 .srt / .ass 字幕", "Media or .srt / .ass files"))
                                     .font(.system(size: 10.5))
                                     .foregroundStyle(.secondary)
                             }
@@ -156,13 +159,13 @@ struct StatusPopoverView: View {
                 Circle()
                     .fill(mlxDotColor)
                     .frame(width: 7, height: 7)
-                Text("MLX \(mlxManager.status.displayText)")
+                Text("MLX \(mlxManager.status.localizedDisplayText(lang))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if mlxManager.status.isWarm {
                     HoverGlassPillButton(
                         id: "popover-unload",
-                        title: "释放",
+                        title: t("释放", "Unload"),
                         copiedTitle: nil,
                         uiState: uiState,
                         compact: true
@@ -188,7 +191,7 @@ struct StatusPopoverView: View {
                 HStack(spacing: 4) {
                     Image(systemName: settings.autoTranslateScreenshot ? "checkmark.circle.fill" : "circle")
                         .foregroundStyle(settings.autoTranslateScreenshot ? Color.accentColor : Color.secondary)
-                    Text("截图翻译")
+                    Text(t("截图翻译", "Translate"))
                         .font(.caption.weight(.medium))
                 }
                 .padding(.horizontal, 8)
@@ -219,7 +222,7 @@ struct StatusPopoverView: View {
                 HStack(spacing: 4) {
                     Image(systemName: settings.copyTranslationToClipboard ? "checkmark.square.fill" : "square")
                         .foregroundStyle(settings.copyTranslationToClipboard ? Color.green : Color.secondary)
-                    Text("剪贴板写译文")
+                    Text(t("剪贴板写译文", "Copy Trans"))
                         .font(.caption.weight(.medium))
                         .foregroundStyle(settings.copyTranslationToClipboard ? Color.green : Color.secondary)
                 }
@@ -231,7 +234,7 @@ struct StatusPopoverView: View {
                 )
             }
             .buttonStyle(.plain)
-            .help("开启后截屏完成自动将翻译结果（而非原文）写入剪贴板")
+            .help(t("开启后截屏完成自动将翻译结果（而非原文）写入剪贴板", "Automatically copy translated text instead of original OCR text"))
 
             if settings.translationPersona != .general {
                 Text(settings.translationPersona.shortBadge)
@@ -266,7 +269,7 @@ struct StatusPopoverView: View {
             // Left: OCR Original
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 4) {
-                    Text("OCR 原文")
+                    Text(t("OCR 原文", "OCR Source"))
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.secondary)
                     Text(item.engineLabel)
@@ -275,7 +278,7 @@ struct StatusPopoverView: View {
                         .padding(.vertical, 1.5)
                         .background(.tint.opacity(0.16), in: Capsule())
                     if item.isVerticalJapanese {
-                        Text("竖排")
+                        Text(t("竖排", "Vertical"))
                             .font(.system(size: 9.5, weight: .bold))
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1.5)
@@ -297,7 +300,8 @@ struct StatusPopoverView: View {
                     if item.mlxMarkdown != nil {
                         HoverGlassPillButton(
                             id: "popover-copy-md",
-                            title: "复制 MD",
+                            title: t("复制 MD", "Copy MD"),
+                            copiedTitle: t("✓ 已复制", "✓ Copied"),
                             systemImage: "doc.richtext",
                             uiState: uiState,
                             compact: true
@@ -307,7 +311,8 @@ struct StatusPopoverView: View {
                     }
                     HoverGlassPillButton(
                         id: "popover-copy-txt",
-                        title: "复制原文",
+                        title: t("复制原文", "Copy"),
+                        copiedTitle: t("✓ 已复制", "✓ Copied"),
                         systemImage: "doc.on.clipboard",
                         uiState: uiState,
                         compact: true
@@ -335,7 +340,7 @@ struct StatusPopoverView: View {
             // Right: Translation Pane
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 4) {
-                    Text("翻译结果")
+                    Text(t("翻译结果", "Translation"))
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.secondary)
                     if let eng = item.translationEngineLabel {
@@ -355,7 +360,7 @@ struct StatusPopoverView: View {
                     if item.isTranslating {
                         HStack(spacing: 6) {
                             ProgressView().controlSize(.small)
-                            Text("正在使用 \(settings.translationEngine.shortLabel) 翻译…")
+                            Text(t("正在使用 \(settings.translationEngine.localizedShortLabel(lang)) 翻译…", "Translating via \(settings.translationEngine.localizedShortLabel(lang))…"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -367,7 +372,7 @@ struct StatusPopoverView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .textSelection(.enabled)
                     } else {
-                        Text("点击下方“立即翻译”获取译文")
+                        Text(t("点击下方“立即翻译”获取译文", "Click \"Translate\" below"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, minHeight: 120, alignment: .center)
@@ -378,7 +383,8 @@ struct StatusPopoverView: View {
                 HStack(spacing: 5) {
                     HoverGlassPillButton(
                         id: "popover-copy-tr",
-                        title: "复制译文",
+                        title: t("复制译文", "Copy Trans"),
+                        copiedTitle: t("✓ 已复制", "✓ Copied"),
                         systemImage: "doc.on.clipboard.fill",
                         uiState: uiState,
                         compact: true
@@ -389,7 +395,7 @@ struct StatusPopoverView: View {
 
                     HoverGlassPillButton(
                         id: "popover-retranslate",
-                        title: item.translatedText == nil ? "立即翻译" : "重翻",
+                        title: item.translatedText == nil ? t("立即翻译", "Translate") : t("重翻", "Retry"),
                         copiedTitle: nil,
                         systemImage: "arrow.triangle.2.circlepath",
                         uiState: uiState,
@@ -413,7 +419,7 @@ struct StatusPopoverView: View {
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
                     .background(.tint.opacity(0.16), in: Capsule())
-                Text(item.activeFormat.displayName)
+                Text(item.activeFormat.localizedDisplayName(lang))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -435,7 +441,8 @@ struct StatusPopoverView: View {
                 if item.mlxMarkdown != nil {
                     HoverGlassPillButton(
                         id: "popover-copy-md",
-                        title: "复制 Markdown",
+                        title: t("复制 Markdown", "Copy Markdown"),
+                        copiedTitle: t("✓ 已复制", "✓ Copied"),
                         systemImage: "doc.richtext",
                         uiState: uiState,
                         compact: true
@@ -446,7 +453,8 @@ struct StatusPopoverView: View {
 
                 HoverGlassPillButton(
                     id: "popover-copy-txt",
-                    title: "复制纯文本",
+                    title: t("复制纯文本", "Copy Text"),
+                    copiedTitle: t("✓ 已复制", "✓ Copied"),
                     systemImage: "doc.on.clipboard",
                     uiState: uiState,
                     compact: true
@@ -456,7 +464,7 @@ struct StatusPopoverView: View {
 
                 HoverGlassPillButton(
                     id: "popover-translate-now",
-                    title: "翻译",
+                    title: t("翻译", "Translate"),
                     copiedTitle: nil,
                     systemImage: "character.bubble",
                     uiState: uiState,
@@ -476,7 +484,9 @@ struct StatusPopoverView: View {
             Image(systemName: isDropTargeted ? "arrow.down.doc.fill" : "doc.viewfinder")
                 .font(.title3)
                 .foregroundStyle(isDropTargeted ? Color.accentColor : Color.secondary)
-            Text(isDropTargeted ? "松开立即开始 OCR / 翻译或生成字幕" : "拖入 PDF / 漫画 / 图片 / 视频即可自动识别或生成字幕")
+            Text(isDropTargeted
+                ? t("松开立即开始 OCR / 翻译或生成字幕", "Release to start OCR / translation / subtitles")
+                : t("拖入 PDF / 漫画 / 图片 / 视频即可自动识别或生成字幕", "Drop PDF, manga, image, or video to start"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -489,7 +499,7 @@ struct StatusPopoverView: View {
         HStack(spacing: 5) {
             HoverGlassPillButton(
                 id: "popover-open-window",
-                title: "主窗",
+                title: t("主窗", "Main"),
                 copiedTitle: nil,
                 systemImage: "macwindow",
                 uiState: uiState,
@@ -498,7 +508,7 @@ struct StatusPopoverView: View {
             )
             HoverGlassPillButton(
                 id: "popover-open-batch",
-                title: "批量",
+                title: t("批量", "Batch"),
                 copiedTitle: nil,
                 systemImage: "square.stack",
                 uiState: uiState,
@@ -507,7 +517,7 @@ struct StatusPopoverView: View {
             )
             HoverGlassPillButton(
                 id: "popover-open-subtitle",
-                title: "字幕",
+                title: t("字幕", "Subtitles"),
                 copiedTitle: nil,
                 systemImage: "captions.bubble",
                 uiState: uiState,
@@ -516,7 +526,7 @@ struct StatusPopoverView: View {
             )
             HoverGlassPillButton(
                 id: "popover-open-settings",
-                title: "设置",
+                title: t("设置", "Settings"),
                 copiedTitle: nil,
                 systemImage: "gearshape",
                 uiState: uiState,
@@ -538,7 +548,7 @@ struct StatusPopoverView: View {
             Spacer(minLength: 2)
             HoverGlassPillButton(
                 id: "popover-quit",
-                title: "退出",
+                title: t("退出", "Quit"),
                 copiedTitle: nil,
                 uiState: uiState,
                 compact: true
@@ -587,16 +597,22 @@ struct StatusPopoverView: View {
             return "\(sub.stage) · \(sub.currentFile) (\(sub.overallPercent)%)"
         }
         if case .completed(let completed, let total, let elapsed, let summary) = subtitleManager.jobState {
-            return String(format: "字幕生成完成 (%d/%d, %.1fs) · 已存至 %@", completed, total, elapsed, summary)
+            return L10n.isEnglish(lang)
+                ? String(format: "Subtitles done (%d/%d, %.1fs) · Saved to %@", completed, total, elapsed, summary)
+                : String(format: "字幕生成完成 (%d/%d, %.1fs) · 已存至 %@", completed, total, elapsed, summary)
         }
 
         switch batchManager.jobState {
         case .starting:
-            return "正在准备批量 OCR 任务…"
+            return t("正在准备批量 OCR 任务…", "Preparing batch OCR job…")
         case .running(let p):
-            return "\(p.stage) · \(p.currentFile) (\(p.currentPage)/\(p.totalPages) 页 · \(p.overallPercent)%)"
+            return L10n.isEnglish(lang)
+                ? "\(p.stage) · \(p.currentFile) (p.\(p.currentPage)/\(p.totalPages) · \(p.overallPercent)%)"
+                : "\(p.stage) · \(p.currentFile) (\(p.currentPage)/\(p.totalPages) 页 · \(p.overallPercent)%)"
         case .completed(let completed, let total, let elapsed, _, _, let outputSummary):
-            return String(format: "批量识别完成 (%d/%d, %.1fs) · 已存至 %@", completed, total, elapsed, outputSummary)
+            return L10n.isEnglish(lang)
+                ? String(format: "Batch completed (%d/%d, %.1fs) · Saved to %@", completed, total, elapsed, outputSummary)
+                : String(format: "批量识别完成 (%d/%d, %.1fs) · 已存至 %@", completed, total, elapsed, outputSummary)
         default:
             break
         }
@@ -604,26 +620,34 @@ struct StatusPopoverView: View {
         switch coordinator.status {
         case .idle:
             return settings.copyTranslationToClipboard
-                ? "就绪 · 截屏后自动翻译并写入译文到剪贴板"
-                : "就绪 · 截屏识别 / 翻译 / 批量 PDF 或拖入视频生成字幕"
+                ? t("就绪 · 截屏后自动翻译并写入译文到剪贴板", "Ready · Captures auto-translate & copy translated text")
+                : t("就绪 · 截屏识别 / 翻译 / 批量 PDF 或拖入视频生成字幕", "Ready · Capture, translate, batch PDF/manga, or drop video")
         case .capturing:
-            return "正在框选屏幕区域…"
+            return t("正在框选屏幕区域…", "Selecting screen region…")
         case .analyzingVision:
-            return "Apple Vision 极速识别中…"
+            return t("Apple Vision 极速识别中…", "Recognizing with Apple Vision…")
         case .visionCopiedRefiningMLX(_, let reasons):
-            return "已先复制快速文本 · MLX 精识别中（\(reasons.joined(separator: "、"))）"
+            return L10n.isEnglish(lang)
+                ? "Copied quick text · Refining via MLX (\(reasons.joined(separator: ", ")))"
+                : "已先复制快速文本 · MLX 精识别中（\(reasons.joined(separator: "、"))）"
         case .completedVision(let ms, let chars, _):
-            return "已复制纯文本 · Vision · \(chars) 字 · \(ms) ms"
+            return L10n.isEnglish(lang)
+                ? "Copied plain text · Vision · \(chars) chars · \(ms) ms"
+                : "已复制纯文本 · Vision · \(chars) 字 · \(ms) ms"
         case .completedMLX(let sec, let chars, let isMD, let overwritten, _):
-            let fmt = isMD ? "Markdown" : "纯文本"
+            let fmt = isMD ? "Markdown" : t("纯文本", "Plain Text")
+            if L10n.isEnglish(lang) {
+                let action = overwritten ? "Updated clipboard" : "Generated \(fmt)"
+                return "\(action) · MLX · \(chars) chars · \(String(format: "%.2fs", sec))"
+            }
             let action = overwritten ? "已覆盖剪贴板" : "已生成 \(fmt)"
             return "\(action) · MLX · \(chars) 字 · \(String(format: "%.2fs", sec))"
         case .fallbackVision(let reason, _):
-            return "MLX 不可用（\(reason)），保留 Vision 文本"
+            return t("MLX 不可用（\(reason)），保留 Vision 文本", "MLX unavailable (\(reason)), kept Vision text")
         case .emptyCapture:
-            return "未检测到可识别文字"
+            return t("未检测到可识别文字", "No text detected")
         case .error(let msg):
-            return "错误: \(msg)"
+            return "\(t("错误", "Error")): \(msg)"
         }
     }
 

@@ -17,6 +17,15 @@ public enum SubtitleExportFormat: String, CaseIterable, Codable, Hashable, Senda
         }
     }
 
+    public func localizedDisplayName(_ lang: AppLanguage) -> String {
+        switch self {
+        case .srt: L10n.t("SRT 字幕 (.srt)", "SRT Subtitles (.srt)", lang)
+        case .ass: L10n.t("ASS 双语样式 (.ass)", "ASS Styled Bilingual (.ass)", lang)
+        case .vtt: "WebVTT (.vtt)"
+        case .txt: L10n.t("纯文本 (.txt)", "Plain Text (.txt)", lang)
+        }
+    }
+
     public var cliFlag: String? {
         switch self {
         case .srt: "-osrt"
@@ -40,6 +49,16 @@ public enum SubtitleLanguage: String, CaseIterable, Codable, Hashable, Sendable,
         switch self {
         case .zh: "中文 (zh)"
         case .auto: "自动检测 (auto)"
+        case .en: "English (en)"
+        case .ja: "日本語 (ja)"
+        case .ko: "한국어 (ko)"
+        }
+    }
+
+    public func localizedDisplayName(_ lang: AppLanguage) -> String {
+        switch self {
+        case .zh: L10n.t("中文 (zh)", "Chinese (zh)", lang)
+        case .auto: L10n.t("自动检测 (auto)", "Auto Detect (auto)", lang)
         case .en: "English (en)"
         case .ja: "日本語 (ja)"
         case .ko: "한국어 (ko)"

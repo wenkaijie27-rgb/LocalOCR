@@ -250,6 +250,7 @@ public final class SubtitleManager {
         )
         let trService = self.translationService
         let mlxMgr = self.mlxManager
+        let cpuOnly = (settings.computeDeviceMode == .cpuOnly)
 
         var completedCount = 0
         var lastOutputDirSummary = "原视频所在目录"
@@ -355,6 +356,7 @@ public final class SubtitleManager {
                         formats: effectiveFormats,
                         prompt: prompt,
                         threads: pCores,
+                        cpuOnly: cpuOnly,
                         preloadedWavTask: preloadedWavTask,
                         box: box,
                         onStageProgress: { [weak self] pct, stage in
@@ -496,6 +498,7 @@ public final class SubtitleManager {
         formats: [SubtitleExportFormat],
         prompt: String,
         threads: Int,
+        cpuOnly: Bool,
         preloadedWavTask: Task<URL, Error>?,
         box: ActiveProcessBox,
         onStageProgress: @escaping @Sendable (Int, String) -> Void
@@ -547,7 +550,7 @@ public final class SubtitleManager {
             effectiveStem = name.hasSuffix(suffix) ? String(name.dropLast(suffix.count)) : rawStem
         }
         let outPrefix = outDirURL.appendingPathComponent(effectiveStem).path
-        onStageProgress(10, "CoreML 加速语音识别中")
+        onStageProgress(10, cpuOnly ? "CPU 软解语音识别中" : "CoreML 加速语音识别中")
 
         try await runWhisperCLI(
             whisperBin: whisperBin,
@@ -557,6 +560,7 @@ public final class SubtitleManager {
             outPrefix: outPrefix,
             prompt: prompt,
             threads: threads,
+            cpuOnly: cpuOnly,
             wavPath: wavPath,
             box: box,
             onWhisperPercent: { pct in
@@ -605,7 +609,7 @@ public final class SubtitleManager {
         outputWavPath: String,
         box: ActiveProcessBox
     ) async throws {
-        try await Task.detached(priority: .userInitiated) {
+        try await Task.detached(priority: .utility) {
             let proc = Process()
             proc.executableURL = URL(fileURLWithPath: ffmpegBin)
             proc.arguments = [
@@ -637,6 +641,7 @@ public final class SubtitleManager {
         outPrefix: String,
         prompt: String,
         threads: Int,
+        cpuOnly: Bool,
         wavPath: String,
         box: ActiveProcessBox,
         onWhisperPercent: @escaping @Sendable (Int) -> Void
@@ -650,6 +655,9 @@ public final class SubtitleManager {
             "-pp",
             "-of", outPrefix,
         ]
+        if cpuOnly {
+            args.append("-ng")
+        }
         for fmt in formats {
             if let flag = fmt.cliFlag {
                 args.append(flag)

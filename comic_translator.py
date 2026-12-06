@@ -39,7 +39,7 @@ _VALID_OCR_CHAR_RE = re.compile(r"[A-Za-z0-9\u4E00-\u9FFF\u3400-\u4DBF\u3040-\u3
 _VISION_BIN = BASE_DIR / "bin" / "vision-ocr"
 
 _DETECTOR_LOCK = threading.Lock()
-_DETECTOR_CACHE: dict[str, "ComicBubbleDetector"] = {}
+_DETECTOR_CACHE: dict[tuple[str, str], "ComicBubbleDetector"] = {}
 
 
 def _natural_sort_key(name: str) -> List[Any]:
@@ -109,17 +109,18 @@ def get_comic_vision_status(models_dir: Optional[Path] = None) -> dict:
 
 
 class ComicBubbleDetector:
-    """RT-DETRv2 comic bubble & floating text detector running on ONNX Runtime + CoreML GPU/NPU."""
+    """RT-DETRv2 comic bubble & floating text detector running on ONNX Runtime + CoreML GPU/NPU (or CPU)."""
 
-    def __init__(self, onnx_path: Path):
+    def __init__(self, onnx_path: Path, compute_device: str = "auto"):
         import onnxruntime as ort
 
         self.onnx_path = onnx_path
+        self.compute_device = "cpu" if str(compute_device).strip().lower() == "cpu" else "auto"
         opts = ort.SessionOptions()
         opts.log_severity_level = 3
         available = ort.get_available_providers()
         providers: List[Any] = []
-        if "CoreMLExecutionProvider" in available:
+        if self.compute_device != "cpu" and "CoreMLExecutionProvider" in available:
             providers.append(
                 ("CoreMLExecutionProvider", {"ModelFormat": "MLProgram", "MLComputeUnits": "ALL"})
             )
@@ -177,14 +178,27 @@ class ComicBubbleDetector:
         return {"bubbles": bubbles, "text_bubbles": text_bubbles, "text_free": text_free}
 
 
-def get_comic_detector(models_dir: Optional[Path] = None) -> Optional[ComicBubbleDetector]:
+def clear_comic_detector_cache() -> None:
+    with _DETECTOR_LOCK:
+        _DETECTOR_CACHE.clear()
+
+
+def create_worker_comic_detector(onnx_path: Path, compute_device: str = "auto") -> ComicBubbleDetector:
+    return ComicBubbleDetector(onnx_path, compute_device=compute_device)
+
+
+def get_comic_detector(
+    models_dir: Optional[Path] = None,
+    compute_device: Optional[str] = None,
+) -> Optional[ComicBubbleDetector]:
     model_path = find_comic_detector_model(models_dir)
     if not model_path:
         return None
-    key = str(model_path)
+    eff_device = "cpu" if (compute_device or os.environ.get("LOCALOCR_COMPUTE_DEVICE", "auto")).strip().lower() == "cpu" else "auto"
+    key = (str(model_path), eff_device)
     with _DETECTOR_LOCK:
         if key not in _DETECTOR_CACHE:
-            _DETECTOR_CACHE[key] = ComicBubbleDetector(model_path)
+            _DETECTOR_CACHE[key] = ComicBubbleDetector(model_path, compute_device=eff_device)
         return _DETECTOR_CACHE[key]
 
 

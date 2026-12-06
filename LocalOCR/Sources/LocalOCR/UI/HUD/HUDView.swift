@@ -6,6 +6,9 @@ struct HUDView: View {
     let onHoverChanged: (Bool) -> Void
     let onClose: () -> Void
 
+    private var lang: AppLanguage { coordinator.settings.appLanguage }
+    private func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
+
     var body: some View {
         GlassEffectContainer(spacing: 10) {
             HStack(alignment: .center, spacing: 12) {
@@ -67,20 +70,20 @@ struct HUDView: View {
             if let latest = coordinator.latestItem {
                 switch coordinator.status {
                 case .completedVision:
-                    Button("MLX 重识") {
+                    Button(t("MLX 重识", "Refine MLX")) {
                         coordinator.reprocessWithMLX(itemID: latest.id)
                     }
                     .buttonStyle(.glass)
                     .controlSize(.small)
                 case .completedMLX(_, _, let isMD, let overwritten, _):
                     if !overwritten {
-                        Button(isMD ? "复制 MD" : "复制") {
+                        Button(isMD ? t("复制 MD", "Copy MD") : t("复制", "Copy")) {
                             coordinator.copy(itemID: latest.id, format: isMD ? .markdown : .plainText)
                         }
                         .buttonStyle(.glassProminent)
                         .controlSize(.small)
                     } else if isMD {
-                        Button("纯文本") {
+                        Button(t("纯文本", "Plain")) {
                             coordinator.copy(itemID: latest.id, format: .plainText)
                         }
                         .buttonStyle(.glass)
@@ -131,20 +134,20 @@ struct HUDView: View {
     private var titleText: String {
         switch coordinator.status {
         case .visionCopiedRefiningMLX:
-            return "已复制快速文本 · MLX 精识别中…"
+            return t("已复制快速文本 · MLX 精识别中…", "Quick text copied · Refining via MLX…")
         case .completedVision:
-            return "已复制纯文本 · Vision"
+            return t("已复制纯文本 · Vision", "Copied text · Vision")
         case .completedMLX(_, _, let isMD, let overwritten, _):
             if overwritten {
-                return isMD ? "已更新 Markdown · MLX" : "已更新纯文本 · MLX"
+                return isMD ? t("已更新 Markdown · MLX", "Clipboard updated: Markdown · MLX") : t("已更新纯文本 · MLX", "Clipboard updated: Text · MLX")
             }
-            return isMD ? "Markdown 已就绪 · MLX" : "MLX 识别完成"
+            return isMD ? t("Markdown 已就绪 · MLX", "Markdown ready · MLX") : t("MLX 识别完成", "MLX OCR complete")
         case .fallbackVision:
-            return "已保留 Vision 快速文本"
+            return t("已保留 Vision 快速文本", "Kept Vision quick text")
         case .emptyCapture:
-            return "未检测到文字"
+            return t("未检测到文字", "No text detected")
         case .error:
-            return "识别失败"
+            return t("识别失败", "OCR failed")
         default:
             return "LocalOCR"
         }
@@ -164,19 +167,19 @@ struct HUDView: View {
     private var subtitleText: String? {
         switch coordinator.status {
         case .visionCopiedRefiningMLX(let preview, let reasons):
-            let reason = reasons.first ?? "复杂排版"
+            let reason = reasons.first ?? t("复杂排版", "Complex layout")
             return "[\(reason)] \(preview)"
         case .completedVision(_, _, let preview):
             return preview
         case .completedMLX(_, _, _, let overwritten, let preview):
             if !overwritten {
-                return "剪贴板已有新内容，未自动覆盖 · \(preview)"
+                return t("剪贴板已有新内容，未自动覆盖 · \(preview)", "Clipboard changed by user, kept · \(preview)")
             }
             return preview
         case .fallbackVision(let reason, _):
-            return "MLX 兜底回退: \(reason)"
+            return "\(t("MLX 兜底回退", "MLX fallback")): \(reason)"
         case .emptyCapture:
-            return "所选区域内没有可识别的文字"
+            return t("所选区域内没有可识别的文字", "No recognizable text inside selection")
         case .error(let msg):
             return msg
         default:

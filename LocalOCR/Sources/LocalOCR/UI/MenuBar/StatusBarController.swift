@@ -82,12 +82,15 @@ final class StatusBarController: NSObject {
         stopPulseTimer()
         guard let button = statusItem.button else { return }
 
+        let lang = settings.appLanguage
+        func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
+
         switch dragHintMode {
         case .subtitle:
-            applySymbol("captions.bubble.fill", title: "字幕", tooltip: "松开立即生成字幕", to: button)
+            applySymbol("captions.bubble.fill", title: t("字幕", "SUB"), tooltip: t("松开立即生成字幕", "Release to generate subtitles"), to: button)
             return
         case .batchOCR:
-            applySymbol("arrow.down.doc.fill", title: "批量", tooltip: "松开即可打开批量 OCR 窗口", to: button)
+            applySymbol("arrow.down.doc.fill", title: t("批量", "OCR"), tooltip: t("松开即可打开批量 OCR 窗口", "Release to open Batch OCR"), to: button)
             return
         case .none:
             break
@@ -108,15 +111,15 @@ final class StatusBarController: NSObject {
 
         switch batchManager.jobState {
         case .starting:
-            applySymbol("doc.text.magnifyingglass", title: "批量…", tooltip: "正在启动批量 OCR…", to: button)
+            applySymbol("doc.text.magnifyingglass", title: t("批量…", "OCR…"), tooltip: t("正在启动批量 OCR…", "Starting Batch OCR…"), to: button)
             return
         case .running(let p):
             let badge = p.totalPages > 1 ? "\(p.currentPage)/\(p.totalPages)" : "\(p.overallPercent)%"
-            applySymbol("doc.text.magnifyingglass", title: badge, tooltip: "\(p.stage) · \(p.currentFile) (\(p.currentPage)/\(p.totalPages) 页 · \(p.overallPercent)%)", to: button)
+            applySymbol("doc.text.magnifyingglass", title: badge, tooltip: "\(p.stage) · \(p.currentFile) (\(p.currentPage)/\(p.totalPages) · \(p.overallPercent)%)", to: button)
             return
         case .completed(let completed, let total, _, _, _, _):
             if case .idle = status {
-                applySymbol("checkmark.circle.fill", title: "\(completed)/\(total)", tooltip: "批量 OCR 已完成 (\(completed)/\(total))", to: button)
+                applySymbol("checkmark.circle.fill", title: "\(completed)/\(total)", tooltip: t("批量 OCR 已完成 (\(completed)/\(total))", "Batch OCR completed (\(completed)/\(total))"), to: button)
                 return
             }
         default:
@@ -124,36 +127,36 @@ final class StatusBarController: NSObject {
         }
 
         if case .completed(let completed, let total, _, _) = subtitleManager.jobState, case .idle = status {
-            applySymbol("checkmark.circle.fill", title: "SRT", tooltip: "视频字幕已完成 (\(completed)/\(total))", to: button)
+            applySymbol("checkmark.circle.fill", title: "SRT", tooltip: t("视频字幕已完成 (\(completed)/\(total))", "Subtitles completed (\(completed)/\(total))"), to: button)
             return
         }
 
         switch status {
         case .idle:
-            applySymbol("text.viewfinder", title: "", tooltip: "LocalOCR · 截屏智能 OCR & 翻译 (\(settings.hotKeyPreset.displayLabel))", to: button)
+            applySymbol("text.viewfinder", title: "", tooltip: t("LocalOCR · 截屏智能 OCR & 翻译 (\(settings.hotKeyPreset.displayLabel))", "LocalOCR · Screenshot OCR & Translate (\(settings.hotKeyPreset.displayLabel))"), to: button)
         case .capturing:
-            applySymbol("crop", title: "", tooltip: "正在框选截图…", to: button)
+            applySymbol("crop", title: "", tooltip: t("正在框选截图…", "Selecting capture region…"), to: button)
         case .analyzingVision:
-            applySymbol("sparkle.magnifyingglass", title: "", tooltip: "Apple Vision 极速分析中…", to: button)
+            applySymbol("sparkle.magnifyingglass", title: "", tooltip: t("Apple Vision 极速分析中…", "Analyzing with Apple Vision…"), to: button)
         case .visionCopiedRefiningMLX:
             pulsePhase = false
-            applySymbol("bolt.badge.clock", title: "MLX", tooltip: "Vision 快速文本已复制 · MLX 正在精识别 Markdown…", to: button)
+            applySymbol("bolt.badge.clock", title: "MLX", tooltip: t("Vision 快速文本已复制 · MLX 正在精识别 Markdown…", "Vision text copied · Refining Markdown via MLX…"), to: button)
             startPulseTimer()
         case .completedVision(let ms, _, _):
-            applySymbol("checkmark.circle.fill", title: "V", tooltip: "已复制纯文本 · Vision (\(ms) ms)", to: button)
+            applySymbol("checkmark.circle.fill", title: "V", tooltip: t("已复制纯文本 · Vision (\(ms) ms)", "Copied text · Vision (\(ms) ms)"), to: button)
         case .completedMLX(let sec, _, let isMarkdown, _, _):
             let symbol = isMarkdown ? "doc.richtext.fill" : "checkmark.seal.fill"
             let tag = isMarkdown ? "MD" : "MLX"
             let tip = isMarkdown
-                ? String(format: "最终 Markdown 已覆盖剪贴板 · MLX (%.2fs)", sec)
-                : String(format: "MLX 识别完成并已复制 (%.2fs)", sec)
+                ? t(String(format: "最终 Markdown 已覆盖剪贴板 · MLX (%.2fs)", sec), String(format: "Updated clipboard with Markdown · MLX (%.2fs)", sec))
+                : t(String(format: "MLX 识别完成并已复制 (%.2fs)", sec), String(format: "MLX OCR completed & copied (%.2fs)", sec))
             applySymbol(symbol, title: tag, tooltip: tip, to: button)
         case .fallbackVision:
-            applySymbol("exclamationmark.triangle.fill", title: "V", tooltip: "MLX 异常，已保留 Vision 文本", to: button)
+            applySymbol("exclamationmark.triangle.fill", title: "V", tooltip: t("MLX 异常，已保留 Vision 文本", "MLX unavailable, kept Vision text"), to: button)
         case .emptyCapture:
-            applySymbol("text.viewfinder", title: "空", tooltip: "未识别到文本", to: button)
+            applySymbol("text.viewfinder", title: t("空", "0"), tooltip: t("未识别到文本", "No text detected"), to: button)
         case .error(let msg):
-            applySymbol("exclamationmark.triangle.fill", title: "", tooltip: "识别失败: \(msg)", to: button)
+            applySymbol("exclamationmark.triangle.fill", title: "", tooltip: "\(t("识别失败", "OCR failed")): \(msg)", to: button)
         }
     }
 
@@ -459,36 +462,38 @@ final class StatusBarController: NSObject {
 
     private func showContextMenu() {
         hidePopup()
+        let lang = settings.appLanguage
+        func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
         let menu = NSMenu()
-        let captureItem = NSMenuItem(title: "截屏识别 (\(settings.hotKeyPreset.displayLabel))", action: #selector(triggerCapture), keyEquivalent: "")
+        let captureItem = NSMenuItem(title: "\(t("截屏识别", "Capture Screen")) (\(settings.hotKeyPreset.displayLabel))", action: #selector(triggerCapture), keyEquivalent: "")
         captureItem.target = self
         menu.addItem(captureItem)
 
-        let uploadItem = NSMenuItem(title: "上传文件 / 批量 OCR…", action: #selector(triggerUploadBatch), keyEquivalent: "")
+        let uploadItem = NSMenuItem(title: t("上传文件 / 批量 OCR…", "Upload / Batch OCR…"), action: #selector(triggerUploadBatch), keyEquivalent: "")
         uploadItem.target = self
         menu.addItem(uploadItem)
 
-        let subtitleItem = NSMenuItem(title: "视频生成字幕…", action: #selector(triggerUploadSubtitle), keyEquivalent: "")
+        let subtitleItem = NSMenuItem(title: t("视频生成字幕…", "Video Subtitles…"), action: #selector(triggerUploadSubtitle), keyEquivalent: "")
         subtitleItem.target = self
         menu.addItem(subtitleItem)
 
-        let openItem = NSMenuItem(title: "打开主窗口", action: #selector(triggerOpenMain), keyEquivalent: "")
+        let openItem = NSMenuItem(title: t("打开主窗口", "Open Main Window"), action: #selector(triggerOpenMain), keyEquivalent: "")
         openItem.target = self
         menu.addItem(openItem)
 
         if mlxManager.status.isWarm {
-            let unloadItem = NSMenuItem(title: "释放 MLX 显存", action: #selector(triggerUnloadMLX), keyEquivalent: "")
+            let unloadItem = NSMenuItem(title: t("释放 MLX 显存", "Unload MLX Memory"), action: #selector(triggerUnloadMLX), keyEquivalent: "")
             unloadItem.target = self
             menu.addItem(unloadItem)
         }
 
         menu.addItem(.separator())
 
-        let settingsItem = NSMenuItem(title: "设置…", action: #selector(triggerSettings), keyEquivalent: ",")
+        let settingsItem = NSMenuItem(title: t("设置…", "Settings…"), action: #selector(triggerSettings), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
 
-        let quitItem = NSMenuItem(title: "退出 LocalOCR", action: #selector(triggerQuit), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: t("退出 LocalOCR", "Quit LocalOCR"), action: #selector(triggerQuit), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
 

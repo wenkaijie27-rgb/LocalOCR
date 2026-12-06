@@ -9,6 +9,7 @@ let package = Package(
     ],
     products: [
         .executable(name: "LocalOCR", targets: ["LocalOCR"]),
+        .executable(name: "LocalOCRLite", targets: ["LocalOCRLite"]),
     ],
     targets: [
         .target(
@@ -28,6 +29,19 @@ let package = Package(
             name: "LocalOCR",
             dependencies: ["LocalOCRCore"],
             path: "Sources/LocalOCR",
+            swiftSettings: [
+                .swiftLanguageMode(.v6),
+            ],
+            linkerSettings: [
+                .linkedFramework("AppKit"),
+                .linkedFramework("SwiftUI"),
+                .linkedFramework("Carbon"),
+            ]
+        ),
+        .executableTarget(
+            name: "LocalOCRLite",
+            dependencies: ["LocalOCRCore"],
+            path: "Sources/LocalOCRLite",
             swiftSettings: [
                 .swiftLanguageMode(.v6),
             ],

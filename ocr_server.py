@@ -61,6 +61,7 @@ from translator import (
     DEFAULT_TRANSLATION_MODEL,
     clear_tm_cache,
     get_tm_stats,
+    set_translation_compute_device,
     translate_srt_file,
     translate_subtitle_file,
     translate_text,
@@ -68,6 +69,7 @@ from translator import (
 )
 
 VISION_BIN = BASE_DIR / "bin" / "vision-ocr"
+_runtime_compute_device = "cpu" if os.environ.get("LOCALOCR_COMPUTE_DEVICE", "auto").strip().lower() == "cpu" else "auto"
 
 app = FastAPI(title="Local Apple Silicon OCR Service", version="1.0.0")
 _engine_cache: dict[tuple[str, Optional[str], str], OcrEngine] = {}
@@ -138,11 +140,33 @@ def unload_models() -> dict:
     }
 
 
+class ComputeDeviceRequest(BaseModel):
+    compute_device: str = "auto"
+
+
+@app.post("/api/runtime/compute_device")
+def set_runtime_compute_device(req: ComputeDeviceRequest) -> dict:
+    global _runtime_compute_device
+    eff = "cpu" if req.compute_device.strip().lower() == "cpu" else "auto"
+    if eff != _runtime_compute_device:
+        _runtime_compute_device = eff
+        os.environ["LOCALOCR_COMPUTE_DEVICE"] = eff
+        unload_models()
+        set_translation_compute_device(eff)
+        try:
+            from comic_translator import clear_comic_detector_cache
+            clear_comic_detector_cache()
+        except Exception:
+            pass
+    return {"compute_device": _runtime_compute_device}
+
+
 @app.get("/health")
 def health() -> dict:
     whisper_bin = find_whisper_cli(_runtime_transcribe_dir)
     return {
         "status": "ok",
+        "compute_device": _runtime_compute_device,
         "hf_home": os.environ.get("HF_HOME"),
         "default_vlm_model": DEFAULT_VLM_MODEL,
         "default_layout_model": DEFAULT_LAYOUT_MODEL,
@@ -647,6 +671,8 @@ def _process_file_streaming(
 
     # Hybrid / Vision streaming mode via native Apple Vision CLI
     cmd = [str(VISION_BIN), str(file_path), "--lang", "auto", "--dpi", str(dpi), "--stream-pages"]
+    if _runtime_compute_device == "cpu":
+        cmd.append("--cpu-only")
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
     pages_out = []
     used_mlx = False
@@ -869,6 +895,7 @@ def _run_batch_worker(
                             vertical_typesetting=eff_vert,
                             compress_jpeg=eff_compress,
                             export_cbz_path=tr_cbz_path,
+                            compute_device=_runtime_compute_device,
                             progress_cb=_on_tr_pdf_progress,
                             cancel_check=_tr_cancelled,
                         )
@@ -1414,6 +1441,7 @@ def _run_subtitle_worker(
                         language=language,
                         formats=formats,
                         prompt=prompt,
+                        cpu_only=(_runtime_compute_device == "cpu"),
                         progress_cb=_on_progress,
                         cancel_check=_is_cancelled,
                     )

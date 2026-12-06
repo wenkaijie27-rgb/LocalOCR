@@ -8,13 +8,17 @@ import os
 import shutil
 import subprocess
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import threading
 from typing import Callable, List, Optional
 
 from PIL import Image
 
 from comic_translator import (
     classify_page_blocks,
+    create_worker_comic_detector,
+    find_comic_detector_model,
     find_lama_coreml_model,
     get_comic_detector,
     pack_pages_to_cbz,
@@ -173,18 +177,36 @@ def export_translated_pdf(
     compress_jpeg: bool = True,
     export_cbz_path: Optional[Path] = None,
     models_dir: Optional[Path] = None,
+    compute_device: Optional[str] = None,
+    comic_workers: Optional[int] = None,
+    lama_workers: Optional[int] = None,
     progress_cb: Optional[Callable[[str, int, int], None]] = None,
     cancel_check: Optional[Callable[[], bool]] = None,
 ) -> Path:
-    """Detect bubbles/SFX via CoreML GPU/NPU, context-translate with tone tags, and composite compressed PDF / CBZ."""
+    """Detect bubbles/SFX via CoreML GPU/NPU (or CPU), context-translate with tone tags, and composite compressed PDF / CBZ."""
     bin_path = _ensure_translated_pdf_bin()
     src_path = Path(doc_res.file)
     total_pages = max(1, len(doc_res.pages))
 
+    eff_compute = "cpu" if (compute_device or os.environ.get("LOCALOCR_COMPUTE_DEVICE", "auto")).strip().lower() == "cpu" else "auto"
+    if comic_workers is None:
+        try:
+            comic_workers = int(os.environ.get("LOCALOCR_COMIC_WORKERS", "1"))
+        except ValueError:
+            comic_workers = 1
+    if lama_workers is None:
+        try:
+            lama_workers = int(os.environ.get("LOCALOCR_LAMA_WORKERS", "1"))
+        except ValueError:
+            lama_workers = 1
+    eff_comic_workers = 1 if eff_compute == "cpu" else max(1, min(2, comic_workers))
+    eff_lama_workers = 1 if eff_compute == "cpu" else max(1, min(2, lama_workers))
+
     if cancel_check and cancel_check():
         raise RuntimeError("任务已停止")
 
-    detector = get_comic_detector(models_dir)
+    detector_model_path = find_comic_detector_model(models_dir)
+    detector = get_comic_detector(models_dir, compute_device=eff_compute)
     lama_path = find_lama_coreml_model(models_dir)
 
     with tempfile.TemporaryDirectory(prefix="localocr_tr_pdf_") as tmp_str:
@@ -198,24 +220,51 @@ def export_translated_pdf(
         )
 
         if progress_cb and detector is not None:
-            progress_cb("正在 GPU/NPU 检测漫画面板与气泡", 0, total_pages)
+            mode_tag = "CPU" if eff_compute == "cpu" else "GPU/NPU"
+            progress_cb(f"正在 {mode_tag} 检测漫画面板与气泡", 0, total_pages)
 
-        classified_pages: List[list[dict]] = []
-        for idx, page in enumerate(doc_res.pages):
-            if cancel_check and cancel_check():
-                raise RuntimeError("任务已停止")
-            raw_blocks = _extract_page_blocks(page)
-            raw_lines = _extract_page_lines(page)
-            img_path = page_img_paths[idx] if idx < len(page_img_paths) else None
-            if img_path is not None and img_path.is_file():
-                with Image.open(img_path) as pim:
+        classified_pages: List[list[dict]]
+        if detector is not None and detector_model_path is not None and eff_comic_workers >= 2 and total_pages >= 4:
+            tls = threading.local()
+
+            def _classify_idx(idx_page: tuple[int, object]) -> tuple[int, list[dict]]:
+                idx, page = idx_page
+                if cancel_check and cancel_check():
+                    raise RuntimeError("任务已停止")
+                det = getattr(tls, "detector", None)
+                if det is None:
+                    det = create_worker_comic_detector(detector_model_path, compute_device=eff_compute)
+                    tls.detector = det
+                raw_blocks = _extract_page_blocks(page)
+                raw_lines = _extract_page_lines(page)
+                img_path = page_img_paths[idx] if idx < len(page_img_paths) else None
+                if img_path is not None and img_path.is_file():
+                    with Image.open(img_path) as pim:
+                        return idx, classify_page_blocks(raw_blocks, page_image=pim, detector=det, raw_lines=raw_lines)
+                return idx, classify_page_blocks(raw_blocks, page_image=None, detector=None, raw_lines=raw_lines)
+
+            ordered: List[Optional[list[dict]]] = [None] * total_pages
+            with ThreadPoolExecutor(max_workers=eff_comic_workers) as pool:
+                for idx, blocks_out in pool.map(_classify_idx, enumerate(doc_res.pages)):
+                    ordered[idx] = blocks_out
+            classified_pages = [b or [] for b in ordered]
+        else:
+            classified_pages = []
+            for idx, page in enumerate(doc_res.pages):
+                if cancel_check and cancel_check():
+                    raise RuntimeError("任务已停止")
+                raw_blocks = _extract_page_blocks(page)
+                raw_lines = _extract_page_lines(page)
+                img_path = page_img_paths[idx] if idx < len(page_img_paths) else None
+                if img_path is not None and img_path.is_file():
+                    with Image.open(img_path) as pim:
+                        classified_pages.append(
+                            classify_page_blocks(raw_blocks, page_image=pim, detector=detector, raw_lines=raw_lines)
+                        )
+                else:
                     classified_pages.append(
-                        classify_page_blocks(raw_blocks, page_image=pim, detector=detector, raw_lines=raw_lines)
+                        classify_page_blocks(raw_blocks, page_image=None, detector=None, raw_lines=raw_lines)
                     )
-            else:
-                classified_pages.append(
-                    classify_page_blocks(raw_blocks, page_image=None, detector=None, raw_lines=raw_lines)
-                )
 
         if cancel_check and cancel_check():
             raise RuntimeError("任务已停止")
@@ -247,7 +296,14 @@ def export_translated_pdf(
         layout_json.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
 
         effective_pdf_out = out_path if out_path is not None else (tmp_dir / "temp_out.pdf")
-        cmd = [str(bin_path), str(src_path), str(layout_json), str(effective_pdf_out)]
+        cmd = [
+            str(bin_path),
+            str(src_path),
+            str(layout_json),
+            str(effective_pdf_out),
+            "--compute-device", eff_compute,
+            "--workers", str(eff_lama_workers),
+        ]
         if lama_path is not None:
             cmd.extend(["--lama-model", str(lama_path)])
         if compress_jpeg:

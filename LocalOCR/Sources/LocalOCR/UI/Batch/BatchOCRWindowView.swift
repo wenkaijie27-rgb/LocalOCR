@@ -8,6 +8,9 @@ struct BatchOCRWindowView: View {
     let batchManager: BatchOCRManager
     let uiState: UIInteractionState
 
+    private var lang: AppLanguage { settings.appLanguage }
+    private func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
+
     private var isDropTargeted: Bool { uiState.batchDropTargeted }
 
     var body: some View {
@@ -36,16 +39,16 @@ struct BatchOCRWindowView: View {
     private var headerRow: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text("批量 OCR")
+                Text(t("批量 OCR", "Batch OCR"))
                     .font(.title3.weight(.semibold))
-                Text("支持多个 PDF、图片、.cbz 漫画归档或文件夹递归识别")
+                Text(t("支持多个 PDF、图片、.cbz 漫画归档或文件夹递归识别", "Batch process PDFs, images, .cbz manga archives, or folders"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             Spacer()
             HoverGlassPillButton(
                 id: "batch-add-files",
-                title: "添加文件/文件夹",
+                title: t("添加文件/文件夹", "Add Files/Folders"),
                 copiedTitle: nil,
                 systemImage: "plus",
                 uiState: uiState
@@ -61,9 +64,9 @@ struct BatchOCRWindowView: View {
             Image(systemName: isDropTargeted ? "arrow.down.doc.fill" : "tray.and.arrow.down")
                 .font(.title2)
                 .foregroundStyle(isDropTargeted ? Color.accentColor : Color.secondary)
-            Text(isDropTargeted ? "松开添加到批量队列" : "拖放 PDF、图片、.cbz 漫画包或文件夹到这里")
+            Text(isDropTargeted ? t("松开添加到批量队列", "Release to add to batch queue") : t("拖放 PDF、图片、.cbz 漫画包或文件夹到这里", "Drop PDFs, images, .cbz manga archives, or folders here"))
                 .font(.callout.weight(.medium))
-            Text("默认输出到原文件所在目录 · 原文件 OCR 自动生成 *_ocr.pdf 不覆盖原件")
+            Text(t("默认输出到原文件所在目录 · 原文件 OCR 自动生成 *_ocr.pdf 不覆盖原件", "Saves beside source files by default · Searchable PDF writes *_ocr.pdf non-destructively"))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
@@ -81,13 +84,13 @@ struct BatchOCRWindowView: View {
     private var engineModeSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("识别引擎")
+                Text(t("识别引擎", "OCR Engine"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
                 Picker("", selection: $settings.batchEngineMode) {
                     ForEach(BatchEngineMode.allCases) { mode in
-                        Text(mode.displayName).tag(mode)
+                        Text(mode.localizedDisplayName(lang)).tag(mode)
                     }
                 }
                 .pickerStyle(.segmented)
@@ -95,7 +98,7 @@ struct BatchOCRWindowView: View {
                 .fixedSize(horizontal: true, vertical: false)
                 .disabled(batchManager.jobState.isRunning)
             }
-            Text(settings.batchEngineMode.hint)
+            Text(settings.batchEngineMode.localizedHint(lang))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
@@ -103,7 +106,7 @@ struct BatchOCRWindowView: View {
 
     private var formatSelectionSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("导出格式（可多选）")
+            Text(t("导出格式（可多选）", "Export Formats (Multi-select)"))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
 
@@ -116,7 +119,7 @@ struct BatchOCRWindowView: View {
                         HStack(spacing: 6) {
                             Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                                 .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
-                            Text(fmt.displayName)
+                            Text(fmt.localizedDisplayName(lang))
                                 .font(.caption)
                                 .lineLimit(1)
                             Spacer(minLength: 0)
@@ -141,19 +144,19 @@ struct BatchOCRWindowView: View {
 
     private var translationOptionsSection: some View {
         HStack(spacing: 8) {
-            Toggle("同时输出翻译版 Markdown", isOn: $settings.batchTranslateEnabled)
+            Toggle(t("同时输出翻译版 Markdown", "Also Export Translated Markdown"), isOn: $settings.batchTranslateEnabled)
                 .toggleStyle(.checkbox)
                 .font(.caption)
                 .disabled(batchManager.jobState.isRunning)
 
             Spacer()
 
-            Text("目标语")
+            Text(t("目标语", "Target"))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
             Picker("", selection: $settings.translationTargetLang) {
-                ForEach(TranslationLanguage.allCases) { lang in
-                    Text(lang.displayName).tag(lang)
+                ForEach(TranslationLanguage.allCases) { item in
+                    Text(item.displayName).tag(item)
                 }
             }
             .labelsHidden()
@@ -162,7 +165,7 @@ struct BatchOCRWindowView: View {
 
             Picker("", selection: $settings.translationEngine) {
                 ForEach(TranslationEngine.allCases.filter { $0 != .appleOffline }) { eng in
-                    Text(eng.shortLabel).tag(eng)
+                    Text(eng.localizedShortLabel(lang)).tag(eng)
                 }
             }
             .labelsHidden()
@@ -196,13 +199,13 @@ struct BatchOCRWindowView: View {
     private var outputLocationSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("输出位置")
+                Text(t("输出位置", "Output Folder"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
                 Picker("", selection: $settings.batchUseCustomOutputDir) {
-                    Text("原文件所在目录 (默认)").tag(false)
-                    Text("自定义输出目录").tag(true)
+                    Text(t("原文件所在目录 (默认)", "Same as Source (Default)")).tag(false)
+                    Text(t("自定义输出目录", "Custom Folder")).tag(true)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -220,7 +223,7 @@ struct BatchOCRWindowView: View {
                     Spacer()
                     HoverGlassPillButton(
                         id: "batch-choose-outdir",
-                        title: "更改…",
+                        title: t("更改…", "Change…"),
                         copiedTitle: nil,
                         uiState: uiState,
                         compact: true
@@ -239,14 +242,14 @@ struct BatchOCRWindowView: View {
     private var fileQueueSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("待识别队列 (\(batchManager.items.count))")
+                Text(t("待识别队列 (\(batchManager.items.count))", "Queue (\(batchManager.items.count))"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
                 if !batchManager.items.isEmpty && !batchManager.jobState.isRunning {
                     HoverGlassPillButton(
                         id: "batch-clear-queue",
-                        title: "清空队列",
+                        title: t("清空队列", "Clear Queue"),
                         copiedTitle: nil,
                         uiState: uiState,
                         compact: true
@@ -258,7 +261,7 @@ struct BatchOCRWindowView: View {
 
             ScrollView {
                 if batchManager.items.isEmpty {
-                    Text("队列为空，请拖入文件或点击右上角“添加文件/文件夹”")
+                    Text(t("队列为空，请拖入文件或点击右上角“添加文件/文件夹”", "Queue empty — drop files or click Add Files/Folders above"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, minHeight: 100)
@@ -307,7 +310,7 @@ struct BatchOCRWindowView: View {
         switch item.status {
         case .queued:
             HStack(spacing: 6) {
-                Text("等待中")
+                Text(t("等待中", "Queued"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                 if !batchManager.jobState.isRunning {
@@ -324,7 +327,7 @@ struct BatchOCRWindowView: View {
             HStack(spacing: 6) {
                 ProgressView()
                     .controlSize(.small)
-                Text(totalPages > 1 ? "第 \(currentPage)/\(totalPages) 页" : "识别中")
+                Text(totalPages > 1 ? t("第 \(currentPage)/\(totalPages) 页", "Page \(currentPage)/\(totalPages)") : t("识别中", "Running"))
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(.tint)
             }
@@ -336,7 +339,7 @@ struct BatchOCRWindowView: View {
                 if let first = outputs.first {
                     HoverGlassPillButton(
                         id: "reveal-\(item.id)",
-                        title: "打开所在目录",
+                        title: t("打开所在目录", "Reveal"),
                         copiedTitle: nil,
                         uiState: uiState,
                         compact: true
@@ -361,14 +364,14 @@ struct BatchOCRWindowView: View {
             case .starting:
                 ProgressView()
                     .progressViewStyle(.linear)
-                Text("正在启动本地引擎…")
+                Text(t("正在启动本地引擎…", "Starting local engine…"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             case .running(let p):
                 VStack(alignment: .leading, spacing: 4) {
                     ProgressView(value: Double(p.overallPercent), total: 100.0)
                     HStack {
-                        Text("\(p.stage) · \(p.currentFile) (\(p.currentPage)/\(p.totalPages) 页) · \(p.currentEngine.uppercased())")
+                        Text("\(p.stage) · \(p.currentFile) (\(p.currentPage)/\(p.totalPages)) · \(p.currentEngine.uppercased())")
                             .font(.caption)
                             .lineLimit(1)
                         Spacer()
@@ -378,15 +381,17 @@ struct BatchOCRWindowView: View {
                     }
                 }
             case .completed(let completed, let total, let elapsed, let vPages, let mPages, let summary):
-                Text(String(format: "✓ 完成 (%d/%d) · 耗时 %.1fs（Vision %d 页 / MLX %d 页）· 保存至: %@", completed, total, elapsed, vPages, mPages, summary))
+                Text(L10n.isEnglish(lang)
+                    ? String(format: "✓ Completed (%d/%d) in %.1fs (Vision %d pg / MLX %d pg) · Saved to: %@", completed, total, elapsed, vPages, mPages, summary)
+                    : String(format: "✓ 完成 (%d/%d) · 耗时 %.1fs（Vision %d 页 / MLX %d 页）· 保存至: %@", completed, total, elapsed, vPages, mPages, summary))
                     .font(.caption)
                     .foregroundStyle(.green)
             case .failed(let msg):
-                Text("失败: \(msg)")
+                Text("\(t("失败", "Failed")): \(msg)")
                     .font(.caption)
                     .foregroundStyle(.red)
             case .cancelled:
-                Text("已停止批量任务")
+                Text(t("已停止批量任务", "Batch task cancelled"))
                     .font(.caption)
                     .foregroundStyle(.orange)
             default:
@@ -396,7 +401,7 @@ struct BatchOCRWindowView: View {
             HStack {
                 Spacer()
                 if batchManager.jobState.isRunning {
-                    Button("停止识别") {
+                    Button(t("停止识别", "Stop")) {
                         batchManager.cancelBatch()
                     }
                     .buttonStyle(.glass)
@@ -404,7 +409,7 @@ struct BatchOCRWindowView: View {
                     Button {
                         batchManager.startBatch()
                     } label: {
-                        Label("开始批量 OCR", systemImage: "play.fill")
+                        Label(t("开始批量 OCR", "Start Batch OCR"), systemImage: "play.fill")
                             .padding(.horizontal, 12)
                             .padding(.vertical, 4)
                     }
@@ -418,10 +423,10 @@ struct BatchOCRWindowView: View {
     private func progressMetricsText(_ p: BatchRunningProgress) -> String {
         var parts = ["\(p.overallPercent)%"]
         if p.elapsedSec >= 1 {
-            parts.append(String(format: "已用 %.0fs", p.elapsedSec))
+            parts.append(String(format: t("已用 %.0fs", "Elapsed %.0fs"), p.elapsedSec))
         }
         if let eta = p.etaSec, eta >= 1 {
-            parts.append(String(format: "剩余 ~%.0fs", eta))
+            parts.append(String(format: t("剩余 ~%.0fs", "ETA ~%.0fs"), eta))
         }
         return parts.joined(separator: " · ")
     }
