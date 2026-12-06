@@ -1,0 +1,244 @@
+import Foundation
+import Observation
+
+public enum MLXServerError: LocalizedError, Sendable {
+    case pythonNotFound(String)
+    case serverScriptNotFound(String)
+    case startupTimeout
+    case invalidResponse
+
+    public var errorDescription: String? {
+        switch self {
+        case .pythonNotFound(let path): "未找到 MLX Python 环境: \(path)"
+        case .serverScriptNotFound(let path): "未找到 OCR 服务脚本: \(path)"
+        case .startupTimeout: "MLX OCR 服务启动超时"
+        case .invalidResponse: "MLX OCR 服务响应无效"
+        }
+    }
+}
+
+@MainActor
+@Observable
+public final class MLXServerManager {
+    public private(set) var status: MLXServerStatus = .stopped
+    public var onStatusChanged: ((MLXServerStatus) -> Void)?
+
+    private let settings: AppSettings
+    private let host = "127.0.0.1"
+    private let port = 8765
+    private var managedProcess: Process?
+    private var idleTask: Task<Void, Never>?
+    private var startupTask: Task<URL, Error>?
+
+    public init(settings: AppSettings) {
+        self.settings = settings
+    }
+
+    public var baseURL: URL {
+        URL(string: "http://\(host):\(port)")!
+    }
+
+    public func ensureRunning() async throws -> URL {
+        if let startupTask {
+            return try await startupTask.value
+        }
+
+        if await checkHealth(timeout: 1.2) {
+            updateStatus(.warm)
+            scheduleIdleUnload()
+            return baseURL
+        }
+
+        let task = Task<URL, Error> { @MainActor in
+            defer { self.startupTask = nil }
+
+            let basePath = self.settings.ocrBasePath
+            let pythonURL = URL(fileURLWithPath: basePath).appendingPathComponent(".venv/bin/python")
+            let scriptURL = URL(fileURLWithPath: basePath).appendingPathComponent("ocr_server.py")
+            let fm = FileManager.default
+
+            guard fm.isExecutableFile(atPath: pythonURL.path) else {
+                let err = MLXServerError.pythonNotFound(pythonURL.path)
+                self.updateStatus(.error("缺少 .venv"))
+                throw err
+            }
+            guard fm.fileExists(atPath: scriptURL.path) else {
+                let err = MLXServerError.serverScriptNotFound(scriptURL.path)
+                self.updateStatus(.error("缺少 ocr_server.py"))
+                throw err
+            }
+
+            self.updateStatus(.starting)
+
+            let proc = self.makeServerProcess(basePath: basePath)
+            try proc.run()
+            self.managedProcess = proc
+
+            for _ in 0..<125 {
+                try Task.checkCancellation()
+                if !proc.isRunning {
+                    self.updateStatus(.error("进程已退出"))
+                    throw MLXServerError.startupTimeout
+                }
+                if await self.checkHealth(timeout: 0.8) {
+                    self.updateStatus(.warm)
+                    self.scheduleIdleUnload()
+                    return self.baseURL
+                }
+                try await Task.sleep(for: .milliseconds(200))
+            }
+
+            self.updateStatus(.error("启动超时"))
+            throw MLXServerError.startupTimeout
+        }
+
+        startupTask = task
+        return try await task.value
+    }
+
+    public func refreshHealth() async -> Bool {
+        let healthy = await checkHealth(timeout: 1.2)
+        if healthy {
+            updateStatus(.warm)
+        } else if managedProcess == nil || managedProcess?.isRunning == false {
+            updateStatus(.stopped)
+        }
+        return healthy
+    }
+
+    public func touchActivity() {
+        scheduleIdleUnload()
+    }
+
+    public func unloadAndSleep() async {
+        idleTask?.cancel()
+        idleTask = nil
+
+        guard status == .warm || managedProcess != nil else {
+            updateStatus(.stopped)
+            return
+        }
+
+        updateStatus(.unloading)
+
+        var request = URLRequest(url: baseURL.appendingPathComponent("unload"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 3.0
+        _ = try? await URLSession.shared.data(for: request)
+
+        if let proc = managedProcess, proc.isRunning, !settings.lanWebEnabled {
+            proc.terminate()
+            for _ in 0..<15 {
+                if !proc.isRunning { break }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            if proc.isRunning {
+                kill(proc.processIdentifier, SIGKILL)
+            }
+            managedProcess = nil
+        } else if !settings.lanWebEnabled {
+            managedProcess = nil
+        }
+        updateStatus(.stopped)
+    }
+
+    public func shutdownSynchronously() {
+        idleTask?.cancel()
+        idleTask = nil
+        startupTask?.cancel()
+        startupTask = nil
+        if let proc = managedProcess, proc.isRunning {
+            proc.terminate()
+        }
+        managedProcess = nil
+        updateStatus(.stopped)
+    }
+
+    private func makeServerProcess(basePath: String) -> Process {
+        let pythonURL = URL(fileURLWithPath: basePath).appendingPathComponent(".venv/bin/python")
+        let proc = Process()
+        proc.executableURL = pythonURL
+        proc.arguments = [
+            "-m", "uvicorn", "ocr_server:app",
+            "--app-dir", basePath,
+            "--host", host,
+            "--port", String(port),
+        ]
+        var env = ProcessInfo.processInfo.environment
+        env["HF_HOME"] = URL(fileURLWithPath: basePath).appendingPathComponent("models").path
+        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        proc.environment = env
+
+        let logHandle = Self.openServerLogHandle()
+        proc.standardOutput = logHandle ?? FileHandle.nullDevice
+        proc.standardError = logHandle ?? FileHandle.nullDevice
+        proc.terminationHandler = { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.managedProcess = nil
+                if self.status != .unloading {
+                    self.updateStatus(.stopped)
+                }
+            }
+        }
+        return proc
+    }
+
+    private static func openServerLogHandle() -> FileHandle? {
+        let fm = FileManager.default
+        guard let libLogs = fm.urls(for: .libraryDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("Logs/LocalOCR", isDirectory: true) else {
+            return nil
+        }
+        try? fm.createDirectory(at: libLogs, withIntermediateDirectories: true)
+        let logURL = libLogs.appendingPathComponent("server.log")
+        if let attrs = try? fm.attributesOfItem(atPath: logURL.path),
+           let size = attrs[.size] as? NSNumber,
+           size.intValue > 2 * 1024 * 1024 {
+            try? Data().write(to: logURL)
+        }
+        if !fm.fileExists(atPath: logURL.path) {
+            fm.createFile(atPath: logURL.path, contents: nil)
+        }
+        let handle = try? FileHandle(forWritingTo: logURL)
+        _ = try? handle?.seekToEnd()
+        return handle
+    }
+
+    private func scheduleIdleUnload() {
+        idleTask?.cancel()
+        idleTask = nil
+        let minutes = settings.mlxIdleTimeoutMinutes
+        guard minutes > 0 else { return }
+
+        idleTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(minutes * 60))
+                guard !Task.isCancelled else { return }
+                await self?.unloadAndSleep()
+            } catch {
+                // Cancelled on new activity
+            }
+        }
+    }
+
+    private func checkHealth(timeout: TimeInterval) async -> Bool {
+        var req = URLRequest(url: baseURL.appendingPathComponent("health"))
+        req.httpMethod = "GET"
+        req.timeoutInterval = timeout
+        do {
+            let (_, response) = try await URLSession.shared.data(for: req)
+            guard let http = response as? HTTPURLResponse else { return false }
+            return (200...299).contains(http.statusCode)
+        } catch {
+            return false
+        }
+    }
+
+    private func updateStatus(_ newStatus: MLXServerStatus) {
+        if status != newStatus {
+            status = newStatus
+            onStatusChanged?(newStatus)
+        }
+    }
+}

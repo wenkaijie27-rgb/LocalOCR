@@ -1,0 +1,220 @@
+import CoreGraphics
+import Foundation
+import ImageIO
+import Vision
+
+public struct VisionLine: Sendable, Equatable {
+    public let text: String
+    public let confidence: Float
+    /// Normalized coordinates in top-left origin [0, 1]
+    public let minX: Double
+    public let maxX: Double
+    public let minY: Double
+    public let maxY: Double
+    public let isTitle: Bool
+    public let languageCodes: [String]
+
+    public var midY: Double { (minY + maxY) * 0.5 }
+    public var height: Double { max(0.0, maxY - minY) }
+    public var width: Double { max(0.0, maxX - minX) }
+
+    public init(
+        text: String,
+        confidence: Float,
+        minX: Double,
+        maxX: Double,
+        minY: Double,
+        maxY: Double,
+        isTitle: Bool = false,
+        languageCodes: [String] = []
+    ) {
+        self.text = text
+        self.confidence = confidence
+        self.minX = minX
+        self.maxX = maxX
+        self.minY = minY
+        self.maxY = maxY
+        self.isTitle = isTitle
+        self.languageCodes = languageCodes
+    }
+}
+
+public struct VisionAnalysisResult: Sendable, Equatable {
+    public let text: String
+    public let lines: [VisionLine]
+    public let tableCount: Int
+    public let listCount: Int
+    public let paragraphCount: Int
+    public let hasTitle: Bool
+    public let isVerticalJapanese: Bool
+    public let elapsedMs: Int
+
+    public init(
+        text: String,
+        lines: [VisionLine],
+        tableCount: Int,
+        listCount: Int,
+        paragraphCount: Int,
+        hasTitle: Bool,
+        isVerticalJapanese: Bool = false,
+        elapsedMs: Int
+    ) {
+        self.text = text
+        self.lines = lines
+        self.tableCount = tableCount
+        self.listCount = listCount
+        self.paragraphCount = paragraphCount
+        self.hasTitle = hasTitle
+        self.isVerticalJapanese = isVerticalJapanese
+        self.elapsedMs = elapsedMs
+    }
+}
+
+public enum VisionOCRError: LocalizedError, Sendable {
+    case imageLoadFailed(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .imageLoadFailed(let path): "无法读取图片: \(path)"
+        }
+    }
+}
+
+public struct VisionOCREngine: Sendable {
+    private static let defaultLanguages: [Locale.Language] = [
+        Locale.Language(identifier: "zh-Hans"),
+        Locale.Language(identifier: "zh-Hant"),
+        Locale.Language(identifier: "ja-JP"),
+        Locale.Language(identifier: "en-US"),
+        Locale.Language(identifier: "ko-KR"),
+    ]
+
+    public init() {}
+
+    /// Warms up Vision's ANE pipeline in the background so the first user screenshot is ~130ms.
+    public func warmup() async {
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(
+            data: nil,
+            width: 64,
+            height: 32,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return }
+        ctx.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: 64, height: 32))
+        guard let cgImage = ctx.makeImage() else { return }
+
+        var docRequest = RecognizeDocumentsRequest()
+        docRequest.textRecognitionOptions.recognitionLanguages = Self.defaultLanguages
+        docRequest.textRecognitionOptions.automaticallyDetectLanguage = true
+        docRequest.barcodeDetectionOptions.enabled = false
+        _ = try? await docRequest.perform(on: cgImage)
+    }
+
+    public func recognize(imageURL: URL) async throws -> VisionAnalysisResult {
+        let clock = ContinuousClock()
+        let start = clock.now
+
+        guard let source = CGImageSourceCreateWithURL(imageURL as CFURL, nil),
+              let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+            throw VisionOCRError.imageLoadFailed(imageURL.path)
+        }
+
+        var docRequest = RecognizeDocumentsRequest()
+        docRequest.textRecognitionOptions.recognitionLanguages = Self.defaultLanguages
+        docRequest.textRecognitionOptions.automaticallyDetectLanguage = true
+        docRequest.textRecognitionOptions.useLanguageCorrection = true
+        docRequest.barcodeDetectionOptions.enabled = false
+
+        let docObservations = try await docRequest.perform(on: cgImage)
+        if let doc = docObservations.first?.document {
+            let transcript = doc.text.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+            let mappedLines = doc.text.lines.map(Self.mapObservation)
+            if !transcript.isEmpty || !mappedLines.isEmpty {
+                let (orderedText, isVerticalJP) = VerticalTextLayout.assembleReadingOrder(mappedLines)
+                let finalText = (isVerticalJP || transcript.isEmpty) ? orderedText : transcript
+                let elapsed = Self.elapsedMilliseconds(since: start, clock: clock)
+                return VisionAnalysisResult(
+                    text: finalText,
+                    lines: mappedLines,
+                    tableCount: doc.tables.count,
+                    listCount: doc.lists.count,
+                    paragraphCount: doc.paragraphs.count,
+                    hasTitle: doc.title != nil,
+                    isVerticalJapanese: isVerticalJP,
+                    elapsedMs: elapsed
+                )
+            }
+        }
+
+        // Fallback to RecognizeTextRequest for sparse or stylized UI/single-line captures
+        var textRequest = RecognizeTextRequest()
+        textRequest.recognitionLevel = .accurate
+        textRequest.usesLanguageCorrection = true
+        textRequest.recognitionLanguages = Self.defaultLanguages
+
+        let textObservations = try await textRequest.perform(on: cgImage)
+        let lines = textObservations.map(Self.mapObservation)
+        let (assembled, isVerticalJP) = VerticalTextLayout.assembleReadingOrder(lines)
+        let elapsed = Self.elapsedMilliseconds(since: start, clock: clock)
+
+        return VisionAnalysisResult(
+            text: assembled,
+            lines: lines,
+            tableCount: 0,
+            listCount: 0,
+            paragraphCount: assembled.isEmpty ? 0 : 1,
+            hasTitle: false,
+            isVerticalJapanese: isVerticalJP,
+            elapsedMs: elapsed
+        )
+    }
+
+    private static func mapObservation(_ obs: RecognizedTextObservation) -> VisionLine {
+        let flipped = obs.boundingBox.verticallyFlipped().cgRect
+        let langs = obs.recognitionLanguages.map(\.maximalIdentifier)
+        return VisionLine(
+            text: obs.transcript,
+            confidence: obs.confidence,
+            minX: Double(flipped.minX),
+            maxX: Double(flipped.maxX),
+            minY: Double(flipped.minY),
+            maxY: Double(flipped.maxY),
+            isTitle: obs.isTitle,
+            languageCodes: langs
+        )
+    }
+
+    private static func assembleNaturalReadingOrder(_ lines: [VisionLine]) -> String {
+        guard !lines.isEmpty else { return "" }
+        let sortedByY = lines.sorted { $0.midY < $1.midY }
+        var rows: [[VisionLine]] = []
+        for item in sortedByY {
+            if var lastRow = rows.last, let anchor = lastRow.first {
+                let threshold = max(0.005, min(anchor.height, item.height) * 0.55)
+                if abs(anchor.midY - item.midY) <= threshold {
+                    lastRow.append(item)
+                    rows[rows.count - 1] = lastRow
+                    continue
+                }
+            }
+            rows.append([item])
+        }
+        return rows
+            .map { row in
+                row.sorted { $0.minX < $1.minX }
+                    .map(\.text)
+                    .joined(separator: " ")
+            }
+            .joined(separator: "\n")
+    }
+
+    private static func elapsedMilliseconds(since start: ContinuousClock.Instant, clock: ContinuousClock) -> Int {
+        let dur = clock.now - start
+        let ms = Double(dur.components.seconds) * 1000.0 + Double(dur.components.attoseconds) / 1e15
+        return max(1, Int(ms.rounded()))
+    }
+}

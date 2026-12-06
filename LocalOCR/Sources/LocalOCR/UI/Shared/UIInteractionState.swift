@@ -1,0 +1,307 @@
+import AppKit
+import LocalOCRCore
+import Observation
+import SwiftUI
+
+public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
+    case general
+    case ocr
+    case subtitle
+    case models
+    case lan
+    case translation
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .general: "通用与环境"
+        case .ocr: "OCR 引擎"
+        case .subtitle: "视频字幕"
+        case .models: "模型管理"
+        case .lan: "局域网服务"
+        case .translation: "翻译引擎"
+        }
+    }
+
+    public var subtitle: String {
+        switch self {
+        case .general: "全局快捷键、提示音、工作路径与本地运行环境自检"
+        case .ocr: "Apple Vision 与本地 MLX 混合调度策略及内存释放"
+        case .subtitle: "Whisper CoreML + Metal 视频字幕配置与专业术语库"
+        case .models: "VLM / 翻译 / 版面 / Whisper 模型目录、下载与直系更新检查"
+        case .lan: "同一 Wi-Fi 下手机/平板/电脑免密上传文档与视频"
+        case .translation: "免费在线 + Apple 离线 + 本地 MLX 精翻（支持双语字幕与 PDF 原位翻译）"
+        }
+    }
+
+    public var systemImage: String {
+        switch self {
+        case .general: "gearshape.fill"
+        case .ocr: "text.viewfinder"
+        case .subtitle: "captions.bubble.fill"
+        case .models: "cpu.fill"
+        case .lan: "network"
+        case .translation: "character.bubble.fill"
+        }
+    }
+}
+
+@MainActor
+@Observable
+final class UIInteractionState {
+    var hoveredID: String?
+    var copiedID: String?
+    var mainDropTargeted = false
+    var popoverDropTargeted = false
+    var batchDropTargeted = false
+    var subtitleDropTargeted = false
+    var settingsHealthResult: String?
+    var customRepoInput: String = ""
+    var selectedOnboardingRepos: Set<String> = Set(ModelCatalog.defaultBundleRepoIDs)
+    var discoveredModels: DiscoveredModels
+    var discoveredWhisperModels: [DiscoveredWhisperModel] = []
+    var selectedSettingsTab: SettingsTab = .general
+    var subtitleTermsDraft: String = ""
+    var subtitleTermsSavedMessage: String?
+    var translationTestInput: String = "君の名は。This is an Apple Silicon local OCR & translation test."
+    var translationTestOutput: String = ""
+    var translationTestMeta: String = ""
+    var isTestingTranslation: Bool = false
+
+    // M1 Unified Translation Hub UI state (never use @State in views)
+    var byokAPIKeyDraft: String = ""
+    var byokKeySavedHint: String?
+    var newGlossaryName: String = ""
+    var newTermSource: String = ""
+    var newTermTarget: String = ""
+    var glossaryStatusMessage: String?
+    var tmStatsText: String = "读取中…"
+    var isClearingTM: Bool = false
+
+    var envStatusVisionOK = true
+    var envStatusPythonOK = false
+    var envStatusWhisperOK = false
+    var envStatusFFmpegOK = false
+
+    private var copiedClearTask: Task<Void, Never>?
+
+    init(
+        ocrBasePath: String,
+        transcribeBasePath: String = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Transcribe", isDirectory: true).path
+    ) {
+        let baseURL = URL(fileURLWithPath: (ocrBasePath as NSString).expandingTildeInPath, isDirectory: true)
+        let modelsDir = baseURL.appendingPathComponent("models", isDirectory: true)
+        let customDir = modelsDir.appendingPathComponent("custom", isDirectory: true)
+        self.discoveredModels = DiscoveredModels(
+            modelsDirectory: modelsDir,
+            customDirectory: customDir,
+            vlmModels: [],
+            layoutModels: [],
+            translationModels: []
+        )
+    }
+
+    func applyScannedState(
+        models: DiscoveredModels,
+        whisperModels: [DiscoveredWhisperModel],
+        termsPrompt: String,
+        pythonOK: Bool,
+        whisperOK: Bool,
+        ffmpegOK: Bool
+    ) {
+        discoveredModels = models
+        discoveredWhisperModels = whisperModels
+        subtitleTermsDraft = termsPrompt
+        envStatusPythonOK = pythonOK
+        envStatusWhisperOK = whisperOK
+        envStatusFFmpegOK = ffmpegOK
+        envStatusVisionOK = true
+    }
+
+    func refreshModels(ocrBasePath: String) {
+        discoveredModels = LocalModelScanner.scan(ocrBasePath: ocrBasePath)
+    }
+
+    func refreshWhisperModels(transcribeBasePath: String) {
+        discoveredWhisperModels = LocalModelScanner.scanWhisperModels(transcribeBasePath: transcribeBasePath)
+        subtitleTermsDraft = LocalModelScanner.loadTermsPrompt(transcribeBasePath: transcribeBasePath)
+    }
+
+    func refreshEnvironmentStatus(ocrBasePath: String, transcribeBasePath: String) {
+        let ocrBase = (ocrBasePath as NSString).expandingTildeInPath
+        let py = URL(fileURLWithPath: ocrBase, isDirectory: true).appendingPathComponent(".venv/bin/python").path
+        envStatusPythonOK = FileManager.default.isExecutableFile(atPath: py)
+
+        let transBase = (transcribeBasePath as NSString).expandingTildeInPath
+        let whisperCLI = URL(fileURLWithPath: transBase, isDirectory: true)
+            .appendingPathComponent("whisper.cpp/build/bin/whisper-cli").path
+        envStatusWhisperOK = FileManager.default.isExecutableFile(atPath: whisperCLI)
+        envStatusFFmpegOK = LocalModelScanner.findExecutable("ffmpeg") != nil
+        envStatusVisionOK = true
+    }
+
+    func flashCopied(_ id: String) {
+        copiedClearTask?.cancel()
+        copiedID = id
+        copiedClearTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .milliseconds(900))
+                guard !Task.isCancelled else { return }
+                if self?.copiedID == id {
+                    self?.copiedID = nil
+                }
+            } catch {
+                // Cancelled by subsequent copy
+            }
+        }
+    }
+}
+
+struct HoverMenuRow<Leading: View, Trailing: View>: View {
+    let id: String
+    let uiState: UIInteractionState
+    let isProminent: Bool
+    let action: () -> Void
+    @ViewBuilder let leading: () -> Leading
+    @ViewBuilder let trailing: () -> Trailing
+
+    private var isHovered: Bool { uiState.hoveredID == id }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                leading()
+                Spacer(minLength: 6)
+                trailing()
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(backgroundFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(borderColor, lineWidth: 1)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .scaleEffect(isHovered ? 1.008 : 1.0)
+        .animation(.easeOut(duration: 0.14), value: isHovered)
+        .onHover { hovering in
+            if hovering {
+                uiState.hoveredID = id
+                NSCursor.pointingHand.push()
+            } else {
+                if uiState.hoveredID == id {
+                    uiState.hoveredID = nil
+                }
+                NSCursor.pop()
+            }
+        }
+    }
+
+    private var backgroundFill: Color {
+        if isProminent {
+            return isHovered ? Color.accentColor.opacity(0.92) : Color.accentColor.opacity(0.78)
+        }
+        return isHovered ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.05)
+    }
+
+    private var borderColor: Color {
+        if isProminent {
+            return isHovered ? Color.white.opacity(0.45) : Color.white.opacity(0.22)
+        }
+        return isHovered ? Color.accentColor.opacity(0.45) : Color.primary.opacity(0.08)
+    }
+}
+
+struct HoverGlassPillButton: View {
+    let id: String
+    let title: String
+    let copiedTitle: String?
+    let systemImage: String?
+    let uiState: UIInteractionState
+    let compact: Bool
+    let action: () -> Void
+
+    init(
+        id: String,
+        title: String,
+        copiedTitle: String? = "✓ 已复制",
+        systemImage: String? = nil,
+        uiState: UIInteractionState,
+        compact: Bool = false,
+        action: @escaping () -> Void
+    ) {
+        self.id = id
+        self.title = title
+        self.copiedTitle = copiedTitle
+        self.systemImage = systemImage
+        self.uiState = uiState
+        self.compact = compact
+        self.action = action
+    }
+
+    private var isHovered: Bool { uiState.hoveredID == id }
+    private var isCopied: Bool { uiState.copiedID == id }
+
+    var body: some View {
+        Button {
+            if copiedTitle != nil {
+                uiState.flashCopied(id)
+            }
+            action()
+        } label: {
+            HStack(spacing: 4) {
+                if isCopied {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: compact ? 9.5 : 11, weight: .bold))
+                } else if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.system(size: compact ? 10 : 11.5, weight: .medium))
+                }
+                Text(isCopied ? (copiedTitle ?? title) : title)
+                    .font(.system(size: compact ? 11 : 12, weight: .medium))
+            }
+            .foregroundStyle(isCopied ? Color.green : (isHovered ? Color.primary : Color.primary.opacity(0.88)))
+            .padding(.horizontal, compact ? 9 : 11)
+            .padding(.vertical, compact ? 4.5 : 6)
+            .background(pillBackground, in: Capsule())
+            .overlay {
+                Capsule()
+                    .strokeBorder(pillBorder, lineWidth: 1)
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .scaleEffect(isHovered ? 1.025 : 1.0)
+        .animation(.easeOut(duration: 0.13), value: isHovered)
+        .animation(.easeOut(duration: 0.13), value: isCopied)
+        .onHover { hovering in
+            if hovering {
+                uiState.hoveredID = id
+                NSCursor.pointingHand.push()
+            } else {
+                if uiState.hoveredID == id {
+                    uiState.hoveredID = nil
+                }
+                NSCursor.pop()
+            }
+        }
+    }
+
+    private var pillBackground: Color {
+        if isCopied {
+            return Color.green.opacity(0.18)
+        }
+        return isHovered ? Color.accentColor.opacity(0.22) : Color.primary.opacity(0.08)
+    }
+
+    private var pillBorder: Color {
+        if isCopied {
+            return Color.green.opacity(0.45)
+        }
+        return isHovered ? Color.accentColor.opacity(0.55) : Color.primary.opacity(0.12)
+    }
+}

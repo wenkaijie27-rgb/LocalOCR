@@ -1,0 +1,22 @@
+# Apple Silicon MLX inference stack
+mlx>=0.32.0
+mlx-lm>=0.32.0
+mlx-vlm>=0.8.0
+
+# CoreML GPU/NPU ONNX runtime & HF ecosystem
+onnxruntime>=1.22.0
+transformers>=4.50.0
+huggingface-hub>=0.29.0
+
+# Document, image & archive processing
+pillow>=11.0.0
+numpy>=2.0.0
+python-docx>=1.1.0
+
+# LAN Web API & translation networking
+fastapi>=0.115.0
+uvicorn>=0.34.0
+python-multipart>=0.0.18
+httpx>=0.28.0
+requests>=2.32.0
+tqdm>=4.67.0

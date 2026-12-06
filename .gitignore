@@ -1,0 +1,44 @@
+# Python & virtual environment
+/.venv/
+/venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+
+# Swift / Xcode build & compiled helper binaries
+LocalOCR/.build/
+LocalOCR/.swiftpm/
+.build/
+.swiftpm/
+/bin/
+*.app/
+*.dmg
+*.dSYM/
+
+# Downloaded AI models & caches (auto-downloaded into ./models/ on demand; anchored to root so LocalOCRCore/Models/ is NOT ignored on case-insensitive APFS!)
+/models/
+*.mlmodelc/
+*.mlpackage/
+*.onnx
+*.safetensors
+*.gguf
+*.bin
+
+# Local databases, logs & runtime artifacts
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.db
+*.log
+/tmp/
+
+# macOS & IDE
+.DS_Store
+.AppleDouble
+.LSOverride
+*.swp
+.vscode/
+.idea/
+.env
+.env.*

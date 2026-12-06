@@ -1,0 +1,294 @@
+import AppKit
+import LocalOCRCore
+
+@MainActor
+final class AppLifecycle: NSObject, NSApplicationDelegate {
+    let settings: AppSettings
+    let mlxManager: MLXServerManager
+    let glossaryStore: GlossaryStore
+    let coordinator: OCRCoordinator
+    let batchManager: BatchOCRManager
+    let subtitleManager: SubtitleManager
+    let lanProxy: LANProxyServer
+    let downloadManager = ModelDownloadManager()
+    let updateChecker = ModelUpdateChecker()
+    let hotKeyManager = HotKeyManager()
+    let uiState: UIInteractionState
+
+    var openMainWindow: (() -> Void)?
+    var openBatchWindowAction: (() -> Void)?
+    var openSubtitleWindowAction: (() -> Void)?
+    var openOnboardingWindowAction: (() -> Void)?
+    var openSettingsWindow: (() -> Void)?
+
+    private var statusBarController: StatusBarController?
+    private var hudController: HUDController?
+
+    override init() {
+        let settings = AppSettings()
+        let mlxManager = MLXServerManager(settings: settings)
+        let glossaryStore = GlossaryStore(seedTranscribeBasePath: settings.transcribeBasePath)
+        let coordinator = OCRCoordinator(settings: settings, mlxManager: mlxManager, glossaryStore: glossaryStore)
+        let batchManager = BatchOCRManager(settings: settings, mlxManager: mlxManager, glossaryStore: glossaryStore)
+        let subtitleManager = SubtitleManager(settings: settings, mlxManager: mlxManager, glossaryStore: glossaryStore)
+        let lanProxy = LANProxyServer(settings: settings, mlxManager: mlxManager, glossaryStore: glossaryStore)
+        self.settings = settings
+        self.mlxManager = mlxManager
+        self.glossaryStore = glossaryStore
+        self.coordinator = coordinator
+        self.batchManager = batchManager
+        self.subtitleManager = subtitleManager
+        self.lanProxy = lanProxy
+        let state = UIInteractionState(
+            ocrBasePath: settings.ocrBasePath,
+            transcribeBasePath: settings.transcribeBasePath
+        )
+        state.byokAPIKeyDraft = KeychainStore.loadAPIKey() ?? ""
+        self.uiState = state
+        super.init()
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.regular)
+
+        let hud = HUDController(coordinator: coordinator)
+        let statusBar = StatusBarController(
+            coordinator: coordinator,
+            batchManager: batchManager,
+            subtitleManager: subtitleManager,
+            mlxManager: mlxManager,
+            settings: settings,
+            uiState: uiState,
+            updateChecker: updateChecker,
+            openMainWindow: { [weak self] in self?.showMainWindow() },
+            openBatchWindow: { [weak self] in self?.showBatchWindow() },
+            openSubtitleWindow: { [weak self] in self?.showSubtitleWindow() },
+            openSettings: { [weak self] in self?.showSettingsWindow() },
+            onDroppedURLs: { [weak self] urls in self?.handleDroppedURLs(urls) }
+        )
+        self.hudController = hud
+        self.statusBarController = statusBar
+
+        coordinator.onStatusChanged = { [weak self] newStatus in
+            self?.statusBarController?.update(for: newStatus)
+            self?.hudController?.handleStatusChange(newStatus)
+        }
+        batchManager.onProgressChanged = { [weak self] _ in
+            guard let self else { return }
+            self.statusBarController?.update(for: self.coordinator.status)
+        }
+        subtitleManager.onProgressChanged = { [weak self] _ in
+            guard let self else { return }
+            self.statusBarController?.update(for: self.coordinator.status)
+        }
+        subtitleManager.onCompletedSound = { [weak self] in
+            self?.coordinator.playFeedbackSoundIfEnabled()
+        }
+        coordinator.onRequestHideMainWindow = { [weak self] in
+            self?.hideMainWindowForCapture() ?? false
+        }
+
+        hotKeyManager.register(preset: settings.hotKeyPreset) { [weak self] in
+            self?.coordinator.startScreenshotOCR(hideMainWindowIfNeeded: false)
+        }
+
+        statusBar.update(for: coordinator.status)
+        Task { [weak self] in
+            await self?.refreshAllScannedStateAsync()
+        }
+
+        Task.detached(priority: .utility) {
+            await VisionOCREngine().warmup()
+        }
+
+        // Strict lineage & same-parameter model update check in background (throttled every 24h)
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard let self else { return }
+            if self.uiState.discoveredModels.vlmModels.isEmpty {
+                await self.refreshAllScannedStateAsync()
+            }
+            await self.updateChecker.checkForUpdates(
+                installedOCR: self.uiState.discoveredModels,
+                installedWhisper: self.uiState.discoveredWhisperModels,
+                settings: self.settings,
+                force: false
+            )
+        }
+
+        if settings.prewarmMLXOnLaunch {
+            let manager = mlxManager
+            Task {
+                _ = try? await manager.ensureRunning()
+            }
+        }
+
+        if settings.lanWebEnabled {
+            let proxy = lanProxy
+            let port = settings.lanWebPort
+            Task {
+                await proxy.start(port: port)
+            }
+        }
+
+        if !settings.hasCompletedOnboarding {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                self?.showOnboardingWindow()
+            }
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        hotKeyManager.unregister()
+        subtitleManager.cancel()
+        lanProxy.stop()
+        downloadManager.cancel()
+        mlxManager.shutdownSynchronously()
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            showMainWindow()
+            return false
+        }
+        return true
+    }
+
+    func bindWindowLifecycleIfNeeded() {
+        // Window actions are registered by MainSceneHost.onAppear
+    }
+
+    func handleDroppedURLs(_ urls: [URL]) {
+        let subtitleInputs = SubtitleManager.collectSupportedInputs(from: urls)
+        let ocrFiles = BatchOCRManager.collectSupportedFiles(from: urls)
+
+        if !subtitleInputs.isEmpty {
+            subtitleManager.addInputs(subtitleInputs, autoStart: settings.subtitleAutoStartOnDrop)
+            showSubtitleWindow()
+        }
+        if !ocrFiles.isEmpty {
+            batchManager.addInputs(ocrFiles)
+            if subtitleInputs.isEmpty {
+                showBatchWindow()
+            }
+        }
+    }
+
+    func showOnboardingWindow() {
+        refreshAllScannedState()
+        openOnboardingWindowAction?()
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func closeOnboardingAndOpenMain() {
+        for window in NSApp.windows where window.title == "欢迎使用 LocalOCR" {
+            window.close()
+        }
+        showMainWindow()
+    }
+
+    func showSettingsWindow() {
+        refreshAllScannedState()
+        if let existing = NSApp.windows.first(where: {
+            $0.identifier?.rawValue.contains("settings") == true || $0.title == "LocalOCR 设置"
+        }) {
+            if existing.isMiniaturized { existing.deminiaturize(nil) }
+            var frame = existing.frame
+            if frame.width < 760 || frame.height < 560 {
+                let targetW = max(frame.width, 800)
+                let targetH = max(frame.height, 600)
+                frame.origin.y -= (targetH - frame.height)
+                frame.size = NSSize(width: targetW, height: targetH)
+                existing.setFrame(frame, display: true)
+            }
+            existing.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+        openSettingsWindow?()
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func refreshAllScannedState() {
+        Task { [weak self] in
+            await self?.refreshAllScannedStateAsync()
+        }
+    }
+
+    private func refreshAllScannedStateAsync() async {
+        let ocrPath = settings.ocrBasePath
+        let transPath = settings.transcribeBasePath
+        let scanned = await Task.detached(priority: .utility) { () -> (DiscoveredModels, [DiscoveredWhisperModel], String, Bool, Bool, Bool) in
+            let models = LocalModelScanner.scan(ocrBasePath: ocrPath)
+            let whisper = LocalModelScanner.scanWhisperModels(transcribeBasePath: transPath)
+            let terms = LocalModelScanner.loadTermsPrompt(transcribeBasePath: transPath)
+
+            let ocrBase = (ocrPath as NSString).expandingTildeInPath
+            let py = URL(fileURLWithPath: ocrBase, isDirectory: true).appendingPathComponent(".venv/bin/python").path
+            let pythonOK = FileManager.default.isExecutableFile(atPath: py)
+
+            let transBase = (transPath as NSString).expandingTildeInPath
+            let whisperCLI = URL(fileURLWithPath: transBase, isDirectory: true)
+                .appendingPathComponent("whisper.cpp/build/bin/whisper-cli").path
+            let whisperOK = FileManager.default.isExecutableFile(atPath: whisperCLI)
+            let ffmpegOK = LocalModelScanner.findExecutable("ffmpeg") != nil
+            return (models, whisper, terms, pythonOK, whisperOK, ffmpegOK)
+        }.value
+
+        uiState.applyScannedState(
+            models: scanned.0,
+            whisperModels: scanned.1,
+            termsPrompt: scanned.2,
+            pythonOK: scanned.3,
+            whisperOK: scanned.4,
+            ffmpegOK: scanned.5
+        )
+    }
+
+    private func showMainWindow() {
+        if let existing = NSApp.windows.first(where: {
+            $0.identifier?.rawValue.contains("main") == true || $0.title == "LocalOCR"
+        }) {
+            if existing.isMiniaturized {
+                existing.deminiaturize(nil)
+            }
+            var frame = existing.frame
+            if frame.width < 480 || frame.height < 580 {
+                let targetW = max(frame.width, 540)
+                let targetH = max(frame.height, 650)
+                frame.origin.y -= (targetH - frame.height)
+                frame.size = NSSize(width: targetW, height: targetH)
+                existing.setFrame(frame, display: true)
+            }
+            existing.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+        openMainWindow?()
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func showBatchWindow() {
+        openBatchWindowAction?()
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func showSubtitleWindow() {
+        uiState.refreshWhisperModels(transcribeBasePath: settings.transcribeBasePath)
+        openSubtitleWindowAction?()
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func hideMainWindowForCapture() -> Bool {
+        var didHide = false
+        for window in NSApp.windows where (window.identifier?.rawValue.contains("main") == true || window.title == "LocalOCR") && window.isVisible {
+            window.orderOut(nil)
+            didHide = true
+        }
+        return didHide
+    }
+}

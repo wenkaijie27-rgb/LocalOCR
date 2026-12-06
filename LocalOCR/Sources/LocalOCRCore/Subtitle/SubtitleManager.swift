@@ -1,0 +1,712 @@
+import Foundation
+import Observation
+
+private final class ActiveProcessBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var process: Process?
+    private var cancelled = false
+
+    func set(_ proc: Process?) {
+        lock.lock()
+        process = proc
+        let shouldTerminate = cancelled
+        lock.unlock()
+        if shouldTerminate, let proc, proc.isRunning {
+            proc.terminate()
+        }
+    }
+
+    func cancel() {
+        lock.lock()
+        cancelled = true
+        let proc = process
+        lock.unlock()
+        if let proc, proc.isRunning {
+            proc.terminate()
+        }
+    }
+
+    var isCancelled: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return cancelled
+    }
+}
+
+private enum SubtitleRunnerError: LocalizedError {
+    case message(String)
+    var errorDescription: String? {
+        switch self {
+        case .message(let msg): msg
+        }
+    }
+}
+
+@MainActor
+@Observable
+public final class SubtitleManager {
+    public static let supportedVideoExtensions: Set<String> = [
+        "mp4", "mov", "mkv", "m4v", "avi", "webm", "flv", "ts", "mts", "wmv",
+    ]
+    public static let supportedAudioExtensions: Set<String> = [
+        "mp3", "m4a", "wav", "flac", "aac", "ogg", "opus", "wma", "aiff",
+    ]
+    public static let supportedMediaExtensions: Set<String> =
+        supportedVideoExtensions.union(supportedAudioExtensions)
+    public static let supportedSubtitleFileExtensions: Set<String> = ["srt", "ass", "vtt"]
+    public static let supportedAllInputExtensions: Set<String> =
+        supportedMediaExtensions.union(supportedSubtitleFileExtensions)
+
+    public private(set) var items: [SubtitleQueueItem] = []
+    public private(set) var jobState: SubtitleJobState = .idle
+    public var onProgressChanged: ((SubtitleJobState) -> Void)?
+    public var onCompletedSound: (() -> Void)?
+
+    private let settings: AppSettings
+    private let mlxManager: MLXServerManager?
+    private let glossaryStore: GlossaryStore?
+    private let translationService = TranslationService()
+    private var runTask: Task<Void, Never>?
+    private var processBox: ActiveProcessBox?
+    private var prefetchedAudio: (sourcePath: String, task: Task<URL, Error>)?
+
+    public init(
+        settings: AppSettings,
+        mlxManager: MLXServerManager? = nil,
+        glossaryStore: GlossaryStore? = nil
+    ) {
+        self.settings = settings
+        self.mlxManager = mlxManager
+        self.glossaryStore = glossaryStore
+    }
+
+    public static func collectSupportedMedia(from urls: [URL]) -> [URL] {
+        collectFiles(from: urls, matching: supportedMediaExtensions)
+    }
+
+    public static func collectSupportedInputs(from urls: [URL]) -> [URL] {
+        collectFiles(from: urls, matching: supportedAllInputExtensions)
+    }
+
+    private static func collectFiles(from urls: [URL], matching extensions: Set<String>) -> [URL] {
+        let fm = FileManager.default
+        var collected: [URL] = []
+        var seen = Set<String>()
+
+        func appendIfSupported(_ fileURL: URL) {
+            let ext = fileURL.pathExtension.lowercased()
+            guard extensions.contains(ext) else { return }
+            let standardized = fileURL.standardizedFileURL.path
+            if seen.insert(standardized).inserted {
+                collected.append(fileURL.standardizedFileURL)
+            }
+        }
+
+        for url in urls {
+            var isDir: ObjCBool = false
+            guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else { continue }
+            if !isDir.boolValue {
+                appendIfSupported(url)
+            } else if let enumerator = fm.enumerator(
+                at: url,
+                includingPropertiesForKeys: [.isRegularFileKey],
+                options: [.skipsHiddenFiles]
+            ) {
+                var dirFiles: [URL] = []
+                for case let item as URL in enumerator {
+                    if extensions.contains(item.pathExtension.lowercased()) {
+                        dirFiles.append(item)
+                    }
+                }
+                dirFiles.sort { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+                for file in dirFiles {
+                    appendIfSupported(file)
+                }
+            }
+        }
+        return collected
+    }
+
+    public func addInputs(_ urls: [URL], autoStart: Bool? = nil) {
+        let files = Self.collectSupportedInputs(from: urls)
+        guard !files.isEmpty else { return }
+
+        for file in files {
+            let ext = file.pathExtension.lowercased()
+            let isAudio = Self.supportedAudioExtensions.contains(ext)
+            let isSub = Self.supportedSubtitleFileExtensions.contains(ext)
+            if let existingIdx = items.firstIndex(where: { $0.id == file.path }) {
+                if items[existingIdx].status.isFinished {
+                    items[existingIdx].status = .queued
+                }
+            } else {
+                items.append(SubtitleQueueItem(
+                    sourceURL: file,
+                    status: .queued,
+                    isAudioOnly: isAudio,
+                    isSubtitleFile: isSub
+                ))
+            }
+        }
+
+        let shouldStart = autoStart ?? settings.subtitleAutoStartOnDrop
+        if shouldStart && !jobState.isRunning && items.contains(where: { if case .queued = $0.status { return true }; return false }) {
+            startQueue()
+        }
+    }
+
+    public func removeItem(id: String) {
+        guard !jobState.isRunning else { return }
+        items.removeAll { $0.id == id }
+    }
+
+    public func clearQueue() {
+        guard !jobState.isRunning else { return }
+        items.removeAll()
+        setJobState(.idle)
+    }
+
+    public func toggleFormat(_ format: SubtitleExportFormat) {
+        var next = settings.subtitleFormats
+        if next.contains(format) {
+            if next.count > 1 {
+                next.remove(format)
+            }
+        } else {
+            next.insert(format)
+        }
+        settings.subtitleFormats = next
+    }
+
+    public func startQueue() {
+        guard !jobState.isRunning, !items.isEmpty else { return }
+        if !items.contains(where: { if case .queued = $0.status { return true }; return false }) {
+            for idx in items.indices {
+                items[idx].status = .queued
+            }
+        }
+
+        let box = ActiveProcessBox()
+        processBox = box
+        runTask?.cancel()
+        runTask = Task { [weak self] in
+            await self?.runQueueLoop(box: box)
+        }
+    }
+
+    public func cancel() {
+        processBox?.cancel()
+        runTask?.cancel()
+        prefetchedAudio?.task.cancel()
+        prefetchedAudio = nil
+        if jobState.isRunning {
+            setJobState(.cancelled)
+        }
+    }
+
+    private func runQueueLoop(box: ActiveProcessBox) async {
+        let jobStart = CFAbsoluteTimeGetCurrent()
+        let basePath = (settings.transcribeBasePath as NSString).expandingTildeInPath
+        let baseURL = URL(fileURLWithPath: basePath, isDirectory: true)
+        let whisperBin = baseURL.appendingPathComponent("whisper.cpp/build/bin/whisper-cli").path
+        let modelName = settings.subtitleModel
+        let modelPath = baseURL.appendingPathComponent("models").appendingPathComponent(modelName).path
+        let ffmpegBin = LocalModelScanner.findExecutable("ffmpeg")
+
+        guard FileManager.default.isExecutableFile(atPath: whisperBin) else {
+            setJobState(.failed("未找到 whisper-cli: \(whisperBin)"))
+            return
+        }
+        guard FileManager.default.fileExists(atPath: modelPath) else {
+            setJobState(.failed("未找到 Whisper 模型: \(modelPath)"))
+            return
+        }
+        guard let ffmpegBin else {
+            setJobState(.failed("未找到 ffmpeg，请检查 Homebrew 环境 (/opt/homebrew/bin/ffmpeg)"))
+            return
+        }
+
+        let formats = SubtitleExportFormat.allCases.filter { settings.subtitleFormats.contains($0) }
+        let effectiveFormats = formats.isEmpty ? [.srt] : formats
+        let wantSRT = effectiveFormats.contains(.srt)
+        let wantASS = effectiveFormats.contains(.ass)
+        let language = settings.subtitleLanguage.rawValue
+        let prompt = glossaryStore?.formattedPrompt(forIDString: settings.activeGlossaryID, fallbackTranscribePath: basePath)
+            ?? LocalModelScanner.loadTermsPrompt(transcribeBasePath: basePath)
+        let useCustomOut = settings.subtitleUseCustomOutputDir
+        let customOutDir = (settings.subtitleCustomOutputDir as NSString).expandingTildeInPath
+        let trTargetLang = settings.translationTargetLang
+        let trEngine = settings.translationEngine
+        let trMode = settings.subtitleTranslateMode
+        let trOptions = TranslationRequestOptions(
+            persona: settings.translationPersona == .general ? .subtitle : settings.translationPersona,
+            customPersonaPrompt: settings.customPersonaPrompt,
+            glossary: prompt.isEmpty ? nil : prompt,
+            mlxModel: settings.selectedTranslationModel,
+            apiBaseURL: settings.customAPIBaseURL,
+            apiKey: KeychainStore.loadAPIKey() ?? "",
+            apiModel: settings.customAPIModel,
+            usePersistentCache: settings.translationMemoryEnabled
+        )
+        let trService = self.translationService
+        let mlxMgr = self.mlxManager
+
+        var completedCount = 0
+        var lastOutputDirSummary = "原视频所在目录"
+        let pCores = LocalModelScanner.performanceCoreCount()
+
+        defer {
+            prefetchedAudio?.task.cancel()
+            prefetchedAudio = nil
+        }
+
+        while let nextIdx = items.firstIndex(where: { if case .queued = $0.status { return true }; return false }) {
+            if Task.isCancelled || box.isCancelled {
+                setJobState(.cancelled)
+                return
+            }
+
+            let item = items[nextIdx]
+            let totalCount = max(1, items.count)
+            let itemID = item.id
+            let fileStart = CFAbsoluteTimeGetCurrent()
+            let outDirURL = useCustomOut
+                ? URL(fileURLWithPath: customOutDir, isDirectory: true)
+                : item.sourceURL.deletingLastPathComponent()
+            lastOutputDirSummary = useCustomOut ? outDirURL.path : "原视频所在目录"
+
+            let preloadedWavTask: Task<URL, Error>?
+            if let cached = prefetchedAudio, cached.sourcePath == item.sourceURL.path {
+                preloadedWavTask = cached.task
+                prefetchedAudio = nil
+            } else {
+                prefetchedAudio?.task.cancel()
+                prefetchedAudio = nil
+                preloadedWavTask = nil
+            }
+
+            // Look ahead to next queued video so ffmpeg runs concurrently while whisper-cli runs on current video
+            if !item.isSubtitleFile, let peekIdx = items.indices.first(where: { idx in
+                guard idx > nextIdx, !items[idx].isSubtitleFile else { return false }
+                if case .queued = items[idx].status { return true }
+                return false
+            }) {
+                let peekURL = items[peekIdx].sourceURL
+                let peekTask = Task.detached(priority: .utility) { () throws -> URL in
+                    let preDir = FileManager.default.temporaryDirectory
+                        .appendingPathComponent("localocr_sub_pre_\(UUID().uuidString)", isDirectory: true)
+                    try FileManager.default.createDirectory(at: preDir, withIntermediateDirectories: true)
+                    let wavURL = preDir.appendingPathComponent("audio_16k.wav")
+                    try await Self.runFFmpeg(
+                        ffmpegBin: ffmpegBin,
+                        inputPath: peekURL.path,
+                        outputWavPath: wavURL.path,
+                        box: box
+                    )
+                    return wavURL
+                }
+                prefetchedAudio = (peekURL.path, peekTask)
+            }
+
+            items[nextIdx].status = item.isSubtitleFile ? .transcribing(percent: 25) : .extractingAudio
+            updateRunningProgress(
+                completedFiles: completedCount,
+                totalFiles: totalCount,
+                currentFile: item.fileName,
+                filePercent: item.isSubtitleFile ? 25 : 2,
+                stage: item.isSubtitleFile ? "翻译字幕" : "提取音轨",
+                jobStart: jobStart
+            )
+
+            do {
+                let doneSoFar = completedCount
+                var outputs: [BatchOutputFile]
+
+                if item.isSubtitleFile {
+                    let effSubMode: SubtitleTranslateMode = (trMode == .none) ? .bilingual : trMode
+                    updateRunningProgress(
+                        completedFiles: doneSoFar,
+                        totalFiles: totalCount,
+                        currentFile: item.fileName,
+                        filePercent: 25,
+                        stage: "翻译字幕 (\(trTargetLang.shortBadge))…",
+                        jobStart: jobStart
+                    )
+                    let trURLs = try await trService.translateSubtitleFile(
+                        subtitleURL: item.sourceURL,
+                        outDir: outDirURL,
+                        targetLang: trTargetLang,
+                        engine: trEngine,
+                        mode: effSubMode,
+                        exportSRT: wantSRT || !wantASS,
+                        exportASS: wantASS,
+                        mlxManager: mlxMgr,
+                        options: trOptions
+                    )
+                    outputs = trURLs.map { BatchOutputFile(name: $0.lastPathComponent, path: $0.path) }
+                } else {
+                    let (rawOutputs, internalSRT) = try await Self.processSingleMedia(
+                        sourceURL: item.sourceURL,
+                        outDirURL: outDirURL,
+                        ffmpegBin: ffmpegBin,
+                        whisperBin: whisperBin,
+                        modelPath: modelPath,
+                        language: language,
+                        formats: effectiveFormats,
+                        prompt: prompt,
+                        threads: pCores,
+                        preloadedWavTask: preloadedWavTask,
+                        box: box,
+                        onStageProgress: { [weak self] pct, stage in
+                            Task { @MainActor in
+                                guard let self,
+                                      let idx = self.items.firstIndex(where: { $0.id == itemID }) else { return }
+                                if pct <= 10 {
+                                    self.items[idx].status = .extractingAudio
+                                } else {
+                                    self.items[idx].status = .transcribing(percent: pct)
+                                }
+                                self.updateRunningProgress(
+                                    completedFiles: doneSoFar,
+                                    totalFiles: max(1, self.items.count),
+                                    currentFile: item.fileName,
+                                    filePercent: pct,
+                                    stage: stage,
+                                    jobStart: jobStart
+                                )
+                            }
+                        }
+                    )
+                    outputs = rawOutputs
+
+                    if Task.isCancelled || box.isCancelled {
+                        setJobState(.cancelled)
+                        return
+                    }
+
+                    if trMode != .none, let srtURL = internalSRT {
+                        updateRunningProgress(
+                            completedFiles: doneSoFar,
+                            totalFiles: max(1, items.count),
+                            currentFile: item.fileName,
+                            filePercent: 99,
+                            stage: "正在翻译字幕 (\(trTargetLang.shortBadge))…",
+                            jobStart: jobStart
+                        )
+                        let trURLs = try await trService.translateSubtitleFile(
+                            subtitleURL: srtURL,
+                            outDir: outDirURL,
+                            targetLang: trTargetLang,
+                            engine: trEngine,
+                            mode: trMode,
+                            exportSRT: wantSRT || !wantASS,
+                            exportASS: wantASS,
+                            mlxManager: mlxMgr,
+                            options: trOptions
+                        )
+                        for trURL in trURLs {
+                            outputs.append(BatchOutputFile(name: trURL.lastPathComponent, path: trURL.path))
+                        }
+                    }
+
+                    if !wantSRT, let internalSRT {
+                        try? FileManager.default.removeItem(at: internalSRT)
+                    }
+                }
+
+                let fileElapsed = CFAbsoluteTimeGetCurrent() - fileStart
+                if let idx = items.firstIndex(where: { $0.id == itemID }) {
+                    items[idx].status = .done(elapsedSec: fileElapsed, outputs: outputs)
+                }
+                completedCount += 1
+            } catch is CancellationError {
+                setJobState(.cancelled)
+                return
+            } catch {
+                if let idx = items.firstIndex(where: { $0.id == itemID }) {
+                    items[idx].status = .error(error.localizedDescription)
+                }
+                completedCount += 1
+            }
+        }
+
+        let totalElapsed = CFAbsoluteTimeGetCurrent() - jobStart
+        let doneCount = items.filter { if case .done = $0.status { return true }; return false }.count
+        setJobState(.completed(
+            completed: doneCount,
+            total: items.count,
+            elapsedSec: totalElapsed,
+            outputSummary: lastOutputDirSummary
+        ))
+        onCompletedSound?()
+    }
+
+    private func updateRunningProgress(
+        completedFiles: Int,
+        totalFiles: Int,
+        currentFile: String,
+        filePercent: Int,
+        stage: String,
+        jobStart: CFAbsoluteTime
+    ) {
+        let elapsed = CFAbsoluteTimeGetCurrent() - jobStart
+        let overallFrac = (Double(completedFiles) + Double(filePercent) / 100.0) / Double(max(1, totalFiles))
+        let overallPct = min(99, max(1, Int((overallFrac * 100.0).rounded())))
+        let eta: Double? = overallFrac > 0.04 ? max(0, elapsed * (1.0 - overallFrac) / overallFrac) : nil
+        setJobState(.running(SubtitleRunningProgress(
+            completedFiles: completedFiles,
+            totalFiles: totalFiles,
+            currentFile: currentFile,
+            filePercent: filePercent,
+            overallPercent: overallPct,
+            stage: stage,
+            elapsedSec: elapsed,
+            etaSec: eta
+        )))
+    }
+
+    private func setJobState(_ newState: SubtitleJobState) {
+        jobState = newState
+        onProgressChanged?(newState)
+    }
+
+    private nonisolated static func is16kMonoPCMWav(_ url: URL) -> Bool {
+        guard url.pathExtension.lowercased() == "wav",
+              let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: 44), data.count >= 44 else { return false }
+        let riff = String(decoding: data[0..<4], as: UTF8.self)
+        let wave = String(decoding: data[8..<12], as: UTF8.self)
+        let fmt = String(decoding: data[12..<16], as: UTF8.self)
+        guard riff == "RIFF", wave == "WAVE", fmt == "fmt " else { return false }
+        let audioFmt = UInt16(data[20]) | (UInt16(data[21]) << 8)
+        let channels = UInt16(data[22]) | (UInt16(data[23]) << 8)
+        let sampleRate = UInt32(data[24]) | (UInt32(data[25]) << 8) | (UInt32(data[26]) << 16) | (UInt32(data[27]) << 24)
+        let bitsPerSample = UInt16(data[34]) | (UInt16(data[35]) << 8)
+        return audioFmt == 1 && channels == 1 && sampleRate == 16000 && bitsPerSample == 16
+    }
+
+    private nonisolated static func processSingleMedia(
+        sourceURL: URL,
+        outDirURL: URL,
+        ffmpegBin: String,
+        whisperBin: String,
+        modelPath: String,
+        language: String,
+        formats: [SubtitleExportFormat],
+        prompt: String,
+        threads: Int,
+        preloadedWavTask: Task<URL, Error>?,
+        box: ActiveProcessBox,
+        onStageProgress: @escaping @Sendable (Int, String) -> Void
+    ) async throws -> ([BatchOutputFile], URL?) {
+        try FileManager.default.createDirectory(at: outDirURL, withIntermediateDirectories: true)
+        let tmpDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("localocr_sub_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        var cleanupDirs: [URL] = [tmpDir]
+        defer {
+            for dir in cleanupDirs {
+                try? FileManager.default.removeItem(at: dir)
+            }
+        }
+
+        let wavPath: String
+        if is16kMonoPCMWav(sourceURL) {
+            wavPath = sourceURL.path
+            onStageProgress(10, "直通 16kHz WAV")
+        } else if let preloadedWavTask, let preWav = try? await preloadedWavTask.value {
+            cleanupDirs.append(preWav.deletingLastPathComponent())
+            wavPath = preWav.path
+            onStageProgress(10, "已预提取音轨，开始识别")
+        } else {
+            let tmpWav = tmpDir.appendingPathComponent("audio_16k.wav")
+            onStageProgress(3, "正在提取音轨")
+            try await runFFmpeg(
+                ffmpegBin: ffmpegBin,
+                inputPath: sourceURL.path,
+                outputWavPath: tmpWav.path,
+                box: box
+            )
+            wavPath = tmpWav.path
+        }
+
+        if box.isCancelled || Task.isCancelled {
+            throw CancellationError()
+        }
+
+        // 2. Run whisper-cli with CoreML + Metal + -pp progress streaming
+        let rawStem = sourceURL.deletingPathExtension().lastPathComponent
+        let safeOutSample = TranslationService.safeOutputURL(in: outDirURL, stem: rawStem, suffix: "_bilingual.srt")
+        let effectiveStem: String
+        if safeOutSample.lastPathComponent.hasPrefix(rawStem) && rawStem.utf8.count <= 216 {
+            effectiveStem = rawStem
+        } else {
+            let suffix = "_bilingual.srt"
+            let name = safeOutSample.lastPathComponent
+            effectiveStem = name.hasSuffix(suffix) ? String(name.dropLast(suffix.count)) : rawStem
+        }
+        let outPrefix = outDirURL.appendingPathComponent(effectiveStem).path
+        onStageProgress(10, "CoreML 加速语音识别中")
+
+        try await runWhisperCLI(
+            whisperBin: whisperBin,
+            modelPath: modelPath,
+            language: language,
+            formats: formats,
+            outPrefix: outPrefix,
+            prompt: prompt,
+            threads: threads,
+            wavPath: wavPath,
+            box: box,
+            onWhisperPercent: { pct in
+                let mapped = 10 + Int((Double(pct) * 0.88).rounded())
+                onStageProgress(mapped, "生成字幕中 (\(pct)%)")
+            }
+        )
+
+        if box.isCancelled || Task.isCancelled {
+            throw CancellationError()
+        }
+
+        var written: [BatchOutputFile] = []
+        let srtURL = outDirURL.appendingPathComponent("\(effectiveStem).srt")
+        let wantASS = formats.contains(.ass)
+        let wantSRT = formats.contains(.srt)
+
+        if wantASS, FileManager.default.fileExists(atPath: srtURL.path),
+           let rawSRT = try? String(contentsOf: srtURL, encoding: .utf8) {
+            let cues = TranslationService.parseSubtitleCues(rawSRT, fileExtension: "srt")
+            if !cues.isEmpty {
+                let assURL = outDirURL.appendingPathComponent("\(effectiveStem).ass")
+                try? TranslationService.writeASSFile(cues: cues, translations: nil, to: assURL, mode: .none)
+                if FileManager.default.fileExists(atPath: assURL.path) {
+                    written.append(BatchOutputFile(name: assURL.lastPathComponent, path: assURL.path))
+                }
+            }
+        }
+
+        for fmt in formats where fmt != .ass {
+            let outURL = outDirURL.appendingPathComponent("\(effectiveStem).\(fmt.rawValue)")
+            if FileManager.default.fileExists(atPath: outURL.path) {
+                written.append(BatchOutputFile(name: outURL.lastPathComponent, path: outURL.path))
+            }
+        }
+        guard !written.isEmpty else {
+            throw SubtitleRunnerError.message("未生成字幕文件，请检查音轨或模型配置")
+        }
+        let internalSRT = (wantSRT || wantASS) && FileManager.default.fileExists(atPath: srtURL.path) ? srtURL : nil
+        return (written, internalSRT)
+    }
+
+    private nonisolated static func runFFmpeg(
+        ffmpegBin: String,
+        inputPath: String,
+        outputWavPath: String,
+        box: ActiveProcessBox
+    ) async throws {
+        try await Task.detached(priority: .userInitiated) {
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: ffmpegBin)
+            proc.arguments = [
+                "-y", "-threads", "0", "-i", inputPath,
+                "-map", "0:a:0?", "-vn", "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le",
+                outputWavPath, "-loglevel", "error",
+            ]
+            let errPipe = Pipe()
+            proc.standardOutput = FileHandle.nullDevice
+            proc.standardError = errPipe
+            box.set(proc)
+            try proc.run()
+            proc.waitUntilExit()
+            box.set(nil)
+            if box.isCancelled { throw CancellationError() }
+            if proc.terminationStatus != 0 {
+                let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+                let msg = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                throw SubtitleRunnerError.message(msg?.isEmpty == false ? msg! : "ffmpeg 提取音轨失败")
+            }
+        }.value
+    }
+
+    private nonisolated static func runWhisperCLI(
+        whisperBin: String,
+        modelPath: String,
+        language: String,
+        formats: [SubtitleExportFormat],
+        outPrefix: String,
+        prompt: String,
+        threads: Int,
+        wavPath: String,
+        box: ActiveProcessBox,
+        onWhisperPercent: @escaping @Sendable (Int) -> Void
+    ) async throws {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: whisperBin)
+        var args = [
+            "-m", modelPath,
+            "-l", language,
+            "-t", String(max(2, threads)),
+            "-pp",
+            "-of", outPrefix,
+        ]
+        for fmt in formats {
+            if let flag = fmt.cliFlag {
+                args.append(flag)
+            }
+        }
+        if formats.contains(.ass) && !formats.contains(.srt) {
+            args.append("-osrt")
+        }
+        if !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            args.append(contentsOf: ["--prompt", prompt])
+        }
+        args.append(wavPath)
+        proc.arguments = args
+
+        let outPipe = Pipe()
+        let errPipe = Pipe()
+        proc.standardOutput = outPipe
+        proc.standardError = errPipe
+
+        box.set(proc)
+        try proc.run()
+
+        // Drain stdout in background so pipe never fills
+        Task.detached(priority: .utility) {
+            _ = try? outPipe.fileHandleForReading.readToEnd()
+        }
+
+        var lastLines: [String] = []
+        do {
+            for try await line in errPipe.fileHandleForReading.bytes.lines {
+                if box.isCancelled { break }
+                let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty {
+                    lastLines.append(trimmed)
+                    if lastLines.count > 20 { lastLines.removeFirst() }
+                }
+                if let pct = WhisperProgressParser.parsePercent(from: trimmed) {
+                    onWhisperPercent(pct)
+                }
+            }
+        } catch {
+            if !box.isCancelled {
+                throw error
+            }
+        }
+
+        await Task.detached(priority: .utility) {
+            proc.waitUntilExit()
+        }.value
+        box.set(nil)
+
+        if box.isCancelled {
+            throw CancellationError()
+        }
+        if proc.terminationStatus != 0 {
+            let tail = lastLines.suffix(3).joined(separator: " | ")
+            throw SubtitleRunnerError.message(tail.isEmpty ? "whisper-cli 执行失败 (code \(proc.terminationStatus))" : tail)
+        }
+    }
+}

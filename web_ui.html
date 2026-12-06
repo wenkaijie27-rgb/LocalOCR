@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LocalOCR · 局域网工作台</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: radial-gradient(circle at 12% 10%, rgba(56, 189, 248, 0.16), transparent 45%),
+            radial-gradient(circle at 88% 85%, rgba(99, 102, 241, 0.14), transparent 45%),
+            #0d1117;
+      --card: rgba(255, 255, 255, 0.08);
+      --border: rgba(255, 255, 255, 0.16);
+      --text: #f0f6fc;
+      --muted: #9ca3af;
+      --accent: #38bdf8;
+      --accent-strong: #0284c7;
+      --success: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: radial-gradient(circle at 12% 10%, rgba(56, 189, 248, 0.18), transparent 45%),
+              radial-gradient(circle at 88% 85%, rgba(99, 102, 241, 0.14), transparent 45%),
+              #eef2f8;
+        --card: rgba(255, 255, 255, 0.72);
+        --border: rgba(15, 23, 42, 0.12);
+        --text: #0f172a;
+        --muted: #475569;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px 14px 48px;
+    }
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .glass {
+      background: var(--card);
+      backdrop-filter: blur(22px) saturate(160%);
+      -webkit-backdrop-filter: blur(22px) saturate(160%);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 18px;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .logo {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: linear-gradient(135deg, #38bdf8, #4f46e5);
+      display: grid; place-items: center;
+      color: #fff; font-weight: 700; font-size: 14px;
+    }
+    h1 { margin: 0; font-size: 18px; }
+    .sub { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+    .tabs {
+      display: inline-flex; gap: 8px; padding: 6px; border-radius: 999px;
+      background: var(--card); border: 1px solid var(--border); align-self: flex-start;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      border: none; background: transparent; color: var(--muted);
+      padding: 8px 18px; border-radius: 999px; font-size: 13.5px;
+      font-weight: 600; cursor: pointer; transition: all 0.16s ease;
+    }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active {
+      background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+      color: #fff; box-shadow: 0 4px 14px rgba(56, 189, 248, 0.25);
+    }
+    .dropzone {
+      border: 2px dashed var(--border); border-radius: 16px;
+      padding: 26px 16px; text-align: center; cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .dropzone.active { border-color: var(--accent); background: rgba(56, 189, 248, 0.12); }
+    .btn {
+      border: 1px solid var(--border); background: rgba(255, 255, 255, 0.1);
+      color: var(--text); padding: 8px 14px; border-radius: 999px;
+      cursor: pointer; font-size: 13px; font-weight: 600;
+      transition: transform 0.1s, background 0.15s; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .btn:hover { background: rgba(56, 189, 248, 0.22); }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+      border-color: transparent; color: #fff;
+    }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .grid-opts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border);
+      font-size: 12.5px; cursor: pointer; user-select: none;
+    }
+    .chip input { accent-color: var(--accent); }
+    .row {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px; margin-top: 14px;
+    }
+    .tr-bar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+      margin-top: 12px; padding: 10px 12px; border-radius: 12px;
+      border: 1px solid var(--border); background: rgba(255, 255, 255, 0.04);
+      font-size: 12.5px;
+    }
+    select, textarea {
+      background: rgba(255, 255, 255, 0.08); color: var(--text);
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 6px 10px; font-size: 13px; font-family: inherit;
+    }
+    textarea { width: 100%; min-height: 58px; resize: vertical; }
+    .split-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px;
+    }
+    @media (max-width: 720px) { .split-grid { grid-template-columns: 1fr; } }
+    .file-list { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .file-item {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 10px 12px; border-radius: 12px;
+      border: 1px solid var(--border); font-size: 13px;
+    }
+    .badge {
+      font-size: 11px; padding: 3px 9px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.18); white-space: nowrap;
+    }
+    .badge.ok { background: rgba(34, 197, 94, 0.2); color: var(--success); }
+    .badge.warn { background: rgba(245, 158, 11, 0.2); color: var(--warn); }
+    .badge.err { background: rgba(239, 68, 68, 0.2); color: var(--danger); }
+    .banner-warn {
+      margin-bottom: 12px; padding: 10px 12px; border-radius: 12px;
+      background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.35);
+      font-size: 12.5px; color: var(--warn);
+    }
+    .progress-bar {
+      width: 100%; height: 8px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12); overflow: hidden; margin: 10px 0;
+    }
+    .progress-fill {
+      height: 100%; width: 0%;
+      background: linear-gradient(90deg, #38bdf8, #818cf8);
+      transition: width 0.25s ease;
+    }
+    pre {
+      white-space: pre-wrap; word-break: break-word;
+      background: rgba(0, 0, 0, 0.22); padding: 12px; border-radius: 12px;
+      font-size: 12.5px; max-height: 280px; overflow: auto;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="glass header">
+      <div class="brand">
+        <div class="logo">OCR</div>
+        <div>
+          <h1>LocalOCR 局域网工作台</h1>
+          <p class="sub">Apple Silicon 本地驱动 · 批量文档 OCR、漫画/PDF 原位翻译、视频字幕</p>
+        </div>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <span id="serverStatus" class="badge">连接中…</span>
+        <span id="whisperStatus" class="badge">字幕引擎检测中…</span>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button id="tabBtnOcr" class="tab-btn active" type="button">批量 OCR</button>
+      <button id="tabBtnSub" class="tab-btn" type="button">视频生成字幕</button>
+      <button id="tabBtnTr" class="tab-btn" type="button">文本翻译</button>
+    </div>
+
+    <!-- ==================== TAB 1: BATCH OCR ==================== -->
+    <div id="tabOcr">
+      <div class="glass">
+        <div id="dropzone" class="dropzone">
+          <div style="font-size: 15px; font-weight: 600;">拖放 PDF、图片或 .cbz 漫画归档到此处，或点击选择文件</div>
+          <div class="sub" style="margin-top: 6px;">支持 .pdf, .cbz, .png, .jpg, .webp, .heic, .tiff · 竖排日文与 GPU/NPU 漫画原位翻译</div>
+          <input id="fileInput" type="file" multiple accept=".pdf,.cbz,.png,.jpg,.jpeg,.webp,.heic,.heif,.tif,.tiff,.bmp,.gif" class="hidden" />
+        </div>
+
+        <div id="queuedWrap" class="hidden">
+          <div class="row">
+            <strong id="queueSummary" style="font-size:13px;">已选 0 个文件</strong>
+            <button id="clearBtn" class="btn" type="button">清空列表</button>
+          </div>
+          <div id="fileList" class="file-list"></div>
+        </div>
+
+        <div style="margin-top:16px; font-size:13px; font-weight:600;">导出格式（识别结果也会自动保存一份到 Mac 归档目录）</div>
+        <div class="grid-opts" id="formats">
+          <label class="chip"><input type="checkbox" value="searchable_pdf" checked /> 原文件 OCR（双层 PDF）</label>
+          <label class="chip"><input type="checkbox" value="md" checked /> Markdown (.md)</label>
+          <label class="chip"><input type="checkbox" value="translated_pdf" /> 原位翻译 PDF（保留排版/漫画）</label>
+          <label class="chip"><input type="checkbox" value="translated_cbz" /> 漫画翻译包 (.cbz)</label>
+          <label class="chip"><input type="checkbox" value="txt" /> 纯文本 (.txt)</label>
+          <label class="chip"><input type="checkbox" value="docx" /> Word (.docx)</label>
+          <label class="chip"><input type="checkbox" value="html" /> 网页 (.html)</label>
+          <label class="chip"><input type="checkbox" value="json" /> JSON</label>
+        </div>
+
+        <div class="tr-bar">
+          <label class="chip" style="padding:4px 10px;"><input id="ocrTrEnabled" type="checkbox" /> 同时导出翻译版 Markdown</label>
+          <span style="color:var(--muted);">目标语言</span>
+          <select id="ocrTrLang">
+            <option value="zh-Hans" selected>简体中文</option>
+            <option value="en">English</option>
+            <option value="ja">日本語</option>
+            <option value="ko">한국어</option>
+            <option value="zh-Hant">繁體中文</option>
+          </select>
+          <span style="color:var(--muted);">翻译引擎</span>
+          <select id="ocrTrEngine">
+            <option value="google" selected>Google 免费翻译</option>
+            <option value="microsoft">微软翻译</option>
+            <option value="mlx">本地 MLX 大模型</option>
+            <option value="openai_compat">云端 AI (Mac BYOK)</option>
+          </select>
+          <select id="ocrTrPersona" title="AI 翻译人设">
+            <option value="general" selected>人设: 通用自然</option>
+            <option value="comic">人设: 漫画汉化</option>
+            <option value="academic">人设: 学术论文</option>
+            <option value="subtitle">人设: 影视字幕</option>
+            <option value="technical">人设: 技术文档</option>
+          </select>
+          <select id="ocrComicSfx" title="漫画拟声词处理策略">
+            <option value="side_note" selected>拟声词: 旁侧白描边</option>
+            <option value="skip">拟声词: 保留原画跳过</option>
+            <option value="replace">拟声词: 修补擦除重嵌</option>
+          </select>
+          <select id="ocrTrModel" class="hidden"></select>
+        </div>
+
+        <div class="row">
+          <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <label style="font-size:12.5px; color:var(--muted);">OCR 引擎</label>
+            <select id="engineSelect">
+              <option value="auto" selected>智能调度（Vision 秒扫 + 复杂页自动 MLX）</option>
+              <option value="vision">极速 Vision（纯文字/书籍/竖排日漫最快）</option>
+              <option value="mlx">全量高精度 MLX（逐页深度版面）</option>
+            </select>
+            <label style="font-size:12.5px; color:var(--muted);">VLM 模型</label>
+            <select id="vlmSelect"></select>
+          </div>
+          <button id="startBtn" class="btn btn-primary" type="button" disabled>开始批量 OCR</button>
+        </div>
+      </div>
+
+      <div id="jobPanel" class="glass hidden" style="margin-top:16px;">
+        <div class="row" style="margin-top:0;">
+          <strong id="jobTitle">正在处理…</strong>
+          <div style="display:flex; gap:8px;">
+            <button id="cancelBtn" class="btn hidden" type="button">停止</button>
+            <a id="zipDownloadBtn" class="btn btn-primary hidden" href="#">打包下载全部 (.zip)</a>
+          </div>
+        </div>
+        <div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
+        <div id="jobSub" class="sub"></div>
+        <div id="jobFiles" class="file-list"></div>
+        <div id="previewWrap" class="hidden" style="margin-top:14px;">
+          <div class="row" style="margin-top:0; margin-bottom:6px;">
+            <strong style="font-size:13px;">Markdown 预览</strong>
+            <button id="copyPreviewBtn" class="btn" type="button">复制文本</button>
+          </div>
+          <pre id="previewText"></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 2: VIDEO SUBTITLES ==================== -->
+    <div id="tabSub" class="hidden">
+      <div class="glass">
+        <div id="subEnvWarning" class="banner-warn hidden"></div>
+
+        <div id="subDropzone" class="dropzone">
+          <div style="font-size: 15px; font-weight: 600;">拖放视频 / 音频 或 .srt / .ass / .vtt 字幕到此处</div>
+          <div class="sub" style="margin-top: 6px;">支持媒体转录 (.mp4, .mov, .mkv, .mp3…) 与已有字幕文件直接翻译 · CoreML + Metal 加速</div>
+          <input id="subFileInput" type="file" multiple accept=".mp4,.mov,.mkv,.m4v,.avi,.webm,.flv,.ts,.mts,.wmv,.mp3,.m4a,.wav,.flac,.aac,.ogg,.opus,.srt,.ass,.vtt" class="hidden" />
+        </div>
+
+        <div id="subQueuedWrap" class="hidden">
+          <div class="row">
+            <strong id="subQueueSummary" style="font-size:13px;">已选 0 个媒体文件</strong>
+            <button id="subClearBtn" class="btn" type="button">清空列表</button>
+          </div>
+          <div id="subFileList" class="file-list"></div>
+        </div>
+
+        <div style="margin-top:16px; font-size:13px; font-weight:600;">导出字幕格式（同时保存一份到 Mac 归档目录）</div>
+        <div class="grid-opts" id="subFormats">
+          <label class="chip"><input type="checkbox" value="srt" checked /> SRT 字幕 (.srt)</label>
+          <label class="chip"><input type="checkbox" value="ass" /> ASS 双语样式 (.ass)</label>
+          <label class="chip"><input type="checkbox" value="vtt" /> WebVTT (.vtt)</label>
+          <label class="chip"><input type="checkbox" value="txt" /> 纯文本 (.txt)</label>
+        </div>
+
+        <div class="tr-bar">
+          <span style="color:var(--muted); font-size:12.5px;">字幕翻译</span>
+          <select id="subTrMode">
+            <option value="none" selected>无翻译</option>
+            <option value="translated_only">转换为译文</option>
+            <option value="bilingual">双语 (原上译下)</option>
+          </select>
+          <select id="subTrLang">
+            <option value="zh-Hans" selected>简体中文</option>
+            <option value="en">English</option>
+            <option value="ja">日本語</option>
+            <option value="ko">한국어</option>
+          </select>
+          <select id="subTrEngine">
+            <option value="google" selected>Google 免费</option>
+            <option value="microsoft">微软翻译</option>
+            <option value="mlx">本地 MLX</option>
+            <option value="openai_compat">云端 AI (BYOK)</option>
+          </select>
+          <select id="subTrPersona" title="AI 翻译人设">
+            <option value="subtitle" selected>人设: 影视字幕</option>
+            <option value="general">人设: 通用自然</option>
+            <option value="comic">人设: 漫画汉化</option>
+            <option value="technical">人设: 技术文档</option>
+            <option value="academic">人设: 学术论文</option>
+          </select>
+        </div>
+
+        <div style="margin-top:12px;">
+          <details>
+            <summary style="cursor:pointer; font-size:12.5px; color:var(--muted);">可选：专业术语提示词（同时作用于语音识别与字幕翻译）</summary>
+            <textarea id="subPromptInput" style="margin-top:8px;" placeholder="例如包含专有名词、中英术语的提示词…"></textarea>
+          </details>
+        </div>
+
+        <div class="row">
+          <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <label style="font-size:12.5px; color:var(--muted);">语音语言</label>
+            <select id="subLangSelect">
+              <option value="zh" selected>中文 (zh)</option>
+              <option value="auto">自动检测 (auto)</option>
+              <option value="en">English (en)</option>
+              <option value="ja">日本語 (ja)</option>
+              <option value="ko">한국어 (ko)</option>
+            </select>
+            <label style="font-size:12.5px; color:var(--muted);">Whisper 模型</label>
+            <select id="subModelSelect"></select>
+          </div>
+          <button id="subStartBtn" class="btn btn-primary" type="button" disabled>开始生成字幕</button>
+        </div>
+      </div>
+
+      <div id="subJobPanel" class="glass hidden" style="margin-top:16px;">
+        <div class="row" style="margin-top:0;">
+          <strong id="subJobTitle">正在生成字幕…</strong>
+          <div style="display:flex; gap:8px;">
+            <button id="subCancelBtn" class="btn hidden" type="button">停止</button>
+            <a id="subZipDownloadBtn" class="btn btn-primary hidden" href="#">打包下载全部 (.zip)</a>
+          </div>
+        </div>
+        <div class="progress-bar"><div id="subProgressFill" class="progress-fill"></div></div>
+        <div id="subJobSub" class="sub"></div>
+        <div id="subJobFiles" class="file-list"></div>
+        <div id="subPreviewWrap" class="hidden" style="margin-top:14px;">
+          <div class="row" style="margin-top:0; margin-bottom:6px;">
+            <strong style="font-size:13px;">字幕预览 (.srt)</strong>
+            <button id="subCopyPreviewBtn" class="btn" type="button">复制字幕</button>
+          </div>
+          <pre id="subPreviewText"></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 3: TEXT TRANSLATION ==================== -->
+    <div id="tabTr" class="hidden">
+      <div class="glass">
+        <div class="row" style="margin-top:0;">
+          <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <label style="font-size:12.5px; color:var(--muted);">目标语言</label>
+            <select id="trTargetLang">
+              <option value="zh-Hans" selected>简体中文</option>
+              <option value="en">English</option>
+              <option value="ja">日本語</option>
+              <option value="ko">한국어</option>
+              <option value="zh-Hant">繁體中文</option>
+              <option value="fr">Français</option>
+              <option value="de">Deutsch</option>
+            </select>
+            <label style="font-size:12.5px; color:var(--muted);">翻译引擎</label>
+            <select id="trEngineSelect">
+              <option value="google" selected>Google 免费翻译（默认）</option>
+              <option value="microsoft">微软翻译</option>
+              <option value="mlx">本地 MLX 模型 (HY-MT1.5 / Qwen3)</option>
+              <option value="openai_compat">云端 AI (Mac BYOK)</option>
+            </select>
+            <select id="trPersona" title="AI 翻译人设">
+              <option value="general" selected>人设: 通用自然</option>
+              <option value="comic">人设: 漫画汉化</option>
+              <option value="academic">人设: 学术论文</option>
+              <option value="subtitle">人设: 影视字幕</option>
+              <option value="technical">人设: 技术文档</option>
+            </select>
+            <select id="trModelSelect" class="hidden"></select>
+          </div>
+          <button id="trRunBtn" class="btn btn-primary" type="button">立即翻译</button>
+        </div>
+
+        <div class="split-grid">
+          <div>
+            <div style="font-size:12.5px; font-weight:600; margin-bottom:6px;">原文输入</div>
+            <textarea id="trSourceText" style="min-height:220px;" placeholder="粘贴或输入待翻译的文本、Markdown、日文/英文段落…"></textarea>
+          </div>
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+              <span style="font-size:12.5px; font-weight:600;">翻译结果 <span id="trMetaBadge" class="badge hidden"></span></span>
+              <button id="trCopyBtn" class="btn" style="padding:4px 10px; font-size:11.5px;" type="button">复制译文</button>
+            </div>
+            <textarea id="trOutputText" readonly style="min-height:220px;" placeholder="翻译结果将显示在这里…"></textarea>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+    function formatSize(bytes) {
+      if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+      return `${(bytes / 1024).toFixed(1)} KB`;
+    }
+
+    // Tabs
+    const tabBtnOcr = document.getElementById('tabBtnOcr');
+    const tabBtnSub = document.getElementById('tabBtnSub');
+    const tabBtnTr = document.getElementById('tabBtnTr');
+    const tabOcr = document.getElementById('tabOcr');
+    const tabSub = document.getElementById('tabSub');
+    const tabTr = document.getElementById('tabTr');
+    function switchTab(tab) {
+      tabBtnOcr.classList.toggle('active', tab === 'ocr');
+      tabBtnSub.classList.toggle('active', tab === 'sub');
+      tabBtnTr.classList.toggle('active', tab === 'tr');
+      tabOcr.classList.toggle('hidden', tab !== 'ocr');
+      tabSub.classList.toggle('hidden', tab !== 'sub');
+      tabTr.classList.toggle('hidden', tab !== 'tr');
+    }
+    tabBtnOcr.addEventListener('click', () => switchTab('ocr'));
+    tabBtnSub.addEventListener('click', () => switchTab('sub'));
+    tabBtnTr.addEventListener('click', () => switchTab('tr'));
+
+    // OCR Elements
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('fileInput');
+    const queuedWrap = document.getElementById('queuedWrap');
+    const fileList = document.getElementById('fileList');
+    const queueSummary = document.getElementById('queueSummary');
+    const clearBtn = document.getElementById('clearBtn');
+    const startBtn = document.getElementById('startBtn');
+    const vlmSelect = document.getElementById('vlmSelect');
+    const engineSelect = document.getElementById('engineSelect');
+    const ocrTrEnabled = document.getElementById('ocrTrEnabled');
+    const ocrTrLang = document.getElementById('ocrTrLang');
+    const ocrTrEngine = document.getElementById('ocrTrEngine');
+    const ocrTrPersona = document.getElementById('ocrTrPersona');
+    const ocrComicSfx = document.getElementById('ocrComicSfx');
+    const ocrTrModel = document.getElementById('ocrTrModel');
+    const serverStatus = document.getElementById('serverStatus');
+    const whisperStatus = document.getElementById('whisperStatus');
+    const jobPanel = document.getElementById('jobPanel');
+    const jobTitle = document.getElementById('jobTitle');
+    const jobSub = document.getElementById('jobSub');
+    const jobFiles = document.getElementById('jobFiles');
+    const progressFill = document.getElementById('progressFill');
+    const zipDownloadBtn = document.getElementById('zipDownloadBtn');
+    const cancelBtn = document.getElementById('cancelBtn');
+    const previewWrap = document.getElementById('previewWrap');
+    const previewText = document.getElementById('previewText');
+    const copyPreviewBtn = document.getElementById('copyPreviewBtn');
+
+    // Subtitle Elements
+    const subEnvWarning = document.getElementById('subEnvWarning');
+    const subDropzone = document.getElementById('subDropzone');
+    const subFileInput = document.getElementById('subFileInput');
+    const subQueuedWrap = document.getElementById('subQueuedWrap');
+    const subFileList = document.getElementById('subFileList');
+    const subQueueSummary = document.getElementById('subQueueSummary');
+    const subClearBtn = document.getElementById('subClearBtn');
+    const subStartBtn = document.getElementById('subStartBtn');
+    const subLangSelect = document.getElementById('subLangSelect');
+    const subModelSelect = document.getElementById('subModelSelect');
+    const subPromptInput = document.getElementById('subPromptInput');
+    const subTrMode = document.getElementById('subTrMode');
+    const subTrLang = document.getElementById('subTrLang');
+    const subTrEngine = document.getElementById('subTrEngine');
+    const subTrPersona = document.getElementById('subTrPersona');
+    const subJobPanel = document.getElementById('subJobPanel');
+    const subJobTitle = document.getElementById('subJobTitle');
+    const subJobSub = document.getElementById('subJobSub');
+    const subJobFiles = document.getElementById('subJobFiles');
+    const subProgressFill = document.getElementById('subProgressFill');
+    const subZipDownloadBtn = document.getElementById('subZipDownloadBtn');
+    const subCancelBtn = document.getElementById('subCancelBtn');
+    const subPreviewWrap = document.getElementById('subPreviewWrap');
+    const subPreviewText = document.getElementById('subPreviewText');
+    const subCopyPreviewBtn = document.getElementById('subCopyPreviewBtn');
+
+    // Text Translation Elements
+    const trTargetLang = document.getElementById('trTargetLang');
+    const trEngineSelect = document.getElementById('trEngineSelect');
+    const trPersona = document.getElementById('trPersona');
+    const trModelSelect = document.getElementById('trModelSelect');
+    const trSourceText = document.getElementById('trSourceText');
+    const trOutputText = document.getElementById('trOutputText');
+    const trMetaBadge = document.getElementById('trMetaBadge');
+    const trRunBtn = document.getElementById('trRunBtn');
+    const trCopyBtn = document.getElementById('trCopyBtn');
+
+    let selectedFiles = [];
+    let currentJobId = null;
+    let pollTimer = null;
+    let selectedSubFiles = [];
+    let currentSubJobId = null;
+    let subPollTimer = null;
+
+    ocrTrEngine.addEventListener('change', () => {
+      ocrTrModel.classList.toggle('hidden', ocrTrEngine.value !== 'mlx');
+    });
+    trEngineSelect.addEventListener('change', () => {
+      trModelSelect.classList.toggle('hidden', trEngineSelect.value !== 'mlx');
+    });
+
+    async function init() {
+      try {
+        const [hRes, mRes, sRes] = await Promise.all([
+          fetch('/health'),
+          fetch('/models'),
+          fetch('/api/subtitles/models')
+        ]);
+        if (hRes.ok) {
+          serverStatus.textContent = 'OCR / 翻译在线';
+          serverStatus.classList.add('ok');
+        }
+        if (mRes.ok) {
+          const m = await mRes.json();
+          const vlm = m.vlm_models || [];
+          vlmSelect.innerHTML = vlm.map(x => `<option value="${escapeHtml(x.id)}">${escapeHtml(x.display_name)} (${x.size_mb} MB)</option>`).join('') ||
+            '<option value="mlx-community/PaddleOCR-VL-1.6-5bit">PaddleOCR-VL-1.6-5bit</option>';
+
+          const trModels = m.translation_models || [];
+          const trOptions = trModels.map(x => `<option value="${escapeHtml(x.id)}">${escapeHtml(x.display_name)} (${x.size_mb} MB)</option>`).join('') ||
+            '<option value="mlx-community/HY-MT1.5-1.8B-4bit">HY-MT1.5-1.8B-4bit</option>';
+          ocrTrModel.innerHTML = trOptions;
+          trModelSelect.innerHTML = trOptions;
+        }
+        if (sRes.ok) {
+          const s = await sRes.json();
+          const models = s.models || [];
+          subModelSelect.innerHTML = models.map(m =>
+            `<option value="${escapeHtml(m.id)}">${escapeHtml(m.display_name)} (${m.size_mb} MB${m.has_coreml ? ' · CoreML' : ''})</option>`
+          ).join('') || '<option value="ggml-large-v3-turbo-q5_0.bin">ggml-large-v3-turbo-q5_0.bin</option>';
+          if (s.default_prompt) {
+            subPromptInput.value = s.default_prompt;
+          }
+          if (s.whisper_available && s.ffmpeg_available && models.length > 0) {
+            whisperStatus.textContent = 'Whisper 字幕就绪';
+            whisperStatus.classList.add('ok');
+          } else {
+            whisperStatus.textContent = '字幕引擎待配置';
+            whisperStatus.classList.add('warn');
+            subEnvWarning.textContent = '字幕引擎未完全就绪，请在 Mac 设置 → 视频字幕 中确认路径。';
+            subEnvWarning.classList.remove('hidden');
+          }
+        }
+      } catch (e) {
+        serverStatus.textContent = '连接失败';
+        serverStatus.classList.add('err');
+      }
+    }
+    init();
+
+    // OCR handlers
+    function renderQueue() {
+      if (selectedFiles.length === 0) {
+        queuedWrap.classList.add('hidden');
+        startBtn.disabled = true;
+        return;
+      }
+      queuedWrap.classList.remove('hidden');
+      startBtn.disabled = false;
+      queueSummary.textContent = `已选 ${selectedFiles.length} 个文件`;
+      fileList.innerHTML = selectedFiles.map((f, idx) => `
+        <div class="file-item">
+          <span>${escapeHtml(f.name)} <span class="sub">(${formatSize(f.size)})</span></span>
+          <button class="btn" type="button" onclick="removeFile(${idx})">移除</button>
+        </div>
+      `).join('');
+    }
+    window.removeFile = (idx) => { selectedFiles.splice(idx, 1); renderQueue(); };
+    function addFiles(files) {
+      for (const f of files) {
+        if (!selectedFiles.some(x => x.name === f.name && x.size === f.size)) selectedFiles.push(f);
+      }
+      renderQueue();
+    }
+    dropzone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => { addFiles(e.target.files); fileInput.value = ''; });
+    dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('active'); });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('active'));
+    dropzone.addEventListener('drop', (e) => { e.preventDefault(); dropzone.classList.remove('active'); addFiles(e.dataTransfer.files); });
+    clearBtn.addEventListener('click', () => { selectedFiles = []; renderQueue(); });
+
+    startBtn.addEventListener('click', async () => {
+      const checked = [...document.querySelectorAll('#formats input:checked')].map(el => el.value);
+      if (!checked.length) { alert('请至少选择一种导出格式'); return; }
+      const form = new FormData();
+      selectedFiles.forEach(f => form.append('files', f));
+      const qs = new URLSearchParams({
+        formats: checked.join(','),
+        engine_mode: engineSelect.value || 'auto',
+        model: vlmSelect.value || 'mlx-community/PaddleOCR-VL-1.6-5bit',
+        translate_enabled: ocrTrEnabled.checked ? 'true' : 'false',
+        translate_target_lang: ocrTrLang.value || 'zh-Hans',
+        translate_engine: ocrTrEngine.value || 'google',
+        translate_model: ocrTrModel.value || 'mlx-community/HY-MT1.5-1.8B-4bit',
+        translate_persona: ocrTrPersona.value || 'general',
+        comic_sfx_strategy: ocrComicSfx.value || 'side_note'
+      });
+
+      startBtn.disabled = true;
+      jobPanel.classList.remove('hidden');
+      zipDownloadBtn.classList.add('hidden');
+      cancelBtn.classList.remove('hidden');
+      previewWrap.classList.add('hidden');
+      jobTitle.textContent = '正在上传并启动批量识别…';
+      progressFill.style.width = '5%';
+
+      try {
+        const res = await fetch(`/api/batch?${qs}`, { method: 'POST', body: form });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '上传失败');
+        currentJobId = data.job_id;
+        pollJob();
+      } catch (err) {
+        jobTitle.textContent = '启动失败: ' + err.message;
+        startBtn.disabled = false;
+        cancelBtn.classList.add('hidden');
+      }
+    });
+
+    cancelBtn.addEventListener('click', async () => {
+      if (currentJobId) await fetch(`/api/batch/${currentJobId}/cancel`, { method: 'POST' });
+    });
+    copyPreviewBtn.addEventListener('click', async () => {
+      await navigator.clipboard.writeText(previewText.textContent || '');
+      copyPreviewBtn.textContent = '✓ 已复制';
+      setTimeout(() => copyPreviewBtn.textContent = '复制文本', 1200);
+    });
+
+    async function pollJob() {
+      clearTimeout(pollTimer);
+      if (!currentJobId) return;
+      try {
+        const res = await fetch(`/api/batch/${currentJobId}`);
+        const job = await res.json();
+        if (!res.ok) throw new Error(job.detail || '任务状态查询失败');
+
+        const pct = Math.max(2, Number(job.overall_percent || 0));
+        progressFill.style.width = `${pct}%`;
+
+        if (job.status === 'completed') {
+          const stats = `耗时 ${job.elapsed_sec || 0}s · Vision ${job.vision_pages || 0} 页 / MLX ${job.mlx_pages || 0} 页`;
+          jobTitle.textContent = `批量 OCR 完成 (${job.completed}/${job.total}) · ${stats}`;
+        } else if (job.status === 'cancelled') {
+          jobTitle.textContent = '已停止批量识别';
+        } else if (job.status === 'error') {
+          jobTitle.textContent = '识别出错: ' + (job.error || '未知错误');
+        } else {
+          const curPage = job.current_page || 0;
+          const totPages = job.total_pages || 1;
+          const etaTxt = (job.eta_sec != null && job.eta_sec >= 1) ? ` · 预计剩余 ${Math.round(job.eta_sec)}s` : '';
+          const engTxt = job.current_engine ? ` · ${String(job.current_engine).toUpperCase()}` : '';
+          const pageTxt = totPages > 1 ? `第 ${curPage}/${totPages} 页` : `${pct}%`;
+          jobTitle.textContent = `${job.stage || '识别中'} · ${job.current_file || ''} (${pageTxt}${engTxt} · ${pct}%${etaTxt})`;
+        }
+
+        jobSub.textContent = job.output_dir ? `Mac 归档目录: ${job.output_dir}` : '';
+        jobFiles.innerHTML = (job.items || []).map(item => {
+          const stClass = item.status === 'done' ? 'ok' : (item.status === 'error' ? 'err' : '');
+          let stLabel = '等待中';
+          if (item.status === 'done') stLabel = `完成 (${item.elapsed_sec}s)`;
+          else if (item.status === 'error') stLabel = '失败';
+          else if (item.status === 'running') {
+            const tp = item.total_pages || 1;
+            const cp = item.current_page || 0;
+            stLabel = tp > 1 ? `识别中 ${cp}/${tp} 页` : '识别中…';
+          }
+          const links = (item.outputs || []).map(out =>
+            `<a class="btn" style="padding:3px 9px; font-size:11px;" href="/api/batch/${currentJobId}/download?file=${encodeURIComponent(out.rel_path)}">${escapeHtml(out.name)}</a>`
+          ).join('');
+          return `<div class="file-item"><div style="min-width:0;"><div>${escapeHtml(item.name)} <span class="badge ${stClass}">${stLabel}</span></div>${item.error ? `<div class="sub" style="color:var(--danger);">${escapeHtml(item.error)}</div>` : ''}</div><div style="display:flex; gap:6px; flex-wrap:wrap;">${links}</div></div>`;
+        }).join('');
+
+        if (job.preview_markdown) {
+          previewWrap.classList.remove('hidden');
+          previewText.textContent = job.preview_markdown;
+        }
+        if (job.status === 'running' || job.status === 'queued') {
+          pollTimer = setTimeout(pollJob, 400);
+        } else {
+          startBtn.disabled = false;
+          cancelBtn.classList.add('hidden');
+          if (job.zip_ready) {
+            zipDownloadBtn.href = `/api/batch/${currentJobId}/download`;
+            zipDownloadBtn.classList.remove('hidden');
+          }
+        }
+      } catch (e) {
+        pollTimer = setTimeout(pollJob, 1200);
+      }
+    }
+
+    // Subtitle handlers
+    function renderSubQueue() {
+      if (selectedSubFiles.length === 0) {
+        subQueuedWrap.classList.add('hidden');
+        subStartBtn.disabled = true;
+        return;
+      }
+      subQueuedWrap.classList.remove('hidden');
+      subStartBtn.disabled = false;
+      subQueueSummary.textContent = `已选 ${selectedSubFiles.length} 个媒体文件`;
+      subFileList.innerHTML = selectedSubFiles.map((f, idx) => `
+        <div class="file-item">
+          <span>${escapeHtml(f.name)} <span class="sub">(${formatSize(f.size)})</span></span>
+          <button class="btn" type="button" onclick="removeSubFile(${idx})">移除</button>
+        </div>
+      `).join('');
+    }
+    window.removeSubFile = (idx) => { selectedSubFiles.splice(idx, 1); renderSubQueue(); };
+    function addSubFiles(files) {
+      for (const f of files) {
+        if (!selectedSubFiles.some(x => x.name === f.name && x.size === f.size)) selectedSubFiles.push(f);
+      }
+      renderSubQueue();
+    }
+    subDropzone.addEventListener('click', () => subFileInput.click());
+    subFileInput.addEventListener('change', (e) => { addSubFiles(e.target.files); subFileInput.value = ''; });
+    subDropzone.addEventListener('dragover', (e) => { e.preventDefault(); subDropzone.classList.add('active'); });
+    subDropzone.addEventListener('dragleave', () => subDropzone.classList.remove('active'));
+    subDropzone.addEventListener('drop', (e) => { e.preventDefault(); subDropzone.classList.remove('active'); addSubFiles(e.dataTransfer.files); });
+    subClearBtn.addEventListener('click', () => { selectedSubFiles = []; renderSubQueue(); });
+
+    subStartBtn.addEventListener('click', async () => {
+      const checked = [...document.querySelectorAll('#subFormats input:checked')].map(el => el.value);
+      if (!checked.length) { alert('请至少选择一种字幕导出格式'); return; }
+      const form = new FormData();
+      selectedSubFiles.forEach(f => form.append('files', f));
+      const trModeVal = subTrMode.value || 'none';
+      const qs = new URLSearchParams({
+        formats: checked.join(','),
+        language: subLangSelect.value || 'zh',
+        model: subModelSelect.value || 'ggml-large-v3-turbo-q5_0.bin',
+        translate_enabled: trModeVal !== 'none' ? 'true' : 'false',
+        translate_mode: trModeVal,
+        translate_target_lang: subTrLang.value || 'zh-Hans',
+        translate_engine: subTrEngine.value || 'google',
+        translate_persona: subTrPersona.value || 'subtitle'
+      });
+      const promptVal = (subPromptInput.value || '').trim();
+      if (promptVal) qs.set('prompt', promptVal);
+
+      subStartBtn.disabled = true;
+      subJobPanel.classList.remove('hidden');
+      subZipDownloadBtn.classList.add('hidden');
+      subCancelBtn.classList.remove('hidden');
+      subPreviewWrap.classList.add('hidden');
+      subJobTitle.textContent = '正在上传视频/音频到 Mac…';
+      subProgressFill.style.width = '4%';
+
+      try {
+        const res = await fetch(`/api/subtitles/upload?${qs}`, { method: 'POST', body: form });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '上传失败');
+        currentSubJobId = data.job_id;
+        pollSubJob();
+      } catch (err) {
+        subJobTitle.textContent = '启动失败: ' + err.message;
+        subStartBtn.disabled = false;
+        subCancelBtn.classList.add('hidden');
+      }
+    });
+
+    subCancelBtn.addEventListener('click', async () => {
+      if (currentSubJobId) await fetch(`/api/subtitles/${currentSubJobId}/cancel`, { method: 'POST' });
+    });
+    subCopyPreviewBtn.addEventListener('click', async () => {
+      await navigator.clipboard.writeText(subPreviewText.textContent || '');
+      subCopyPreviewBtn.textContent = '✓ 已复制';
+      setTimeout(() => subCopyPreviewBtn.textContent = '复制字幕', 1200);
+    });
+
+    async function pollSubJob() {
+      clearTimeout(subPollTimer);
+      if (!currentSubJobId) return;
+      try {
+        const res = await fetch(`/api/subtitles/${currentSubJobId}`);
+        const job = await res.json();
+        if (!res.ok) throw new Error(job.detail || '字幕状态查询失败');
+
+        const pct = Math.max(2, Number(job.overall_percent || 0));
+        subProgressFill.style.width = `${pct}%`;
+
+        if (job.status === 'completed') {
+          subJobTitle.textContent = `字幕生成完成 (${job.completed}/${job.total}) · 总耗时 ${job.elapsed_sec || 0}s`;
+        } else if (job.status === 'cancelled') {
+          subJobTitle.textContent = '已停止字幕生成';
+        } else if (job.status === 'error') {
+          subJobTitle.textContent = '字幕生成出错: ' + (job.error || '未知错误');
+        } else {
+          const etaTxt = (job.eta_sec != null && job.eta_sec >= 1) ? ` · 预计剩余 ${Math.round(job.eta_sec)}s` : '';
+          subJobTitle.textContent = `${job.stage || '处理中'} · ${job.current_file || ''} (${pct}%${etaTxt})`;
+        }
+
+        subJobSub.textContent = job.output_dir ? `Mac 归档目录: ${job.output_dir}` : '';
+        subJobFiles.innerHTML = (job.items || []).map(item => {
+          const stClass = item.status === 'done' ? 'ok' : (item.status === 'error' ? 'err' : '');
+          let stLabel = '等待中';
+          if (item.status === 'done') stLabel = `完成 (${item.elapsed_sec}s)`;
+          else if (item.status === 'error') stLabel = '失败';
+          else if (item.status === 'running') stLabel = `生成中 ${item.percent || 0}%`;
+          const links = (item.outputs || []).map(out =>
+            `<a class="btn" style="padding:3px 9px; font-size:11px;" href="/api/subtitles/${currentSubJobId}/download?file=${encodeURIComponent(out.name)}">${escapeHtml(out.name)}</a>`
+          ).join('');
+          return `<div class="file-item"><div style="min-width:0;"><div>${escapeHtml(item.name)} <span class="badge ${stClass}">${stLabel}</span></div>${item.error ? `<div class="sub" style="color:var(--danger);">${escapeHtml(item.error)}</div>` : ''}</div><div style="display:flex; gap:6px; flex-wrap:wrap;">${links}</div></div>`;
+        }).join('');
+
+        if (job.preview_text) {
+          subPreviewWrap.classList.remove('hidden');
+          subPreviewText.textContent = job.preview_text;
+        }
+        if (job.status === 'running' || job.status === 'queued') {
+          subPollTimer = setTimeout(pollSubJob, 450);
+        } else {
+          subStartBtn.disabled = false;
+          subCancelBtn.classList.add('hidden');
+          if (job.zip_ready) {
+            subZipDownloadBtn.href = `/api/subtitles/${currentSubJobId}/download`;
+            subZipDownloadBtn.classList.remove('hidden');
+          }
+        }
+      } catch (e) {
+        subPollTimer = setTimeout(pollSubJob, 1200);
+      }
+    }
+
+    // Text Translation handlers
+    trRunBtn.addEventListener('click', async () => {
+      const txt = (trSourceText.value || '').trim();
+      if (!txt) return;
+      trRunBtn.disabled = true;
+      trRunBtn.textContent = '翻译中…';
+      trMetaBadge.classList.add('hidden');
+      try {
+        const res = await fetch('/api/translate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text: txt,
+            target_lang: trTargetLang.value || 'zh-Hans',
+            engine: trEngineSelect.value || 'google',
+            model: trModelSelect.value || 'mlx-community/HY-MT1.5-1.8B-4bit',
+            persona: trPersona.value || 'general'
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '翻译失败');
+        trOutputText.value = data.translated_text || '';
+        trMetaBadge.textContent = `${data.engine_label} · ${data.elapsed_ms} ms`;
+        trMetaBadge.classList.remove('hidden');
+      } catch (err) {
+        trOutputText.value = '翻译出错: ' + err.message;
+      } finally {
+        trRunBtn.disabled = false;
+        trRunBtn.textContent = '立即翻译';
+      }
+    });
+
+    trCopyBtn.addEventListener('click', async () => {
+      await navigator.clipboard.writeText(trOutputText.value || '');
+      trCopyBtn.textContent = '✓ 已复制';
+      setTimeout(() => trCopyBtn.textContent = '复制译文', 1200);
+    });
+  </script>
+</body>
+</html>

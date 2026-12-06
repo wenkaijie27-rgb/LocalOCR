@@ -1,0 +1,104 @@
+import Foundation
+import Testing
+@testable import LocalOCRCore
+
+@Suite("Subtitle & Settings Tests")
+struct SubtitleAndSettingsTests {
+    @Test("Parses whisper-cli stderr progress lines cleanly")
+    func parsesWhisperProgressLines() {
+        #expect(WhisperProgressParser.parsePercent(from: "whisper_print_progress_callback: progress =   0%") == 0)
+        #expect(WhisperProgressParser.parsePercent(from: "whisper_print_progress_callback: progress =  42%") == 42)
+        #expect(WhisperProgressParser.parsePercent(from: "whisper_print_progress_callback: progress = 100%") == 100)
+        #expect(WhisperProgressParser.parsePercent(from: "whisper_init_from_file_with_params_no_state: loading model") == nil)
+    }
+
+    @MainActor
+    @Test("Collects supported video and audio files recursively while ignoring docs and images")
+    func collectsSupportedMediaRecursively() throws {
+        let tmpRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("localocr_sub_test_\(UUID().uuidString)", isDirectory: true)
+        let subDir = tmpRoot.appendingPathComponent("nested", isDirectory: true)
+        try FileManager.default.createDirectory(at: subDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpRoot) }
+
+        let vid1 = tmpRoot.appendingPathComponent("b_clip.MOV")
+        let vid2 = subDir.appendingPathComponent("a_intro.mp4")
+        let aud1 = subDir.appendingPathComponent("c_voice.mp3")
+        let pdfFile = tmpRoot.appendingPathComponent("doc.pdf")
+        let pngFile = tmpRoot.appendingPathComponent("shot.png")
+        let txtFile = tmpRoot.appendingPathComponent("notes.txt")
+
+        for f in [vid1, vid2, aud1, pdfFile, pngFile, txtFile] {
+            FileManager.default.createFile(atPath: f.path, contents: Data([0x01]))
+        }
+
+        let collected = SubtitleManager.collectSupportedMedia(from: [tmpRoot, vid1])
+        let names = collected.map(\.lastPathComponent)
+        #expect(names.count == 3)
+        #expect(names.contains("b_clip.MOV"))
+        #expect(names.contains("a_intro.mp4"))
+        #expect(names.contains("c_voice.mp3"))
+    }
+
+    @Test("Scans local Whisper models and detects CoreML encoder bundle")
+    func scansLocalWhisperModels() {
+        let transcribeDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Transcribe", isDirectory: true).path
+        let models = LocalModelScanner.scanWhisperModels(transcribeBasePath: transcribeDir)
+        let turbo = models.first { $0.id == "ggml-large-v3-turbo-q5_0.bin" }
+        #expect(turbo != nil)
+        #expect(turbo?.hasCoreML == true)
+        #expect((turbo?.sizeMB ?? 0) > 400)
+    }
+
+    @MainActor
+    @Test("Default subtitle settings match unattended workflow")
+    func defaultSubtitleSettings() {
+        let suiteName = "localocr.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.subtitleAutoStartOnDrop == true)
+        #expect(settings.subtitleLanguage == .zh)
+        #expect(settings.subtitleFormats == [.srt])
+        #expect(settings.subtitleUseCustomOutputDir == false)
+        #expect(settings.subtitleModel == AppSettings.defaultWhisperModel)
+        #expect(settings.subtitleTranslateMode == .none)
+        #expect(settings.subtitleTranslateEnabled == false)
+
+        // Compatibility wrapper toggles cleanly
+        settings.subtitleTranslateEnabled = true
+        #expect(settings.subtitleTranslateMode == .bilingual)
+        settings.subtitleTranslateMode = .translatedOnly
+        #expect(settings.subtitleTranslateEnabled == true)
+        settings.subtitleTranslateEnabled = false
+        #expect(settings.subtitleTranslateMode == .none)
+    }
+
+    @MainActor
+    @Test("SubtitleExportFormat.ass uses post-processing and collectSupportedInputs includes standalone subtitles")
+    func subtitleFormatASSAndStandaloneSubtitleCollection() throws {
+        #expect(SubtitleExportFormat.allCases.contains(.ass))
+        #expect(SubtitleExportFormat.ass.cliFlag == nil)
+        #expect(SubtitleExportFormat.srt.cliFlag == "-osrt")
+
+        let tmpRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("localocr_sub_inputs_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tmpRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpRoot) }
+
+        let mp4 = tmpRoot.appendingPathComponent("clip.mp4")
+        let srt = tmpRoot.appendingPathComponent("ep1.srt")
+        let ass = tmpRoot.appendingPathComponent("ep2.ass")
+        let vtt = tmpRoot.appendingPathComponent("ep3.vtt")
+        let txt = tmpRoot.appendingPathComponent("ignore.txt")
+        for u in [mp4, srt, ass, vtt, txt] {
+            FileManager.default.createFile(atPath: u.path, contents: Data([0x41]))
+        }
+
+        let mediaOnly = SubtitleManager.collectSupportedMedia(from: [tmpRoot])
+        let allInputs = SubtitleManager.collectSupportedInputs(from: [tmpRoot])
+        #expect(mediaOnly.map(\.lastPathComponent) == ["clip.mp4"])
+        #expect(Set(allInputs.map(\.lastPathComponent)) == Set(["clip.mp4", "ep1.srt", "ep2.ass", "ep3.vtt"]))
+    }
+}
