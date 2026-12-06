@@ -3,6 +3,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import PDFKit
+import UniformTypeIdentifiers
 import Vision
 
 struct LineResult: Codable {
@@ -63,6 +64,12 @@ struct Config {
     var dpi: CGFloat = 180.0
     var jsonOutput: Bool = false
     var streamPages: Bool = false
+    var pdfInfo: Bool = false
+    var renderPDF: Bool = false
+    var renderOutDir: String? = nil
+    var renderFormat: String = "png"
+    var renderPage: Int? = nil
+    var renderPrefix: String = "page"
     var outPath: String? = nil
     var recursive: Bool = false
 }
@@ -79,6 +86,12 @@ func printUsage() {
       --stream-pages      按页流式输出 JSON Lines（含竖排日文与表格/公式/多列检测）
       --out <path>        输出文件路径（不指定则输出到标准输出）
       --recursive         输入为目录时递归扫描
+      --pdf-info          仅输出 PDF 页数
+      --render-pdf        使用原生 PDFKit 将 PDF 渲染为图片（替代 poppler）
+      --out-dir <dir>     --render-pdf 输出目录
+      --format <jpg|png>  --render-pdf 图片格式 (默认: png)
+      --page <num>        --render-pdf 仅渲染指定页 (1-based)
+      --prefix <name>     --render-pdf 输出文件名前缀 (默认: page)
       -h, --help          显示帮助
     """
     FileHandle.standardError.write(Data((msg + "\n").utf8))
@@ -138,6 +151,27 @@ func parseArgs() -> Config? {
             cfg.outPath = args[i]
         case "--recursive":
             cfg.recursive = true
+        case "--pdf-info":
+            cfg.pdfInfo = true
+        case "--render-pdf":
+            cfg.renderPDF = true
+        case "--out-dir":
+            i += 1
+            guard i < args.count else { fputs("缺少 --out-dir 参数\n", stderr); return nil }
+            cfg.renderOutDir = args[i]
+        case "--format":
+            i += 1
+            guard i < args.count else { fputs("缺少 --format 参数\n", stderr); return nil }
+            let fmt = args[i].lowercased()
+            cfg.renderFormat = (fmt == "jpg" || fmt == "jpeg") ? "jpg" : "png"
+        case "--page":
+            i += 1
+            guard i < args.count, let p = Int(args[i]), p >= 1 else { fputs("无效 --page 参数\n", stderr); return nil }
+            cfg.renderPage = p
+        case "--prefix":
+            i += 1
+            guard i < args.count else { fputs("缺少 --prefix 参数\n", stderr); return nil }
+            cfg.renderPrefix = args[i]
         default:
             if arg.hasPrefix("-") {
                 fputs("未知参数: \(arg)\n", stderr)
@@ -1027,6 +1061,62 @@ func formatText(results: [DocumentResult]) -> String {
     }.joined(separator: "\n\n")
 }
 
+func saveCGImage(_ cgImage: CGImage, to url: URL, format: String) throws {
+    let typeID = (format == "jpg") ? UTType.jpeg.identifier : UTType.png.identifier
+    guard let dest = CGImageDestinationCreateWithURL(url as CFURL, typeID as CFString, 1, nil) else {
+        throw NSError(domain: "vision-ocr", code: 3, userInfo: [NSLocalizedDescriptionKey: "无法创建输出图像: \(url.path)"])
+    }
+    let props: CFDictionary? = (format == "jpg")
+        ? ([kCGImageDestinationLossyCompressionQuality: 0.88] as CFDictionary)
+        : nil
+    CGImageDestinationAddImage(dest, cgImage, props)
+    if !CGImageDestinationFinalize(dest) {
+        throw NSError(domain: "vision-ocr", code: 4, userInfo: [NSLocalizedDescriptionKey: "图像编码写入失败: \(url.path)"])
+    }
+}
+
+func runPDFInfo(_ url: URL) throws {
+    guard let doc = PDFDocument(url: url) else {
+        throw NSError(domain: "vision-ocr", code: 1, userInfo: [NSLocalizedDescriptionKey: "无法打开 PDF: \(url.path)"])
+    }
+    print(doc.pageCount)
+}
+
+func runRenderPDF(_ url: URL, config: Config) throws {
+    guard let doc = PDFDocument(url: url) else {
+        throw NSError(domain: "vision-ocr", code: 1, userInfo: [NSLocalizedDescriptionKey: "无法打开 PDF: \(url.path)"])
+    }
+    let total = doc.pageCount
+    guard total > 0 else { return }
+    let outDirPath = (config.renderOutDir ?? FileManager.default.currentDirectoryPath)
+    let outDir = URL(fileURLWithPath: (outDirPath as NSString).expandingTildeInPath, isDirectory: true)
+    try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+
+    let ext = (config.renderFormat == "jpg") ? "jpg" : "png"
+    let padWidth = max(2, String(total).count)
+    let indices: [Int]
+    if let singlePage = config.renderPage {
+        guard singlePage >= 1 && singlePage <= total else {
+            throw NSError(domain: "vision-ocr", code: 5, userInfo: [NSLocalizedDescriptionKey: "页码越界: \(singlePage) / \(total)"])
+        }
+        indices = [singlePage - 1]
+    } else {
+        indices = Array(0..<total)
+    }
+
+    for idx in indices {
+        try autoreleasepool {
+            guard let page = doc.page(at: idx),
+                  let cgImg = renderPDFPage(page, dpi: config.dpi, maxLongestSide: 4200.0) else {
+                throw NSError(domain: "vision-ocr", code: 6, userInfo: [NSLocalizedDescriptionKey: "渲染第 \(idx + 1) 页失败"])
+            }
+            let numStr = String(format: "%0\(padWidth)d", idx + 1)
+            let outURL = outDir.appendingPathComponent("\(config.renderPrefix)-\(numStr).\(ext)")
+            try saveCGImage(cgImg, to: outURL, format: ext)
+        }
+    }
+}
+
 guard let config = parseArgs() else {
     exit(1)
 }
@@ -1035,6 +1125,26 @@ let files = collectFiles(inputs: config.inputs, recursive: config.recursive)
 if files.isEmpty {
     fputs("未找到可识别的图片或 PDF 文件\n", stderr)
     exit(1)
+}
+
+if config.pdfInfo {
+    do {
+        try runPDFInfo(files[0])
+        exit(0)
+    } catch {
+        fputs("处理失败 (\(files[0].path)): \(error.localizedDescription)\n", stderr)
+        exit(2)
+    }
+}
+
+if config.renderPDF {
+    do {
+        try runRenderPDF(files[0], config: config)
+        exit(0)
+    } catch {
+        fputs("处理失败 (\(files[0].path)): \(error.localizedDescription)\n", stderr)
+        exit(2)
+    }
 }
 
 if config.streamPages {

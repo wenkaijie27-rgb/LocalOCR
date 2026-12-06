@@ -363,6 +363,15 @@ public enum LocalModelScanner {
         return nil
     }
 
+    public static func findWhisperCLI(transcribeBasePath: String) -> String? {
+        let baseURL = URL(fileURLWithPath: (transcribeBasePath as NSString).expandingTildeInPath, isDirectory: true)
+        let extra = [
+            baseURL.appendingPathComponent("whisper.cpp/build/bin/whisper-cli").path,
+            baseURL.appendingPathComponent("bin/whisper-cli").path,
+        ]
+        return findExecutable("whisper-cli", extraCandidates: extra)
+    }
+
     private final class TermsPromptCache: @unchecked Sendable {
         private let lock = NSLock()
         private var entry: (path: String, mtime: Date, text: String)?

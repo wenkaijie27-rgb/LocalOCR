@@ -41,6 +41,23 @@ def find_ffmpeg(tool: str = "ffmpeg") -> Optional[str]:
     return None
 
 
+def find_whisper_cli(transcribe_dir: Path = DEFAULT_TRANSCRIBE_DIR) -> Optional[Path]:
+    """Locate whisper-cli in custom build dir, transcribe bin dir, Homebrew, or PATH."""
+    candidates = [
+        transcribe_dir / "whisper.cpp" / "build" / "bin" / "whisper-cli",
+        transcribe_dir / "bin" / "whisper-cli",
+        Path("/opt/homebrew/bin/whisper-cli"),
+        Path("/usr/local/bin/whisper-cli"),
+    ]
+    for cand in candidates:
+        if cand.is_file() and os.access(cand, os.X_OK):
+            return cand
+    found = shutil.which("whisper-cli")
+    if found and os.access(found, os.X_OK):
+        return Path(found)
+    return None
+
+
 def probe_duration_sec(media_path: Path) -> Optional[float]:
     """Probe media duration in seconds via ffprobe, returning None on failure."""
     ffprobe = find_ffmpeg("ffprobe")
@@ -179,12 +196,12 @@ def run_subtitle_single_file(
     """Extract 16kHz mono PCM audio via ffmpeg and run whisper-cli to emit subtitles."""
     t0 = time.perf_counter()
     fmt_list = sanitize_subtitle_formats(formats or ["srt"])
-    whisper_bin = transcribe_dir / "whisper.cpp" / "build" / "bin" / "whisper-cli"
+    whisper_bin = find_whisper_cli(transcribe_dir)
     model_path = transcribe_dir / "models" / model_name
     ffmpeg_bin = find_ffmpeg("ffmpeg")
 
-    if not whisper_bin.is_file() or not os.access(whisper_bin, os.X_OK):
-        raise FileNotFoundError(f"未找到 whisper-cli: {whisper_bin}")
+    if not whisper_bin:
+        raise FileNotFoundError(f"未找到 whisper-cli，请先安装 whisper-cpp 或在 {transcribe_dir} 配置")
     if not model_path.is_file():
         raise FileNotFoundError(f"未找到 Whisper 模型: {model_path}")
     if not ffmpeg_bin:

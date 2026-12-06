@@ -269,9 +269,16 @@ public final class AppSettings {
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        let homeDir = FileManager.default.homeDirectoryForCurrentUser
-        self.ocrBasePath = defaults.string(forKey: Keys.ocrBasePath)
-            ?? homeDir.appendingPathComponent("OCR", isDirectory: true).path
+        let fm = FileManager.default
+        let homeDir = fm.homeDirectoryForCurrentUser
+        let appSupportRoot = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? homeDir.appendingPathComponent("Library/Application Support", isDirectory: true)
+        let appSupportLocalOCR = appSupportRoot.appendingPathComponent("LocalOCR", isDirectory: true)
+        let legacyOCR = homeDir.appendingPathComponent("OCR", isDirectory: true)
+        let defaultOCRPath = fm.fileExists(atPath: legacyOCR.appendingPathComponent("ocr_server.py").path)
+            ? legacyOCR.path
+            : appSupportLocalOCR.appendingPathComponent("runtime", isDirectory: true).path
+        self.ocrBasePath = defaults.string(forKey: Keys.ocrBasePath) ?? defaultOCRPath
         if let rawRouting = defaults.string(forKey: Keys.routingMode),
            let mode = RoutingMode(rawValue: rawRouting) {
             self.routingMode = mode
@@ -328,8 +335,12 @@ public final class AppSettings {
         self.batchUseCustomOutputDir = defaults.bool(forKey: Keys.batchUseCustomOutputDir)
         self.batchCustomOutputDir = defaults.string(forKey: Keys.batchCustomOutputDir)
             ?? ("~/Downloads/LocalOCR-Output" as NSString).expandingTildeInPath
-        self.transcribeBasePath = defaults.string(forKey: Keys.transcribeBasePath)
-            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Transcribe", isDirectory: true).path
+        let legacyTranscribe = homeDir.appendingPathComponent("Transcribe", isDirectory: true)
+        var transIsDir: ObjCBool = false
+        let defaultTranscribePath = (fm.fileExists(atPath: legacyTranscribe.path, isDirectory: &transIsDir) && transIsDir.boolValue)
+            ? legacyTranscribe.path
+            : appSupportLocalOCR.appendingPathComponent("transcribe", isDirectory: true).path
+        self.transcribeBasePath = defaults.string(forKey: Keys.transcribeBasePath) ?? defaultTranscribePath
         self.subtitleModel = defaults.string(forKey: Keys.subtitleModel) ?? Self.defaultWhisperModel
         if let rawLang = defaults.string(forKey: Keys.subtitleLanguage),
            let lang = SubtitleLanguage(rawValue: rawLang) {

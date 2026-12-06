@@ -31,6 +31,7 @@ SUPPORTED_ARCHIVE_EXTS = {".cbz"}
 SUPPORTED_FORMATS = {"md", "txt", "json", "html", "docx", "searchable_pdf", "translated_pdf", "translated_cbz"}
 SEARCHABLE_PDF_BIN = BASE_DIR / "bin" / "searchable-pdf"
 SEARCHABLE_PDF_SRC = BASE_DIR / "swift" / "searchable_pdf.swift"
+VISION_OCR_BIN = BASE_DIR / "bin" / "vision-ocr"
 
 LAYOUT_PROMPT_MAP = {
     "table": "Table Recognition:",
@@ -218,17 +219,34 @@ def _natural_page_sort_key(path: Path) -> tuple[int, str]:
 
 
 def render_pdf_single_page(pdf_path: Path, page_num: int, tmp_dir: Path, dpi: int = 200) -> Path:
-    pdftoppm = shutil.which("pdftoppm") or "/opt/homebrew/bin/pdftoppm"
-    if not Path(pdftoppm).exists():
-        raise FileNotFoundError("未找到 pdftoppm 命令，请安装 poppler (brew install poppler)")
-
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     out_prefix = tmp_dir / f"single_{page_num}"
-    subprocess.run(
-        [pdftoppm, "-jpeg", "-r", str(dpi), "-f", str(page_num), "-l", str(page_num), str(pdf_path), str(out_prefix)],
-        check=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
+    if VISION_OCR_BIN.is_file() and os.access(VISION_OCR_BIN, os.X_OK):
+        subprocess.run(
+            [
+                str(VISION_OCR_BIN),
+                str(pdf_path),
+                "--render-pdf",
+                "--dpi", str(dpi),
+                "--format", "jpg",
+                "--page", str(page_num),
+                "--out-dir", str(tmp_dir),
+                "--prefix", f"single_{page_num}",
+            ],
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+    else:
+        pdftoppm = shutil.which("pdftoppm") or "/opt/homebrew/bin/pdftoppm"
+        if not Path(pdftoppm).exists():
+            raise FileNotFoundError("未找到原生渲染工具 vision-ocr 或 poppler pdftoppm")
+        subprocess.run(
+            [pdftoppm, "-jpeg", "-r", str(dpi), "-f", str(page_num), "-l", str(page_num), str(pdf_path), str(out_prefix)],
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
     matches = sorted(tmp_dir.glob(f"single_{page_num}-*.jpg"), key=_natural_page_sort_key)
     if not matches:
         matches = sorted(tmp_dir.glob(f"single_{page_num}-*.png"), key=_natural_page_sort_key)
@@ -238,6 +256,17 @@ def render_pdf_single_page(pdf_path: Path, page_num: int, tmp_dir: Path, dpi: in
 
 
 def get_pdf_page_count(pdf_path: Path) -> int:
+    if VISION_OCR_BIN.is_file() and os.access(VISION_OCR_BIN, os.X_OK):
+        proc = subprocess.run(
+            [str(VISION_OCR_BIN), str(pdf_path), "--pdf-info"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode == 0:
+            txt = proc.stdout.strip()
+            if txt.isdigit():
+                return max(1, int(txt))
     pdfinfo_bin = shutil.which("pdfinfo") or "/opt/homebrew/bin/pdfinfo"
     if Path(pdfinfo_bin).exists():
         proc = subprocess.run([pdfinfo_bin, str(pdf_path)], capture_output=True, text=True, check=False)
@@ -249,17 +278,33 @@ def get_pdf_page_count(pdf_path: Path) -> int:
 
 
 def render_pdf_to_images(pdf_path: Path, tmp_dir: Path, dpi: int = 200) -> List[Path]:
-    pdftoppm = shutil.which("pdftoppm") or "/opt/homebrew/bin/pdftoppm"
-    if not Path(pdftoppm).exists():
-        raise FileNotFoundError("未找到 pdftoppm 命令，请安装 poppler (brew install poppler)")
-
-    out_prefix = tmp_dir / "page"
-    subprocess.run(
-        [pdftoppm, "-png", "-r", str(dpi), str(pdf_path), str(out_prefix)],
-        check=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    if VISION_OCR_BIN.is_file() and os.access(VISION_OCR_BIN, os.X_OK):
+        subprocess.run(
+            [
+                str(VISION_OCR_BIN),
+                str(pdf_path),
+                "--render-pdf",
+                "--dpi", str(dpi),
+                "--format", "png",
+                "--out-dir", str(tmp_dir),
+                "--prefix", "page",
+            ],
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+    else:
+        pdftoppm = shutil.which("pdftoppm") or "/opt/homebrew/bin/pdftoppm"
+        if not Path(pdftoppm).exists():
+            raise FileNotFoundError("未找到原生渲染工具 vision-ocr 或 poppler pdftoppm")
+        out_prefix = tmp_dir / "page"
+        subprocess.run(
+            [pdftoppm, "-png", "-r", str(dpi), str(pdf_path), str(out_prefix)],
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
     pages = sorted(tmp_dir.glob("page-*.png"), key=_natural_page_sort_key)
     if not pages:
         raise RuntimeError(f"PDF 渲染未生成任何页面图像: {pdf_path}")

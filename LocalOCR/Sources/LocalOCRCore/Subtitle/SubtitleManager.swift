@@ -208,13 +208,13 @@ public final class SubtitleManager {
         let jobStart = CFAbsoluteTimeGetCurrent()
         let basePath = (settings.transcribeBasePath as NSString).expandingTildeInPath
         let baseURL = URL(fileURLWithPath: basePath, isDirectory: true)
-        let whisperBin = baseURL.appendingPathComponent("whisper.cpp/build/bin/whisper-cli").path
+        let whisperBinOpt = LocalModelScanner.findWhisperCLI(transcribeBasePath: basePath)
         let modelName = settings.subtitleModel
         let modelPath = baseURL.appendingPathComponent("models").appendingPathComponent(modelName).path
         let ffmpegBin = LocalModelScanner.findExecutable("ffmpeg")
 
-        guard FileManager.default.isExecutableFile(atPath: whisperBin) else {
-            setJobState(.failed("未找到 whisper-cli: \(whisperBin)"))
+        guard let whisperBin = whisperBinOpt else {
+            setJobState(.failed("未找到 whisper-cli，请在设置或引导向导中安装视频字幕引擎"))
             return
         }
         guard FileManager.default.fileExists(atPath: modelPath) else {

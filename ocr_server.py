@@ -48,6 +48,7 @@ from subtitle_worker import (
     DEFAULT_WHISPER_MODEL,
     SUPPORTED_SUBTITLE_INPUT_EXTS,
     find_ffmpeg,
+    find_whisper_cli,
     load_default_prompt,
     probe_duration_sec,
     run_subtitle_single_file,
@@ -139,7 +140,7 @@ def unload_models() -> dict:
 
 @app.get("/health")
 def health() -> dict:
-    whisper_bin = _runtime_transcribe_dir / "whisper.cpp" / "build" / "bin" / "whisper-cli"
+    whisper_bin = find_whisper_cli(_runtime_transcribe_dir)
     return {
         "status": "ok",
         "hf_home": os.environ.get("HF_HOME"),
@@ -147,7 +148,7 @@ def health() -> dict:
         "default_layout_model": DEFAULT_LAYOUT_MODEL,
         "loaded_models": [f"{k[0]} ({k[2]})" for k in _engine_cache],
         "vision_bin_available": VISION_BIN.is_file() and os.access(VISION_BIN, os.X_OK),
-        "whisper_available": whisper_bin.is_file() and os.access(whisper_bin, os.X_OK),
+        "whisper_available": whisper_bin is not None,
         "ffmpeg_available": find_ffmpeg("ffmpeg") is not None,
         "byok_configured": bool(_runtime_byok_api_key.strip()),
         "comic_vision": _get_comic_vision_status(),
@@ -1510,7 +1511,7 @@ def _run_subtitle_worker(
 
 @app.get("/api/subtitles/models")
 def list_subtitle_models() -> dict:
-    whisper_bin = _runtime_transcribe_dir / "whisper.cpp" / "build" / "bin" / "whisper-cli"
+    whisper_bin = find_whisper_cli(_runtime_transcribe_dir)
     default_prompt = (
         _runtime_subtitle_prompt
         if _runtime_subtitle_prompt is not None
@@ -1518,7 +1519,7 @@ def list_subtitle_models() -> dict:
     )
     return {
         "transcribe_dir": str(_runtime_transcribe_dir),
-        "whisper_available": whisper_bin.is_file() and os.access(whisper_bin, os.X_OK),
+        "whisper_available": whisper_bin is not None,
         "ffmpeg_available": find_ffmpeg("ffmpeg") is not None,
         "default_prompt": default_prompt,
         "byok_configured": bool(_runtime_byok_api_key.strip()),

@@ -43,15 +43,19 @@ struct LocalOCRApp: App {
             OnboardingView(
                 settings: lifecycle.settings,
                 downloadManager: lifecycle.downloadManager,
+                setupManager: lifecycle.setupManager,
                 uiState: lifecycle.uiState,
+                onRefreshAll: {
+                    lifecycle.refreshAllScannedState()
+                },
                 onFinish: {
                     lifecycle.closeOnboardingAndOpenMain()
                 }
             )
-            .frame(minWidth: 480, minHeight: 500)
+            .frame(minWidth: 640, minHeight: 580)
         }
         .defaultLaunchBehavior(.suppressed)
-        .defaultSize(width: 520, height: 560)
+        .defaultSize(width: 720, height: 640)
         .windowResizability(.contentMinSize)
 
         Window("LocalOCR 设置", id: "settings") {

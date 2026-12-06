@@ -11,6 +11,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     let subtitleManager: SubtitleManager
     let lanProxy: LANProxyServer
     let downloadManager = ModelDownloadManager()
+    let setupManager = EnvironmentSetupManager()
     let updateChecker = ModelUpdateChecker()
     let hotKeyManager = HotKeyManager()
     let uiState: UIInteractionState
@@ -50,6 +51,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
+        _ = setupManager.syncBundledRuntimeIfNeeded(ocrBasePath: settings.ocrBasePath)
 
         let hud = HUDController(coordinator: coordinator)
         let statusBar = StatusBarController(
@@ -213,7 +215,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    private func refreshAllScannedState() {
+    func refreshAllScannedState() {
         Task { [weak self] in
             await self?.refreshAllScannedStateAsync()
         }
@@ -231,10 +233,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
             let py = URL(fileURLWithPath: ocrBase, isDirectory: true).appendingPathComponent(".venv/bin/python").path
             let pythonOK = FileManager.default.isExecutableFile(atPath: py)
 
-            let transBase = (transPath as NSString).expandingTildeInPath
-            let whisperCLI = URL(fileURLWithPath: transBase, isDirectory: true)
-                .appendingPathComponent("whisper.cpp/build/bin/whisper-cli").path
-            let whisperOK = FileManager.default.isExecutableFile(atPath: whisperCLI)
+            let whisperOK = LocalModelScanner.findWhisperCLI(transcribeBasePath: transPath) != nil
             let ffmpegOK = LocalModelScanner.findExecutable("ffmpeg") != nil
             return (models, whisper, terms, pythonOK, whisperOK, ffmpegOK)
         }.value

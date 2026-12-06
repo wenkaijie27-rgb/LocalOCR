@@ -101,4 +101,30 @@ struct SubtitleAndSettingsTests {
         #expect(mediaOnly.map(\.lastPathComponent) == ["clip.mp4"])
         #expect(Set(allInputs.map(\.lastPathComponent)) == Set(["clip.mp4", "ep1.srt", "ep2.ass", "ep3.vtt"]))
     }
+
+    @Test("EnvironmentSetupManager diagnoses network errors cleanly and suggests China mirror auto-repair")
+    func setupErrorDiagnostics() {
+        let netDiag = EnvironmentSetupManager.diagnoseSetupError("curl: (28) Connection timed out after 10000 ms", usedChinaMirror: false)
+        #expect(netDiag.canAutoRepair == true)
+        #expect(netDiag.suggestChinaMirror == true)
+
+        let archDiag = EnvironmentSetupManager.diagnoseSetupError("Building for x86_64 on macOS is not supported", usedChinaMirror: false)
+        #expect(archDiag.canAutoRepair == false)
+    }
+
+    @Test("LocalModelScanner.findWhisperCLI locates executable in custom transcribe dir")
+    func findWhisperCLICustomDir() throws {
+        let tmpRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("localocr_whisper_find_\(UUID().uuidString)", isDirectory: true)
+        let binDir = tmpRoot.appendingPathComponent("whisper.cpp/build/bin", isDirectory: true)
+        try FileManager.default.createDirectory(at: binDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpRoot) }
+
+        let fakeCLI = binDir.appendingPathComponent("whisper-cli")
+        try "#!/bin/sh\necho ok\n".write(to: fakeCLI, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fakeCLI.path)
+
+        let found = LocalModelScanner.findWhisperCLI(transcribeBasePath: tmpRoot.path)
+        #expect(found == fakeCLI.path)
+    }
 }

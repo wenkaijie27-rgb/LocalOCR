@@ -24,15 +24,13 @@ from comic_translator import (
 BASE_DIR = Path(__file__).resolve().parent
 TRANSLATED_PDF_SRC = BASE_DIR / "swift" / "translated_pdf.swift"
 TRANSLATED_PDF_BIN = BASE_DIR / "bin" / "translated-pdf"
+VISION_OCR_BIN = BASE_DIR / "bin" / "vision-ocr"
 
 
 def _ensure_translated_pdf_bin() -> Path:
-    if (
-        TRANSLATED_PDF_BIN.is_file()
-        and os.access(TRANSLATED_PDF_BIN, os.X_OK)
-        and TRANSLATED_PDF_BIN.stat().st_mtime >= TRANSLATED_PDF_SRC.stat().st_mtime
-    ):
-        return TRANSLATED_PDF_BIN
+    if TRANSLATED_PDF_BIN.is_file() and os.access(TRANSLATED_PDF_BIN, os.X_OK):
+        if not TRANSLATED_PDF_SRC.is_file() or TRANSLATED_PDF_BIN.stat().st_mtime >= TRANSLATED_PDF_SRC.stat().st_mtime:
+            return TRANSLATED_PDF_BIN
     if not TRANSLATED_PDF_SRC.is_file():
         raise FileNotFoundError(f"未找到 translated_pdf.swift: {TRANSLATED_PDF_SRC}")
     TRANSLATED_PDF_BIN.parent.mkdir(parents=True, exist_ok=True)
@@ -119,20 +117,36 @@ def _extract_page_lines(page) -> list[dict]:
 
 
 def _render_light_page_images(src_path: Path, page_count: int, tmp_dir: Path) -> List[Optional[Path]]:
-    """Render light JPEG snapshots per PDF page via poppler pdftoppm for GPU/NPU bubble detection."""
+    """Render light JPEG snapshots per PDF page via native PDFKit (vision-ocr) with poppler fallback."""
     if src_path.suffix.lower() != ".pdf":
         return [src_path]
-    pdftoppm = shutil.which("pdftoppm")
-    if not pdftoppm:
-        return [None] * page_count
     tmp_dir.mkdir(parents=True, exist_ok=True)
-    prefix = tmp_dir / "pg"
-    proc = subprocess.run(
-        [pdftoppm, "-jpeg", "-r", "150", str(src_path), str(prefix)],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        check=False,
-    )
+    if VISION_OCR_BIN.is_file() and os.access(VISION_OCR_BIN, os.X_OK):
+        proc = subprocess.run(
+            [
+                str(VISION_OCR_BIN),
+                str(src_path),
+                "--render-pdf",
+                "--dpi", "150",
+                "--format", "jpg",
+                "--out-dir", str(tmp_dir),
+                "--prefix", "pg",
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+    else:
+        pdftoppm = shutil.which("pdftoppm")
+        if not pdftoppm:
+            return [None] * page_count
+        prefix = tmp_dir / "pg"
+        proc = subprocess.run(
+            [pdftoppm, "-jpeg", "-r", "150", str(src_path), str(prefix)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
     if proc.returncode != 0:
         return [None] * page_count
     imgs = sorted(tmp_dir.glob("pg-*.jpg"))

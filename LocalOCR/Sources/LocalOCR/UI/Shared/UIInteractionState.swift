@@ -59,6 +59,18 @@ final class UIInteractionState {
     var settingsHealthResult: String?
     var customRepoInput: String = ""
     var selectedOnboardingRepos: Set<String> = Set(ModelCatalog.defaultBundleRepoIDs)
+    var selectedTranslationAndMangaRepos: Set<String> = [
+        "mlx-community/HY-MT1.5-1.8B-4bit",
+        "ogkalu/comic-text-and-bubble-detector",
+        "mlboydaisuke/LaMa-CoreML",
+    ]
+    var onboardingStepRaw: Int = 0
+    var skippedOnboardingStepsRaw: Set<Int> = []
+    var onboardingShowSetupLogs: Bool = false
+    var onboardingHealth: EnvironmentHealthReport = EnvironmentSetupManager.probeHealth(
+        ocrBasePath: "",
+        transcribeBasePath: ""
+    )
     var discoveredModels: DiscoveredModels
     var discoveredWhisperModels: [DiscoveredWhisperModel] = []
     var selectedSettingsTab: SettingsTab = .general
@@ -133,10 +145,7 @@ final class UIInteractionState {
         let py = URL(fileURLWithPath: ocrBase, isDirectory: true).appendingPathComponent(".venv/bin/python").path
         envStatusPythonOK = FileManager.default.isExecutableFile(atPath: py)
 
-        let transBase = (transcribeBasePath as NSString).expandingTildeInPath
-        let whisperCLI = URL(fileURLWithPath: transBase, isDirectory: true)
-            .appendingPathComponent("whisper.cpp/build/bin/whisper-cli").path
-        envStatusWhisperOK = FileManager.default.isExecutableFile(atPath: whisperCLI)
+        envStatusWhisperOK = LocalModelScanner.findWhisperCLI(transcribeBasePath: transcribeBasePath) != nil
         envStatusFFmpegOK = LocalModelScanner.findExecutable("ffmpeg") != nil
         envStatusVisionOK = true
     }
