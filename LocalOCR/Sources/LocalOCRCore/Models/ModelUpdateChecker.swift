@@ -208,7 +208,7 @@ public final class ModelUpdateChecker {
             return
         }
 
-        let installedIDs = Set(hubModels.map(\.id))
+        let installedLowerIDs = Set(hubModels.map { $0.id.lowercased() })
         let endpointBase = settings.useHFMirror ? "https://hf-mirror.com" : "https://huggingface.co"
         var found: [ModelUpgradeSuggestion] = []
 
@@ -227,7 +227,7 @@ public final class ModelUpdateChecker {
             }
 
             let matchingUpgrades = candidates.filter { cand in
-                !installedIDs.contains(cand.id)
+                !installedLowerIDs.contains(cand.id.lowercased())
                     && !settings.dismissedUpgradeIDs.contains(cand.id)
                     && ModelLineageMatcher.isStrictUpgrade(installed: model.id, candidate: cand.id)
             }

@@ -523,9 +523,11 @@ public final class EnvironmentSetupManager {
     public func setupSubtitleEngineAndModel(
         transcribeBasePath: String,
         useMirror: Bool,
+        whisperItem: WhisperCatalogItem? = nil,
         onFinished: (@MainActor (Bool) -> Void)? = nil
     ) {
         guard !isConfiguringSubtitle else { return }
+        let selectedItem = whisperItem ?? ModelCatalog.whisperItems.first!
         isConfiguringSubtitle = true
         subtitleError = nil
         subtitleProgress = 0.05
@@ -566,10 +568,13 @@ public final class EnvironmentSetupManager {
                         let script = """
                         NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" && /opt/homebrew/bin/brew install whisper-cpp ffmpeg
                         """
-                        let ok = try await self.runAdminShellScript(script)
-                        if !ok {
+                        let res = try await self.runAdminShellScript(script)
+                        if !res.ok {
+                            let detail = res.output.trimmingCharacters(in: .whitespacesAndNewlines)
                             throw NSError(domain: "LocalOCRSubtitleSetup", code: -20, userInfo: [
-                                NSLocalizedDescriptionKey: "未能自动安装 Homebrew / whisper-cpp / ffmpeg，请确认输入了管理员密码或网络通畅。",
+                                NSLocalizedDescriptionKey: detail.isEmpty
+                                    ? "未能自动安装 Homebrew / whisper-cpp / ffmpeg，请确认输入了管理员密码或网络通畅。"
+                                    : "安装失败：\(detail)",
                             ])
                         }
                     }
@@ -578,30 +583,33 @@ public final class EnvironmentSetupManager {
                 self.subtitleProgress = 0.40
                 let host = useMirror ? "https://hf-mirror.com" : "https://huggingface.co"
 
-                let binURL = modelsDir.appendingPathComponent("ggml-large-v3-turbo-q5_0.bin")
+                let binURL = modelsDir.appendingPathComponent(selectedItem.id)
                 if !fm.fileExists(atPath: binURL.path) {
-                    self.subtitleStatusMessage = "正在下载 Whisper large-v3-turbo-q5_0 模型 (~547 MB)…"
-                    let remoteURL = URL(string: "\(host)/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin")!
+                    self.subtitleStatusMessage = "正在下载 \(selectedItem.displayName) (\(selectedItem.sizeDescription))…"
+                    let remoteURL = URL(string: "\(host)/ggerganov/whisper.cpp/resolve/main/\(selectedItem.id)")!
                     try await self.downloadFile(from: remoteURL, to: binURL, onProgress: { [weak self] pct in
                         self?.subtitleProgress = 0.40 + pct * 0.48
                     })
                 }
 
-                let encDir = modelsDir.appendingPathComponent("ggml-large-v3-turbo-encoder.mlmodelc", isDirectory: true)
-                if !fm.fileExists(atPath: encDir.path) {
-                    self.subtitleStatusMessage = "正在下载 CoreML ANE 编码器加速包…"
-                    let zipURL = modelsDir.appendingPathComponent("ggml-large-v3-turbo-encoder.mlmodelc.zip")
-                    let remoteZip = URL(string: "\(host)/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-encoder.mlmodelc.zip")!
-                    try? await self.downloadFile(from: remoteZip, to: zipURL, onProgress: { [weak self] pct in
-                        self?.subtitleProgress = 0.88 + pct * 0.10
-                    })
-                    if fm.fileExists(atPath: zipURL.path) {
-                        _ = try? await self.runStreamingCommand(
-                            executable: "/usr/bin/ditto",
-                            arguments: ["-xk", zipURL.path, modelsDir.path],
-                            workingDirectory: modelsDir
-                        )
-                        try? fm.removeItem(at: zipURL)
+                if let zipName = selectedItem.encoderZipName {
+                    let dirName = zipName.replacingOccurrences(of: ".zip", with: "")
+                    let encDir = modelsDir.appendingPathComponent(dirName, isDirectory: true)
+                    if !fm.fileExists(atPath: encDir.path) {
+                        self.subtitleStatusMessage = "正在下载 CoreML ANE 编码器加速包…"
+                        let zipURL = modelsDir.appendingPathComponent(zipName)
+                        let remoteZip = URL(string: "\(host)/ggerganov/whisper.cpp/resolve/main/\(zipName)")!
+                        try? await self.downloadFile(from: remoteZip, to: zipURL, onProgress: { [weak self] pct in
+                            self?.subtitleProgress = 0.88 + pct * 0.10
+                        })
+                        if fm.fileExists(atPath: zipURL.path) {
+                            _ = try? await self.runStreamingCommand(
+                                executable: "/usr/bin/ditto",
+                                arguments: ["-xk", zipURL.path, modelsDir.path],
+                                workingDirectory: modelsDir
+                            )
+                            try? fm.removeItem(at: zipURL)
+                        }
                     }
                 }
 
@@ -658,25 +666,63 @@ public final class EnvironmentSetupManager {
                 return
             }
 
-            let signScript = Self.makePersistentSignShellScript(appBundlePath: bundlePath)
-            let isWritable = FileManager.default.isWritableFile(atPath: bundlePath)
+            if bundlePath.contains("/AppTranslocation/") || bundlePath.hasPrefix("/Volumes/") {
+                self.signingMessage = "请先将应用拖入「应用程序 (/Applications)」文件夹后再执行持久化签名（当前运行在只读磁盘映像或临时隔离路径中）。"
+                onFinished?(false)
+                return
+            }
+
+            let fm = FileManager.default
+            let keychainPath = fm.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/Keychains/login.keychain-db")
+                .path
+            let tmpWork = URL(fileURLWithPath: NSTemporaryDirectory())
 
             do {
+                // Phase 1: Always create/locate signing identity as the current user in login.keychain-db
+                let ensureScript = Self.makeEnsureSigningIdentityScript(keychainPath: keychainPath)
+                let ensureRes = try await self.runStreamingCommand(
+                    executable: "/bin/bash",
+                    arguments: ["-c", ensureScript],
+                    workingDirectory: tmpWork
+                )
+                guard ensureRes.exitCode == 0,
+                      let identityHash = Self.extractIdentityHash(from: ensureRes.outputTail) else {
+                    let detail = ensureRes.outputTail.trimmingCharacters(in: .whitespacesAndNewlines)
+                    self.signingMessage = "签名失败（证书准备）：\(detail.isEmpty ? "exit \(ensureRes.exitCode)" : detail)"
+                    onFinished?(false)
+                    return
+                }
+
+                // Phase 2: Re-sign bundle using explicit identity hash & keychain (escalate only if /Applications requires admin)
+                let signScript = Self.makeSignAppBundleScript(
+                    appBundlePath: bundlePath,
+                    identityHash: identityHash,
+                    keychainPath: keychainPath
+                )
+                let macOSDir = (bundlePath as NSString).appendingPathComponent("Contents/MacOS")
+                let isWritable = fm.isWritableFile(atPath: bundlePath) && fm.isWritableFile(atPath: macOSDir)
+
                 let ok: Bool
                 if isWritable {
-                    let res = try await self.runStreamingCommand(
+                    let signRes = try await self.runStreamingCommand(
                         executable: "/bin/bash",
                         arguments: ["-c", signScript],
-                        workingDirectory: URL(fileURLWithPath: NSTemporaryDirectory())
+                        workingDirectory: tmpWork
                     )
-                    ok = (res.exitCode == 0)
+                    ok = (signRes.exitCode == 0)
                     if !ok {
-                        self.signingMessage = "签名失败：\(res.outputTail)"
+                        let detail = signRes.outputTail.trimmingCharacters(in: .whitespacesAndNewlines)
+                        self.signingMessage = "签名失败：\(detail.isEmpty ? "exit \(signRes.exitCode)" : detail)"
                     }
                 } else {
-                    ok = try await self.runAdminShellScript(signScript)
+                    let adminRes = try await self.runAdminShellScript(signScript)
+                    ok = adminRes.ok
                     if !ok {
-                        self.signingMessage = "未获取管理员授权或签名未完成。"
+                        let detail = adminRes.output.trimmingCharacters(in: .whitespacesAndNewlines)
+                        self.signingMessage = detail.isEmpty
+                            ? "未获取管理员授权或签名未完成。"
+                            : "签名失败：\(detail)"
                     }
                 }
                 if ok {
@@ -690,18 +736,51 @@ public final class EnvironmentSetupManager {
         }
     }
 
-    private nonisolated static func makePersistentSignShellScript(appBundlePath: String) -> String {
-        let escapedApp = appBundlePath.replacingOccurrences(of: "'", with: "'\"'\"'")
+    public nonisolated static func extractIdentityHash(from output: String) -> String? {
+        for line in output.components(separatedBy: .newlines).reversed() {
+            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.hasPrefix("IDENTITY_HASH=") {
+                let candidate = String(trimmed.dropFirst("IDENTITY_HASH=".count))
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if candidate.count == 40, candidate.allSatisfy({ $0.isHexDigit }) {
+                    return candidate.uppercased()
+                }
+            }
+        }
+        return nil
+    }
+
+    public nonisolated static func makeEnsureSigningIdentityScript(keychainPath: String) -> String {
+        let escapedKeychain = keychainPath.replacingOccurrences(of: "'", with: "'\"'\"'")
         return """
         set -euo pipefail
-        APP='\(escapedApp)'
+        KEYCHAIN='\(escapedKeychain)'
         SIGN_CN="LocalOCR Local Dev"
-        HASH="$(security find-identity -v -p codesigning 2>/dev/null | awk -v cn="$SIGN_CN" '$0 ~ cn { print $2; exit }')"
-        if [ -z "$HASH" ]; then
-          HASH="$(security find-certificate -c "$SIGN_CN" -Z "$HOME/Library/Keychains/login.keychain-db" 2>/dev/null | awk '/SHA-1 hash:/ { print $3; exit }')"
+        OPENSSL_BIN="/usr/bin/openssl"
+        if [ ! -x "$OPENSSL_BIN" ]; then
+          OPENSSL_BIN="$(command -v openssl || true)"
         fi
+
+        find_hash() {
+          local h=""
+          h="$(security find-identity -p codesigning "$KEYCHAIN" 2>/dev/null | awk -v cn="$SIGN_CN" '$0 ~ cn { print $2; exit }' || true)"
+          if [ -z "$h" ]; then
+            h="$(security find-identity -p codesigning 2>/dev/null | awk -v cn="$SIGN_CN" '$0 ~ cn { print $2; exit }' || true)"
+          fi
+          if [ -z "$h" ]; then
+            h="$(security find-certificate -c "$SIGN_CN" -Z "$KEYCHAIN" 2>/dev/null | awk '/SHA-1 hash:/ { print $3; exit }' || true)"
+          fi
+          printf '%s' "$h"
+        }
+
+        HASH="$(find_hash)"
         if [ -z "$HASH" ]; then
+          if [ -z "$OPENSSL_BIN" ] || [ ! -x "$OPENSSL_BIN" ]; then
+            echo "未找到系统 OpenSSL 工具 (/usr/bin/openssl)" >&2
+            exit 1
+          fi
           TMP_D="$(mktemp -d)"
+          trap 'rm -rf "$TMP_D"' EXIT
           cat > "$TMP_D/ext.cnf" <<'EOF'
         [ req ]
         default_bits = 2048
@@ -717,23 +796,54 @@ public final class EnvironmentSetupManager {
         basicConstraints = CA:false
         subjectKeyIdentifier = hash
         EOF
-          openssl req -x509 -newkey rsa:2048 -nodes -keyout "$TMP_D/key.pem" -out "$TMP_D/cert.pem" -days 3650 -config "$TMP_D/ext.cnf" >/dev/null 2>&1
-          openssl pkcs12 -export -legacy -out "$TMP_D/dev.p12" -inkey "$TMP_D/key.pem" -in "$TMP_D/cert.pem" -passout pass:localocr >/dev/null 2>&1 || openssl pkcs12 -export -out "$TMP_D/dev.p12" -inkey "$TMP_D/key.pem" -in "$TMP_D/cert.pem" -passout pass:localocr >/dev/null 2>&1
-          security import "$TMP_D/dev.p12" -k "$HOME/Library/Keychains/login.keychain-db" -P localocr -T /usr/bin/codesign -A >/dev/null 2>&1
-          security add-trusted-cert -d -r trustRoot -p codeSign -k "$HOME/Library/Keychains/login.keychain-db" "$TMP_D/cert.pem" >/dev/null 2>&1 || true
-          HASH="$(security find-certificate -c "$SIGN_CN" -Z "$HOME/Library/Keychains/login.keychain-db" 2>/dev/null | awk '/SHA-1 hash:/ { print $3; exit }')"
-          rm -rf "$TMP_D"
+          "$OPENSSL_BIN" req -x509 -newkey rsa:2048 -nodes \
+            -keyout "$TMP_D/key.pem" -out "$TMP_D/cert.pem" \
+            -days 3650 -config "$TMP_D/ext.cnf"
+          if ! "$OPENSSL_BIN" pkcs12 -export \
+            -out "$TMP_D/dev.p12" -inkey "$TMP_D/key.pem" \
+            -in "$TMP_D/cert.pem" -passout pass:localocr 2>/dev/null; then
+            "$OPENSSL_BIN" pkcs12 -export -legacy \
+              -out "$TMP_D/dev.p12" -inkey "$TMP_D/key.pem" \
+              -in "$TMP_D/cert.pem" -passout pass:localocr
+          fi
+          security import "$TMP_D/dev.p12" \
+            -k "$KEYCHAIN" -P localocr -T /usr/bin/codesign -A
+          security add-trusted-cert -d -r trustRoot -p codeSign \
+            -k "$KEYCHAIN" "$TMP_D/cert.pem" >/dev/null 2>&1 || true
+          HASH="$(find_hash)"
         fi
-        xattr -cr "$APP" || true
+
+        if [ -z "$HASH" ]; then
+          echo "未能在钥匙串中找到可用的 LocalOCR Local Dev 签名证书" >&2
+          exit 1
+        fi
+        printf 'IDENTITY_HASH=%s\\n' "$HASH"
+        """
+    }
+
+    public nonisolated static func makeSignAppBundleScript(
+        appBundlePath: String,
+        identityHash: String,
+        keychainPath: String
+    ) -> String {
+        let escapedApp = appBundlePath.replacingOccurrences(of: "'", with: "'\"'\"'")
+        let escapedHash = identityHash.replacingOccurrences(of: "'", with: "'\"'\"'")
+        let escapedKeychain = keychainPath.replacingOccurrences(of: "'", with: "'\"'\"'")
+        return """
+        set -euo pipefail
+        APP='\(escapedApp)'
+        HASH='\(escapedHash)'
+        KEYCHAIN='\(escapedKeychain)'
+        xattr -cr "$APP" 2>/dev/null || true
         if [ -d "$APP/Contents/Resources/runtime/bin" ]; then
           for tool in "$APP/Contents/Resources/runtime/bin/"*; do
-            [ -f "$tool" ] && codesign --force --sign "$HASH" "$tool"
+            [ -f "$tool" ] && codesign --force --sign "$HASH" --keychain "$KEYCHAIN" "$tool"
           done
         fi
         for bin in "$APP/Contents/MacOS/"*; do
-          [ -f "$bin" ] && codesign --force --sign "$HASH" "$bin"
+          [ -f "$bin" ] && codesign --force --sign "$HASH" --keychain "$KEYCHAIN" "$bin"
         done
-        codesign --force --sign "$HASH" "$APP"
+        codesign --force --sign "$HASH" --keychain "$KEYCHAIN" "$APP"
         codesign --verify --deep --strict "$APP"
         """
     }
@@ -749,7 +859,7 @@ public final class EnvironmentSetupManager {
         }
     }
 
-    private func runAdminShellScript(_ script: String) async throws -> Bool {
+    private func runAdminShellScript(_ script: String) async throws -> (ok: Bool, output: String) {
         let escaped = script
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
@@ -759,7 +869,7 @@ public final class EnvironmentSetupManager {
             arguments: ["-e", appleScript],
             workingDirectory: URL(fileURLWithPath: NSTemporaryDirectory())
         )
-        return res.exitCode == 0
+        return (res.exitCode == 0, res.outputTail)
     }
 
     private func runStreamingCommand(

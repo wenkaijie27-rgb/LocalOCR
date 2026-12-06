@@ -215,9 +215,14 @@ public enum LocalModelScanner {
     }
 
     private static func classifyModel(at dir: URL, nameHint: String) -> ModelKind {
+        let lowRepo = nameHint.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if let catalogHit = ModelCatalog.recommendedItems.first(where: { $0.id.lowercased() == lowRepo }) {
+            return catalogHit.kind
+        }
+
         let fm = FileManager.default
         let configURL = dir.appendingPathComponent("config.json")
-        var hint = nameHint.lowercased()
+        var hint = lowRepo
         if let items = try? fm.contentsOfDirectory(atPath: dir.path) {
             let lowItems = items.map { $0.lowercased() }
             if lowItems.contains(where: { $0.hasSuffix(".onnx") || $0.hasSuffix(".mlpackage") || $0.hasSuffix(".mlmodelc") }) {
@@ -239,8 +244,16 @@ public enum LocalModelScanner {
         if hint.contains("doclayout") || hint.contains("objectdetection") || hint.contains("layout") {
             return .layout
         }
+        // Check explicit VLM markers BEFORE general LLM family names (e.g. Qwen3-VL / Qwen2.5-VL must map to .vlm)
+        if hint.contains("-vl") || hint.contains("_vl") || hint.contains("ocr")
+            || hint.contains("vlm") || hint.contains("pixtral") || hint.contains("internvl")
+            || hint.contains("vl_chat") || hint.contains("vision") {
+            return .vlm
+        }
         if hint.contains("hy-mt") || hint.contains("hy_mt") || hint.contains("hunyuan")
-            || hint.contains("translategemma") || hint.contains("qwen3") || hint.contains("nllb") {
+            || hint.contains("translategemma") || hint.contains("nllb")
+            || hint.contains("qwen3") || hint.contains("qwen2.5") || hint.contains("gemma-3")
+            || hint.contains("gemma3") || hint.contains("llama") || hint.contains("mistral") {
             return .translation
         }
         return .vlm

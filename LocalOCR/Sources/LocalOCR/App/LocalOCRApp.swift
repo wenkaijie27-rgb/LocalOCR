@@ -14,6 +14,9 @@ struct LocalOCRApp: App {
         .defaultSize(width: 540, height: 650)
         .windowResizability(.contentMinSize)
         .windowStyle(.hiddenTitleBar)
+        .commands {
+            LocalOCRMenuCommands(lifecycle: lifecycle)
+        }
 
         Window("批量 OCR / Batch OCR", id: "batch") {
             BatchOCRWindowView(
@@ -123,6 +126,82 @@ private struct MainSceneHost: View {
                 NSApp.activate(ignoringOtherApps: true)
             }
             lifecycle.bindWindowLifecycleIfNeeded()
+        }
+    }
+}
+
+private struct LocalOCRMenuCommands: Commands {
+    let lifecycle: AppLifecycle
+
+    private var lang: AppLanguage { lifecycle.settings.appLanguage }
+    private func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
+
+    var body: some Commands {
+        CommandGroup(replacing: .appInfo) {
+            Button(t("关于 LocalOCR", "About LocalOCR")) {
+                NSApp.orderFrontStandardAboutPanel(nil)
+            }
+        }
+
+        CommandGroup(replacing: .appSettings) {
+            Button(t("设置…", "Settings…")) {
+                lifecycle.showSettingsWindow()
+            }
+            .keyboardShortcut(",", modifiers: .command)
+
+            Button(t("自定义状态栏弹窗…", "Customize Popover Layout…")) {
+                lifecycle.showSettingsWindow(tab: .popover)
+            }
+
+            Button(t("重新运行引导向导…", "Welcome & Setup Wizard…")) {
+                lifecycle.showOnboardingWindow()
+            }
+        }
+
+        CommandMenu(t("操作", "Actions")) {
+            Button("\(t("截屏识别", "Capture Screenshot OCR")) (\(lifecycle.settings.activeHotKeyLabel))") {
+                lifecycle.coordinator.startScreenshotOCR(hideMainWindowIfNeeded: false)
+            }
+
+            Button(t("批量 OCR / 漫画翻译…", "Batch OCR / Manga PDF…")) {
+                lifecycle.showBatchWindow()
+            }
+            .keyboardShortcut("b", modifiers: .command)
+
+            Button(t("视频生成字幕…", "Video Subtitles…")) {
+                lifecycle.showSubtitleWindow()
+            }
+            .keyboardShortcut("t", modifiers: .command)
+
+            Button(t("打开主窗口", "Show Main Window")) {
+                lifecycle.showMainWindow()
+            }
+            .keyboardShortcut("1", modifiers: .command)
+
+            Divider()
+
+            Button(t("释放 MLX 显存", "Unload MLX Memory")) {
+                lifecycle.coordinator.unloadMLXMemory()
+            }
+            .disabled(!lifecycle.mlxManager.status.isWarm)
+
+            Button(t("检查直系模型更新", "Check Model Updates")) {
+                lifecycle.showSettingsWindow(tab: .models)
+                Task {
+                    await lifecycle.updateChecker.checkForUpdates(
+                        installedOCR: lifecycle.uiState.discoveredModels,
+                        installedWhisper: lifecycle.uiState.discoveredWhisperModels,
+                        settings: lifecycle.settings,
+                        force: true
+                    )
+                }
+            }
+
+            Button(t("打开模型目录", "Open Models Folder")) {
+                let target = lifecycle.settings.customModelsDirectoryURL
+                try? FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+                NSWorkspace.shared.open(target)
+            }
         }
     }
 }

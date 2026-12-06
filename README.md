@@ -8,35 +8,35 @@
 
 ---
 
-## 下载安装（普通用户推荐 · 零命令行）
+## 下载安装（Apple Silicon 满血版在上 · Intel Lite 极简版在下）
 
-前往 [**GitHub Releases**](https://github.com/wenkaijie27-rgb/LocalOCR/releases) 选择对应你 Mac 的轻量化安装包：
+前往 [**GitHub Releases**](https://github.com/wenkaijie27-rgb/LocalOCR/releases) 选择对应你 Mac 的轻量化安装包（建议下载 `.dmg` 拖入「应用程序」文件夹后使用）：
 
 | 版本 | 适用机型与系统 | 安装包 | 定位与体积 |
 | --- | --- | --- | --- |
-| **LocalOCR 满血版 (`v1.1.0`)** | Apple Silicon **M1–M6** (macOS 26+) | `LocalOCR-v1.1.0-arm64.dmg` | 全功能工作站（~4 MB，模型按需一键下载） |
-| **LocalOCR Lite 极简版 (`v1.1.0`)** | **Intel x86_64 Mac** (仅 macOS 26 Tahoe) | `LocalOCR-Lite-v1.1.0-Intel-macOS26.dmg` | 零 Python/MLX，纯截图 Vision OCR + 侧栏即时翻译（~1 MB） |
+| **1. LocalOCR 满血版 (`v1.2.0`)** | Apple Silicon **M1–M6** (macOS 26+) | `LocalOCR-AppleSilicon-v1.2.0-arm64.dmg` | **主力推荐**：全功能工作站（截屏/PDF/漫画 2.0/Whisper 字幕/LAN，模型按需一键下载） |
+| **2. LocalOCR Lite 极简版 (`v1.2.0`)** | **Intel x86_64 Mac** (仅 macOS 26 Tahoe) | `LocalOCR-Lite-v1.2.0-Intel-macOS26.dmg` | **Intel 专用极简版**：零 Python/MLX，纯截图 Vision OCR + 侧栏即时翻译（~1 MB） |
 
-> **首次打开提示**：由于开源免费版暂未购买付费 Apple Developer ID 证书，首次打开如遇 Gatekeeper 提示“无法验证开发者”，请前往 **系统设置 → 隐私与安全性 → 仍要打开**（或按住 `Control` 点击应用选 **打开**）即可放行；随后可在引导向导最后一步启用 **本机持久化签名**，日后同证书更新尽量保留系统权限。
+> **首次打开提示**：由于开源免费版暂未购买付费 Apple Developer ID 证书，首次打开如遇 Gatekeeper 提示“无法验证开发者”，请前往 **系统设置 → 隐私与安全性 → 仍要打开**（或按住 `Control` 点击应用选 **打开**）即可放行；将应用拖入 `/Applications` 后，可在向导或设置中启用 **本机持久化自签名证书**，尽量保留更新后的屏幕录制与辅助功能权限。
 
 ---
 
-## `v1.1.0` 重点升级
+## `v1.2.0` 重点升级
 
-1. **M1–M6 全系硬件自适应档案 (`HardwareProfile`)**
-   - 启动后端服务时按芯片代数（M1–M6）、层级（Base/Pro/Max/Ultra）与统一内存自动下发调优参数：
-     - **M3+ 动态缓存**：自动提升 VLM `batch_generate` 并发块数。
-     - **M5 / M6 GPU Neural Accelerators (NAX)**：大批量 Prefill 吞吐与缓存水位自适应。
-     - **M6 双 ANE / Ultra / M5 Pro & Max Multi-Die**：开启 `comic-text-detector` 2 路线程检测与 `translated-pdf` 2 路 CoreML `LaMa` 并发修补流水线。
-     - **QoS 分核调度**：音频抽取、PDF 栅格化、ZIP 归档与持久化缓存优先运行在 `.utility` E-Core，避免抢占前台推理算力。
-2. **全链路「纯 CPU 软解模式」开关（高级可选）**
-   - 支持在设置中一键切换至纯 CPU 软解，完整覆盖全部 5 大本地引擎：`Vision` (`VNRecognizeTextRequest.usesCPUOnly`)、`MLX` (`mx.set_default_device(mx.cpu)`)、`ONNX` (`CPUExecutionProvider`)、`CoreML LaMa` (`.cpuOnly`)、`whisper-cli` (`-ng`)。
-3. **设置「模型管理」满窗重构 + 4 分类标签栏**
-   - 移除固定高度限制，铺满设置窗口；顶部新增 **文档 OCR / 本地翻译 / 漫画视觉 / 视频字幕** 四大分类标签栏，并将 Whisper 模型与 CoreML ANE 编码器下载整合至「视频字幕」标签内。
-4. **全界面实时双语切换（简体中文 / English）**
-   - 支持「跟随系统 / 简体中文 / English」实时热切换，覆盖菜单栏弹窗、主窗口、批量 OCR、视频字幕、6 步引导向导与设置中心。
-5. **LocalOCR Lite（Intel macOS 26 极简特别版）**
-   - 完全移除 Python、MLX、批量 PDF/文档、漫画与视频字幕模块，仅保留驻留菜单栏的 **极速截图 Vision OCR（含竖排日文）+ 侧栏双语对照翻译（Google / Microsoft / Apple 离线带自动在线兜底 / BYOK）+ 持久化签名权限向导**。
+1. **体验全面同步与精进（Full & Lite 截图 OCR 一致体验）**
+   - **自定义全局快捷键录制器**：支持在设置中一键点击录制任意 `⌘/⌥/⌃` 组合键或 `F1–F12` 功能键，无需局限预设。
+   - **两段式系统级声音反馈 + 动态状态栏进度**：截屏成功立即播放系统快门声；菜单栏实时展示加载动画与批处理/字幕进度饼图；识别完成播放清脆提示音并弹出包含剪贴板预览的顶部浮动 HUD。
+   - **可自由拖拽缩放的状态栏弹窗 + Apple TV 视差交互**：支持任意拖拽边缘/边角调整宽高，窄窗（`< 430pt`）自动切换紧凑竖排双语布局；截屏主按钮支持跟随光标的 3D 视差微动。
+   - **苹果 HIG 滚动条独立留白**：所有列表与文本框采用原生 `contentMargins(_:for:)`，彻底消除滚动条遮挡按钮与文本的问题。
+2. **控制中心式状态栏弹窗编排 & 完整原生菜单栏**
+   - 支持拖拽排序、增删 9 大状态栏功能组件，点击确定即时生效。
+   - 补全两个版本的原生顶部菜单栏（含 `设置… ⌘,`、`编辑` 复制粘贴与快捷键操作）。
+3. **统一在线模型中心 + 多维度筛选 + 安全卸载与空间回收**
+   - 内置完整收录 **`Hy-MT2-1.8B/7B`**、**`HY-MT1.5`**、**`PaddleOCR-VL-1.8`**、**`DeepSeek-OCR-2`**、**`GLM-OCR-8bit`**、**`Qwen3 / Qwen3-VL`**、**`TranslateGemma`**、**`Gemma-3`** 及 11 档 Whisper 模型，且支持一键 **刷新在线模型库** 同步 HuggingFace 最新版本与 **直系升级检测**。
+   - 支持按 **关键词 / 来源与状态 / 模型厂商 / 参数量 / 闪存空间 / 本机内存兼容性** 多维筛选。
+   - 支持 **一键卸载模型**（带空间预估与二次确认，自动垃圾回收未被其他模型复用的 HuggingFace 共享权重分片）与多目录直达（`models/hub`、`models/custom`、`Whisper 字幕模型`）。
+4. **本机持久化自签名流程加固**
+   - 修复无证书环境或非可写卷轴路径导致的“签名失败”问题，新增 `/Volumes` 与 App Translocation 前置提示及独立 OpenSSL 生成脚本。
 
 ---
 
@@ -55,5 +55,5 @@ swift test --package-path LocalOCR \
 bash LocalOCR/build.sh --run
 
 # 交叉编译打包 Intel macOS 26 Lite 特别版到指定目录
-bash LocalOCR/build.sh --lite-intel --release-dir /tmp/release --version v1.1.0
+bash LocalOCR/build.sh --lite-intel --release-dir /tmp/release --version v1.2.0
 ```

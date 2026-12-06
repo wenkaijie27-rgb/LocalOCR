@@ -3,37 +3,6 @@ import Foundation
 import Observation
 
 @MainActor
-private final class SoundFeedbackPlayer {
-    private var pool: [NSSound] = []
-    private var nextIndex = 0
-
-    init() {
-        if let template = NSSound(named: NSSound.Name("Pop")) {
-            for _ in 0..<6 {
-                if let copy = template.copy() as? NSSound {
-                    pool.append(copy)
-                }
-            }
-            if pool.isEmpty {
-                pool.append(template)
-            }
-        }
-    }
-
-    func play() {
-        guard !pool.isEmpty else {
-            NSSound.beep()
-            return
-        }
-        let sound = pool[nextIndex]
-        nextIndex = (nextIndex + 1) % pool.count
-        sound.stop()
-        sound.currentTime = 0
-        sound.play()
-    }
-}
-
-@MainActor
 @Observable
 public final class OCRCoordinator {
     public private(set) var status: OCRStatus = .idle
@@ -44,13 +13,13 @@ public final class OCRCoordinator {
     private let glossaryStore: GlossaryStore?
     public var onStatusChanged: ((OCRStatus) -> Void)?
     public var onRequestHideMainWindow: (() -> Bool)?
+    public var onClipboardTranslationUpdated: ((_ itemID: UUID, _ translatedText: String) -> Void)?
 
     private let captureProvider: any ScreenCaptureProviding
     private let visionEngine = VisionOCREngine()
     private let mlxClient = MLXOCRClient()
     private let translationService = TranslationService()
     private let clipboard = ClipboardService()
-    private let soundPlayer = SoundFeedbackPlayer()
 
     private var activeTask: Task<Void, Never>?
     private var translateTask: Task<Void, Never>?
@@ -94,6 +63,7 @@ public final class OCRCoordinator {
                     self.setStatus(.idle)
                     return
                 }
+                SoundFeedbackService.shared.play(.captureShutter, enabled: self.settings.playSound)
                 guard !Task.isCancelled else { return }
                 await self.runImagePipeline(
                     fileURL: captured.fileURL,
@@ -186,7 +156,7 @@ public final class OCRCoordinator {
         let text = history[index].currentText
         guard !text.isEmpty else { return }
         clipboard.write(text)
-        playFeedbackSoundIfEnabled()
+        SoundFeedbackService.shared.play(.copyClick, enabled: settings.playSound)
     }
 
     public func copyTranslation(itemID: UUID) {
@@ -194,7 +164,7 @@ public final class OCRCoordinator {
               let tr = item.translatedText,
               !tr.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         clipboard.write(tr)
-        playFeedbackSoundIfEnabled()
+        SoundFeedbackService.shared.play(.copyClick, enabled: settings.playSound)
     }
 
     public func translateHistoryItem(id: UUID, overwriteClipboardIfConfigured: Bool = false) {
@@ -242,7 +212,8 @@ public final class OCRCoordinator {
                 }
                 if overwriteClipboardIfConfigured && self.settings.copyTranslationToClipboard && !res.translatedText.isEmpty {
                     self.clipboard.write(res.translatedText)
-                    self.playFeedbackSoundIfEnabled()
+                    SoundFeedbackService.shared.play(.copyClick, enabled: self.settings.playSound)
+                    self.onClipboardTranslationUpdated?(id, res.translatedText)
                 }
             } catch is CancellationError {
                 self.updateHistoryItem(id: id) { entry in
@@ -332,7 +303,7 @@ public final class OCRCoordinator {
         var visionChangeCount: Int? = nil
         if !visionText.isEmpty {
             visionChangeCount = clipboard.write(visionText)
-            playFeedbackSoundIfEnabled()
+            SoundFeedbackService.shared.play(.ocrComplete, enabled: settings.playSound)
         }
 
         let item = OCRHistoryItem(
@@ -462,7 +433,7 @@ public final class OCRCoordinator {
             }
 
             if overwritten {
-                playFeedbackSoundIfEnabled()
+                SoundFeedbackService.shared.play(.ocrComplete, enabled: settings.playSound)
             }
 
             let elapsedMs = max(1, Int((result.elapsedSec * 1000).rounded()))
@@ -550,6 +521,9 @@ public final class OCRCoordinator {
 
     private func setStatus(_ newStatus: OCRStatus) {
         status = newStatus
+        if case .error = newStatus {
+            SoundFeedbackService.shared.play(.error, enabled: settings.playSound)
+        }
         onStatusChanged?(newStatus)
     }
 
@@ -567,8 +541,7 @@ public final class OCRCoordinator {
     }
 
     public func playFeedbackSoundIfEnabled() {
-        guard settings.playSound else { return }
-        soundPlayer.play()
+        SoundFeedbackService.shared.play(.ocrComplete, enabled: settings.playSound)
     }
 
     private static func makePreview(_ text: String) -> String {

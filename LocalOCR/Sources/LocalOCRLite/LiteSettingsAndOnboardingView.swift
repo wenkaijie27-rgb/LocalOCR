@@ -1,5 +1,6 @@
 import LocalOCRCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct LiteSettingsView: View {
     @Bindable var settings: AppSettings
@@ -8,6 +9,8 @@ struct LiteSettingsView: View {
     let setupManager: EnvironmentSetupManager
     @Bindable var uiState: LiteInteractionState
     let openOnboarding: () -> Void
+
+    private let translationService = TranslationService()
 
     private var lang: AppLanguage { settings.appLanguage }
     private func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
@@ -36,7 +39,7 @@ struct LiteSettingsView: View {
                     Spacer()
                 }
 
-                card(title: t("通用与快捷键", "General & Hotkey")) {
+                card(title: t("通用、自定义快捷键与声音反馈", "General, Custom Hotkey & Sound")) {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
                             Text(t("界面语言", "Interface Language")).font(.callout)
@@ -47,28 +50,84 @@ struct LiteSettingsView: View {
                                 }
                             }
                             .labelsHidden()
-                            .frame(width: 170)
+                            .frame(width: 200)
                         }
+
+                        Divider().opacity(0.22)
+
+                        HStack(alignment: .top) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(t("自定义截屏快捷键", "Capture Shortcut")).font(.callout)
+                                Text(t("点击录制后直接按下任意 ⌘/⌥/⌃ 组合键", "Click Record and press any ⌘/⌥/⌃ combo or F-key"))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            HotKeyRecorderButton(
+                                currentLabel: settings.activeHotKeyLabel,
+                                lang: lang,
+                                recorderState: uiState.hotKeyRecorder,
+                                hotKeyManager: hotKeyManager,
+                                onRestoreExisting: {
+                                    _ = hotKeyManager.register(binding: settings.activeHotKey) {
+                                        coordinator.startScreenshotOCR()
+                                    }
+                                },
+                                onCommitBinding: { binding in
+                                    let ok = hotKeyManager.register(binding: binding) {
+                                        coordinator.startScreenshotOCR()
+                                    }
+                                    if ok {
+                                        settings.customHotKey = binding
+                                    } else {
+                                        _ = hotKeyManager.register(binding: settings.activeHotKey) {
+                                            coordinator.startScreenshotOCR()
+                                        }
+                                    }
+                                    return ok
+                                }
+                            )
+                        }
+
+                        HStack(spacing: 6) {
+                            Text(t("快速预设：", "Presets:"))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            ForEach(HotKeyPreset.allCases) { preset in
+                                let isCur = settings.customHotKey == nil && settings.hotKeyPreset == preset
+                                Button(preset.displayLabel) {
+                                    uiState.hotKeyRecorder.stopRecording()
+                                    settings.customHotKey = nil
+                                    settings.hotKeyPreset = preset
+                                    _ = hotKeyManager.register(binding: settings.activeHotKey) {
+                                        coordinator.startScreenshotOCR()
+                                    }
+                                }
+                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                .buttonStyle(.bordered)
+                                .tint(isCur ? .accentColor : .secondary)
+                                .controlSize(.mini)
+                            }
+                            Spacer()
+                        }
+
+                        Divider().opacity(0.22)
 
                         HStack {
-                            Text(t("截屏快捷键", "Capture Hotkey")).font(.callout)
+                            Toggle(t("截屏快门声 + 识别完成提示音", "Play shutter sound on capture & chime on OCR completion"), isOn: $settings.playSound)
+                                .font(.callout)
                             Spacer()
-                            Picker("", selection: $settings.hotKeyPreset) {
-                                ForEach(HotKeyPreset.allCases) { p in
-                                    Text(p.displayLabel).tag(p)
-                                }
+                            Button(t("试听快门", "Shutter")) {
+                                SoundFeedbackService.shared.play(.captureShutter, enabled: true)
                             }
-                            .labelsHidden()
-                            .frame(width: 140)
-                            .onChange(of: settings.hotKeyPreset) { _, newValue in
-                                hotKeyManager.register(preset: newValue) {
-                                    coordinator.startScreenshotOCR()
-                                }
+                            .controlSize(.small)
+                            Button(t("试听完成", "Complete")) {
+                                SoundFeedbackService.shared.play(.ocrComplete, enabled: true)
                             }
+                            .controlSize(.small)
                         }
 
-                        Toggle(t("完成或复制时播放提示音", "Play sound on copy"), isOn: $settings.playSound)
-                            .font(.callout)
+                        Divider().opacity(0.22)
 
                         HStack {
                             Text(t("Vision 计算设备", "Vision Compute")).font(.callout)
@@ -79,7 +138,120 @@ struct LiteSettingsView: View {
                                 }
                             }
                             .labelsHidden()
-                            .frame(width: 245)
+                            .frame(width: 260)
+                        }
+                    }
+                }
+
+                card(title: t("状态栏弹窗组件与尺寸自定义", "Menu Bar Popover Layout & Size")) {
+                    VStack(alignment: .leading, spacing: 9) {
+                        Text(t("勾选并调整菜单栏弹窗显示的模块顺序；也可直接拖拽弹窗边缘自由调节宽高。", "Toggle and reorder modules inside the menu bar popover, or drag any edge of the popover to resize."))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+
+                        VStack(spacing: 6) {
+                            ForEach(Array(uiState.draftLiteWidgets.enumerated()), id: \.element) { idx, widget in
+                                HStack(spacing: 8) {
+                                    Image(systemName: "line.3.horizontal")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                    Image(systemName: widget.systemImage)
+                                        .foregroundStyle(.tint)
+                                        .frame(width: 18)
+                                    Text(widget.localizedTitle(lang))
+                                        .font(.caption.weight(.medium))
+                                    Spacer()
+                                    Button {
+                                        guard idx > 0 else { return }
+                                        uiState.draftLiteWidgets.swapAt(idx, idx - 1)
+                                    } label: {
+                                        Image(systemName: "chevron.up").font(.caption2)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .disabled(idx == 0)
+
+                                    Button {
+                                        guard idx + 1 < uiState.draftLiteWidgets.count else { return }
+                                        uiState.draftLiteWidgets.swapAt(idx, idx + 1)
+                                    } label: {
+                                        Image(systemName: "chevron.down").font(.caption2)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .disabled(idx + 1 >= uiState.draftLiteWidgets.count)
+
+                                    Button {
+                                        uiState.draftLiteWidgets.removeAll { $0 == widget }
+                                    } label: {
+                                        Image(systemName: "minus.circle.fill")
+                                            .font(.caption)
+                                            .foregroundStyle(.red.opacity(0.85))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .disabled(uiState.draftLiteWidgets.count <= 1)
+                                }
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 6)
+                                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                                .onDrag {
+                                    uiState.draggingWidget = widget
+                                    return NSItemProvider(object: widget.rawValue as NSString)
+                                }
+                                .onDrop(of: [.plainText], delegate: LiteWidgetDropDelegate(target: widget, uiState: uiState))
+                            }
+                        }
+
+                        let missing = PopoverWidgetID.liteAvailableWidgets.filter { !uiState.draftLiteWidgets.contains($0) }
+                        if !missing.isEmpty {
+                            HStack(spacing: 6) {
+                                Text(t("可添加：", "Add:")).font(.caption2).foregroundStyle(.secondary)
+                                ForEach(missing) { item in
+                                    Button {
+                                        uiState.draftLiteWidgets.append(item)
+                                        uiState.popoverSaveNotice = nil
+                                    } label: {
+                                        Label(item.localizedTitle(lang), systemImage: "plus")
+                                            .font(.caption2)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.mini)
+                                }
+                            }
+                        }
+
+                        Divider().opacity(0.22)
+
+                        HStack(spacing: 8) {
+                            Button(t("重置默认大小", "Reset Size")) {
+                                settings.litePopoverCustomWidth = 0
+                                settings.litePopoverCustomHeight = 0
+                                uiState.popoverSaveNotice = t("弹窗尺寸已重置 ✓", "Size reset ✓")
+                            }
+                            .controlSize(.small)
+
+                            Button(t("极简模式", "Minimal")) {
+                                uiState.draftLiteWidgets = [.captureHero, .translationControls, .latestResult]
+                            }
+                            .controlSize(.small)
+
+                            Button(t("恢复默认", "Default")) {
+                                uiState.draftLiteWidgets = PopoverWidgetID.liteDefaultWidgets
+                            }
+                            .controlSize(.small)
+
+                            Spacer()
+
+                            if let msg = uiState.popoverSaveNotice {
+                                Text(msg).font(.caption2).foregroundStyle(.green)
+                            }
+
+                            Button(t("确定应用", "Apply")) {
+                                let final = uiState.draftLiteWidgets.isEmpty ? [PopoverWidgetID.captureHero] : uiState.draftLiteWidgets
+                                settings.litePopoverWidgets = final
+                                uiState.draftLiteWidgets = final
+                                uiState.popoverSaveNotice = t("已应用 ✓", "Applied ✓")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
                         }
                     }
                 }
@@ -95,7 +267,7 @@ struct LiteSettingsView: View {
                                 }
                             }
                             .labelsHidden()
-                            .frame(width: 220)
+                            .frame(width: 240)
                         }
 
                         HStack {
@@ -107,7 +279,7 @@ struct LiteSettingsView: View {
                                 }
                             }
                             .labelsHidden()
-                            .frame(width: 140)
+                            .frame(width: 160)
                         }
 
                         Text(LiteTranslationEngine(from: settings.translationEngine).localizedDescription(lang))
@@ -146,6 +318,35 @@ struct LiteSettingsView: View {
                                 Text(hint).font(.caption2).foregroundStyle(.green)
                             }
                         }
+
+                        Divider().opacity(0.22)
+
+                        HStack(spacing: 8) {
+                            TextField(t("测试翻译文本", "Test translation text"), text: Binding(
+                                get: { uiState.translationTestInput },
+                                set: { uiState.translationTestInput = $0 }
+                            ))
+                            .textFieldStyle(.roundedBorder)
+                            .font(.caption)
+
+                            Button(uiState.isTestingTranslation ? t("翻译中…", "Running…") : t("测试", "Test")) {
+                                runTranslationTest()
+                            }
+                            .controlSize(.small)
+                            .disabled(uiState.isTestingTranslation)
+                        }
+
+                        if !uiState.translationTestOutput.isEmpty {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(uiState.translationTestOutput).font(.caption).textSelection(.enabled)
+                                if !uiState.translationTestMeta.isEmpty {
+                                    Text(uiState.translationTestMeta).font(.caption2).foregroundStyle(.secondary)
+                                }
+                            }
+                            .padding(8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+                        }
                     }
                 }
 
@@ -167,7 +368,7 @@ struct LiteSettingsView: View {
                                     uiState.refreshPermissions()
                                 }
                             } label: {
-                                Label(t("一键本机持久化重签", "Apply Persistent Local Sign"), systemImage: "checkmark.shield.fill")
+                                Label(setupManager.isSigningApp ? t("正在签名…", "Signing…") : t("一键本机持久化重签", "Apply Persistent Local Sign"), systemImage: "checkmark.shield.fill")
                             }
                             .controlSize(.small)
                             .disabled(setupManager.isSigningApp)
@@ -175,14 +376,65 @@ struct LiteSettingsView: View {
                         if !setupManager.signingMessage.isEmpty {
                             Text(setupManager.signingMessage)
                                 .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(setupManager.signingMessage.contains("✓") ? Color.green : Color.orange)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .textSelection(.enabled)
                         }
                     }
                 }
             }
-            .padding(20)
         }
+        .macOSScrollGutter(leading: 20, trailing: 22, top: 20, bottom: 20, indicatorTrailing: 4, indicatorVertical: 8)
         .background(Color(nsColor: .windowBackgroundColor))
+        .onAppear {
+            if uiState.draftLiteWidgets.isEmpty {
+                uiState.draftLiteWidgets = settings.litePopoverWidgets
+            }
+        }
+    }
+
+    private func runTranslationTest() {
+        let input = uiState.translationTestInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !input.isEmpty else { return }
+        uiState.isTestingTranslation = true
+        uiState.translationTestOutput = ""
+        uiState.translationTestMeta = ""
+
+        let engine = LiteTranslationEngine(from: settings.translationEngine).coreEngine
+        let targetLang = settings.translationTargetLang
+        let apiKey = uiState.byokAPIKeyDraft.isEmpty ? (KeychainStore.loadAPIKey() ?? "") : uiState.byokAPIKeyDraft
+        let options = TranslationRequestOptions(
+            persona: settings.translationPersona,
+            customPersonaPrompt: settings.customPersonaPrompt,
+            glossary: nil,
+            mlxModel: nil,
+            apiBaseURL: settings.customAPIBaseURL,
+            apiKey: apiKey,
+            apiModel: settings.customAPIModel,
+            usePersistentCache: settings.translationMemoryEnabled,
+            fallbackToOnlineOnAppleUnavailable: true
+        )
+        Task {
+            do {
+                let res = try await translationService.translate(
+                    text: input,
+                    targetLang: targetLang,
+                    engine: engine,
+                    mlxManager: nil,
+                    options: options
+                )
+                await MainActor.run {
+                    uiState.translationTestOutput = res.translatedText
+                    uiState.translationTestMeta = "\(res.engineLabel) · \(res.elapsedMs) ms"
+                    uiState.isTestingTranslation = false
+                }
+            } catch {
+                await MainActor.run {
+                    uiState.translationTestOutput = error.localizedDescription
+                    uiState.isTestingTranslation = false
+                }
+            }
+        }
     }
 
     private func card<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -195,6 +447,33 @@ struct LiteSettingsView: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+@MainActor
+private struct LiteWidgetDropDelegate: DropDelegate {
+    let target: PopoverWidgetID
+    let uiState: LiteInteractionState
+
+    func validateDrop(info: DropInfo) -> Bool {
+        uiState.draggingWidget != nil || info.hasItemsConforming(to: [.plainText])
+    }
+
+    func dropEntered(info: DropInfo) {
+        guard let dragged = uiState.draggingWidget, dragged != target else { return }
+        if let from = uiState.draftLiteWidgets.firstIndex(of: dragged),
+           let to = uiState.draftLiteWidgets.firstIndex(of: target) {
+            uiState.draftLiteWidgets.move(
+                fromOffsets: IndexSet(integer: from),
+                toOffset: to > from ? to + 1 : to
+            )
+            uiState.popoverSaveNotice = nil
+        }
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        uiState.draggingWidget = nil
+        return true
     }
 }
 
@@ -293,7 +572,7 @@ struct LiteOnboardingView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Label(t("Apple Vision 即时截图 OCR（支持中/英/竖排日文）", "Instant Apple Vision Screenshot OCR (CJK / Vertical JP / EN)"), systemImage: "camera.viewfinder")
                 Label(t("侧栏双栏对照翻译：Google / Microsoft / Apple 离线 / BYOK", "Live Split Translation: Google / Microsoft / Apple / BYOK"), systemImage: "character.bubble")
-                Label(t("零 Python、零 MLX 大模型，极致轻量化驻留菜单栏", "Zero Python, Zero heavy MLX models — ultra-light MenuBar app"), systemImage: "bolt.fill")
+                Label(t("双阶段音频提示、顶部 HUD 结果气泡与可自由缩放弹窗", "Dual sound feedback, floating result HUD & resizable custom popover"), systemImage: "sparkles")
             }
             .font(.callout)
             .padding(14)
@@ -343,26 +622,31 @@ struct LiteOnboardingView: View {
                     }
                     .buttonStyle(.glass)
                 }
-                Text(t("点击后在本机钥匙串创建持久证书并重签应用，避免覆盖更新时重复索要录屏权限。", "Creates a persistent Keychain signing cert and re-signs the app so TCC permissions survive future updates."))
+                Text(t("请将 LocalOCR Lite.app 拖入「应用程序」文件夹后点击下方按钮，在本机钥匙串生成持久证书并重签应用。", "Move LocalOCR Lite.app to /Applications, then click below to create a persistent Keychain cert and re-sign the app."))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-                HStack(spacing: 10) {
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .center, spacing: 10) {
                     Button {
                         setupManager.applyPersistentLocalSignature { _ in
                             uiState.refreshPermissions()
                         }
                     } label: {
-                        Label(t("启用本机持久化签名", "Apply Persistent Local Signature"), systemImage: "checkmark.shield.fill")
+                        Label(setupManager.isSigningApp ? t("正在签名…", "Signing…") : t("启用本机持久化签名", "Apply Persistent Local Signature"), systemImage: "checkmark.shield.fill")
                     }
                     .buttonStyle(.glass)
                     .disabled(setupManager.isSigningApp)
 
-                    if !setupManager.signingMessage.isEmpty {
-                        Text(setupManager.signingMessage)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
+                    if setupManager.isSigningApp {
+                        ProgressView().controlSize(.small)
                     }
+                }
+                if !setupManager.signingMessage.isEmpty {
+                    Text(setupManager.signingMessage)
+                        .font(.caption2)
+                        .foregroundStyle(setupManager.signingMessage.contains("✓") ? Color.green : Color.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
                 }
             }
             .padding(12)

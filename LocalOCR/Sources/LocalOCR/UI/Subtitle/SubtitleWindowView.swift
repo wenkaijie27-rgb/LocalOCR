@@ -285,6 +285,7 @@ struct SubtitleWindowView: View {
                     }
                 }
             }
+            .macOSInnerTextScrollGutter(trailing: 14)
             .frame(minHeight: 120, maxHeight: 220)
         }
     }

@@ -1,3 +1,5 @@
+import AppKit
+import Carbon
 import Foundation
 
 public enum OutputFormat: String, CaseIterable, Sendable, Codable, Identifiable {
@@ -180,6 +182,156 @@ public enum HotKeyPreset: String, CaseIterable, Sendable, Codable, Identifiable 
         case .optShiftS: "⌥⇧S"
         case .ctrlShiftO: "⌃⇧O"
         case .cmdShiftX: "⌘⇧X"
+        }
+    }
+}
+
+public struct HotKeyBinding: Codable, Equatable, Hashable, Sendable {
+    public let keyCode: UInt32
+    public let carbonModifiers: UInt32
+
+    public init(keyCode: UInt32, carbonModifiers: UInt32) {
+        self.keyCode = keyCode
+        self.carbonModifiers = carbonModifiers
+    }
+
+    public static func from(preset: HotKeyPreset) -> HotKeyBinding {
+        switch preset {
+        case .cmdShift2:
+            return HotKeyBinding(keyCode: UInt32(kVK_ANSI_2), carbonModifiers: UInt32(cmdKey | shiftKey))
+        case .optShiftS:
+            return HotKeyBinding(keyCode: UInt32(kVK_ANSI_S), carbonModifiers: UInt32(optionKey | shiftKey))
+        case .ctrlShiftO:
+            return HotKeyBinding(keyCode: UInt32(kVK_ANSI_O), carbonModifiers: UInt32(controlKey | shiftKey))
+        case .cmdShiftX:
+            return HotKeyBinding(keyCode: UInt32(kVK_ANSI_X), carbonModifiers: UInt32(cmdKey | shiftKey))
+        }
+    }
+
+    public static func from(keyCode: UInt16, modifierFlags: NSEvent.ModifierFlags) -> HotKeyBinding? {
+        // Ignore pure modifier keys
+        let modifierOnlyKeyCodes: Set<UInt16> = [54, 55, 56, 57, 58, 59, 60, 61, 62, 63]
+        if modifierOnlyKeyCodes.contains(keyCode) {
+            return nil
+        }
+
+        // Ignore bare navigation / confirm keys
+        let disallowedBareKeys: Set<UInt16> = [
+            UInt16(kVK_Escape), UInt16(kVK_Return), UInt16(kVK_ANSI_KeypadEnter),
+            UInt16(kVK_Tab), UInt16(kVK_Delete), UInt16(kVK_ForwardDelete),
+        ]
+        var mods: UInt32 = 0
+        if modifierFlags.contains(.control) { mods |= UInt32(controlKey) }
+        if modifierFlags.contains(.option) { mods |= UInt32(optionKey) }
+        if modifierFlags.contains(.shift) { mods |= UInt32(shiftKey) }
+        if modifierFlags.contains(.command) { mods |= UInt32(cmdKey) }
+
+        if disallowedBareKeys.contains(keyCode) && mods == 0 {
+            return nil
+        }
+
+        let hasPrimaryMod = modifierFlags.contains(.command)
+            || modifierFlags.contains(.option)
+            || modifierFlags.contains(.control)
+        let isFKey = isFunctionKey(keyCode: UInt32(keyCode))
+
+        guard hasPrimaryMod || isFKey else {
+            return nil
+        }
+
+        return HotKeyBinding(keyCode: UInt32(keyCode), carbonModifiers: mods)
+    }
+
+    public var displayLabel: String {
+        var result = ""
+        if (carbonModifiers & UInt32(controlKey)) != 0 { result += "⌃" }
+        if (carbonModifiers & UInt32(optionKey)) != 0 { result += "⌥" }
+        if (carbonModifiers & UInt32(shiftKey)) != 0 { result += "⇧" }
+        if (carbonModifiers & UInt32(cmdKey)) != 0 { result += "⌘" }
+        result += Self.keyDisplayString(for: keyCode)
+        return result
+    }
+
+    private static func isFunctionKey(keyCode: UInt32) -> Bool {
+        let fKeys: Set<UInt32> = [
+            UInt32(kVK_F1), UInt32(kVK_F2), UInt32(kVK_F3), UInt32(kVK_F4),
+            UInt32(kVK_F5), UInt32(kVK_F6), UInt32(kVK_F7), UInt32(kVK_F8),
+            UInt32(kVK_F9), UInt32(kVK_F10), UInt32(kVK_F11), UInt32(kVK_F12),
+        ]
+        return fKeys.contains(keyCode)
+    }
+
+    private static func keyDisplayString(for keyCode: UInt32) -> String {
+        switch Int(keyCode) {
+        case kVK_ANSI_A: "A"
+        case kVK_ANSI_B: "B"
+        case kVK_ANSI_C: "C"
+        case kVK_ANSI_D: "D"
+        case kVK_ANSI_E: "E"
+        case kVK_ANSI_F: "F"
+        case kVK_ANSI_G: "G"
+        case kVK_ANSI_H: "H"
+        case kVK_ANSI_I: "I"
+        case kVK_ANSI_J: "J"
+        case kVK_ANSI_K: "K"
+        case kVK_ANSI_L: "L"
+        case kVK_ANSI_M: "M"
+        case kVK_ANSI_N: "N"
+        case kVK_ANSI_O: "O"
+        case kVK_ANSI_P: "P"
+        case kVK_ANSI_Q: "Q"
+        case kVK_ANSI_R: "R"
+        case kVK_ANSI_S: "S"
+        case kVK_ANSI_T: "T"
+        case kVK_ANSI_U: "U"
+        case kVK_ANSI_V: "V"
+        case kVK_ANSI_W: "W"
+        case kVK_ANSI_X: "X"
+        case kVK_ANSI_Y: "Y"
+        case kVK_ANSI_Z: "Z"
+        case kVK_ANSI_0, kVK_ANSI_Keypad0: "0"
+        case kVK_ANSI_1, kVK_ANSI_Keypad1: "1"
+        case kVK_ANSI_2, kVK_ANSI_Keypad2: "2"
+        case kVK_ANSI_3, kVK_ANSI_Keypad3: "3"
+        case kVK_ANSI_4, kVK_ANSI_Keypad4: "4"
+        case kVK_ANSI_5, kVK_ANSI_Keypad5: "5"
+        case kVK_ANSI_6, kVK_ANSI_Keypad6: "6"
+        case kVK_ANSI_7, kVK_ANSI_Keypad7: "7"
+        case kVK_ANSI_8, kVK_ANSI_Keypad8: "8"
+        case kVK_ANSI_9, kVK_ANSI_Keypad9: "9"
+        case kVK_ANSI_Minus: "-"
+        case kVK_ANSI_Equal: "="
+        case kVK_ANSI_LeftBracket: "["
+        case kVK_ANSI_RightBracket: "]"
+        case kVK_ANSI_Backslash: "\\"
+        case kVK_ANSI_Semicolon: ";"
+        case kVK_ANSI_Quote: "'"
+        case kVK_ANSI_Comma: ","
+        case kVK_ANSI_Period: "."
+        case kVK_ANSI_Slash: "/"
+        case kVK_ANSI_Grave: "`"
+        case kVK_Space: "Space"
+        case kVK_Return: "↩"
+        case kVK_Tab: "⇥"
+        case kVK_Delete: "⌫"
+        case kVK_ForwardDelete: "⌦"
+        case kVK_LeftArrow: "←"
+        case kVK_RightArrow: "→"
+        case kVK_UpArrow: "↑"
+        case kVK_DownArrow: "↓"
+        case kVK_F1: "F1"
+        case kVK_F2: "F2"
+        case kVK_F3: "F3"
+        case kVK_F4: "F4"
+        case kVK_F5: "F5"
+        case kVK_F6: "F6"
+        case kVK_F7: "F7"
+        case kVK_F8: "F8"
+        case kVK_F9: "F9"
+        case kVK_F10: "F10"
+        case kVK_F11: "F11"
+        case kVK_F12: "F12"
+        default: "Key(\(keyCode))"
         }
     }
 }

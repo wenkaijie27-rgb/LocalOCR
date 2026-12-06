@@ -273,6 +273,7 @@ struct BatchOCRWindowView: View {
                     }
                 }
             }
+            .macOSInnerTextScrollGutter(trailing: 14)
             .frame(minHeight: 110, maxHeight: 210)
         }
     }

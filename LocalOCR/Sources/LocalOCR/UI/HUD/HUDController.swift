@@ -9,24 +9,28 @@ final class HUDController {
     private var hostingView: NSHostingView<HUDView>?
     private var dismissTask: Task<Void, Never>?
     private var isHovered = false
+    private var overrideTitle: String?
+    private var overridePreview: String?
 
     init(coordinator: OCRCoordinator) {
         self.coordinator = coordinator
     }
 
     func handleStatusChange(_ status: OCRStatus) {
+        overrideTitle = nil
+        overridePreview = nil
         switch status {
         case .idle, .capturing:
             dismissTask?.cancel()
             hideHUD()
         case .analyzingVision:
-            // Vision is usually < 150ms; avoid flashing HUD prematurely
+            // Show subtle processing toast if analyzing runs long; otherwise Vision completes instantly
             break
         case .visionCopiedRefiningMLX:
             dismissTask?.cancel()
             showHUD(autoDismissAfter: nil)
         case .completedVision:
-            showHUD(autoDismissAfter: .seconds(2.2))
+            showHUD(autoDismissAfter: .seconds(2.8))
         case .completedMLX:
             showHUD(autoDismissAfter: .seconds(3.6))
         case .fallbackVision:
@@ -36,6 +40,14 @@ final class HUDController {
         case .error:
             showHUD(autoDismissAfter: .seconds(3.2))
         }
+    }
+
+    func showClipboardTranslationNotice(preview: String) {
+        let lang = coordinator.settings.appLanguage
+        overrideTitle = L10n.t("译文已写入剪贴板 · \(coordinator.settings.translationEngine.localizedShortLabel(lang))", "Translation copied · \(coordinator.settings.translationEngine.localizedShortLabel(lang))", lang)
+        let compact = preview.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ")
+        overridePreview = compact.count <= 120 ? compact : String(compact.prefix(120)) + "…"
+        showHUD(autoDismissAfter: .seconds(3.4))
     }
 
     private func showHUD(autoDismissAfter delay: Duration?) {
@@ -111,6 +123,8 @@ final class HUDController {
     private func makeHUDView() -> HUDView {
         HUDView(
             coordinator: coordinator,
+            overrideTitle: overrideTitle,
+            overridePreview: overridePreview,
             onHoverChanged: { [weak self] hovering in
                 guard let self else { return }
                 self.isHovered = hovering

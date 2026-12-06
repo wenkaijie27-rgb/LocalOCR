@@ -5,11 +5,12 @@ import SwiftUI
 
 public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     case general
+    case popover
     case ocr
+    case translation
     case subtitle
     case models
     case lan
-    case translation
 
     public var id: String { rawValue }
 
@@ -19,12 +20,13 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
 
     public func localizedTitle(_ lang: AppLanguage) -> String {
         switch self {
-        case .general: L10n.t("通用与环境", "General", lang)
+        case .general: L10n.t("通用与快捷键", "General & Keys", lang)
+        case .popover: L10n.t("状态栏弹窗", "Popover Layout", lang)
         case .ocr: L10n.t("OCR 引擎", "OCR Engine", lang)
         case .subtitle: L10n.t("视频字幕", "Subtitles", lang)
         case .models: L10n.t("模型管理", "Models", lang)
         case .lan: L10n.t("局域网服务", "LAN Web", lang)
-        case .translation: L10n.t("翻译引擎", "Translation", lang)
+        case .translation: L10n.t("翻译与漫画", "Translate & Manga", lang)
         }
     }
 
@@ -34,18 +36,20 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
 
     public func localizedSubtitle(_ lang: AppLanguage) -> String {
         switch self {
-        case .general: L10n.t("界面语言、硬件加速档案、全局快捷键与本地环境自检", "Language, hardware acceleration profile, hotkeys, and environment diagnostics", lang)
+        case .general: L10n.t("界面语言、自定义快捷键、声音反馈、硬件档案与环境自检", "Language, custom shortcut recorder, sound feedback, hardware profile & diagnostics", lang)
+        case .popover: L10n.t("像控制中心一样自由拖拽编排状态栏弹窗组件与尺寸", "Drag, reorder, and toggle menu bar popover widgets like Control Center", lang)
         case .ocr: L10n.t("Apple Vision 与本地 MLX 调度策略、纯 CPU 软解及内存释放", "Vision/MLX hybrid routing, Pure CPU software mode, and memory management", lang)
         case .subtitle: L10n.t("Whisper CoreML + Metal 视频字幕配置与专业术语库", "Whisper CoreML + Metal video subtitle settings and terminology glossary", lang)
-        case .models: L10n.t("OCR / 翻译 / 漫画 / Whisper 分类模型目录、一键下载与更新检查", "Categorized OCR, translation, manga & Whisper downloads and updates", lang)
+        case .models: L10n.t("按本机内存智能排序的全部 OCR / 翻译 / 漫画 / Whisper 模型目录", "Complete hardware-sorted OCR, translation, manga & Whisper catalog", lang)
         case .lan: L10n.t("同一 Wi-Fi 下手机/平板/电脑免密上传文档与视频", "Zero-login LAN workspace for phones, tablets, and computers on the same Wi-Fi", lang)
-        case .translation: L10n.t("免费在线 + Apple 离线 + 本地 MLX 精翻（支持双语字幕与 PDF 原位翻译）", "Online + Apple Offline + Local MLX translation with glossaries and SQLite TM", lang)
+        case .translation: L10n.t("全局翻译引擎、AI 人设、专业术语库、漫画引擎 2.0 与 SQLite TM", "Global MT engine, AI personas, glossaries, Manga Engine 2.0 & SQLite TM", lang)
         }
     }
 
     public var systemImage: String {
         switch self {
         case .general: "gearshape.fill"
+        case .popover: "menubar.rectangle"
         case .ocr: "text.viewfinder"
         case .subtitle: "captions.bubble.fill"
         case .models: "cpu.fill"
@@ -83,7 +87,15 @@ final class UIInteractionState {
     var discoveredWhisperModels: [DiscoveredWhisperModel] = []
     var selectedSettingsTab: SettingsTab = .general
     var selectedModelCategory: ModelDownloadCategory = .ocr
+    let catalogDiscovery = ModelCatalogDiscoveryService()
+    var modelFilter = ModelFilterCriteria()
+    var modelUninstallMessage: String? = nil
     let hardwareProfile: HardwareProfile = HardwareProfile.detect()
+    let parallaxStore = ParallaxHoverStore()
+    let hotKeyRecorder = HotKeyRecorderState()
+    var draftPopoverWidgets: [PopoverWidgetID] = []
+    var draggingPopoverWidget: PopoverWidgetID? = nil
+    var popoverSaveNotice: String? = nil
     var subtitleTermsDraft: String = ""
     var subtitleTermsSavedMessage: String?
     var translationTestInput: String = "君の名は。This is an Apple Silicon local OCR & translation test."

@@ -15,14 +15,16 @@ struct MainWindowView: View {
     private func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
 
     private var isDropTargeted: Bool { uiState.mainDropTargeted }
-    private var isHeroHovered: Bool { uiState.hoveredID == "main-hero-capture" }
 
     var body: some View {
         GlassEffectContainer(spacing: 14) {
             VStack(spacing: 14) {
                 topBar
+                    .padding(.horizontal, 18)
+                    .padding(.top, 18)
 
                 heroCaptureButton
+                    .padding(.horizontal, 18)
 
                 ScrollView(.vertical, showsIndicators: true) {
                     VStack(alignment: .leading, spacing: 14) {
@@ -38,8 +40,8 @@ struct MainWindowView: View {
                     }
                     .padding(.vertical, 2)
                 }
+                .macOSScrollGutter(leading: 18, trailing: 20, top: 2, bottom: 18, indicatorTrailing: 4, indicatorVertical: 6)
             }
-            .padding(18)
         }
         .background(backgroundAura)
         .onDrop(of: [.fileURL], isTargeted: Binding(
@@ -126,65 +128,61 @@ struct MainWindowView: View {
     }
 
     private var heroCaptureButton: some View {
-        Button {
-            coordinator.startScreenshotOCR(hideMainWindowIfNeeded: true)
-        } label: {
+        AppleTVParallaxButton(
+            id: "main-hero-capture",
+            store: uiState.parallaxStore,
+            maxTiltDegrees: 6.5,
+            maxOffset: 7.5,
+            cornerRadius: 24,
+            accentGlow: .accentColor,
+            isEnabled: !isBusy,
+            action: {
+                coordinator.startScreenshotOCR(hideMainWindowIfNeeded: true)
+            }
+        ) { parallax, hovered in
             VStack(spacing: 10) {
                 ZStack {
                     Circle()
-                        .fill(Color.accentColor.opacity(isHeroHovered ? 0.24 : 0.16))
-                        .frame(width: 56, height: 56)
+                        .fill(Color.accentColor.opacity(hovered ? 0.28 : 0.16))
+                        .frame(width: 58, height: 58)
                     Image(systemName: isDropTargeted ? "arrow.down.doc.fill" : heroIconName)
                         .font(.system(size: 26, weight: .semibold))
                         .foregroundStyle(.tint)
                         .symbolEffect(.pulse, isActive: isBusy)
                 }
+                .offset(x: parallax.width * 1.15, y: parallax.height * 1.15)
 
                 Text(isDropTargeted ? t("松开以识别文件", "Release to OCR") : heroTitle)
                     .font(.system(size: 17, weight: .semibold))
+                    .offset(x: parallax.width * 0.65, y: parallax.height * 0.65)
 
                 HStack(spacing: 6) {
                     Text(heroSubtitle)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     if !isBusy && !isDropTargeted {
-                        Text(settings.hotKeyPreset.displayLabel)
+                        Text(settings.activeHotKeyLabel)
                             .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                             .padding(.horizontal, 7)
                             .padding(.vertical, 2)
                             .background(.primary.opacity(0.08), in: Capsule())
                     }
                 }
+                .offset(x: parallax.width * 0.45, y: parallax.height * 0.45)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 22)
-            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay {
-            if isDropTargeted {
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .strokeBorder(Color.accentColor.opacity(0.85), lineWidth: 2)
-            } else if isHeroHovered {
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .strokeBorder(Color.accentColor.opacity(0.45), lineWidth: 1.5)
-            }
-        }
-        .scaleEffect(isHeroHovered ? 1.006 : 1.0)
-        .animation(.easeOut(duration: 0.15), value: isHeroHovered)
-        .onHover { hovering in
-            if hovering {
-                uiState.hoveredID = "main-hero-capture"
-                NSCursor.pointingHand.push()
-            } else {
-                if uiState.hoveredID == "main-hero-capture" {
-                    uiState.hoveredID = nil
+            .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay {
+                if isDropTargeted {
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .strokeBorder(Color.accentColor.opacity(0.85), lineWidth: 2)
+                } else if hovered {
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .strokeBorder(Color.accentColor.opacity(0.45), lineWidth: 1.5)
                 }
-                NSCursor.pop()
             }
         }
-        .disabled(isBusy)
     }
 
     private func latestPreviewSection(_ item: OCRHistoryItem) -> some View {
@@ -216,51 +214,21 @@ struct MainWindowView: View {
                 }
             }
 
-            HStack(alignment: .top, spacing: 10) {
-                ScrollView {
-                    Text(item.currentText.isEmpty ? t("（无文本）", "(Empty)") : item.currentText)
-                        .font(.system(size: 13, design: item.activeFormat == .markdown ? .monospaced : .default))
-                        .lineSpacing(3)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
-                }
-                .frame(minHeight: 88, maxHeight: 165)
-
-                if item.isTranslating || item.translatedText != nil {
-                    Divider().opacity(0.25)
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 4) {
-                            Text(t("译文", "Translation"))
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                            if let eng = item.translationEngineLabel {
-                                Text(eng)
-                                    .font(.system(size: 9.5, weight: .semibold))
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 1)
-                                    .background(Color.green.opacity(0.18), in: Capsule())
-                            }
-                            Spacer()
-                        }
-                        ScrollView {
-                            if item.isTranslating {
-                                HStack(spacing: 6) {
-                                    ProgressView().controlSize(.small)
-                                    Text(t("翻译中…", "Translating…")).font(.caption).foregroundStyle(.secondary)
-                                }
-                                .frame(maxWidth: .infinity, minHeight: 70, alignment: .center)
-                            } else {
-                                Text(item.translatedText ?? "")
-                                    .font(.system(size: 13))
-                                    .lineSpacing(3)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .textSelection(.enabled)
-                            }
-                        }
-                        .frame(minHeight: 68, maxHeight: 145)
+            if item.isTranslating || item.translatedText != nil {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 10) {
+                        mainSourceScrollView(item)
+                        Divider().opacity(0.25)
+                        mainTranslationScrollView(item)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 8) {
+                        mainSourceScrollView(item)
+                        Divider().opacity(0.25)
+                        mainTranslationScrollView(item)
+                    }
                 }
+            } else {
+                mainSourceScrollView(item)
             }
 
             HStack(spacing: 8) {
@@ -325,6 +293,54 @@ struct MainWindowView: View {
         }
         .padding(14)
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private func mainSourceScrollView(_ item: OCRHistoryItem) -> some View {
+        ScrollView {
+            Text(item.currentText.isEmpty ? t("（无文本）", "(Empty)") : item.currentText)
+                .font(.system(size: 13, design: item.activeFormat == .markdown ? .monospaced : .default))
+                .lineSpacing(3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .textSelection(.enabled)
+        }
+        .macOSInnerTextScrollGutter()
+        .frame(minHeight: 80, maxHeight: 165)
+    }
+
+    private func mainTranslationScrollView(_ item: OCRHistoryItem) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 4) {
+                Text(t("译文", "Translation"))
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                if let eng = item.translationEngineLabel {
+                    Text(eng)
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(Color.green.opacity(0.18), in: Capsule())
+                }
+                Spacer()
+            }
+            ScrollView {
+                if item.isTranslating {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text(t("翻译中…", "Translating…")).font(.caption).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 70, alignment: .center)
+                } else {
+                    Text(item.translatedText ?? "")
+                        .font(.system(size: 13))
+                        .lineSpacing(3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
+                }
+            }
+            .macOSInnerTextScrollGutter()
+            .frame(minHeight: 68, maxHeight: 145)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var emptyTipCard: some View {

@@ -5,10 +5,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 @MainActor
-private final class StatusPopupPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { false }
-}
+private final class StatusPopupPanel: ResizablePopupPanel {}
 
 @MainActor
 final class StatusBarController: NSObject {
@@ -23,6 +20,8 @@ final class StatusBarController: NSObject {
     private let openBatchWindow: () -> Void
     private let openSubtitleWindow: () -> Void
     private let openSettings: () -> Void
+    private let openPopoverCustomizer: () -> Void
+    private let openOnboarding: () -> Void
     private let onDroppedURLs: ([URL]) -> Void
 
     private let statusItem: NSStatusItem
@@ -30,7 +29,7 @@ final class StatusBarController: NSObject {
     private var hostingView: NSHostingView<StatusPopoverView>?
     private var dropOverlay: StatusDropOverlayView?
     private var refiningPulseTimer: Timer?
-    private var pulsePhase = false
+    private var spinnerPhase: Double = 0
     private var dragHintMode: DragHintMode = .none
     private var isPopupVisible = false
     private var lastHiddenAt: CFAbsoluteTime = 0
@@ -57,6 +56,8 @@ final class StatusBarController: NSObject {
         openBatchWindow: @escaping () -> Void,
         openSubtitleWindow: @escaping () -> Void,
         openSettings: @escaping () -> Void,
+        openPopoverCustomizer: @escaping () -> Void,
+        openOnboarding: @escaping () -> Void,
         onDroppedURLs: @escaping ([URL]) -> Void
     ) {
         self.coordinator = coordinator
@@ -70,6 +71,8 @@ final class StatusBarController: NSObject {
         self.openBatchWindow = openBatchWindow
         self.openSubtitleWindow = openSubtitleWindow
         self.openSettings = openSettings
+        self.openPopoverCustomizer = openPopoverCustomizer
+        self.openOnboarding = openOnboarding
         self.onDroppedURLs = onDroppedURLs
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         super.init()
@@ -100,8 +103,8 @@ final class StatusBarController: NSObject {
             let badge = sub.totalFiles > 1
                 ? "\(sub.completedFiles + 1)/\(sub.totalFiles) \(sub.overallPercent)%"
                 : "\(sub.overallPercent)%"
-            applySymbol(
-                "captions.bubble",
+            applyRenderedImage(
+                StatusBarProgressRenderer.renderProgressPie(progress: Double(sub.overallPercent) / 100.0),
                 title: badge,
                 tooltip: "\(sub.stage) · \(sub.currentFile) (\(sub.overallPercent)%)",
                 to: button
@@ -111,11 +114,17 @@ final class StatusBarController: NSObject {
 
         switch batchManager.jobState {
         case .starting:
-            applySymbol("doc.text.magnifyingglass", title: t("批量…", "OCR…"), tooltip: t("正在启动批量 OCR…", "Starting Batch OCR…"), to: button)
+            applySpinnerFrame(title: t("批量…", "OCR…"), tooltip: t("正在启动批量 OCR…", "Starting Batch OCR…"), to: button)
+            startSpinnerTimer(title: t("批量…", "OCR…"), tooltip: t("正在启动批量 OCR…", "Starting Batch OCR…"))
             return
         case .running(let p):
             let badge = p.totalPages > 1 ? "\(p.currentPage)/\(p.totalPages)" : "\(p.overallPercent)%"
-            applySymbol("doc.text.magnifyingglass", title: badge, tooltip: "\(p.stage) · \(p.currentFile) (\(p.currentPage)/\(p.totalPages) · \(p.overallPercent)%)", to: button)
+            applyRenderedImage(
+                StatusBarProgressRenderer.renderProgressPie(progress: Double(p.overallPercent) / 100.0),
+                title: badge,
+                tooltip: "\(p.stage) · \(p.currentFile) (\(p.currentPage)/\(p.totalPages) · \(p.overallPercent)%)",
+                to: button
+            )
             return
         case .completed(let completed, let total, _, _, _, _):
             if case .idle = status {
@@ -133,15 +142,17 @@ final class StatusBarController: NSObject {
 
         switch status {
         case .idle:
-            applySymbol("text.viewfinder", title: "", tooltip: t("LocalOCR · 截屏智能 OCR & 翻译 (\(settings.hotKeyPreset.displayLabel))", "LocalOCR · Screenshot OCR & Translate (\(settings.hotKeyPreset.displayLabel))"), to: button)
+            applySymbol("text.viewfinder", title: "", tooltip: t("LocalOCR · 截屏智能 OCR & 翻译 (\(settings.activeHotKeyLabel))", "LocalOCR · Screenshot OCR & Translate (\(settings.activeHotKeyLabel))"), to: button)
         case .capturing:
             applySymbol("crop", title: "", tooltip: t("正在框选截图…", "Selecting capture region…"), to: button)
         case .analyzingVision:
-            applySymbol("sparkle.magnifyingglass", title: "", tooltip: t("Apple Vision 极速分析中…", "Analyzing with Apple Vision…"), to: button)
+            let tip = t("Apple Vision 极速分析中…", "Analyzing with Apple Vision…")
+            applySpinnerFrame(title: "OCR", tooltip: tip, to: button)
+            startSpinnerTimer(title: "OCR", tooltip: tip)
         case .visionCopiedRefiningMLX:
-            pulsePhase = false
-            applySymbol("bolt.badge.clock", title: "MLX", tooltip: t("Vision 快速文本已复制 · MLX 正在精识别 Markdown…", "Vision text copied · Refining Markdown via MLX…"), to: button)
-            startPulseTimer()
+            let tip = t("Vision 快速文本已复制 · MLX 正在精识别 Markdown…", "Vision text copied · Refining Markdown via MLX…")
+            applySpinnerFrame(title: "MLX", tooltip: tip, to: button)
+            startSpinnerTimer(title: "MLX", tooltip: tip)
         case .completedVision(let ms, _, _):
             applySymbol("checkmark.circle.fill", title: "V", tooltip: t("已复制纯文本 · Vision (\(ms) ms)", "Copied text · Vision (\(ms) ms)"), to: button)
         case .completedMLX(let sec, _, let isMarkdown, _, _):
@@ -173,6 +184,15 @@ final class StatusBarController: NSObject {
         panel.hasShadow = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         panel.hidesOnDeactivate = false
+        panel.configureResizableDefaults(
+            min: NSSize(width: 280, height: 280),
+            max: NSSize(width: 700, height: 780)
+        )
+        panel.onUserResized = { [weak self] size in
+            guard let self else { return }
+            self.settings.popoverCustomWidth = Double(size.width)
+            self.settings.popoverCustomHeight = Double(size.height)
+        }
 
         let root = makePopoverView()
         let hosting = NSHostingView(rootView: root)
@@ -279,32 +299,46 @@ final class StatusBarController: NSObject {
         showPopup()
     }
 
-    private func targetPopupWidth() -> CGFloat {
-        guard let latest = coordinator.latestItem else { return 372 }
-        let showSplit = settings.autoTranslateScreenshot || latest.translatedText != nil || latest.isTranslating
-        return showSplit ? 620 : 372
+    private func resolvedPopupSize() -> NSSize {
+        let minW: CGFloat = 280
+        let maxW: CGFloat = 700
+        let minH: CGFloat = 280
+        let maxH: CGFloat = 760
+
+        if settings.popoverCustomWidth > 100 && settings.popoverCustomHeight > 100 {
+            let w = max(minW, min(maxW, CGFloat(settings.popoverCustomWidth)))
+            let h = max(minH, min(maxH, CGFloat(settings.popoverCustomHeight)))
+            return NSSize(width: w, height: h)
+        }
+
+        let hasResult = coordinator.latestItem != nil
+        let showSplit = hasResult && (settings.autoTranslateScreenshot || coordinator.latestItem?.translatedText != nil || coordinator.latestItem?.isTranslating == true)
+        let defaultW: CGFloat = showSplit ? 540 : 368
+        let widgetCount = max(2, settings.popoverWidgets.count)
+        let estimatedH: CGFloat = min(maxH, max(minH, CGFloat(160 + widgetCount * 52 + (hasResult ? 150 : 0))))
+        return NSSize(width: defaultW, height: estimatedH)
     }
 
     private func resizeVisiblePopupIfNeeded() {
         guard isPopupVisible,
               let panel = popupPanel,
-              let hostingView,
+              !panel.isActivelyResizing,
               let button = statusItem.button,
               let btnWindow = button.window else { return }
 
-        let targetW = targetPopupWidth()
-        hostingView.invalidateIntrinsicContentSize()
-        let fitting = hostingView.fittingSize
-        let width = max(targetW, fitting.width)
-        let height = min(650, max(340, fitting.height))
+        // Do not snap back if user manually resized
+        if settings.popoverCustomWidth > 100 && settings.popoverCustomHeight > 100 {
+            return
+        }
 
+        let target = resolvedPopupSize()
         let buttonRectInWindow = button.convert(button.bounds, to: nil)
         let buttonRectOnScreen = btnWindow.convertToScreen(buttonRectInWindow)
         let screenFrame = btnWindow.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        var x = buttonRectOnScreen.midX - width * 0.5
-        x = max(screenFrame.minX + 8, min(screenFrame.maxX - width - 8, x))
-        let y = buttonRectOnScreen.minY - height - 6
-        let nextFrame = NSRect(x: x, y: y, width: width, height: height)
+        var x = buttonRectOnScreen.midX - target.width * 0.5
+        x = max(screenFrame.minX + 8, min(screenFrame.maxX - target.width - 8, x))
+        let y = buttonRectOnScreen.minY - target.height - 6
+        let nextFrame = NSRect(x: x, y: max(screenFrame.minY + 6, y), width: target.width, height: target.height)
 
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.16
@@ -319,22 +353,21 @@ final class StatusBarController: NSObject {
 
         if let hostingView {
             hostingView.rootView = makePopoverView()
-            let fitting = hostingView.fittingSize
-            let width = max(targetPopupWidth(), fitting.width)
-            let height = min(650, max(340, fitting.height))
-            panel.setContentSize(NSSize(width: width, height: height))
         }
+
+        let size = resolvedPopupSize()
+        panel.setContentSize(size)
 
         let buttonRectInWindow = button.convert(button.bounds, to: nil)
         let buttonRectOnScreen = btnWindow.convertToScreen(buttonRectInWindow)
         let screenFrame = btnWindow.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
 
-        let panelSize = panel.frame.size
-        var x = buttonRectOnScreen.midX - panelSize.width * 0.5
-        x = max(screenFrame.minX + 8, min(screenFrame.maxX - panelSize.width - 8, x))
-        let targetY = buttonRectOnScreen.minY - panelSize.height - 6
-        let startFrame = NSRect(x: x, y: targetY + 8, width: panelSize.width, height: panelSize.height)
-        let finalFrame = NSRect(x: x, y: targetY, width: panelSize.width, height: panelSize.height)
+        var x = buttonRectOnScreen.midX - size.width * 0.5
+        x = max(screenFrame.minX + 8, min(screenFrame.maxX - size.width - 8, x))
+        let clampedHeight = min(size.height, max(280, buttonRectOnScreen.minY - screenFrame.minY - 12))
+        let targetY = buttonRectOnScreen.minY - clampedHeight - 6
+        let startFrame = NSRect(x: x, y: targetY + 8, width: size.width, height: clampedHeight)
+        let finalFrame = NSRect(x: x, y: targetY, width: size.width, height: clampedHeight)
 
         panel.setFrame(startFrame, display: true)
         panel.alphaValue = 0
@@ -465,7 +498,7 @@ final class StatusBarController: NSObject {
         let lang = settings.appLanguage
         func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
         let menu = NSMenu()
-        let captureItem = NSMenuItem(title: "\(t("截屏识别", "Capture Screen")) (\(settings.hotKeyPreset.displayLabel))", action: #selector(triggerCapture), keyEquivalent: "")
+        let captureItem = NSMenuItem(title: "\(t("截屏识别", "Capture Screen")) (\(settings.activeHotKeyLabel))", action: #selector(triggerCapture), keyEquivalent: "")
         captureItem.target = self
         menu.addItem(captureItem)
 
@@ -488,6 +521,14 @@ final class StatusBarController: NSObject {
         }
 
         menu.addItem(.separator())
+
+        let customizeItem = NSMenuItem(title: t("自定义弹窗组件…", "Customize Popover Layout…"), action: #selector(triggerCustomizePopover), keyEquivalent: "")
+        customizeItem.target = self
+        menu.addItem(customizeItem)
+
+        let onboardingItem = NSMenuItem(title: t("权限与持久化签名引导…", "Setup & Persistent Signing…"), action: #selector(triggerOnboarding), keyEquivalent: "")
+        onboardingItem.target = self
+        menu.addItem(onboardingItem)
 
         let settingsItem = NSMenuItem(title: t("设置…", "Settings…"), action: #selector(triggerSettings), keyEquivalent: ",")
         settingsItem.target = self
@@ -522,6 +563,14 @@ final class StatusBarController: NSObject {
         coordinator.unloadMLXMemory()
     }
 
+    @objc private func triggerCustomizePopover() {
+        openPopoverCustomizer()
+    }
+
+    @objc private func triggerOnboarding() {
+        openOnboarding()
+    }
+
     @objc private func triggerSettings() {
         openSettings()
     }
@@ -530,19 +579,29 @@ final class StatusBarController: NSObject {
         NSApp.terminate(nil)
     }
 
-    private func startPulseTimer() {
-        refiningPulseTimer = Timer.scheduledTimer(withTimeInterval: 0.55, repeats: true) { [weak self] _ in
+    private func startSpinnerTimer(title: String, tooltip: String) {
+        refiningPulseTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self, let button = self.statusItem.button else { return }
-                self.pulsePhase.toggle()
-                let symbol = self.pulsePhase ? "sparkles" : "bolt.badge.clock"
-                self.applySymbol(
-                    symbol,
-                    title: "MLX",
-                    tooltip: "Vision 快速文本已复制 · MLX 正在精识别 Markdown…",
-                    to: button
-                )
+                self.spinnerPhase = (self.spinnerPhase + 0.085).truncatingRemainder(dividingBy: 1.0)
+                self.applySpinnerFrame(title: title, tooltip: tooltip, to: button)
             }
+        }
+    }
+
+    private func applySpinnerFrame(title: String, tooltip: String, to button: NSStatusBarButton) {
+        let img = StatusBarProgressRenderer.renderProcessingSpinner(phase: spinnerPhase)
+        applyRenderedImage(img, title: title, tooltip: tooltip, to: button)
+    }
+
+    private func applyRenderedImage(_ image: NSImage, title: String, tooltip: String, to button: NSStatusBarButton) {
+        button.image = image
+        let formattedTitle = title.isEmpty ? "" : " \(title)"
+        if button.title != formattedTitle {
+            button.title = formattedTitle
+        }
+        if button.toolTip != tooltip {
+            button.toolTip = tooltip
         }
     }
 

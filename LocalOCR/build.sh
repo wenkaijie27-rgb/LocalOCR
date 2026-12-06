@@ -11,7 +11,7 @@ RUN_AFTER_BUILD=false
 ADHOC_ONLY=false
 LITE_INTEL=false
 RELEASE_DIR=""
-RELEASE_VERSION="v1.1.0"
+RELEASE_VERSION="v1.2.0"
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -33,7 +33,7 @@ while [ $# -gt 0 ]; do
             shift 2
             ;;
         --version)
-            RELEASE_VERSION="${2:-v1.1.0}"
+            RELEASE_VERSION="${2:-v1.2.0}"
             shift 2
             ;;
         *)
@@ -85,14 +85,19 @@ stage_runtime_bundle() {
 }
 
 resolve_signing_identity() {
+    local keychain="$HOME/Library/Keychains/login.keychain-db"
+    local openssl_bin="/usr/bin/openssl"
+    if [ ! -x "$openssl_bin" ]; then
+        openssl_bin="$(command -v openssl || true)"
+    fi
     local hash
-    hash="$(security find-identity -v -p codesigning 2>/dev/null | awk -v cn="$SIGN_CN" '$0 ~ cn { print $2; exit }')"
+    hash="$(security find-identity -p codesigning "$keychain" 2>/dev/null | awk -v cn="$SIGN_CN" '$0 ~ cn { print $2; exit }' || true)"
     if [ -n "$hash" ]; then
         printf '%s\n' "$hash"
         return 0
     fi
 
-    hash="$(security find-certificate -c "$SIGN_CN" -Z "$HOME/Library/Keychains/login.keychain-db" 2>/dev/null | awk '/SHA-1 hash:/ { print $3; exit }')"
+    hash="$(security find-certificate -c "$SIGN_CN" -Z "$keychain" 2>/dev/null | awk '/SHA-1 hash:/ { print $3; exit }' || true)"
     if [ -n "$hash" ]; then
         printf '%s\n' "$hash"
         return 0
@@ -117,22 +122,25 @@ extendedKeyUsage = codeSigning
 basicConstraints = CA:false
 subjectKeyIdentifier = hash
 EOF
-    if openssl req -x509 -newkey rsa:2048 -nodes \
+    if [ -n "$openssl_bin" ] && "$openssl_bin" req -x509 -newkey rsa:2048 -nodes \
         -keyout "$cert_tmp/key.pem" -out "$cert_tmp/cert.pem" \
         -days 3650 -config "$cert_tmp/ext.cnf" >/dev/null 2>&1; then
-        if openssl pkcs12 -export -legacy -out "$cert_tmp/dev.p12" \
+        if "$openssl_bin" pkcs12 -export -out "$cert_tmp/dev.p12" \
             -inkey "$cert_tmp/key.pem" -in "$cert_tmp/cert.pem" \
             -passout pass:localocr >/dev/null 2>&1 || \
-           openssl pkcs12 -export -out "$cert_tmp/dev.p12" \
+           "$openssl_bin" pkcs12 -export -legacy -out "$cert_tmp/dev.p12" \
             -inkey "$cert_tmp/key.pem" -in "$cert_tmp/cert.pem" \
             -passout pass:localocr >/dev/null 2>&1; then
             if security import "$cert_tmp/dev.p12" \
-                -k "$HOME/Library/Keychains/login.keychain-db" \
+                -k "$keychain" \
                 -P localocr -T /usr/bin/codesign -A >/dev/null 2>&1; then
                 security add-trusted-cert -d -r trustRoot -p codeSign \
-                    -k "$HOME/Library/Keychains/login.keychain-db" \
+                    -k "$keychain" \
                     "$cert_tmp/cert.pem" >/dev/null 2>&1 || true
-                hash="$(security find-certificate -c "$SIGN_CN" -Z "$HOME/Library/Keychains/login.keychain-db" 2>/dev/null | awk '/SHA-1 hash:/ { print $3; exit }')"
+                hash="$(security find-identity -p codesigning "$keychain" 2>/dev/null | awk -v cn="$SIGN_CN" '$0 ~ cn { print $2; exit }' || true)"
+                if [ -z "$hash" ]; then
+                    hash="$(security find-certificate -c "$SIGN_CN" -Z "$keychain" 2>/dev/null | awk '/SHA-1 hash:/ { print $3; exit }' || true)"
+                fi
             fi
         fi
     fi
@@ -180,7 +188,7 @@ else
     APP_DISPLAY_NAME="LocalOCR.app"
     INFO_PLIST_SRC="$RESOURCES/Info.plist"
     EXPECTED_BUNDLE_ID="local.wenkaijie.localocr"
-    ARTIFACT_STEM="LocalOCR-${RELEASE_VERSION}-arm64"
+    ARTIFACT_STEM="LocalOCR-AppleSilicon-${RELEASE_VERSION}-arm64"
     VOL_NAME="LocalOCR ${RELEASE_VERSION}"
 
     ensure_helper_binaries

@@ -51,6 +51,13 @@ public final class AppSettings {
         static let lastModelUpdateCheckTime = "localocr.lastModelUpdateCheckTime"
         static let computeDeviceMode = "localocr.computeDeviceMode"
         static let appLanguage = "localocr.appLanguage"
+        static let customHotKey = "localocr.customHotKey"
+        static let popoverWidgets = "localocr.popoverWidgets"
+        static let litePopoverWidgets = "localocr.litePopoverWidgets"
+        static let popoverCustomWidth = "localocr.popoverCustomWidth"
+        static let popoverCustomHeight = "localocr.popoverCustomHeight"
+        static let litePopoverCustomWidth = "localocr.litePopoverCustomWidth"
+        static let litePopoverCustomHeight = "localocr.litePopoverCustomHeight"
     }
 
     nonisolated public static let defaultVLMModel = "mlx-community/PaddleOCR-VL-1.6-5bit"
@@ -263,6 +270,52 @@ public final class AppSettings {
         didSet { defaults.set(appLanguage.rawValue, forKey: Keys.appLanguage) }
     }
 
+    public var customHotKey: HotKeyBinding? {
+        didSet {
+            if let customHotKey, let data = try? JSONEncoder().encode(customHotKey) {
+                defaults.set(data, forKey: Keys.customHotKey)
+            } else {
+                defaults.removeObject(forKey: Keys.customHotKey)
+            }
+        }
+    }
+
+    public var activeHotKey: HotKeyBinding {
+        customHotKey ?? HotKeyBinding.from(preset: hotKeyPreset)
+    }
+
+    public var activeHotKeyLabel: String {
+        customHotKey?.displayLabel ?? hotKeyPreset.displayLabel
+    }
+
+    public var popoverWidgets: [PopoverWidgetID] {
+        didSet {
+            defaults.set(popoverWidgets.map(\.rawValue), forKey: Keys.popoverWidgets)
+        }
+    }
+
+    public var litePopoverWidgets: [PopoverWidgetID] {
+        didSet {
+            defaults.set(litePopoverWidgets.map(\.rawValue), forKey: Keys.litePopoverWidgets)
+        }
+    }
+
+    public var popoverCustomWidth: Double {
+        didSet { defaults.set(popoverCustomWidth, forKey: Keys.popoverCustomWidth) }
+    }
+
+    public var popoverCustomHeight: Double {
+        didSet { defaults.set(popoverCustomHeight, forKey: Keys.popoverCustomHeight) }
+    }
+
+    public var litePopoverCustomWidth: Double {
+        didSet { defaults.set(litePopoverCustomWidth, forKey: Keys.litePopoverCustomWidth) }
+    }
+
+    public var litePopoverCustomHeight: Double {
+        didSet { defaults.set(litePopoverCustomHeight, forKey: Keys.litePopoverCustomHeight) }
+    }
+
     public var modelsDirectoryURL: URL {
         URL(fileURLWithPath: (ocrBasePath as NSString).expandingTildeInPath, isDirectory: true)
             .appendingPathComponent("models", isDirectory: true)
@@ -270,6 +323,10 @@ public final class AppSettings {
 
     public var customModelsDirectoryURL: URL {
         modelsDirectoryURL.appendingPathComponent("custom", isDirectory: true)
+    }
+
+    public var hubModelsDirectoryURL: URL {
+        modelsDirectoryURL.appendingPathComponent("hub", isDirectory: true)
     }
 
     public var whisperModelsDirectoryURL: URL {
@@ -450,5 +507,31 @@ public final class AppSettings {
         } else {
             self.appLanguage = .system
         }
+
+        if let data = defaults.data(forKey: Keys.customHotKey),
+           let decoded = try? JSONDecoder().decode(HotKeyBinding.self, from: data) {
+            self.customHotKey = decoded
+        } else {
+            self.customHotKey = nil
+        }
+
+        if let rawWidgets = defaults.stringArray(forKey: Keys.popoverWidgets) {
+            let parsed = rawWidgets.compactMap(PopoverWidgetID.init(rawValue:))
+            self.popoverWidgets = parsed.isEmpty ? PopoverLayoutPreset.fullStudio.widgets : parsed
+        } else {
+            self.popoverWidgets = PopoverLayoutPreset.fullStudio.widgets
+        }
+
+        if let rawLite = defaults.stringArray(forKey: Keys.litePopoverWidgets) {
+            let parsed = rawLite.compactMap(PopoverWidgetID.init(rawValue:)).filter(\.isLiteSupported)
+            self.litePopoverWidgets = parsed.isEmpty ? PopoverWidgetID.liteDefaultWidgets : parsed
+        } else {
+            self.litePopoverWidgets = PopoverWidgetID.liteDefaultWidgets
+        }
+
+        self.popoverCustomWidth = defaults.double(forKey: Keys.popoverCustomWidth)
+        self.popoverCustomHeight = defaults.double(forKey: Keys.popoverCustomHeight)
+        self.litePopoverCustomWidth = defaults.double(forKey: Keys.litePopoverCustomWidth)
+        self.litePopoverCustomHeight = defaults.double(forKey: Keys.litePopoverCustomHeight)
     }
 }

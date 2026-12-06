@@ -4,10 +4,7 @@ import QuartzCore
 import SwiftUI
 
 @MainActor
-private final class LitePopupPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { false }
-}
+private final class LitePopupPanel: ResizablePopupPanel {}
 
 @MainActor
 final class LiteStatusBarController: NSObject {
@@ -22,6 +19,8 @@ final class LiteStatusBarController: NSObject {
     private var hostingView: NSHostingView<LitePopoverView>?
     private var isPopupVisible = false
     private var lastHiddenAt: CFAbsoluteTime = 0
+    private var spinnerTimer: Timer?
+    private var spinnerPhase: Double = 0
 
     private var globalMouseMonitor: Any?
     private var localMouseMonitor: Any?
@@ -47,34 +46,71 @@ final class LiteStatusBarController: NSObject {
     }
 
     func update(for status: LiteOCRStatus) {
+        stopSpinner()
         guard let button = statusItem.button else { return }
         let lang = settings.appLanguage
+
+        if coordinator.latestItem?.isTranslating == true && status != .analyzing && status != .capturing {
+            let tip = L10n.t("正在翻译识别结果…", "Translating captured text…", lang)
+            let badge = L10n.t("译", "TR", lang)
+            applySpinnerFrame(title: badge, tooltip: tip, to: button)
+            startSpinner(title: badge, tooltip: tip)
+            return
+        }
+
         switch status {
         case .idle:
-            applySymbol("text.viewfinder", tooltip: "LocalOCR Lite (\(settings.hotKeyPreset.displayLabel))", to: button)
+            applySymbol("text.viewfinder", title: "", tooltip: "LocalOCR Lite (\(settings.activeHotKeyLabel))", to: button)
         case .capturing:
-            applySymbol("crop", tooltip: L10n.t("正在框选截图…", "Selecting region…", lang), to: button)
+            applySymbol("crop", title: "", tooltip: L10n.t("正在框选截图…", "Selecting region…", lang), to: button)
         case .analyzing:
-            applySymbol("sparkle.magnifyingglass", tooltip: L10n.t("Apple Vision 识别中…", "Apple Vision OCR…", lang), to: button)
+            let tip = L10n.t("Apple Vision 识别中…", "Apple Vision OCR…", lang)
+            applySpinnerFrame(title: "OCR", tooltip: tip, to: button)
+            startSpinner(title: "OCR", tooltip: tip)
         case .completed(let ms, _, _):
-            applySymbol("checkmark.circle.fill", tooltip: L10n.t("已复制 (\(ms) ms)", "Copied (\(ms) ms)", lang), to: button)
+            applySymbol("checkmark.circle.fill", title: "\(ms)ms", tooltip: L10n.t("已复制 (\(ms) ms)", "Copied (\(ms) ms)", lang), to: button)
         case .emptyCapture:
-            applySymbol("text.viewfinder", tooltip: L10n.t("未检测到文字", "No text detected", lang), to: button)
+            applySymbol("text.viewfinder", title: "0", tooltip: L10n.t("未检测到文字", "No text detected", lang), to: button)
         case .error(let msg):
-            applySymbol("exclamationmark.triangle.fill", tooltip: msg, to: button)
+            applySymbol("exclamationmark.triangle.fill", title: "", tooltip: msg, to: button)
         }
     }
 
-    private func applySymbol(_ symbol: String, tooltip: String, to button: NSStatusBarButton) {
-        let img = NSImage(systemSymbolName: symbol, accessibilityDescription: "LocalOCR Lite")
+    private func startSpinner(title: String, tooltip: String) {
+        spinnerTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, let button = self.statusItem.button else { return }
+                self.spinnerPhase = (self.spinnerPhase + 0.085).truncatingRemainder(dividingBy: 1.0)
+                self.applySpinnerFrame(title: title, tooltip: tooltip, to: button)
+            }
+        }
+    }
+
+    private func stopSpinner() {
+        spinnerTimer?.invalidate()
+        spinnerTimer = nil
+    }
+
+    private func applySpinnerFrame(title: String, tooltip: String, to button: NSStatusBarButton) {
+        button.image = StatusBarProgressRenderer.renderProcessingSpinner(phase: spinnerPhase)
+        let formatted = title.isEmpty ? "" : " \(title)"
+        if button.title != formatted { button.title = formatted }
+        if button.toolTip != tooltip { button.toolTip = tooltip }
+    }
+
+    private func applySymbol(_ symbol: String, title: String, tooltip: String, to button: NSStatusBarButton) {
+        let config = NSImage.SymbolConfiguration(pointSize: 13.5, weight: .medium)
+        let img = NSImage(systemSymbolName: symbol, accessibilityDescription: symbol)?.withSymbolConfiguration(config)
         img?.isTemplate = true
         button.image = img
-        button.title = ""
+        button.title = title.isEmpty ? "" : " \(title)"
         button.toolTip = tooltip
     }
 
     private func configureButton() {
         guard let button = statusItem.button else { return }
+        button.imagePosition = .imageLeading
+        button.font = NSFont.monospacedSystemFont(ofSize: 11, weight: .semibold)
         button.target = self
         button.action = #selector(handleStatusClick(_:))
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -101,6 +137,15 @@ final class LiteStatusBarController: NSObject {
         panel.hasShadow = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         panel.hidesOnDeactivate = false
+        panel.configureResizableDefaults(
+            min: NSSize(width: 280, height: 270),
+            max: NSSize(width: 680, height: 740)
+        )
+        panel.onUserResized = { [weak self] size in
+            guard let self else { return }
+            self.settings.litePopoverCustomWidth = Double(size.width)
+            self.settings.litePopoverCustomHeight = Double(size.height)
+        }
 
         let hosting = NSHostingView(rootView: makePopoverView())
         hosting.frame = panel.contentView?.bounds ?? .zero
@@ -142,35 +187,50 @@ final class LiteStatusBarController: NSObject {
         showPopup()
     }
 
-    private func targetWidth() -> CGFloat {
-        guard let latest = coordinator.latestItem else { return 360 }
-        let showSplit = settings.autoTranslateScreenshot || latest.translatedText != nil || latest.isTranslating
-        return showSplit ? 600 : 360
+    private func resolvedPopupSize() -> NSSize {
+        let minW: CGFloat = 280
+        let maxW: CGFloat = 680
+        let minH: CGFloat = 270
+        let maxH: CGFloat = 740
+
+        if settings.litePopoverCustomWidth > 100 && settings.litePopoverCustomHeight > 100 {
+            return NSSize(
+                width: max(minW, min(maxW, CGFloat(settings.litePopoverCustomWidth))),
+                height: max(minH, min(maxH, CGFloat(settings.litePopoverCustomHeight)))
+            )
+        }
+
+        let hasLatest = coordinator.latestItem != nil
+        let showSplit = hasLatest && (settings.autoTranslateScreenshot || coordinator.latestItem?.translatedText != nil || coordinator.latestItem?.isTranslating == true)
+        let defaultW: CGFloat = showSplit ? 540 : 360
+        let widgetCount = max(2, settings.litePopoverWidgets.count)
+        let estimatedH = min(maxH, max(minH, CGFloat(130 + widgetCount * 46 + (hasLatest ? 145 : 0))))
+        return NSSize(width: defaultW, height: estimatedH)
     }
 
     private func resizeVisiblePopupIfNeeded() {
         guard isPopupVisible,
               let panel = popupPanel,
-              let hostingView,
+              !panel.isActivelyResizing,
               let button = statusItem.button,
               let btnWindow = button.window else { return }
 
-        hostingView.invalidateIntrinsicContentSize()
-        let fitting = hostingView.fittingSize
-        let width = max(targetWidth(), fitting.width)
-        let height = min(560, max(280, fitting.height))
+        if settings.litePopoverCustomWidth > 100 && settings.litePopoverCustomHeight > 100 {
+            return
+        }
 
+        let size = resolvedPopupSize()
         let btnRectWin = button.convert(button.bounds, to: nil)
         let btnRectScreen = btnWindow.convertToScreen(btnRectWin)
         let screenFrame = btnWindow.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        var x = btnRectScreen.midX - width * 0.5
-        x = max(screenFrame.minX + 8, min(screenFrame.maxX - width - 8, x))
-        let y = btnRectScreen.minY - height - 6
+        var x = btnRectScreen.midX - size.width * 0.5
+        x = max(screenFrame.minX + 8, min(screenFrame.maxX - size.width - 8, x))
+        let y = max(screenFrame.minY + 6, btnRectScreen.minY - size.height - 6)
 
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.15
             ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
-            panel.animator().setFrame(NSRect(x: x, y: y, width: width, height: height), display: true)
+            panel.animator().setFrame(NSRect(x: x, y: y, width: size.width, height: size.height), display: true)
         }
     }
 
@@ -180,22 +240,21 @@ final class LiteStatusBarController: NSObject {
 
         if let hostingView {
             hostingView.rootView = makePopoverView()
-            let fitting = hostingView.fittingSize
-            let width = max(targetWidth(), fitting.width)
-            let height = min(560, max(280, fitting.height))
-            panel.setContentSize(NSSize(width: width, height: height))
         }
+
+        let size = resolvedPopupSize()
+        panel.setContentSize(size)
 
         let btnRectWin = button.convert(button.bounds, to: nil)
         let btnRectScreen = btnWindow.convertToScreen(btnRectWin)
         let screenFrame = btnWindow.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
 
-        let size = panel.frame.size
         var x = btnRectScreen.midX - size.width * 0.5
         x = max(screenFrame.minX + 8, min(screenFrame.maxX - size.width - 8, x))
-        let targetY = btnRectScreen.minY - size.height - 6
+        let clampedH = min(size.height, max(270, btnRectScreen.minY - screenFrame.minY - 12))
+        let targetY = btnRectScreen.minY - clampedH - 6
 
-        panel.setFrame(NSRect(x: x, y: targetY + 8, width: size.width, height: size.height), display: true)
+        panel.setFrame(NSRect(x: x, y: targetY + 8, width: size.width, height: clampedH), display: true)
         panel.alphaValue = 0
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -205,7 +264,7 @@ final class LiteStatusBarController: NSObject {
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.18
             ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
-            panel.animator().setFrame(NSRect(x: x, y: targetY, width: size.width, height: size.height), display: true)
+            panel.animator().setFrame(NSRect(x: x, y: targetY, width: size.width, height: clampedH), display: true)
             panel.animator().alphaValue = 1
         }
     }
@@ -234,9 +293,23 @@ final class LiteStatusBarController: NSObject {
         let lang = settings.appLanguage
         func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
         let menu = NSMenu()
-        let capture = NSMenuItem(title: "\(t("截屏识别", "Capture OCR")) (\(settings.hotKeyPreset.displayLabel))", action: #selector(triggerCapture), keyEquivalent: "")
+        let capture = NSMenuItem(title: "\(t("截屏识别", "Capture OCR")) (\(settings.activeHotKeyLabel))", action: #selector(triggerCapture), keyEquivalent: "")
         capture.target = self
         menu.addItem(capture)
+
+        if let latest = coordinator.latestItem {
+            let copyOrig = NSMenuItem(title: t("复制最新原文", "Copy Latest Source"), action: #selector(triggerCopyLatestSource), keyEquivalent: "")
+            copyOrig.target = self
+            menu.addItem(copyOrig)
+
+            if latest.translatedText != nil {
+                let copyTr = NSMenuItem(title: t("复制最新译文", "Copy Latest Translation"), action: #selector(triggerCopyLatestTranslation), keyEquivalent: "")
+                copyTr.target = self
+                menu.addItem(copyTr)
+            }
+        }
+
+        menu.addItem(.separator())
 
         let settingsItem = NSMenuItem(title: t("设置…", "Settings…"), action: #selector(triggerSettings), keyEquivalent: ",")
         settingsItem.target = self
@@ -258,6 +331,12 @@ final class LiteStatusBarController: NSObject {
     }
 
     @objc private func triggerCapture() { coordinator.startScreenshotOCR() }
+    @objc private func triggerCopyLatestSource() {
+        if let id = coordinator.latestItem?.id { coordinator.copyOriginal(id: id) }
+    }
+    @objc private func triggerCopyLatestTranslation() {
+        if let id = coordinator.latestItem?.id { coordinator.copyTranslation(id: id) }
+    }
     @objc private func triggerSettings() { openSettings() }
     @objc private func triggerOnboarding() { openOnboarding() }
     @objc private func triggerQuit() { NSApp.terminate(nil) }

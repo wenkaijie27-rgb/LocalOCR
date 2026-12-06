@@ -98,6 +98,15 @@ public final class LiteInteractionState {
     var screenRecordingGranted: Bool = EnvironmentSetupManager.isScreenRecordingGranted()
     var accessibilityGranted: Bool = EnvironmentSetupManager.isAccessibilityGranted()
     let hardwareProfile: HardwareProfile = HardwareProfile.detect()
+    let parallaxStore = ParallaxHoverStore()
+    let hotKeyRecorder = HotKeyRecorderState()
+    var draftLiteWidgets: [PopoverWidgetID] = []
+    var draggingWidget: PopoverWidgetID? = nil
+    var popoverSaveNotice: String? = nil
+    var translationTestInput: String = "君の名は。Quick Vision OCR & Live Translation test."
+    var translationTestOutput: String = ""
+    var translationTestMeta: String = ""
+    var isTestingTranslation: Bool = false
 
     private var copiedClearTask: Task<Void, Never>?
 
@@ -133,13 +142,12 @@ public final class LiteOCRCoordinator {
 
     public let settings: AppSettings
     public var onStatusChanged: ((LiteOCRStatus) -> Void)?
+    public var onHUDUpdate: ((LiteHUDPayload) -> Void)?
 
     private let captureProvider: any ScreenCaptureProviding = SystemScreenCaptureProvider()
     private let visionEngine = VisionOCREngine()
     private let translationService = TranslationService()
     private let clipboard = ClipboardService()
-    private var popSoundPool: [NSSound] = []
-    private var nextSoundIdx = 0
 
     private var activeTask: Task<Void, Never>?
     private var translateTask: Task<Void, Never>?
@@ -150,18 +158,16 @@ public final class LiteOCRCoordinator {
         if settings.translationEngine == .localMLX {
             settings.translationEngine = .google
         }
-        if let template = NSSound(named: NSSound.Name("Pop")) {
-            for _ in 0..<4 {
-                if let copy = template.copy() as? NSSound {
-                    popSoundPool.append(copy)
-                }
-            }
-            if popSoundPool.isEmpty { popSoundPool.append(template) }
-        }
     }
 
     public var latestItem: LiteOCRItem? {
         history.first
+    }
+
+    public var isAnyBusy: Bool {
+        if case .capturing = status { return true }
+        if case .analyzing = status { return true }
+        return history.contains(where: \.isTranslating)
     }
 
     public func warmupVision() {
@@ -183,6 +189,7 @@ public final class LiteOCRCoordinator {
                     self.setStatus(.idle)
                     return
                 }
+                SoundFeedbackService.shared.play(.captureShutter, enabled: self.settings.playSound)
                 defer { try? FileManager.default.removeItem(at: captured.fileURL) }
                 guard !Task.isCancelled else { return }
 
@@ -201,7 +208,7 @@ public final class LiteOCRCoordinator {
                 }
 
                 self.clipboard.write(cleaned)
-                self.playFeedbackSound()
+                SoundFeedbackService.shared.play(.ocrComplete, enabled: self.settings.playSound)
 
                 let item = LiteOCRItem(
                     sourceText: cleaned,
@@ -236,6 +243,7 @@ public final class LiteOCRCoordinator {
 
         translateTask?.cancel()
         mutateItem(id: id) { $0.isTranslating = true }
+        onStatusChanged?(status)
 
         let liteEngine = LiteTranslationEngine(from: settings.translationEngine)
         let targetLang = settings.translationTargetLang
@@ -251,6 +259,7 @@ public final class LiteOCRCoordinator {
             fallbackToOnlineOnAppleUnavailable: true
         )
         let service = self.translationService
+        let lang = settings.appLanguage
 
         translateTask = Task { [weak self] in
             guard let self else { return }
@@ -269,12 +278,25 @@ public final class LiteOCRCoordinator {
                     entry.targetLangBadge = targetLang.shortBadge
                     entry.isTranslating = false
                 }
+                self.onStatusChanged?(self.status)
+
                 if overwriteClipboardIfConfigured && self.settings.copyTranslationToClipboard && !res.translatedText.isEmpty {
                     self.clipboard.write(res.translatedText)
-                    self.playFeedbackSound()
+                    SoundFeedbackService.shared.play(.copyClick, enabled: self.settings.playSound)
+                    self.onHUDUpdate?(LiteHUDPayload(
+                        title: L10n.t("译文已写入剪贴板 · \(res.engineLabel)", "Translation copied · \(res.engineLabel)", lang),
+                        badge: "\(res.elapsedMs) ms",
+                        preview: LiteHUDController.makePreview(res.translatedText),
+                        iconName: "checkmark.seal.fill",
+                        isError: false,
+                        latestItemID: id,
+                        canTranslate: false,
+                        hasTranslation: true
+                    ))
                 }
             } catch is CancellationError {
                 self.mutateItem(id: id) { $0.isTranslating = false }
+                self.onStatusChanged?(self.status)
             } catch {
                 self.mutateItem(id: id) { entry in
                     entry.translatedText = error.localizedDescription
@@ -282,6 +304,7 @@ public final class LiteOCRCoordinator {
                     entry.targetLangBadge = targetLang.shortBadge
                     entry.isTranslating = false
                 }
+                self.onStatusChanged?(self.status)
             }
         }
     }
@@ -289,7 +312,7 @@ public final class LiteOCRCoordinator {
     public func copyOriginal(id: UUID) {
         guard let item = history.first(where: { $0.id == id }), !item.sourceText.isEmpty else { return }
         clipboard.write(item.sourceText)
-        playFeedbackSound()
+        SoundFeedbackService.shared.play(.copyClick, enabled: settings.playSound)
     }
 
     public func copyTranslation(id: UUID) {
@@ -297,7 +320,7 @@ public final class LiteOCRCoordinator {
               let tr = item.translatedText,
               !tr.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         clipboard.write(tr)
-        playFeedbackSound()
+        SoundFeedbackService.shared.play(.copyClick, enabled: settings.playSound)
     }
 
     public func clearHistory() {
@@ -311,6 +334,9 @@ public final class LiteOCRCoordinator {
 
     private func setStatus(_ newStatus: LiteOCRStatus) {
         status = newStatus
+        if case .error = newStatus {
+            SoundFeedbackService.shared.play(.error, enabled: settings.playSound)
+        }
         onStatusChanged?(newStatus)
     }
 
@@ -325,19 +351,6 @@ public final class LiteOCRCoordinator {
                 // Cancelled
             }
         }
-    }
-
-    private func playFeedbackSound() {
-        guard settings.playSound else { return }
-        guard !popSoundPool.isEmpty else {
-            NSSound.beep()
-            return
-        }
-        let s = popSoundPool[nextSoundIdx]
-        nextSoundIdx = (nextSoundIdx + 1) % popSoundPool.count
-        s.stop()
-        s.currentTime = 0
-        s.play()
     }
 }
 
@@ -384,8 +397,10 @@ struct LiteGlassPillButton: View {
                     Image(systemName: systemImage)
                         .font(.system(size: compact ? 10 : 11.5, weight: .medium))
                 }
-                Text(isCopied ? (copiedTitle ?? title) : title)
-                    .font(.system(size: compact ? 11 : 12, weight: .medium))
+                if !title.isEmpty || isCopied {
+                    Text(isCopied ? (copiedTitle ?? title) : title)
+                        .font(.system(size: compact ? 11 : 12, weight: .medium))
+                }
             }
             .foregroundStyle(isCopied ? Color.green : (isHovered ? Color.primary : Color.primary.opacity(0.88)))
             .padding(.horizontal, compact ? 9 : 11)

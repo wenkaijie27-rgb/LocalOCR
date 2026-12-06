@@ -18,10 +18,6 @@ struct LitePopoverView: View {
         return settings.autoTranslateScreenshot || latest.translatedText != nil || latest.isTranslating
     }
 
-    private var popupWidth: CGFloat {
-        shouldShowSplitTranslation ? 600 : 360
-    }
-
     private var activeLiteEngine: Binding<LiteTranslationEngine> {
         Binding(
             get: { LiteTranslationEngine(from: settings.translationEngine) },
@@ -35,160 +31,254 @@ struct LitePopoverView: View {
     }
 
     var body: some View {
-        GlassEffectContainer(spacing: 12) {
-            VStack(alignment: .leading, spacing: 10) {
-                headerRow
-                captureButton
-                translationControlBar
-                statusBanner
+        let widgets = settings.litePopoverWidgets.isEmpty ? PopoverWidgetID.liteDefaultWidgets : settings.litePopoverWidgets
 
-                if let latest = coordinator.latestItem {
-                    if shouldShowSplitTranslation {
-                        splitResultSection(latest)
-                    } else {
-                        singleResultCard(latest)
+        GeometryReader { geo in
+            let width = geo.size.width
+            let isCompact = width < 430
+            let isSlender = width < 330
+
+            GlassEffectContainer(spacing: 10) {
+                VStack(alignment: .leading, spacing: 9) {
+                    headerRow(isSlender: isSlender)
+                        .padding(.horizontal, 13)
+                        .padding(.top, 13)
+
+                    ScrollView(.vertical, showsIndicators: true) {
+                        VStack(alignment: .leading, spacing: 9) {
+                            ForEach(widgets) { widget in
+                                liteWidgetView(widget, isCompact: isCompact, isSlender: isSlender)
+                            }
+                        }
+                        .padding(.vertical, 1)
                     }
-                } else {
-                    emptyCard
-                }
+                    .macOSScrollGutter(leading: 13, trailing: 16, top: 2, bottom: 2, indicatorTrailing: 3, indicatorVertical: 4)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                Divider().opacity(0.28)
-                footerRow
+                    Divider()
+                        .opacity(0.26)
+                        .padding(.horizontal, 13)
+                    footerRow(isSlender: isSlender)
+                        .padding(.horizontal, 13)
+                        .padding(.bottom, 13)
+                }
             }
-            .padding(14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(alignment: .bottomTrailing) {
+                PopoverResizeGrip()
+                    .padding(.trailing, 3)
+                    .padding(.bottom, 3)
+            }
         }
-        .frame(width: popupWidth)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onChange(of: shouldShowSplitTranslation) { _, _ in
             onLayoutModeChanged()
         }
     }
 
-    private var headerRow: some View {
+    private func headerRow(isSlender: Bool) -> some View {
         HStack {
             HStack(spacing: 6) {
                 Image(systemName: "text.viewfinder")
                     .foregroundStyle(.tint)
                 Text("LocalOCR Lite")
                     .font(.headline)
+                    .lineLimit(1)
             }
             Spacer()
-            Text(t("Intel macOS 26 极简版", "Intel macOS 26 Lite"))
-                .font(.caption2.weight(.semibold))
-                .padding(.horizontal, 7)
-                .padding(.vertical, 2.5)
-                .background(.tint.opacity(0.14), in: Capsule())
-                .foregroundStyle(.tint)
+            if !isSlender {
+                Text(t("Intel macOS 26 极简版", "Intel macOS 26 Lite"))
+                    .font(.caption2.weight(.semibold))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2.5)
+                    .background(.tint.opacity(0.14), in: Capsule())
+                    .foregroundStyle(.tint)
+            }
         }
     }
 
-    private var captureButton: some View {
-        let hovered = uiState.hoveredID == "lite-capture"
-        return Button {
-            closePopover()
-            coordinator.startScreenshotOCR()
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "text.viewfinder")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white)
-                Text(t("截屏识别", "Capture OCR"))
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white)
-                Spacer()
-                Text(settings.hotKeyPreset.displayLabel)
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.95))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(.white.opacity(0.18), in: Capsule())
+    @ViewBuilder
+    private func liteWidgetView(_ widget: PopoverWidgetID, isCompact: Bool, isSlender: Bool) -> some View {
+        switch widget {
+        case .captureHero:
+            captureButton(isCompact: isCompact)
+        case .translationControls:
+            translationControlBar(isCompact: isCompact, isSlender: isSlender)
+        case .statusBanner:
+            statusBanner
+        case .latestResult:
+            latestResultSection(isCompact: isCompact)
+        case .recentHistory:
+            recentHistoryCard
+        default:
+            EmptyView()
+        }
+    }
+
+    private func captureButton(isCompact: Bool) -> some View {
+        HStack {
+            if !isCompact { Spacer(minLength: 0) }
+            AppleTVParallaxButton(
+                id: "lite-capture-parallax",
+                store: uiState.parallaxStore,
+                maxTiltDegrees: 5.5,
+                maxOffset: 5.0,
+                cornerRadius: 14,
+                accentGlow: .accentColor,
+                action: {
+                    closePopover()
+                    coordinator.startScreenshotOCR()
+                }
+            ) { parallax, hovered in
+                HStack(spacing: 10) {
+                    Image(systemName: "text.viewfinder")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .offset(x: parallax.width * 1.1, y: parallax.height * 1.1)
+
+                    Text(t("截屏识别", "Capture OCR"))
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .offset(x: parallax.width * 0.6, y: parallax.height * 0.6)
+
+                    Spacer(minLength: 6)
+
+                    Text(settings.activeHotKeyLabel)
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(.white.opacity(0.95))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(.white.opacity(0.20), in: Capsule())
+                        .offset(x: parallax.width * 0.4, y: parallax.height * 0.4)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .frame(maxWidth: isCompact ? .infinity : 300)
+                .background(
+                    LinearGradient(
+                        colors: [
+                            Color.accentColor.opacity(hovered ? 0.96 : 0.85),
+                            Color.accentColor.opacity(hovered ? 0.82 : 0.72),
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(Color.white.opacity(hovered ? 0.48 : 0.22), lineWidth: 1)
+                }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-            .frame(maxWidth: .infinity)
-            .background(hovered ? Color.accentColor.opacity(0.92) : Color.accentColor.opacity(0.80), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            if !isCompact { Spacer(minLength: 0) }
+        }
+    }
+
+    @ViewBuilder
+    private func translationControlBar(isCompact: Bool, isSlender: Bool) -> some View {
+        if isCompact {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    autoTranslateToggle
+                    targetLangPicker
+                    Spacer(minLength: 0)
+                }
+                HStack(spacing: 6) {
+                    enginePicker
+                    copyTranslationToggle(compactLabel: isSlender)
+                    Spacer(minLength: 0)
+                }
+            }
+        } else {
+            HStack(spacing: 6) {
+                autoTranslateToggle
+                targetLangPicker
+                enginePicker
+                copyTranslationToggle(compactLabel: false)
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    private var autoTranslateToggle: some View {
+        Button {
+            settings.autoTranslateScreenshot.toggle()
+            if settings.autoTranslateScreenshot,
+               let latest = coordinator.latestItem,
+               latest.translatedText == nil && !latest.isTranslating {
+                coordinator.translateItem(id: latest.id)
+            }
+            onLayoutModeChanged()
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: settings.autoTranslateScreenshot ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(settings.autoTranslateScreenshot ? Color.accentColor : Color.secondary)
+                Text(t("翻译", "Translate"))
+                    .font(.caption.weight(.medium))
+            }
+            .padding(.horizontal, 7)
+            .padding(.vertical, 4)
+            .background(
+                settings.autoTranslateScreenshot ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.06),
+                in: Capsule()
+            )
         }
         .buttonStyle(.plain)
-        .onHover { hovering in
-            uiState.hoveredID = hovering ? "lite-capture" : (uiState.hoveredID == "lite-capture" ? nil : uiState.hoveredID)
+    }
+
+    private var targetLangPicker: some View {
+        Picker("", selection: $settings.translationTargetLang) {
+            ForEach(TranslationLanguage.allCases) { item in
+                Text(item.displayName).tag(item)
+            }
+        }
+        .labelsHidden()
+        .frame(width: 88)
+        .onChange(of: settings.translationTargetLang) { _, _ in
+            if settings.autoTranslateScreenshot, let latest = coordinator.latestItem {
+                coordinator.translateItem(id: latest.id)
+            }
         }
     }
 
-    private var translationControlBar: some View {
-        HStack(spacing: 6) {
-            Button {
-                settings.autoTranslateScreenshot.toggle()
-                if settings.autoTranslateScreenshot,
-                   let latest = coordinator.latestItem,
-                   latest.translatedText == nil && !latest.isTranslating {
-                    coordinator.translateItem(id: latest.id)
-                }
-                onLayoutModeChanged()
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: settings.autoTranslateScreenshot ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(settings.autoTranslateScreenshot ? Color.accentColor : Color.secondary)
-                    Text(t("翻译", "Translate"))
-                        .font(.caption.weight(.medium))
-                }
-                .padding(.horizontal, 7)
-                .padding(.vertical, 4)
-                .background(
-                    settings.autoTranslateScreenshot ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.06),
-                    in: Capsule()
-                )
+    private var enginePicker: some View {
+        Picker("", selection: activeLiteEngine) {
+            ForEach(LiteTranslationEngine.allCases) { eng in
+                Text(eng.localizedShortLabel(lang)).tag(eng)
             }
-            .buttonStyle(.plain)
-
-            Picker("", selection: $settings.translationTargetLang) {
-                ForEach(TranslationLanguage.allCases) { item in
-                    Text(item.displayName).tag(item)
-                }
-            }
-            .labelsHidden()
-            .frame(width: 88)
-            .onChange(of: settings.translationTargetLang) { _, _ in
-                if settings.autoTranslateScreenshot, let latest = coordinator.latestItem {
-                    coordinator.translateItem(id: latest.id)
-                }
-            }
-
-            Picker("", selection: activeLiteEngine) {
-                ForEach(LiteTranslationEngine.allCases) { eng in
-                    Text(eng.localizedShortLabel(lang)).tag(eng)
-                }
-            }
-            .labelsHidden()
-            .frame(width: 96)
-
-            Button {
-                settings.copyTranslationToClipboard.toggle()
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: settings.copyTranslationToClipboard ? "checkmark.square.fill" : "square")
-                        .foregroundStyle(settings.copyTranslationToClipboard ? Color.green : Color.secondary)
-                    Text(t("写译文", "Copy"))
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(settings.copyTranslationToClipboard ? Color.green : Color.secondary)
-                }
-                .padding(.horizontal, 7)
-                .padding(.vertical, 4)
-                .background(
-                    settings.copyTranslationToClipboard ? Color.green.opacity(0.14) : Color.primary.opacity(0.05),
-                    in: Capsule()
-                )
-            }
-            .buttonStyle(.plain)
-            .help(t("截屏后自动复制译文（而非原文）", "Copy translation instead of original text"))
-
-            Spacer(minLength: 0)
         }
+        .labelsHidden()
+        .frame(width: 96)
+    }
+
+    private func copyTranslationToggle(compactLabel: Bool) -> some View {
+        Button {
+            settings.copyTranslationToClipboard.toggle()
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: settings.copyTranslationToClipboard ? "checkmark.square.fill" : "square")
+                    .foregroundStyle(settings.copyTranslationToClipboard ? Color.green : Color.secondary)
+                Text(compactLabel ? t("译文", "Copy") : t("写译文", "Copy Trans"))
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(settings.copyTranslationToClipboard ? Color.green : Color.secondary)
+            }
+            .padding(.horizontal, 7)
+            .padding(.vertical, 4)
+            .background(
+                settings.copyTranslationToClipboard ? Color.green.opacity(0.14) : Color.primary.opacity(0.05),
+                in: Capsule()
+            )
+        }
+        .buttonStyle(.plain)
+        .help(t("截屏后自动复制译文（而非原文）", "Copy translation instead of original text"))
     }
 
     private var statusBanner: some View {
         HStack(spacing: 8) {
             Image(systemName: statusIcon)
                 .foregroundStyle(statusTint)
+                .symbolEffect(.pulse, isActive: coordinator.isAnyBusy)
             Text(statusText)
                 .font(.caption)
                 .lineLimit(2)
@@ -199,128 +289,156 @@ struct LitePopoverView: View {
         .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    private func splitResultSection(_ item: LiteOCRItem) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            // Left: Vision OCR
+    @ViewBuilder
+    private func latestResultSection(isCompact: Bool) -> some View {
+        if let latest = coordinator.latestItem {
+            if shouldShowSplitTranslation {
+                splitResultSection(latest, isCompact: isCompact)
+            } else {
+                singleResultCard(latest)
+            }
+        } else {
+            emptyCard
+        }
+    }
+
+    @ViewBuilder
+    private func splitResultSection(_ item: LiteOCRItem, isCompact: Bool) -> some View {
+        if isCompact {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 4) {
-                    Text(t("OCR 原文", "OCR Source"))
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    Text("Vision")
+                liteSourcePane(item, height: 105)
+                liteTranslationPane(item, height: 105)
+            }
+        } else {
+            HStack(alignment: .top, spacing: 10) {
+                liteSourcePane(item, height: 150)
+                liteTranslationPane(item, height: 150)
+            }
+        }
+    }
+
+    private func liteSourcePane(_ item: LiteOCRItem, height: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 4) {
+                Text(t("OCR 原文", "OCR Source"))
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Text("Vision")
+                    .font(.caption2.weight(.semibold))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1.5)
+                    .background(.tint.opacity(0.16), in: Capsule())
+                if item.isVerticalJapanese {
+                    Text(t("竖排", "Vert"))
+                        .font(.system(size: 9.5, weight: .bold))
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1.5)
+                        .background(Color.orange.opacity(0.2), in: Capsule())
+                }
+                Spacer()
+                Text("\(item.elapsedMs) ms")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+
+            ScrollView {
+                Text(item.sourceText)
+                    .font(.callout)
+                    .lineSpacing(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+            }
+            .macOSInnerTextScrollGutter()
+            .frame(height: height)
+
+            LiteGlassPillButton(
+                id: "lite-copy-orig",
+                title: t("复制原文", "Copy Source"),
+                copiedTitle: t("✓ 已复制", "✓ Copied"),
+                systemImage: "doc.on.clipboard",
+                uiState: uiState,
+                compact: true
+            ) {
+                coordinator.copyOriginal(id: item.id)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private func liteTranslationPane(_ item: LiteOCRItem, height: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 4) {
+                Text(t("翻译结果", "Translation"))
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                if let eng = item.translationEngineLabel {
+                    Text(eng)
                         .font(.caption2.weight(.semibold))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1.5)
-                        .background(.tint.opacity(0.16), in: Capsule())
-                    if item.isVerticalJapanese {
-                        Text(t("竖排", "Vert"))
-                            .font(.system(size: 9.5, weight: .bold))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1.5)
-                            .background(Color.orange.opacity(0.2), in: Capsule())
-                    }
-                    Spacer()
-                    Text("\(item.elapsedMs) ms")
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .background(Color.green.opacity(0.18), in: Capsule())
                 }
+                Spacer()
+                Text(item.targetLangBadge ?? settings.translationTargetLang.shortBadge)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
 
-                ScrollView {
-                    Text(item.sourceText)
+            ScrollView {
+                if item.isTranslating {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text(t("正在翻译…", "Translating…"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: max(60, height - 25), alignment: .center)
+                } else if let tr = item.translatedText, !tr.isEmpty {
+                    Text(tr)
                         .font(.callout)
                         .lineSpacing(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)
+                } else {
+                    Text(t("点击下方“立即翻译”", "Click \"Translate\" below"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, minHeight: max(60, height - 25), alignment: .center)
                 }
-                .frame(height: 155)
+            }
+            .macOSInnerTextScrollGutter()
+            .frame(height: height)
 
+            HStack(spacing: 6) {
                 LiteGlassPillButton(
-                    id: "lite-copy-orig",
-                    title: t("复制原文", "Copy Source"),
+                    id: "lite-copy-tr",
+                    title: t("复制译文", "Copy Trans"),
                     copiedTitle: t("✓ 已复制", "✓ Copied"),
-                    systemImage: "doc.on.clipboard",
+                    systemImage: "doc.on.clipboard.fill",
                     uiState: uiState,
                     compact: true
                 ) {
-                    coordinator.copyOriginal(id: item.id)
+                    coordinator.copyTranslation(id: item.id)
+                }
+                .disabled((item.translatedText ?? "").isEmpty)
+
+                LiteGlassPillButton(
+                    id: "lite-retranslate",
+                    title: item.translatedText == nil ? t("立即翻译", "Translate") : t("重翻", "Retry"),
+                    copiedTitle: nil,
+                    systemImage: "arrow.triangle.2.circlepath",
+                    uiState: uiState,
+                    compact: true
+                ) {
+                    coordinator.translateItem(id: item.id)
                 }
             }
-            .padding(11)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-
-            // Right: Live Translation
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 4) {
-                    Text(t("翻译结果", "Translation"))
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    if let eng = item.translationEngineLabel {
-                        Text(eng)
-                            .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 1.5)
-                            .background(Color.green.opacity(0.18), in: Capsule())
-                    }
-                    Spacer()
-                    Text(item.targetLangBadge ?? settings.translationTargetLang.shortBadge)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-
-                ScrollView {
-                    if item.isTranslating {
-                        HStack(spacing: 6) {
-                            ProgressView().controlSize(.small)
-                            Text(t("正在翻译…", "Translating…"))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 130, alignment: .center)
-                    } else if let tr = item.translatedText, !tr.isEmpty {
-                        Text(tr)
-                            .font(.callout)
-                            .lineSpacing(2)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .textSelection(.enabled)
-                    } else {
-                        Text(t("点击下方“立即翻译”", "Click \"Translate\" below"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, minHeight: 130, alignment: .center)
-                    }
-                }
-                .frame(height: 155)
-
-                HStack(spacing: 6) {
-                    LiteGlassPillButton(
-                        id: "lite-copy-tr",
-                        title: t("复制译文", "Copy Trans"),
-                        copiedTitle: t("✓ 已复制", "✓ Copied"),
-                        systemImage: "doc.on.clipboard.fill",
-                        uiState: uiState,
-                        compact: true
-                    ) {
-                        coordinator.copyTranslation(id: item.id)
-                    }
-                    .disabled((item.translatedText ?? "").isEmpty)
-
-                    LiteGlassPillButton(
-                        id: "lite-retranslate",
-                        title: item.translatedText == nil ? t("立即翻译", "Translate") : t("重翻", "Retry"),
-                        copiedTitle: nil,
-                        systemImage: "arrow.triangle.2.circlepath",
-                        uiState: uiState,
-                        compact: true
-                    ) {
-                        coordinator.translateItem(id: item.id)
-                    }
-                }
-            }
-            .padding(11)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private func singleResultCard(_ item: LiteOCRItem) -> some View {
@@ -344,6 +462,7 @@ struct LitePopoverView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
             }
+            .macOSInnerTextScrollGutter()
             .frame(height: 110)
 
             HStack(spacing: 6) {
@@ -380,21 +499,64 @@ struct LitePopoverView: View {
             Image(systemName: "camera.viewfinder")
                 .font(.title3)
                 .foregroundStyle(.secondary)
-            Text(t("按下 \(settings.hotKeyPreset.displayLabel) 截取屏幕文字并自动翻译", "Press \(settings.hotKeyPreset.displayLabel) to capture screen text & translate"))
+            Text(t("按下 \(settings.activeHotKeyLabel) 截取屏幕文字并自动翻译", "Press \(settings.activeHotKeyLabel) to capture screen text & translate"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 18)
+        .padding(.vertical, 16)
         .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
-    private var footerRow: some View {
+    @ViewBuilder
+    private var recentHistoryCard: some View {
+        let items = Array(coordinator.history.prefix(3))
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(t("最近识别记录", "Recent Captures"))
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button(t("清空", "Clear")) {
+                        coordinator.clearHistory()
+                    }
+                    .font(.caption2)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                }
+                ForEach(items) { item in
+                    HStack(spacing: 6) {
+                        Text(item.sourceText.replacingOccurrences(of: "\n", with: " "))
+                            .font(.caption)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        LiteGlassPillButton(
+                            id: "lite-hist-\(item.id.uuidString)",
+                            title: t("复制", "Copy"),
+                            copiedTitle: "✓",
+                            uiState: uiState,
+                            compact: true
+                        ) {
+                            coordinator.copyOriginal(id: item.id)
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                }
+            }
+            .padding(9)
+            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+    }
+
+    private func footerRow(isSlender: Bool) -> some View {
         HStack(spacing: 6) {
             LiteGlassPillButton(
                 id: "lite-open-settings",
-                title: t("设置", "Settings"),
+                title: isSlender ? "" : t("设置", "Settings"),
                 copiedTitle: nil,
                 systemImage: "gearshape",
                 uiState: uiState,
@@ -403,7 +565,7 @@ struct LitePopoverView: View {
             )
             LiteGlassPillButton(
                 id: "lite-open-perms",
-                title: t("权限与签名", "Permissions"),
+                title: isSlender ? "" : t("权限与签名", "Permissions"),
                 copiedTitle: nil,
                 systemImage: "lock.shield",
                 uiState: uiState,
@@ -413,38 +575,45 @@ struct LitePopoverView: View {
             Spacer()
             LiteGlassPillButton(
                 id: "lite-quit",
-                title: t("退出", "Quit"),
+                title: isSlender ? "" : t("退出", "Quit"),
                 copiedTitle: nil,
+                systemImage: "power",
                 uiState: uiState,
                 compact: true
             ) {
                 NSApp.terminate(nil)
             }
         }
+        .padding(.trailing, 8)
     }
 
     private var statusIcon: String {
+        if coordinator.latestItem?.isTranslating == true { return "sparkles" }
         switch coordinator.status {
-        case .idle: "checkmark.circle"
-        case .capturing: "crop"
-        case .analyzing: "sparkle.magnifyingglass"
-        case .completed: "checkmark.circle.fill"
-        case .emptyCapture: "text.viewfinder"
-        case .error: "exclamationmark.triangle.fill"
+        case .idle: return "checkmark.circle"
+        case .capturing: return "crop"
+        case .analyzing: return "sparkle.magnifyingglass"
+        case .completed: return "checkmark.circle.fill"
+        case .emptyCapture: return "text.viewfinder"
+        case .error: return "exclamationmark.triangle.fill"
         }
     }
 
     private var statusTint: Color {
+        if coordinator.latestItem?.isTranslating == true { return .accentColor }
         switch coordinator.status {
-        case .idle: .secondary
-        case .capturing, .analyzing: .accentColor
-        case .completed: .green
-        case .emptyCapture: .orange
-        case .error: .red
+        case .idle: return .secondary
+        case .capturing, .analyzing: return .accentColor
+        case .completed: return .green
+        case .emptyCapture: return .orange
+        case .error: return .red
         }
     }
 
     private var statusText: String {
+        if coordinator.latestItem?.isTranslating == true {
+            return t("正在翻译最新截图内容…", "Translating captured text…")
+        }
         switch coordinator.status {
         case .idle:
             return settings.copyTranslationToClipboard

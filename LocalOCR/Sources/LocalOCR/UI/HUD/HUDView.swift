@@ -3,6 +3,8 @@ import SwiftUI
 
 struct HUDView: View {
     let coordinator: OCRCoordinator
+    let overrideTitle: String?
+    let overridePreview: String?
     let onHoverChanged: (Bool) -> Void
     let onClose: () -> Void
 
@@ -132,14 +134,17 @@ struct HUDView: View {
     }
 
     private var titleText: String {
+        if let overrideTitle, !overrideTitle.isEmpty {
+            return overrideTitle
+        }
         switch coordinator.status {
         case .visionCopiedRefiningMLX:
             return t("已复制快速文本 · MLX 精识别中…", "Quick text copied · Refining via MLX…")
         case .completedVision:
-            return t("已复制纯文本 · Vision", "Copied text · Vision")
+            return t("已复制到剪贴板 · Vision", "Copied to clipboard · Vision")
         case .completedMLX(_, _, let isMD, let overwritten, _):
             if overwritten {
-                return isMD ? t("已更新 Markdown · MLX", "Clipboard updated: Markdown · MLX") : t("已更新纯文本 · MLX", "Clipboard updated: Text · MLX")
+                return isMD ? t("已更新剪贴板 Markdown · MLX", "Clipboard updated: Markdown · MLX") : t("已更新剪贴板纯文本 · MLX", "Clipboard updated: Text · MLX")
             }
             return isMD ? t("Markdown 已就绪 · MLX", "Markdown ready · MLX") : t("MLX 识别完成", "MLX OCR complete")
         case .fallbackVision:
@@ -154,17 +159,21 @@ struct HUDView: View {
     }
 
     private var timingBadge: String? {
+        if overrideTitle != nil { return nil }
         switch coordinator.status {
         case .completedVision(let ms, _, _):
-            "\(ms) ms"
+            return "\(ms) ms"
         case .completedMLX(let sec, _, _, _, _):
-            String(format: "%.2fs", sec)
+            return String(format: "%.2fs", sec)
         default:
-            nil
+            return nil
         }
     }
 
     private var subtitleText: String? {
+        if let overridePreview, !overridePreview.isEmpty {
+            return overridePreview
+        }
         switch coordinator.status {
         case .visionCopiedRefiningMLX(let preview, let reasons):
             let reason = reasons.first ?? t("复杂排版", "Complex layout")

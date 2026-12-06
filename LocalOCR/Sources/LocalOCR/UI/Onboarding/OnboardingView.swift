@@ -151,6 +151,7 @@ struct OnboardingView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 2)
                 }
+                .macOSInnerTextScrollGutter(leading: 0, trailing: 14)
 
                 Divider().opacity(0.35)
                 footerBar
@@ -463,6 +464,7 @@ struct OnboardingView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)
                 }
+                .macOSInnerTextScrollGutter()
                 .frame(height: 110)
                 .padding(10)
                 .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))

@@ -11,7 +11,13 @@ public final class HotKeyManager {
 
     public init() {}
 
-    public func register(preset: HotKeyPreset, onTrigger: @escaping @MainActor () -> Void) {
+    @discardableResult
+    public func register(preset: HotKeyPreset, onTrigger: @escaping @MainActor () -> Void) -> Bool {
+        register(binding: HotKeyBinding.from(preset: preset), onTrigger: onTrigger)
+    }
+
+    @discardableResult
+    public func register(binding: HotKeyBinding, onTrigger: @escaping @MainActor () -> Void) -> Bool {
         unregister()
         self.handler = onTrigger
 
@@ -50,14 +56,13 @@ public final class HotKeyManager {
             selfPtr,
             &eventHandlerRef
         )
-        guard installStatus == noErr else { return }
+        guard installStatus == noErr else { return false }
 
-        let (keyCode, modifiers) = Self.carbonKeyCombo(for: preset)
         let id = EventHotKeyID(signature: signature, id: hotKeyIDValue)
         var ref: EventHotKeyRef?
         let regStatus = RegisterEventHotKey(
-            keyCode,
-            modifiers,
+            binding.keyCode,
+            binding.carbonModifiers,
             id,
             GetApplicationEventTarget(),
             0,
@@ -65,7 +70,13 @@ public final class HotKeyManager {
         )
         if regStatus == noErr {
             hotKeyRef = ref
+            return true
         }
+        return false
+    }
+
+    public func pauseForRecording() {
+        unregister()
     }
 
     public func unregister() {
@@ -76,19 +87,6 @@ public final class HotKeyManager {
         if let eventHandlerRef {
             RemoveEventHandler(eventHandlerRef)
             self.eventHandlerRef = nil
-        }
-    }
-
-    private static func carbonKeyCombo(for preset: HotKeyPreset) -> (keyCode: UInt32, modifiers: UInt32) {
-        switch preset {
-        case .cmdShift2:
-            return (UInt32(kVK_ANSI_2), UInt32(cmdKey | shiftKey))
-        case .optShiftS:
-            return (UInt32(kVK_ANSI_S), UInt32(optionKey | shiftKey))
-        case .ctrlShiftO:
-            return (UInt32(kVK_ANSI_O), UInt32(controlKey | shiftKey))
-        case .cmdShiftX:
-            return (UInt32(kVK_ANSI_X), UInt32(cmdKey | shiftKey))
         }
     }
 }

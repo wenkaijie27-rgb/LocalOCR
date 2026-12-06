@@ -66,6 +66,8 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
             openBatchWindow: { [weak self] in self?.showBatchWindow() },
             openSubtitleWindow: { [weak self] in self?.showSubtitleWindow() },
             openSettings: { [weak self] in self?.showSettingsWindow() },
+            openPopoverCustomizer: { [weak self] in self?.showSettingsWindow(tab: .popover) },
+            openOnboarding: { [weak self] in self?.showOnboardingWindow() },
             onDroppedURLs: { [weak self] urls in self?.handleDroppedURLs(urls) }
         )
         self.hudController = hud
@@ -74,6 +76,9 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         coordinator.onStatusChanged = { [weak self] newStatus in
             self?.statusBarController?.update(for: newStatus)
             self?.hudController?.handleStatusChange(newStatus)
+        }
+        coordinator.onClipboardTranslationUpdated = { [weak self] _, translatedText in
+            self?.hudController?.showClipboardTranslationNotice(preview: translatedText)
         }
         batchManager.onProgressChanged = { [weak self] _ in
             guard let self else { return }
@@ -90,7 +95,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
             self?.hideMainWindowForCapture() ?? false
         }
 
-        hotKeyManager.register(preset: settings.hotKeyPreset) { [weak self] in
+        hotKeyManager.register(binding: settings.activeHotKey) { [weak self] in
             self?.coordinator.startScreenshotOCR(hideMainWindowIfNeeded: false)
         }
 
@@ -193,16 +198,23 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         showMainWindow()
     }
 
-    func showSettingsWindow() {
+    func showSettingsWindow(tab: SettingsTab? = nil) {
+        if let tab {
+            uiState.selectedSettingsTab = tab
+        }
+        if uiState.draftPopoverWidgets.isEmpty || tab == .popover {
+            uiState.draftPopoverWidgets = settings.popoverWidgets
+            uiState.popoverSaveNotice = nil
+        }
         refreshAllScannedState()
         if let existing = NSApp.windows.first(where: {
             $0.identifier?.rawValue.contains("settings") == true || $0.title.contains("设置") || $0.title.contains("Settings")
         }) {
             if existing.isMiniaturized { existing.deminiaturize(nil) }
             var frame = existing.frame
-            if frame.width < 780 || frame.height < 580 {
-                let targetW = max(frame.width, 860)
-                let targetH = max(frame.height, 640)
+            if frame.width < 820 || frame.height < 620 {
+                let targetW = max(frame.width, 900)
+                let targetH = max(frame.height, 680)
                 frame.origin.y -= (targetH - frame.height)
                 frame.size = NSSize(width: targetW, height: targetH)
                 existing.setFrame(frame, display: true)
@@ -248,7 +260,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         )
     }
 
-    private func showMainWindow() {
+    func showMainWindow() {
         if let existing = NSApp.windows.first(where: {
             $0.identifier?.rawValue.contains("main") == true || $0.title == "LocalOCR"
         }) {
@@ -271,12 +283,12 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    private func showBatchWindow() {
+    func showBatchWindow() {
         openBatchWindowAction?()
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    private func showSubtitleWindow() {
+    func showSubtitleWindow() {
         uiState.refreshWhisperModels(transcribeBasePath: settings.transcribeBasePath)
         openSubtitleWindowAction?()
         NSApp.activate(ignoringOtherApps: true)

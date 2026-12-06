@@ -19,6 +19,9 @@ let package = Package(
                 .swiftLanguageMode(.v6),
             ],
             linkerSettings: [
+                .linkedFramework("AppKit"),
+                .linkedFramework("SwiftUI"),
+                .linkedFramework("Carbon"),
                 .linkedFramework("Translation"),
                 .linkedFramework("NaturalLanguage"),
                 .linkedFramework("Security"),
