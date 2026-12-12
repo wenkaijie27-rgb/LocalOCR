@@ -7,8 +7,12 @@ struct LiteSettingsView: View {
     let hotKeyManager: HotKeyManager
     let coordinator: LiteOCRCoordinator
     let setupManager: EnvironmentSetupManager
+    let colorPickerService: ScreenColorPickerService
     @Bindable var uiState: LiteInteractionState
     let openOnboarding: () -> Void
+    let onStartColorPicker: () -> Void
+    let onStartScrollCapture: () -> Void
+    let onPopoverLayoutChanged: () -> Void
 
     private let translationService = TranslationService()
 
@@ -68,19 +72,20 @@ struct LiteSettingsView: View {
                                 lang: lang,
                                 recorderState: uiState.hotKeyRecorder,
                                 hotKeyManager: hotKeyManager,
+                                action: .screenshotOCR,
                                 onRestoreExisting: {
-                                    _ = hotKeyManager.register(binding: settings.activeHotKey) {
+                                    _ = hotKeyManager.register(action: .screenshotOCR, binding: settings.activeHotKey) {
                                         coordinator.startScreenshotOCR()
                                     }
                                 },
                                 onCommitBinding: { binding in
-                                    let ok = hotKeyManager.register(binding: binding) {
+                                    let ok = hotKeyManager.register(action: .screenshotOCR, binding: binding) {
                                         coordinator.startScreenshotOCR()
                                     }
                                     if ok {
                                         settings.customHotKey = binding
                                     } else {
-                                        _ = hotKeyManager.register(binding: settings.activeHotKey) {
+                                        _ = hotKeyManager.register(action: .screenshotOCR, binding: settings.activeHotKey) {
                                             coordinator.startScreenshotOCR()
                                         }
                                     }
@@ -99,7 +104,7 @@ struct LiteSettingsView: View {
                                     uiState.hotKeyRecorder.stopRecording()
                                     settings.customHotKey = nil
                                     settings.hotKeyPreset = preset
-                                    _ = hotKeyManager.register(binding: settings.activeHotKey) {
+                                    _ = hotKeyManager.register(action: .screenshotOCR, binding: settings.activeHotKey) {
                                         coordinator.startScreenshotOCR()
                                     }
                                 }
@@ -109,6 +114,78 @@ struct LiteSettingsView: View {
                                 .controlSize(.mini)
                             }
                             Spacer()
+                        }
+
+                        Divider().opacity(0.22)
+
+                        HStack(alignment: .top) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(t("屏幕取色器快捷键", "Color Picker Shortcut")).font(.callout)
+                                Text(t("系统像素放大镜取色并立即复制色号", "System loupe eyedropper with auto-copy"))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            HotKeyRecorderButton(
+                                currentLabel: settings.colorPickerHotKey.displayLabel,
+                                lang: lang,
+                                recorderState: uiState.colorHotKeyRecorder,
+                                hotKeyManager: hotKeyManager,
+                                action: .colorPicker,
+                                onRestoreExisting: {
+                                    _ = hotKeyManager.register(action: .colorPicker, binding: settings.colorPickerHotKey) {
+                                        onStartColorPicker()
+                                    }
+                                },
+                                onCommitBinding: { binding in
+                                    let ok = hotKeyManager.register(action: .colorPicker, binding: binding) {
+                                        onStartColorPicker()
+                                    }
+                                    if ok {
+                                        settings.colorPickerHotKey = binding
+                                    } else {
+                                        _ = hotKeyManager.register(action: .colorPicker, binding: settings.colorPickerHotKey) {
+                                            onStartColorPicker()
+                                        }
+                                    }
+                                    return ok
+                                }
+                            )
+                        }
+
+                        HStack(alignment: .top) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(t("滚动长截屏快捷键", "Scroll Capture Shortcut")).font(.callout)
+                                Text(t("滚动长图拼接、裁切、阴影与多格式导出", "Live stitch, drop shadow, crop & image/PDF export"))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            HotKeyRecorderButton(
+                                currentLabel: settings.scrollCaptureHotKey.displayLabel,
+                                lang: lang,
+                                recorderState: uiState.scrollHotKeyRecorder,
+                                hotKeyManager: hotKeyManager,
+                                action: .scrollCapture,
+                                onRestoreExisting: {
+                                    _ = hotKeyManager.register(action: .scrollCapture, binding: settings.scrollCaptureHotKey) {
+                                        onStartScrollCapture()
+                                    }
+                                },
+                                onCommitBinding: { binding in
+                                    let ok = hotKeyManager.register(action: .scrollCapture, binding: binding) {
+                                        onStartScrollCapture()
+                                    }
+                                    if ok {
+                                        settings.scrollCaptureHotKey = binding
+                                    } else {
+                                        _ = hotKeyManager.register(action: .scrollCapture, binding: settings.scrollCaptureHotKey) {
+                                            onStartScrollCapture()
+                                        }
+                                    }
+                                    return ok
+                                }
+                            )
                         }
 
                         Divider().opacity(0.22)
@@ -143,115 +220,220 @@ struct LiteSettingsView: View {
                     }
                 }
 
-                card(title: t("状态栏弹窗组件与尺寸自定义", "Menu Bar Popover Layout & Size")) {
-                    VStack(alignment: .leading, spacing: 9) {
-                        Text(t("勾选并调整菜单栏弹窗显示的模块顺序；也可直接拖拽弹窗边缘自由调节宽高。", "Toggle and reorder modules inside the menu bar popover, or drag any edge of the popover to resize."))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-
-                        VStack(spacing: 6) {
-                            ForEach(Array(uiState.draftLiteWidgets.enumerated()), id: \.element) { idx, widget in
-                                HStack(spacing: 8) {
-                                    Image(systemName: "line.3.horizontal")
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                    Image(systemName: widget.systemImage)
-                                        .foregroundStyle(.tint)
-                                        .frame(width: 18)
-                                    Text(widget.localizedTitle(lang))
-                                        .font(.caption.weight(.medium))
-                                    Spacer()
-                                    Button {
-                                        guard idx > 0 else { return }
-                                        uiState.draftLiteWidgets.swapAt(idx, idx - 1)
-                                    } label: {
-                                        Image(systemName: "chevron.up").font(.caption2)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .disabled(idx == 0)
-
-                                    Button {
-                                        guard idx + 1 < uiState.draftLiteWidgets.count else { return }
-                                        uiState.draftLiteWidgets.swapAt(idx, idx + 1)
-                                    } label: {
-                                        Image(systemName: "chevron.down").font(.caption2)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .disabled(idx + 1 >= uiState.draftLiteWidgets.count)
-
-                                    Button {
-                                        uiState.draftLiteWidgets.removeAll { $0 == widget }
-                                    } label: {
-                                        Image(systemName: "minus.circle.fill")
-                                            .font(.caption)
-                                            .foregroundStyle(.red.opacity(0.85))
-                                    }
-                                    .buttonStyle(.plain)
-                                    .disabled(uiState.draftLiteWidgets.count <= 1)
-                                }
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 6)
-                                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
-                                .onDrag {
-                                    uiState.draggingWidget = widget
-                                    return NSItemProvider(object: widget.rawValue as NSString)
-                                }
-                                .onDrop(of: [.plainText], delegate: LiteWidgetDropDelegate(target: widget, uiState: uiState))
-                            }
-                        }
-
-                        let missing = PopoverWidgetID.liteAvailableWidgets.filter { !uiState.draftLiteWidgets.contains($0) }
-                        if !missing.isEmpty {
-                            HStack(spacing: 6) {
-                                Text(t("可添加：", "Add:")).font(.caption2).foregroundStyle(.secondary)
-                                ForEach(missing) { item in
-                                    Button {
-                                        uiState.draftLiteWidgets.append(item)
-                                        uiState.popoverSaveNotice = nil
-                                    } label: {
-                                        Label(item.localizedTitle(lang), systemImage: "plus")
-                                            .font(.caption2)
-                                    }
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.mini)
+                card(title: t("屏幕取色器 & 滚动长截屏（无模型原生支持）", "Color Picker & Scrolling Screenshot (Zero-Model Native)")) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text(t("默认色号复制格式", "Default Color Format")).font(.callout)
+                            Spacer()
+                            Picker("", selection: $settings.colorCopyFormat) {
+                                ForEach(ColorCopyFormat.allCases) { fmt in
+                                    Text(fmt.localizedLabel(lang)).tag(fmt)
                                 }
                             }
+                            .labelsHidden()
+                            .frame(width: 190)
+
+                            Button(t("立即取色", "Pick Color")) {
+                                onStartColorPicker()
+                            }
+                            .controlSize(.small)
                         }
 
                         Divider().opacity(0.22)
 
+                        Toggle(t("长截屏默认添加 macOS 原生窗口阴影（按住 ⌥ 点完成可单次去除）", "Add macOS drop shadow to scroll captures (Hold ⌥ on Done to skip)"), isOn: $settings.scrollCaptureIncludeShadow)
+                            .font(.caption)
+
                         HStack(spacing: 8) {
-                            Button(t("重置默认大小", "Reset Size")) {
-                                settings.litePopoverCustomWidth = 0
-                                settings.litePopoverCustomHeight = 0
-                                uiState.popoverSaveNotice = t("弹窗尺寸已重置 ✓", "Size reset ✓")
+                            Text(t("保存目录", "Save Folder")).font(.callout)
+                            TextField(t("长图导出路径", "Scroll export folder"), text: $settings.scrollCaptureOutputDir)
+                                .textFieldStyle(.roundedBorder)
+                                .font(.system(size: 11, design: .monospaced))
+                            Button(t("浏览…", "Browse…")) {
+                                let panel = NSOpenPanel()
+                                panel.canChooseFiles = false
+                                panel.canChooseDirectories = true
+                                panel.canCreateDirectories = true
+                                if panel.runModal() == .OK, let url = panel.url {
+                                    settings.scrollCaptureOutputDir = url.path
+                                }
+                            }
+                            .controlSize(.small)
+                            Button(t("测试长截屏", "Scroll Capture")) {
+                                onStartScrollCapture()
+                            }
+                            .controlSize(.small)
+                        }
+                    }
+                }
+
+                card(title: t("所见即所得状态栏弹窗工作室（控制中心网格 · 拖拽磁吸与右下角自由拉伸）", "WYSIWYG Control Center Grid Studio (Drag, Magnetic Snap & Corner-Arc Resize)")) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 6) {
+                            Button(t("纤细 310×480", "Slender 310×480")) {
+                                settings.litePopoverCustomWidth = 310
+                                settings.litePopoverCustomHeight = 480
+                                uiState.popoverStudio.syncFromSettings(widgets: settings.litePopoverWidgets, spans: settings.resolvedWidgetSpansMap(isLite: true), width: 310, height: 480, force: true)
+                                onPopoverLayoutChanged()
                             }
                             .controlSize(.small)
 
-                            Button(t("极简模式", "Minimal")) {
-                                uiState.draftLiteWidgets = [.captureHero, .translationControls, .latestResult]
+                            Button(t("极简 380×420", "Minimal")) {
+                                withAnimation(.spring(response: 0.25, dampingFraction: 0.78)) {
+                                    let minWidgets: [PopoverWidgetID] = [.captureHero, .scrollCapture, .colorPicker, .translationControls, .latestResult]
+                                    settings.litePopoverWidgets = minWidgets
+                                    settings.litePopoverCustomWidth = 380
+                                    settings.litePopoverCustomHeight = 420
+                                    uiState.popoverStudio.syncFromSettings(widgets: minWidgets, spans: settings.resolvedWidgetSpansMap(isLite: true), width: 380, height: 420, force: true)
+                                }
+                                onPopoverLayoutChanged()
                             }
                             .controlSize(.small)
 
-                            Button(t("恢复默认", "Default")) {
-                                uiState.draftLiteWidgets = PopoverWidgetID.liteDefaultWidgets
+                            Button(t("恢复默认", "Reset Default")) {
+                                withAnimation(.spring(response: 0.25, dampingFraction: 0.78)) {
+                                    settings.litePopoverWidgets = PopoverWidgetID.liteDefaultWidgets
+                                    settings.litePopoverWidgetSizes = [:]
+                                    settings.litePopoverWidgetSpans = [:]
+                                    settings.litePopoverCustomWidth = 0
+                                    settings.litePopoverCustomHeight = 0
+                                    uiState.popoverStudio.syncFromSettings(widgets: PopoverWidgetID.liteDefaultWidgets, spans: settings.resolvedWidgetSpansMap(isLite: true), width: 0, height: 0, defaultWidth: 360, defaultHeight: 460, force: true)
+                                }
+                                onPopoverLayoutChanged()
                             }
                             .controlSize(.small)
 
                             Spacer()
+                        }
 
-                            if let msg = uiState.popoverSaveNotice {
-                                Text(msg).font(.caption2).foregroundStyle(.green)
+                        HStack(alignment: .top, spacing: 12) {
+                            GeometryReader { stageGeo in
+                                ScrollView(.vertical, showsIndicators: true) {
+                                    WYSIWYGResizablePopoverStage(
+                                        studioState: uiState.popoverStudio,
+                                        minWidth: 280,
+                                        maxWidth: 560,
+                                        minHeight: 270,
+                                        maxHeight: 500,
+                                        availableWidth: stageGeo.size.width,
+                                        lang: lang,
+                                        onCommitResize: { w, h in
+                                            settings.litePopoverCustomWidth = w
+                                            settings.litePopoverCustomHeight = h
+                                            onPopoverLayoutChanged()
+                                        }
+                                    ) {
+                                        LitePopoverView(
+                                            coordinator: coordinator,
+                                            colorPickerService: colorPickerService,
+                                            settings: settings,
+                                            uiState: uiState,
+                                            isEditMode: true,
+                                            studioState: uiState.popoverStudio,
+                                            closePopover: {},
+                                            openSettings: {},
+                                            openOnboarding: {},
+                                            onStartColorPicker: {},
+                                            onStartScrollCapture: {},
+                                            onLayoutModeChanged: {}
+                                        )
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .top)
+                                    .padding(12)
+                                }
+                                .macOSInnerTextScrollGutter()
+                                .clipped()
                             }
+                            .frame(maxWidth: .infinity, minHeight: 430)
+                            .background(Color.black.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-                            Button(t("确定应用", "Apply")) {
-                                let final = uiState.draftLiteWidgets.isEmpty ? [PopoverWidgetID.captureHero] : uiState.draftLiteWidgets
-                                settings.litePopoverWidgets = final
-                                uiState.draftLiteWidgets = final
-                                uiState.popoverSaveNotice = t("已应用 ✓", "Applied ✓")
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(t("组件库 (拖入左侧 · 角落拉伸)", "Widgets (Drag / Stretch)"))
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                ForEach(PopoverWidgetID.liteAvailableWidgets) { widget in
+                                    let added = settings.litePopoverWidgets.contains(widget)
+                                    let curSpan = settings.widgetSpan(for: widget, isLite: true)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        HStack(spacing: 6) {
+                                            Image(systemName: widget.systemImage)
+                                                .font(.caption)
+                                                .foregroundStyle(added ? Color.accentColor : Color.secondary)
+                                            Text(widget.localizedTitle(lang))
+                                                .font(.caption2.weight(.semibold))
+                                                .lineLimit(1)
+                                            Spacer()
+                                            if added {
+                                                Button {
+                                                    guard settings.litePopoverWidgets.count > 1 else { return }
+                                                    withAnimation(.spring(response: 0.24, dampingFraction: 0.80)) {
+                                                        settings.litePopoverWidgets.removeAll { $0 == widget }
+                                                        uiState.popoverStudio.liveWidgets = settings.litePopoverWidgets
+                                                    }
+                                                } label: {
+                                                    Image(systemName: "minus.circle.fill")
+                                                        .font(.caption)
+                                                        .foregroundStyle(.red.opacity(0.85))
+                                                }
+                                                .buttonStyle(.plain)
+                                                .disabled(settings.litePopoverWidgets.count <= 1)
+                                            } else {
+                                                Button {
+                                                    withAnimation(.spring(response: 0.24, dampingFraction: 0.80)) {
+                                                        settings.litePopoverWidgets.append(widget)
+                                                        uiState.popoverStudio.liveWidgets = settings.litePopoverWidgets
+                                                    }
+                                                } label: {
+                                                    Image(systemName: "plus.circle.fill")
+                                                        .font(.caption)
+                                                        .foregroundStyle(Color.accentColor)
+                                                }
+                                                .buttonStyle(.plain)
+                                            }
+                                        }
+                                        Text(added ? t("网格 \(curSpan.badgeText)", "Span \(curSpan.badgeText)") : t("默认 \(widget.defaultSpan.badgeText)", "Default \(widget.defaultSpan.badgeText)"))
+                                            .font(.system(size: 9))
+                                            .foregroundStyle(.tertiary)
+                                    }
+                                    .padding(7)
+                                    .background(Color.primary.opacity(added ? 0.05 : 0.025), in: RoundedRectangle(cornerRadius: 8))
+                                    .contentShape(RoundedRectangle(cornerRadius: 8))
+                                    .gesture(
+                                        DragGesture(minimumDistance: 6, coordinateSpace: .named(PopoverStudioCoordinateSpace.name))
+                                            .onChanged { val in
+                                                let studio = uiState.popoverStudio
+                                                if studio.activeDragWidget == nil {
+                                                    studio.beginDrag(
+                                                        widget: widget,
+                                                        origin: added ? .popover : .library,
+                                                        location: val.location,
+                                                        currentWidgets: settings.litePopoverWidgets
+                                                    )
+                                                } else {
+                                                    studio.updateDrag(location: val.location)
+                                                }
+                                            }
+                                            .onEnded { _ in
+                                                settings.litePopoverWidgets = uiState.popoverStudio.endDrag()
+                                            }
+                                    )
+                                }
                             }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.small)
+                            .frame(width: 215)
+                        }
+                        .coordinateSpace(name: PopoverStudioCoordinateSpace.name)
+                        .overlay(alignment: .topLeading) {
+                            PopoverStudioFloatingDragCard(studioState: uiState.popoverStudio, lang: lang)
+                        }
+                        .onAppear {
+                            uiState.popoverStudio.syncFromSettings(
+                                widgets: settings.litePopoverWidgets,
+                                spans: settings.resolvedWidgetSpansMap(isLite: true),
+                                width: settings.litePopoverCustomWidth,
+                                height: settings.litePopoverCustomHeight,
+                                defaultWidth: 360,
+                                defaultHeight: 460
+                            )
                         }
                     }
                 }
@@ -447,33 +629,6 @@ struct LiteSettingsView: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-}
-
-@MainActor
-private struct LiteWidgetDropDelegate: DropDelegate {
-    let target: PopoverWidgetID
-    let uiState: LiteInteractionState
-
-    func validateDrop(info: DropInfo) -> Bool {
-        uiState.draggingWidget != nil || info.hasItemsConforming(to: [.plainText])
-    }
-
-    func dropEntered(info: DropInfo) {
-        guard let dragged = uiState.draggingWidget, dragged != target else { return }
-        if let from = uiState.draftLiteWidgets.firstIndex(of: dragged),
-           let to = uiState.draftLiteWidgets.firstIndex(of: target) {
-            uiState.draftLiteWidgets.move(
-                fromOffsets: IndexSet(integer: from),
-                toOffset: to > from ? to + 1 : to
-            )
-            uiState.popoverSaveNotice = nil
-        }
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        uiState.draggingWidget = nil
-        return true
     }
 }
 

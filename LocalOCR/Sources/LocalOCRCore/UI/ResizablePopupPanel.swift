@@ -114,6 +114,8 @@ open class ResizablePopupPanel: NSPanel {
             ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
 
         var didResize = false
+        var latestFrame = startFrame
+        var lastApplyTime: CFAbsoluteTime = 0
         while true {
             guard let nextEvent = NSApp.nextEvent(
                 matching: [.leftMouseDragged, .leftMouseUp],
@@ -185,10 +187,18 @@ open class ResizablePopupPanel: NSPanel {
                 newFrame.origin.y = startFrame.maxY - newFrame.size.height
             }
 
-            setFrame(newFrame, display: true)
+            latestFrame = newFrame
             didResize = true
+            let now = CFAbsoluteTimeGetCurrent()
+            if (now - lastApplyTime) >= 0.008 {
+                lastApplyTime = now
+                setFrame(newFrame, display: false)
+            }
         }
 
+        if didResize {
+            setFrame(latestFrame, display: true)
+        }
         isActivelyResizing = false
         updateCursor(for: .none)
         if didResize {

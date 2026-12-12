@@ -9,10 +9,16 @@ private final class LitePopupPanel: ResizablePopupPanel {}
 @MainActor
 final class LiteStatusBarController: NSObject {
     private let coordinator: LiteOCRCoordinator
+    private let colorPickerService: ScreenColorPickerService
+    private let meetingRecorder: MeetingRecorderService
     private let settings: AppSettings
     private let uiState: LiteInteractionState
+    private let openMainWindow: () -> Void
+    private let openMeetingTab: () -> Void
     private let openSettings: () -> Void
     private let openOnboarding: () -> Void
+    private let onStartColorPicker: () -> Void
+    private let onStartScrollCapture: () -> Void
 
     private let statusItem: NSStatusItem
     private var popupPanel: LitePopupPanel?
@@ -28,16 +34,28 @@ final class LiteStatusBarController: NSObject {
 
     init(
         coordinator: LiteOCRCoordinator,
+        colorPickerService: ScreenColorPickerService,
+        meetingRecorder: MeetingRecorderService,
         settings: AppSettings,
         uiState: LiteInteractionState,
+        openMainWindow: @escaping () -> Void,
+        openMeetingTab: @escaping () -> Void,
         openSettings: @escaping () -> Void,
-        openOnboarding: @escaping () -> Void
+        openOnboarding: @escaping () -> Void,
+        onStartColorPicker: @escaping () -> Void,
+        onStartScrollCapture: @escaping () -> Void
     ) {
         self.coordinator = coordinator
+        self.colorPickerService = colorPickerService
+        self.meetingRecorder = meetingRecorder
         self.settings = settings
         self.uiState = uiState
+        self.openMainWindow = openMainWindow
+        self.openMeetingTab = openMeetingTab
         self.openSettings = openSettings
         self.openOnboarding = openOnboarding
+        self.onStartColorPicker = onStartColorPicker
+        self.onStartScrollCapture = onStartScrollCapture
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         super.init()
 
@@ -159,9 +177,19 @@ final class LiteStatusBarController: NSObject {
     private func makePopoverView() -> LitePopoverView {
         LitePopoverView(
             coordinator: coordinator,
+            colorPickerService: colorPickerService,
+            meetingRecorder: meetingRecorder,
             settings: settings,
             uiState: uiState,
             closePopover: { [weak self] in self?.hidePopup() },
+            openMainWindow: { [weak self] in
+                self?.hidePopup()
+                self?.openMainWindow()
+            },
+            openMeetingTab: { [weak self] in
+                self?.hidePopup()
+                self?.openMeetingTab()
+            },
             openSettings: { [weak self] in
                 self?.hidePopup()
                 self?.openSettings()
@@ -170,10 +198,28 @@ final class LiteStatusBarController: NSObject {
                 self?.hidePopup()
                 self?.openOnboarding()
             },
+            onStartColorPicker: { [weak self] in
+                self?.hidePopupImmediately()
+                self?.onStartColorPicker()
+            },
+            onStartScrollCapture: { [weak self] in
+                self?.hidePopupImmediately()
+                self?.onStartScrollCapture()
+            },
             onLayoutModeChanged: { [weak self] in
                 self?.resizeVisiblePopupIfNeeded()
             }
         )
+    }
+
+    func syncPopoverSizeFromSettings() {
+        guard isPopupVisible, let panel = popupPanel, !panel.isActivelyResizing else { return }
+        let size = resolvedPopupSize()
+        var frame = panel.frame
+        let dy = size.height - frame.height
+        frame.origin.y -= dy
+        frame.size = size
+        panel.setFrame(frame, display: true)
     }
 
     private func togglePopup() {
@@ -269,6 +315,16 @@ final class LiteStatusBarController: NSObject {
         }
     }
 
+    func hidePopupImmediately() {
+        guard isPopupVisible, let panel = popupPanel else { return }
+        isPopupVisible = false
+        lastHiddenAt = CFAbsoluteTimeGetCurrent()
+        uiState.hoveredID = nil
+        removeDismissMonitors()
+        panel.alphaValue = 0
+        panel.orderOut(nil)
+    }
+
     func hidePopup() {
         guard isPopupVisible, let panel = popupPanel else { return }
         isPopupVisible = false
@@ -293,9 +349,32 @@ final class LiteStatusBarController: NSObject {
         let lang = settings.appLanguage
         func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
         let menu = NSMenu()
+        let mainWin = NSMenuItem(title: t("打开工作台主窗", "Open Main Window"), action: #selector(triggerOpenMainWindow), keyEquivalent: "1")
+        mainWin.target = self
+        menu.addItem(mainWin)
+
+        menu.addItem(.separator())
+
         let capture = NSMenuItem(title: "\(t("截屏识别", "Capture OCR")) (\(settings.activeHotKeyLabel))", action: #selector(triggerCapture), keyEquivalent: "")
         capture.target = self
         menu.addItem(capture)
+
+        let scrollCapture = NSMenuItem(title: "\(t("滚动长截屏", "Scrolling Screenshot")) (\(settings.scrollCaptureHotKey.displayLabel))", action: #selector(triggerScrollCapture), keyEquivalent: "")
+        scrollCapture.target = self
+        menu.addItem(scrollCapture)
+
+        let colorPicker = NSMenuItem(title: "\(t("屏幕取色器", "Color Picker")) (\(settings.colorPickerHotKey.displayLabel))", action: #selector(triggerColorPicker), keyEquivalent: "")
+        colorPicker.target = self
+        menu.addItem(colorPicker)
+
+        let meetingTitle = meetingRecorder.state.isRecording
+            ? t("停止会议录制 (\(meetingRecorder.formattedElapsed))", "Stop Meeting Recording (\(meetingRecorder.formattedElapsed))")
+            : t("开始后台会议录制", "Start Stealth Meeting Recording")
+        let meetingItem = NSMenuItem(title: meetingTitle, action: #selector(triggerToggleMeetingRecording), keyEquivalent: "")
+        meetingItem.target = self
+        menu.addItem(meetingItem)
+
+        menu.addItem(.separator())
 
         if let latest = coordinator.latestItem {
             let copyOrig = NSMenuItem(title: t("复制最新原文", "Copy Latest Source"), action: #selector(triggerCopyLatestSource), keyEquivalent: "")
@@ -330,7 +409,11 @@ final class LiteStatusBarController: NSObject {
         statusItem.menu = nil
     }
 
+    @objc private func triggerOpenMainWindow() { openMainWindow() }
     @objc private func triggerCapture() { coordinator.startScreenshotOCR() }
+    @objc private func triggerScrollCapture() { onStartScrollCapture() }
+    @objc private func triggerColorPicker() { onStartColorPicker() }
+    @objc private func triggerToggleMeetingRecording() { meetingRecorder.toggleRecording(settings: settings) }
     @objc private func triggerCopyLatestSource() {
         if let id = coordinator.latestItem?.id { coordinator.copyOriginal(id: id) }
     }

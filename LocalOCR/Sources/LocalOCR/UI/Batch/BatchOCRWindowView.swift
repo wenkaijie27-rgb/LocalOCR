@@ -14,19 +14,35 @@ struct BatchOCRWindowView: View {
     private var isDropTargeted: Bool { uiState.batchDropTargeted }
 
     var body: some View {
-        GlassEffectContainer(spacing: 14) {
-            VStack(alignment: .leading, spacing: 13) {
-                headerRow
-                dropZone
-                engineModeSection
-                formatSelectionSection
-                translationOptionsSection
-                outputLocationSection
-                fileQueueSection
-                actionFooter
+        VStack(alignment: .leading, spacing: 0) {
+            headerRow
+                .padding(.horizontal, 20)
+                .padding(.top, 18)
+                .padding(.bottom, 12)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 13) {
+                    dropZone
+                    engineModeSection
+                    formatSelectionSection
+                    translationOptionsSection
+                    outputLocationSection
+                    fileQueueSection
+                }
             }
-            .padding(18)
+            .macOSScrollGutter(leading: 20, trailing: 22, top: 2, bottom: 14, indicatorTrailing: 4, indicatorVertical: 6)
+            .clipped()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            Divider()
+                .opacity(0.28)
+                .padding(.horizontal, 20)
+
+            actionFooter
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(nsColor: .windowBackgroundColor))
         .onDrop(of: [.fileURL], isTargeted: Binding(
             get: { uiState.batchDropTargeted },
@@ -60,25 +76,33 @@ struct BatchOCRWindowView: View {
     }
 
     private var dropZone: some View {
-        VStack(spacing: 6) {
-            Image(systemName: isDropTargeted ? "arrow.down.doc.fill" : "tray.and.arrow.down")
-                .font(.title2)
-                .foregroundStyle(isDropTargeted ? Color.accentColor : Color.secondary)
-            Text(isDropTargeted ? t("松开添加到批量队列", "Release to add to batch queue") : t("拖放 PDF、图片、.cbz 漫画包或文件夹到这里", "Drop PDFs, images, .cbz manga archives, or folders here"))
-                .font(.callout.weight(.medium))
-            Text(t("默认输出到原文件所在目录 · 原文件 OCR 自动生成 *_ocr.pdf 不覆盖原件", "Saves beside source files by default · Searchable PDF writes *_ocr.pdf non-destructively"))
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 14)
-        .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay {
-            if isDropTargeted {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(Color.accentColor, lineWidth: 2)
+        Button {
+            pickFilesAndFolders()
+        } label: {
+            VStack(spacing: 6) {
+                Image(systemName: isDropTargeted ? "arrow.down.doc.fill" : "tray.and.arrow.down")
+                    .font(.title2)
+                    .foregroundStyle(isDropTargeted ? Color.accentColor : Color.secondary)
+                Text(isDropTargeted ? t("松开添加到批量队列", "Release to add to batch queue") : t("点击选择或拖放 PDF、图片、.cbz 漫画包到这里", "Click or drop PDFs, images, .cbz manga archives, or folders here"))
+                    .font(.callout.weight(.medium))
+                Text(t("默认输出到原文件所在目录 · 原文件 OCR 自动生成 *_ocr.pdf 不覆盖原件", "Saves beside source files by default · Searchable PDF writes *_ocr.pdf non-destructively"))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(
+                        isDropTargeted ? Color.accentColor : Color.primary.opacity(0.10),
+                        lineWidth: isDropTargeted ? 2 : 1
+                    )
+            }
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .disabled(batchManager.jobState.isRunning)
     }
 
     private var engineModeSection: some View {
@@ -110,7 +134,7 @@ struct BatchOCRWindowView: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
 
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8)], alignment: .leading, spacing: 8) {
+            WrappingFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
                 ForEach(BatchExportFormat.allCases) { fmt in
                     let isSelected = settings.batchFormats.contains(fmt)
                     Button {
@@ -122,9 +146,8 @@ struct BatchOCRWindowView: View {
                             Text(fmt.localizedDisplayName(lang))
                                 .font(.caption)
                                 .lineLimit(1)
-                            Spacer(minLength: 0)
                         }
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, 11)
                         .padding(.vertical, 6)
                         .background(
                             isSelected ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.05),
@@ -144,9 +167,10 @@ struct BatchOCRWindowView: View {
 
     private var translationOptionsSection: some View {
         HStack(spacing: 8) {
-            Toggle(t("同时输出翻译版 Markdown", "Also Export Translated Markdown"), isOn: $settings.batchTranslateEnabled)
+            Toggle(t("同时输出译文 MD", "Export Translated MD"), isOn: $settings.batchTranslateEnabled)
                 .toggleStyle(.checkbox)
                 .font(.caption)
+                .fixedSize(horizontal: true, vertical: false)
                 .disabled(batchManager.jobState.isRunning)
 
             Spacer()
@@ -193,7 +217,11 @@ struct BatchOCRWindowView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+        }
     }
 
     private var outputLocationSection: some View {
@@ -234,7 +262,11 @@ struct BatchOCRWindowView: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
-                .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+                }
             }
         }
     }
@@ -259,22 +291,19 @@ struct BatchOCRWindowView: View {
                 }
             }
 
-            ScrollView {
-                if batchManager.items.isEmpty {
-                    Text(t("队列为空，请拖入文件或点击右上角“添加文件/文件夹”", "Queue empty — drop files or click Add Files/Folders above"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, minHeight: 100)
-                } else {
-                    VStack(spacing: 8) {
-                        ForEach(batchManager.items) { item in
-                            queueRow(item)
-                        }
+            if batchManager.items.isEmpty {
+                Text(t("队列为空，请点击上方拖拽区或右上角“添加文件/文件夹”", "Queue empty — click drop zone above or Add Files/Folders"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 110)
+                    .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            } else {
+                LazyVStack(spacing: 8) {
+                    ForEach(batchManager.items) { item in
+                        queueRow(item)
                     }
                 }
             }
-            .macOSInnerTextScrollGutter(trailing: 14)
-            .frame(minHeight: 110, maxHeight: 210)
         }
     }
 
@@ -303,7 +332,11 @@ struct BatchOCRWindowView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+        }
     }
 
     @ViewBuilder

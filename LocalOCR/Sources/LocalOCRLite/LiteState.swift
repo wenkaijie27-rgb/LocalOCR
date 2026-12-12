@@ -87,11 +87,41 @@ public struct LiteOCRItem: Identifiable, Equatable, Sendable {
     }
 }
 
+public enum LiteMainWindowTab: String, CaseIterable, Identifiable, Sendable {
+    case capture
+    case meeting
+
+    public var id: String { rawValue }
+
+    public func localizedTitle(_ lang: AppLanguage) -> String {
+        switch self {
+        case .capture: L10n.t("截屏与工具", "Capture & Tools", lang)
+        case .meeting: L10n.t("会议录制", "Meeting Rec", lang)
+        }
+    }
+
+    public func localizedSubtitle(_ lang: AppLanguage) -> String {
+        switch self {
+        case .capture: L10n.t("Vision 截屏识别、即时翻译、长截屏与像素取色", "Vision OCR, live translate, scroll stitch & color loupe", lang)
+        case .meeting: L10n.t("底层直录系统声音与麦克风（零注入）", "Stealth ScreenCaptureKit system + mic capture", lang)
+        }
+    }
+
+    public var systemImage: String {
+        switch self {
+        case .capture: "viewfinder"
+        case .meeting: "waveform.badge.mic"
+        }
+    }
+}
+
 @MainActor
 @Observable
 public final class LiteInteractionState {
     var hoveredID: String?
     var copiedID: String?
+    var mainDropTargeted: Bool = false
+    var selectedMainTab: LiteMainWindowTab = .capture
     var onboardingStepRaw: Int = 0
     var byokAPIKeyDraft: String = ""
     var byokKeySavedHint: String?
@@ -100,8 +130,10 @@ public final class LiteInteractionState {
     let hardwareProfile: HardwareProfile = HardwareProfile.detect()
     let parallaxStore = ParallaxHoverStore()
     let hotKeyRecorder = HotKeyRecorderState()
+    let colorHotKeyRecorder = HotKeyRecorderState()
+    let scrollHotKeyRecorder = HotKeyRecorderState()
+    let popoverStudio = PopoverStudioState()
     var draftLiteWidgets: [PopoverWidgetID] = []
-    var draggingWidget: PopoverWidgetID? = nil
     var popoverSaveNotice: String? = nil
     var translationTestInput: String = "君の名は。Quick Vision OCR & Live Translation test."
     var translationTestOutput: String = ""
@@ -196,6 +228,56 @@ public final class LiteOCRCoordinator {
                 self.setStatus(.analyzing)
                 let res = try await self.visionEngine.recognize(
                     imageURL: captured.fileURL,
+                    cpuOnly: self.settings.computeDeviceMode == .cpuOnly
+                )
+                guard !Task.isCancelled else { return }
+
+                let cleaned = res.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !cleaned.isEmpty else {
+                    self.setStatus(.emptyCapture)
+                    self.scheduleIdleReset(after: .seconds(1.8))
+                    return
+                }
+
+                self.clipboard.write(cleaned)
+                SoundFeedbackService.shared.play(.ocrComplete, enabled: self.settings.playSound)
+
+                let item = LiteOCRItem(
+                    sourceText: cleaned,
+                    elapsedMs: res.elapsedMs,
+                    isVerticalJapanese: res.isVerticalJapanese
+                )
+                self.history.insert(item, at: 0)
+                if self.history.count > 10 {
+                    self.history.removeLast()
+                }
+
+                let chars = cleaned.unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) }.count
+                self.setStatus(.completed(elapsedMs: res.elapsedMs, charCount: chars, isVerticalJP: res.isVerticalJapanese))
+
+                if self.settings.autoTranslateScreenshot {
+                    self.translateItem(id: item.id, overwriteClipboardIfConfigured: true)
+                }
+                self.scheduleIdleReset(after: .seconds(2.4))
+            } catch is CancellationError {
+                self.setStatus(.idle)
+            } catch {
+                self.setStatus(.error(error.localizedDescription))
+                self.scheduleIdleReset(after: .seconds(3.0))
+            }
+        }
+    }
+
+    public func recognizeImageFile(_ url: URL) {
+        activeTask?.cancel()
+        idleResetTask?.cancel()
+
+        activeTask = Task { [weak self] in
+            guard let self else { return }
+            self.setStatus(.analyzing)
+            do {
+                let res = try await self.visionEngine.recognize(
+                    imageURL: url,
                     cpuOnly: self.settings.computeDeviceMode == .cpuOnly
                 )
                 guard !Task.isCancelled else { return }

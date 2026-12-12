@@ -1,7 +1,74 @@
+import CoreGraphics
 import Foundation
+
+public enum PopoverWidgetSize: String, CaseIterable, Codable, Identifiable, Hashable, Sendable {
+    case compact
+    case medium
+    case large
+
+    public var id: String { rawValue }
+
+    public func localizedShortLabel(_ lang: AppLanguage) -> String {
+        switch self {
+        case .compact: L10n.t("小", "S", lang)
+        case .medium: L10n.t("中", "M", lang)
+        case .large: L10n.t("大", "L", lang)
+        }
+    }
+
+    public func localizedLabel(_ lang: AppLanguage) -> String {
+        switch self {
+        case .compact: L10n.t("小组件 (紧凑)", "Small (Compact)", lang)
+        case .medium: L10n.t("中组件 (标准)", "Medium (Standard)", lang)
+        case .large: L10n.t("大组件 (展开)", "Large (Expanded)", lang)
+        }
+    }
+
+    public func nextSize(within supported: [PopoverWidgetSize]) -> PopoverWidgetSize {
+        let choices = supported.isEmpty ? [.medium] : supported
+        guard let idx = choices.firstIndex(of: self) else { return choices[0] }
+        return choices[(idx + 1) % choices.count]
+    }
+}
+
+/// 2D Control Center tile grid span (`cols` wide × `rows` tall).
+public struct PopoverWidgetSpan: Codable, Equatable, Hashable, Sendable {
+    public var cols: Int
+    public var rows: Int
+
+    public init(cols: Int, rows: Int) {
+        self.cols = min(6, max(1, cols))
+        self.rows = min(5, max(1, rows))
+    }
+
+    public static func gridColumns(forContentWidth width: CGFloat) -> Int {
+        if width < 325 { return 3 }
+        if width < 460 { return 4 }
+        if width < 550 { return 5 }
+        return 6
+    }
+
+    public func clamped(
+        minSpan: PopoverWidgetSpan,
+        maxSpan: PopoverWidgetSpan,
+        maxColumns: Int = 6
+    ) -> PopoverWidgetSpan {
+        let effMaxCols = max(minSpan.cols, min(maxColumns, maxSpan.cols))
+        let c = min(effMaxCols, max(minSpan.cols, cols))
+        let r = min(maxSpan.rows, max(minSpan.rows, rows))
+        return PopoverWidgetSpan(cols: c, rows: r)
+    }
+
+    public var badgeText: String {
+        "\(cols)×\(rows)"
+    }
+}
 
 public enum PopoverWidgetID: String, CaseIterable, Codable, Identifiable, Hashable, Sendable {
     case captureHero
+    case scrollCapture
+    case colorPicker
+    case meetingRecorder
     case batchEntry
     case subtitleEntry
     case translationControls
@@ -16,6 +83,9 @@ public enum PopoverWidgetID: String, CaseIterable, Codable, Identifiable, Hashab
     public var systemImage: String {
         switch self {
         case .captureHero: "text.viewfinder"
+        case .scrollCapture: "rectangle.expand.vertical"
+        case .colorPicker: "eyedropper.halffull"
+        case .meetingRecorder: "waveform.badge.mic"
         case .batchEntry: "doc.badge.plus"
         case .subtitleEntry: "captions.bubble.fill"
         case .translationControls: "character.bubble"
@@ -29,10 +99,92 @@ public enum PopoverWidgetID: String, CaseIterable, Codable, Identifiable, Hashab
 
     public var isLiteSupported: Bool {
         switch self {
-        case .captureHero, .translationControls, .statusBanner, .latestResult, .recentHistory:
+        case .captureHero, .scrollCapture, .colorPicker, .meetingRecorder, .translationControls, .statusBanner, .latestResult, .recentHistory:
             return true
         case .batchEntry, .subtitleEntry, .dropZone, .mlxStatusBar:
             return false
+        }
+    }
+
+    public var supportedSizes: [PopoverWidgetSize] {
+        switch self {
+        case .captureHero, .scrollCapture, .colorPicker, .meetingRecorder:
+            return [.compact, .medium, .large]
+        case .batchEntry, .subtitleEntry:
+            return [.compact, .medium]
+        case .translationControls, .latestResult, .recentHistory, .dropZone:
+            return [.medium, .large]
+        case .statusBanner, .mlxStatusBar:
+            return [.compact, .medium]
+        }
+    }
+
+    public var defaultSize: PopoverWidgetSize {
+        switch self {
+        case .scrollCapture, .colorPicker, .meetingRecorder:
+            return .compact
+        case .captureHero, .batchEntry, .subtitleEntry, .translationControls, .statusBanner, .latestResult, .dropZone, .recentHistory, .mlxStatusBar:
+            return .medium
+        }
+    }
+
+    public var isActionTile: Bool {
+        switch self {
+        case .captureHero, .scrollCapture, .colorPicker, .meetingRecorder, .batchEntry, .subtitleEntry:
+            return true
+        case .translationControls, .statusBanner, .latestResult, .dropZone, .recentHistory, .mlxStatusBar:
+            return false
+        }
+    }
+
+    public var snapsToFullWidthAtMaxCols: Bool {
+        !isActionTile
+    }
+
+    public var minSpan: PopoverWidgetSpan {
+        switch self {
+        case .captureHero, .scrollCapture, .colorPicker, .meetingRecorder, .batchEntry, .subtitleEntry:
+            return PopoverWidgetSpan(cols: 1, rows: 1)
+        case .mlxStatusBar:
+            return PopoverWidgetSpan(cols: 2, rows: 1)
+        case .translationControls, .statusBanner:
+            return PopoverWidgetSpan(cols: 3, rows: 1)
+        case .latestResult, .dropZone, .recentHistory:
+            return PopoverWidgetSpan(cols: 3, rows: 2)
+        }
+    }
+
+    public var maxSpan: PopoverWidgetSpan {
+        switch self {
+        case .captureHero, .scrollCapture, .colorPicker, .meetingRecorder, .batchEntry, .subtitleEntry:
+            return PopoverWidgetSpan(cols: 3, rows: 2)
+        case .translationControls:
+            return PopoverWidgetSpan(cols: 6, rows: 2)
+        case .statusBanner, .mlxStatusBar:
+            return PopoverWidgetSpan(cols: 6, rows: 1)
+        case .dropZone:
+            return PopoverWidgetSpan(cols: 6, rows: 3)
+        case .recentHistory:
+            return PopoverWidgetSpan(cols: 6, rows: 4)
+        case .latestResult:
+            return PopoverWidgetSpan(cols: 6, rows: 5)
+        }
+    }
+
+    public var defaultSpan: PopoverWidgetSpan {
+        switch self {
+        case .captureHero:
+            return PopoverWidgetSpan(cols: 2, rows: 1)
+        case .scrollCapture, .colorPicker, .meetingRecorder:
+            return PopoverWidgetSpan(cols: 1, rows: 1)
+        case .batchEntry, .subtitleEntry:
+            return PopoverWidgetSpan(cols: 2, rows: 1)
+        case .translationControls, .statusBanner, .mlxStatusBar:
+            return PopoverWidgetSpan(cols: 6, rows: 1)
+        case .dropZone, .recentHistory:
+            return PopoverWidgetSpan(cols: 6, rows: 2)
+        case .latestResult:
+            return PopoverWidgetSpan(cols: 6, rows: 3)
         }
     }
 
@@ -41,34 +193,57 @@ public enum PopoverWidgetID: String, CaseIterable, Codable, Identifiable, Hashab
     }
 
     public static var liteDefaultWidgets: [PopoverWidgetID] {
-        [.captureHero, .translationControls, .statusBanner, .latestResult, .recentHistory]
+        [.captureHero, .scrollCapture, .colorPicker, .translationControls, .statusBanner, .latestResult, .recentHistory]
+    }
+
+    public func compactTileTitle(_ lang: AppLanguage) -> String {
+        switch self {
+        case .captureHero: L10n.t("截屏", "OCR", lang)
+        case .scrollCapture: L10n.t("长截屏", "Scroll", lang)
+        case .colorPicker: L10n.t("取色", "Color", lang)
+        case .meetingRecorder: L10n.t("会议", "Meet", lang)
+        case .batchEntry: L10n.t("批量", "Batch", lang)
+        case .subtitleEntry: L10n.t("字幕", "Sub", lang)
+        case .translationControls: L10n.t("翻译", "Translate", lang)
+        case .statusBanner: L10n.t("状态", "Status", lang)
+        case .latestResult: L10n.t("结果", "Result", lang)
+        case .dropZone: L10n.t("拖放", "Drop", lang)
+        case .recentHistory: L10n.t("历史", "History", lang)
+        case .mlxStatusBar: "MLX"
+        }
     }
 
     public func localizedTitle(_ lang: AppLanguage) -> String {
         switch self {
-        case .captureHero: L10n.t("截屏识别按钮", "Screenshot OCR Button", lang)
-        case .batchEntry: L10n.t("批量 OCR / 漫画翻译入口", "Batch OCR & Manga PDF", lang)
-        case .subtitleEntry: L10n.t("视频生成字幕入口", "Video Subtitles Entry", lang)
-        case .translationControls: L10n.t("快捷翻译控制栏", "Translation Control Bar", lang)
+        case .captureHero: L10n.t("截屏识别", "Screenshot OCR", lang)
+        case .scrollCapture: L10n.t("长截屏拼接", "Scroll Capture", lang)
+        case .colorPicker: L10n.t("屏幕取色器", "Color Picker", lang)
+        case .meetingRecorder: L10n.t("会议录音/录屏", "Meeting Recorder", lang)
+        case .batchEntry: L10n.t("批量 OCR / 漫画翻译", "Batch OCR & Manga PDF", lang)
+        case .subtitleEntry: L10n.t("视频生成字幕", "Video Subtitles", lang)
+        case .translationControls: L10n.t("快捷翻译控制栏", "Translation Controls", lang)
         case .statusBanner: L10n.t("实时状态栏", "Live Status Banner", lang)
-        case .latestResult: L10n.t("双栏原文与译文卡片", "OCR & Translation Result", lang)
+        case .latestResult: L10n.t("双栏原文与译文卡片", "OCR & Translation Card", lang)
         case .dropZone: L10n.t("文件拖放区", "Drag & Drop Zone", lang)
-        case .recentHistory: L10n.t("最近识别记录 (3 条)", "Recent Captures (Last 3)", lang)
-        case .mlxStatusBar: L10n.t("MLX 显存与硬件状态条", "MLX Memory Status Bar", lang)
+        case .recentHistory: L10n.t("最近识别记录", "Recent Captures", lang)
+        case .mlxStatusBar: L10n.t("MLX 显存状态条", "MLX Memory Bar", lang)
         }
     }
 
     public func localizedSubtitle(_ lang: AppLanguage) -> String {
         switch self {
-        case .captureHero: L10n.t("带 Apple TV 视差交互与当前快捷键徽章", "Interactive parallax button with active shortcut badge", lang)
+        case .captureHero: L10n.t("支持 1×1 方块按钮到宽幅视差卡片自由拉伸", "Stretch freely from 1×1 icon button to parallax hero", lang)
+        case .scrollCapture: L10n.t("滚动长截图拼接、裁剪、导出及 Markdown 实时识别", "Scroll stitch, crop, multi-format export & live OCR", lang)
+        case .colorPicker: L10n.t("系统放大镜精准取色、自动复制与近期色板历史", "Native loupe eyedropper with auto-copy & swatches", lang)
+        case .meetingRecorder: L10n.t("系统底层隐蔽录制会议声音与画面，不注入会议软件", "Stealth ScreenCaptureKit system + mic meeting capture", lang)
         case .batchEntry: L10n.t("快速选取 PDF / 漫画 CBZ / 文件夹", "Pick PDFs, manga CBZs, or folders", lang)
         case .subtitleEntry: L10n.t("一键导入音视频或 .srt / .ass 字幕", "Open video/audio or .srt/.ass files", lang)
         case .translationControls: L10n.t("开关翻译、切换语言与剪贴板写译文", "Toggle auto-translate, target language & clipboard mode", lang)
-        case .statusBanner: L10n.t("显示当前引擎进度与耗时的状态条", "Shows active engine state and timing", lang)
-        case .latestResult: L10n.t("展示识别原文、对照译文与一键复制按钮", "Displays recognized text, translation & copy actions", lang)
+        case .statusBanner: L10n.t("显示当前引擎进度与耗时状态条", "Shows active engine state and timing", lang)
+        case .latestResult: L10n.t("展示识别原文、对照译文与一键复制", "Displays recognized text, translation & copy actions", lang)
         case .dropZone: L10n.t("直接把文档/视频拖入弹窗触发处理", "Drop PDFs, images, or videos right onto popover", lang)
-        case .recentHistory: L10n.t("快速回溯并一键复制最近几条截图结果", "Quickly revisit and copy recent screenshot results", lang)
-        case .mlxStatusBar: L10n.t("显示 MLX 热驻/休眠状态与一键释放内存", "Live MLX warm/sleep state and quick unload button", lang)
+        case .recentHistory: L10n.t("快速回溯并复制最近识别历史", "Quickly revisit and copy recent results", lang)
+        case .mlxStatusBar: L10n.t("显示 MLX 热驻/休眠状态与一键释放内存", "Live MLX warm/sleep state and quick unload", lang)
         }
     }
 }
@@ -84,11 +259,11 @@ public enum PopoverLayoutPreset: String, CaseIterable, Identifiable, Sendable {
     public var widgets: [PopoverWidgetID] {
         switch self {
         case .fullStudio:
-            [.captureHero, .batchEntry, .subtitleEntry, .translationControls, .statusBanner, .latestResult, .dropZone]
+            [.captureHero, .scrollCapture, .colorPicker, .batchEntry, .subtitleEntry, .translationControls, .statusBanner, .latestResult, .dropZone]
         case .minimalOCRTranslate:
-            [.captureHero, .translationControls, .latestResult]
+            [.captureHero, .scrollCapture, .colorPicker, .translationControls, .latestResult]
         case .pureScreenshotOCR:
-            [.captureHero, .statusBanner, .latestResult, .recentHistory]
+            [.captureHero, .scrollCapture, .colorPicker, .statusBanner, .latestResult, .recentHistory]
         case .batchAndSubtitle:
             [.batchEntry, .subtitleEntry, .statusBanner, .dropZone, .mlxStatusBar]
         }
@@ -97,8 +272,8 @@ public enum PopoverLayoutPreset: String, CaseIterable, Identifiable, Sendable {
     public func localizedTitle(_ lang: AppLanguage) -> String {
         switch self {
         case .fullStudio: L10n.t("全能工作台 (默认)", "Full Studio (Default)", lang)
-        case .minimalOCRTranslate: L10n.t("极简截屏 + 翻译", "Minimal OCR + Translate", lang)
-        case .pureScreenshotOCR: L10n.t("纯净截屏识字", "Pure Screenshot OCR", lang)
+        case .minimalOCRTranslate: L10n.t("极简截屏 + 实用工具", "Minimal OCR + Tools", lang)
+        case .pureScreenshotOCR: L10n.t("纯净截屏 / 长图 / 取色", "Capture, Scroll & Color", lang)
         case .batchAndSubtitle: L10n.t("批量文档 & 视频字幕", "Batch & Subtitles", lang)
         }
     }

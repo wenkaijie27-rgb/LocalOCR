@@ -31,17 +31,33 @@ struct SubtitleWindowView: View {
     }
 
     var body: some View {
-        GlassEffectContainer(spacing: 14) {
-            VStack(alignment: .leading, spacing: 13) {
-                headerRow
-                dropZone
-                optionsGrid
-                outputLocationSection
-                queueSection
-                actionFooter
+        VStack(alignment: .leading, spacing: 0) {
+            headerRow
+                .padding(.horizontal, 20)
+                .padding(.top, 18)
+                .padding(.bottom, 12)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 13) {
+                    dropZone
+                    optionsGrid
+                    outputLocationSection
+                    queueSection
+                }
             }
-            .padding(18)
+            .macOSScrollGutter(leading: 20, trailing: 22, top: 2, bottom: 14, indicatorTrailing: 4, indicatorVertical: 6)
+            .clipped()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            Divider()
+                .opacity(0.28)
+                .padding(.horizontal, 20)
+
+            actionFooter
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(nsColor: .windowBackgroundColor))
         .onDrop(of: [.fileURL], isTargeted: Binding(
             get: { uiState.subtitleDropTargeted },
@@ -74,25 +90,33 @@ struct SubtitleWindowView: View {
     }
 
     private var dropZone: some View {
-        VStack(spacing: 6) {
-            Image(systemName: isDropTargeted ? "arrow.down.circle.fill" : "captions.bubble")
-                .font(.title2)
-                .foregroundStyle(isDropTargeted ? Color.accentColor : Color.secondary)
-            Text(isDropTargeted ? t("松开立即加入队列", "Release to queue media") : t("拖放 MP4 / MOV / MKV / MP3 或 .srt / .ass / .vtt 字幕到此处", "Drop MP4 / MOV / MKV / MP3 or .srt / .ass / .vtt subtitles here"))
-                .font(.callout.weight(.medium))
-            Text(t("支持音视频转录或已有字幕直接翻译 · 开启双语默认原文在上、译文在下", "Supports media transcription and subtitle file translation · Bilingual puts Original above Translation"))
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 14)
-        .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay {
-            if isDropTargeted {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(Color.accentColor, lineWidth: 2)
+        Button {
+            pickMediaFiles()
+        } label: {
+            VStack(spacing: 6) {
+                Image(systemName: isDropTargeted ? "arrow.down.circle.fill" : "captions.bubble")
+                    .font(.title2)
+                    .foregroundStyle(isDropTargeted ? Color.accentColor : Color.secondary)
+                Text(isDropTargeted ? t("松开立即加入队列", "Release to queue media") : t("点击选择或拖放 MP4 / MOV / MKV / MP3 或 .srt / .ass 字幕到此处", "Click or drop MP4 / MOV / MKV / MP3 or .srt / .ass subtitles here"))
+                    .font(.callout.weight(.medium))
+                Text(t("支持音视频转录或已有字幕直接翻译 · 开启双语默认原文在上、译文在下", "Supports media transcription and subtitle file translation · Bilingual puts Original above Translation"))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(
+                        isDropTargeted ? Color.accentColor : Color.primary.opacity(0.10),
+                        lineWidth: isDropTargeted ? 2 : 1
+                    )
+            }
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .disabled(subtitleManager.jobState.isRunning)
     }
 
     private var optionsGrid: some View {
@@ -108,7 +132,7 @@ struct SubtitleWindowView: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(width: 140)
+                    .frame(width: 116)
                     .disabled(subtitleManager.jobState.isRunning)
                 }
 
@@ -122,6 +146,8 @@ struct SubtitleWindowView: View {
                         }
                     }
                     .labelsHidden()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .layoutPriority(1)
                     .disabled(subtitleManager.jobState.isRunning)
                 }
             }
@@ -130,30 +156,33 @@ struct SubtitleWindowView: View {
                 Text(t("导出格式", "Formats"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
-                ForEach(SubtitleExportFormat.allCases) { fmt in
-                    let isSelected = settings.subtitleFormats.contains(fmt)
-                    Button {
-                        subtitleManager.toggleFormat(fmt)
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
-                            Text(fmt.localizedDisplayName(lang))
-                                .font(.caption)
+                WrappingFlowLayout(horizontalSpacing: 8, verticalSpacing: 6) {
+                    ForEach(SubtitleExportFormat.allCases) { fmt in
+                        let isSelected = settings.subtitleFormats.contains(fmt)
+                        Button {
+                            subtitleManager.toggleFormat(fmt)
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                                Text(fmt.localizedDisplayName(lang))
+                                    .font(.caption)
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(
+                                isSelected ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.05),
+                                in: Capsule()
+                            )
+                            .overlay {
+                                Capsule()
+                                    .strokeBorder(isSelected ? Color.accentColor.opacity(0.45) : Color.primary.opacity(0.08), lineWidth: 1)
+                            }
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(
-                            isSelected ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.05),
-                            in: Capsule()
-                        )
-                        .overlay {
-                            Capsule()
-                                .strokeBorder(isSelected ? Color.accentColor.opacity(0.45) : Color.primary.opacity(0.08), lineWidth: 1)
-                        }
+                        .buttonStyle(.plain)
+                        .disabled(subtitleManager.jobState.isRunning)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(subtitleManager.jobState.isRunning)
                 }
             }
 
@@ -246,7 +275,11 @@ struct SubtitleWindowView: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
-                .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+                }
             }
         }
     }
@@ -271,22 +304,19 @@ struct SubtitleWindowView: View {
                 }
             }
 
-            ScrollView {
-                if subtitleManager.items.isEmpty {
-                    Text(t("队列为空，可直接拖入视频或点击右上角“添加视频/文件夹”", "Queue empty — drop media files or click Add Media/Folders above"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, minHeight: 110)
-                } else {
-                    VStack(spacing: 8) {
-                        ForEach(subtitleManager.items) { item in
-                            queueRow(item)
-                        }
+            if subtitleManager.items.isEmpty {
+                Text(t("队列为空，可直接点击/拖入视频或点击右上角“添加视频/文件夹”", "Queue empty — click/drop media above or click Add Media/Folders"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 110)
+                    .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            } else {
+                LazyVStack(spacing: 8) {
+                    ForEach(subtitleManager.items) { item in
+                        queueRow(item)
                     }
                 }
             }
-            .macOSInnerTextScrollGutter(trailing: 14)
-            .frame(minHeight: 120, maxHeight: 220)
         }
     }
 
@@ -315,7 +345,11 @@ struct SubtitleWindowView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+        }
     }
 
     @ViewBuilder

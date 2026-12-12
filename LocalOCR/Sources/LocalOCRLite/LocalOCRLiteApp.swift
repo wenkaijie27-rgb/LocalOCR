@@ -8,10 +8,15 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate 
     let coordinator: LiteOCRCoordinator
     let hotKeyManager = HotKeyManager()
     let setupManager = EnvironmentSetupManager()
+    let colorPickerService = ScreenColorPickerService()
+    let scrollCaptureController: ScrollCaptureController
+    let meetingRecorder = MeetingRecorderService()
     let uiState = LiteInteractionState()
 
     private var statusBarController: LiteStatusBarController?
     private var hudController: LiteHUDController?
+    private var colorHUDController: ColorPickedHUDController?
+    private var mainWindow: NSWindow?
     private var settingsWindow: NSWindow?
     private var onboardingWindow: NSWindow?
 
@@ -20,6 +25,7 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate 
         let coordinator = LiteOCRCoordinator(settings: settings)
         self.settings = settings
         self.coordinator = coordinator
+        self.scrollCaptureController = ScrollCaptureController(settings: settings, streamingOCRHandler: nil)
         self.uiState.byokAPIKeyDraft = KeychainStore.loadAPIKey() ?? ""
         super.init()
     }
@@ -29,15 +35,27 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate 
         setupMainMenu()
 
         let hud = LiteHUDController(coordinator: coordinator)
+        let colorHUD = ColorPickedHUDController(service: colorPickerService, settings: settings)
         let controller = LiteStatusBarController(
             coordinator: coordinator,
+            colorPickerService: colorPickerService,
+            meetingRecorder: meetingRecorder,
             settings: settings,
             uiState: uiState,
+            openMainWindow: { [weak self] in self?.showMainWindow() },
+            openMeetingTab: { [weak self] in self?.showMainWindow(tab: .meeting) },
             openSettings: { [weak self] in self?.showSettingsWindow() },
-            openOnboarding: { [weak self] in self?.showOnboardingWindow() }
+            openOnboarding: { [weak self] in self?.showOnboardingWindow() },
+            onStartColorPicker: { [weak self] in self?.startColorPicker() },
+            onStartScrollCapture: { [weak self] in self?.startScrollCapture() }
         )
         self.hudController = hud
+        self.colorHUDController = colorHUD
         self.statusBarController = controller
+
+        colorPickerService.onColorPicked = { [weak self] picked, format in
+            self?.colorHUDController?.show(color: picked, activeFormat: format)
+        }
 
         coordinator.onStatusChanged = { [weak self] status in
             self?.statusBarController?.update(for: status)
@@ -48,11 +66,10 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate 
         }
         controller.update(for: coordinator.status)
 
-        _ = hotKeyManager.register(binding: settings.activeHotKey) { [weak self] in
-            self?.coordinator.startScreenshotOCR()
-        }
+        registerAllGlobalHotKeys()
 
         coordinator.warmupVision()
+        meetingRecorder.refreshRecordings(settings: settings)
 
         if !settings.hasCompletedOnboarding {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
@@ -123,6 +140,16 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate 
         captureItem.target = self
         actionsMenu.addItem(captureItem)
 
+        let scrollItem = NSMenuItem(title: t("滚动长截屏", "Scrolling Screenshot"), action: #selector(menuScrollCapture), keyEquivalent: "")
+        scrollItem.target = self
+        actionsMenu.addItem(scrollItem)
+
+        let colorItem = NSMenuItem(title: t("屏幕取色器", "Screen Color Picker"), action: #selector(menuColorPicker), keyEquivalent: "")
+        colorItem.target = self
+        actionsMenu.addItem(colorItem)
+
+        actionsMenu.addItem(.separator())
+
         let copySourceItem = NSMenuItem(title: t("复制最新原文", "Copy Latest Source"), action: #selector(menuCopyLatestSource), keyEquivalent: "C")
         copySourceItem.target = self
         actionsMenu.addItem(copySourceItem)
@@ -144,6 +171,10 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate 
         // 4. Window Menu
         let windowMenuItem = NSMenuItem()
         let windowMenu = NSMenu(title: t("窗口", "Window"))
+        let mainWindowMenuItem = NSMenuItem(title: t("打开工作台主窗", "Open Main Window"), action: #selector(menuShowMainWindow), keyEquivalent: "1")
+        mainWindowMenuItem.target = self
+        windowMenu.addItem(mainWindowMenuItem)
+        windowMenu.addItem(.separator())
         windowMenu.addItem(withTitle: t("关闭窗口", "Close Window"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         windowMenu.addItem(withTitle: t("最小化", "Minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         windowMenuItem.submenu = windowMenu
@@ -153,9 +184,32 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate 
         NSApp.windowsMenu = windowMenu
     }
 
+    @objc private func menuShowMainWindow() { showMainWindow() }
     @objc private func menuShowSettings() { showSettingsWindow() }
     @objc private func menuShowOnboarding() { showOnboardingWindow() }
     @objc private func menuCaptureOCR() { coordinator.startScreenshotOCR() }
+    @objc private func menuScrollCapture() { startScrollCapture() }
+    @objc private func menuColorPicker() { startColorPicker() }
+
+    func startColorPicker() {
+        colorPickerService.startPicking(settings: settings)
+    }
+
+    func startScrollCapture() {
+        scrollCaptureController.startScrollCapture()
+    }
+
+    func registerAllGlobalHotKeys() {
+        _ = hotKeyManager.register(action: .screenshotOCR, binding: settings.activeHotKey) { [weak self] in
+            self?.coordinator.startScreenshotOCR()
+        }
+        _ = hotKeyManager.register(action: .colorPicker, binding: settings.colorPickerHotKey) { [weak self] in
+            self?.startColorPicker()
+        }
+        _ = hotKeyManager.register(action: .scrollCapture, binding: settings.scrollCaptureHotKey) { [weak self] in
+            self?.startScrollCapture()
+        }
+    }
     @objc private func menuCopyLatestSource() {
         if let id = coordinator.latestItem?.id { coordinator.copyOriginal(id: id) }
     }
@@ -165,6 +219,42 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate 
     @objc private func menuClearHistory() { coordinator.clearHistory() }
 
     // MARK: - Windows
+
+    func showMainWindow(tab: LiteMainWindowTab? = nil) {
+        if let tab {
+            uiState.selectedMainTab = tab
+        }
+        setupMainMenu()
+        if mainWindow == nil {
+            let view = LiteMainWindowView(
+                coordinator: coordinator,
+                colorPickerService: colorPickerService,
+                meetingRecorder: meetingRecorder,
+                settings: settings,
+                uiState: uiState,
+                onStartScrollCapture: { [weak self] in self?.startScrollCapture() },
+                onStartColorPicker: { [weak self] in self?.startColorPicker() },
+                openSettings: { [weak self] in self?.showSettingsWindow() }
+            )
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 780, height: 580),
+                styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                backing: .buffered,
+                defer: false
+            )
+            window.identifier = NSUserInterfaceItemIdentifier("lite-main")
+            window.title = "LocalOCR Lite"
+            window.contentMinSize = NSSize(width: 680, height: 520)
+            window.isReleasedWhenClosed = false
+            window.delegate = self
+            window.contentViewController = NSHostingController(rootView: view)
+            window.center()
+            self.mainWindow = window
+        }
+        NSApp.setActivationPolicy(.regular)
+        mainWindow?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
 
     func showSettingsWindow() {
         setupMainMenu()
@@ -177,18 +267,22 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate 
                 hotKeyManager: hotKeyManager,
                 coordinator: coordinator,
                 setupManager: setupManager,
+                colorPickerService: colorPickerService,
                 uiState: uiState,
-                openOnboarding: { [weak self] in self?.showOnboardingWindow() }
+                openOnboarding: { [weak self] in self?.showOnboardingWindow() },
+                onStartColorPicker: { [weak self] in self?.startColorPicker() },
+                onStartScrollCapture: { [weak self] in self?.startScrollCapture() },
+                onPopoverLayoutChanged: { [weak self] in self?.statusBarController?.syncPopoverSizeFromSettings() }
             )
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 620, height: 700),
+                contentRect: NSRect(x: 0, y: 0, width: 760, height: 740),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable],
                 backing: .buffered,
                 defer: false
             )
             window.identifier = NSUserInterfaceItemIdentifier("lite-settings")
             window.title = L10n.t("LocalOCR Lite 设置", "LocalOCR Lite Settings", settings.appLanguage)
-            window.contentMinSize = NSSize(width: 560, height: 600)
+            window.contentMinSize = NSSize(width: 640, height: 640)
             window.isReleasedWhenClosed = false
             window.delegate = self
             window.contentViewController = NSHostingController(rootView: view)
@@ -239,16 +333,19 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate 
         let closing = notification.object as? NSWindow
         Task { @MainActor [weak self] in
             guard let self else { return }
+            let mainVisible = (self.mainWindow?.isVisible == true) && (self.mainWindow !== closing)
             let settingsVisible = (self.settingsWindow?.isVisible == true) && (self.settingsWindow !== closing)
             let onboardingVisible = (self.onboardingWindow?.isVisible == true) && (self.onboardingWindow !== closing)
-            if !settingsVisible && !onboardingVisible {
+            if !mainVisible && !settingsVisible && !onboardingVisible {
                 NSApp.setActivationPolicy(.accessory)
             }
         }
     }
 
     private func syncActivationPolicyAfterWindowChange() {
-        let anyVisible = (settingsWindow?.isVisible == true) || (onboardingWindow?.isVisible == true)
+        let anyVisible = (mainWindow?.isVisible == true)
+            || (settingsWindow?.isVisible == true)
+            || (onboardingWindow?.isVisible == true)
         if !anyVisible {
             NSApp.setActivationPolicy(.accessory)
         }

@@ -3,12 +3,54 @@ import SwiftUI
 
 struct LitePopoverView: View {
     let coordinator: LiteOCRCoordinator
+    let colorPickerService: ScreenColorPickerService
+    let meetingRecorder: MeetingRecorderService
     @Bindable var settings: AppSettings
     let uiState: LiteInteractionState
+    let isEditMode: Bool
+    let studioState: PopoverStudioState?
     let closePopover: () -> Void
+    let openMainWindow: () -> Void
+    let openMeetingTab: () -> Void
     let openSettings: () -> Void
     let openOnboarding: () -> Void
+    let onStartColorPicker: () -> Void
+    let onStartScrollCapture: () -> Void
     let onLayoutModeChanged: () -> Void
+
+    init(
+        coordinator: LiteOCRCoordinator,
+        colorPickerService: ScreenColorPickerService,
+        meetingRecorder: MeetingRecorderService = MeetingRecorderService(),
+        settings: AppSettings,
+        uiState: LiteInteractionState,
+        isEditMode: Bool = false,
+        studioState: PopoverStudioState? = nil,
+        closePopover: @escaping () -> Void,
+        openMainWindow: @escaping () -> Void = {},
+        openMeetingTab: @escaping () -> Void = {},
+        openSettings: @escaping () -> Void,
+        openOnboarding: @escaping () -> Void,
+        onStartColorPicker: @escaping () -> Void,
+        onStartScrollCapture: @escaping () -> Void,
+        onLayoutModeChanged: @escaping () -> Void
+    ) {
+        self.coordinator = coordinator
+        self.colorPickerService = colorPickerService
+        self.meetingRecorder = meetingRecorder
+        self.settings = settings
+        self.uiState = uiState
+        self.isEditMode = isEditMode
+        self.studioState = studioState
+        self.closePopover = closePopover
+        self.openMainWindow = openMainWindow
+        self.openMeetingTab = openMeetingTab
+        self.openSettings = openSettings
+        self.openOnboarding = openOnboarding
+        self.onStartColorPicker = onStartColorPicker
+        self.onStartScrollCapture = onStartScrollCapture
+        self.onLayoutModeChanged = onLayoutModeChanged
+    }
 
     private var lang: AppLanguage { settings.appLanguage }
     private func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
@@ -30,45 +72,106 @@ struct LitePopoverView: View {
         )
     }
 
+    private var displayedWidgets: [PopoverWidgetID] {
+        if isEditMode, let studioState {
+            if studioState.activeDragWidget != nil || !studioState.liveWidgets.isEmpty {
+                return studioState.liveWidgets
+            }
+        }
+        return settings.litePopoverWidgets.isEmpty ? PopoverWidgetID.liteDefaultWidgets : settings.litePopoverWidgets
+    }
+
+    private func resolvedSpan(for widget: PopoverWidgetID) -> PopoverWidgetSpan {
+        let stored = settings.widgetSpan(for: widget, isLite: true)
+        if isEditMode, let studioState {
+            return studioState.span(for: widget, fallback: stored)
+        }
+        return stored
+    }
+
     var body: some View {
-        let widgets = settings.litePopoverWidgets.isEmpty ? PopoverWidgetID.liteDefaultWidgets : settings.litePopoverWidgets
+        let widgets = displayedWidgets
+        let spanSignature = widgets.map { "\($0.rawValue):\(resolvedSpan(for: $0).badgeText)" }.joined(separator: "|")
 
         GeometryReader { geo in
             let width = geo.size.width
             let isCompact = width < 430
             let isSlender = width < 330
+            let contentWidth = max(210, width - 32)
+            let gridColumns = PopoverWidgetSpan.gridColumns(forContentWidth: contentWidth)
+            let metrics = ControlCenterGridMetrics(
+                availableWidth: contentWidth,
+                columns: gridColumns,
+                rowHeight: 76,
+                spacing: 10
+            )
+            let gridSpacing = metrics.spacing
+            let rowHeight = metrics.rowHeight
+            let cellWidth = metrics.cellWidth
 
-            GlassEffectContainer(spacing: 10) {
-                VStack(alignment: .leading, spacing: 9) {
-                    headerRow(isSlender: isSlender)
-                        .padding(.horizontal, 13)
-                        .padding(.top, 13)
+            VStack(alignment: .leading, spacing: 8) {
+                headerRow(isSlender: isSlender)
+                    .padding(.horizontal, 14)
+                    .padding(.top, 13)
 
-                    ScrollView(.vertical, showsIndicators: true) {
-                        VStack(alignment: .leading, spacing: 9) {
+                ScrollView(.vertical, showsIndicators: true) {
+                    if widgets.isEmpty && isEditMode {
+                        Text(t("将右侧组件拖入此处", "Drop widgets from the right library here"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 80)
+                            .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .strokeBorder(Color.accentColor.opacity(0.4), style: StrokeStyle(lineWidth: 1.2, dash: [5, 3]))
+                            }
+                    } else {
+                        ControlCenterGridLayout(columns: gridColumns, rowHeight: rowHeight, spacing: gridSpacing) {
                             ForEach(widgets) { widget in
-                                liteWidgetView(widget, isCompact: isCompact, isSlender: isSlender)
+                                let span = resolvedSpan(for: widget)
+                                let visibleSpan = PopoverWidgetSpan(cols: min(gridColumns, span.cols), rows: span.rows)
+                                let exactSize = metrics.size(for: visibleSpan)
+                                wrappedLiteWidget(
+                                    widget,
+                                    span: span,
+                                    visibleSpan: visibleSpan,
+                                    gridColumns: gridColumns,
+                                    cellWidth: cellWidth,
+                                    rowHeight: rowHeight,
+                                    gridSpacing: gridSpacing,
+                                    isCompact: isCompact,
+                                    isSlender: isSlender
+                                )
+                                .frame(width: exactSize.width, height: exactSize.height)
+                                .layoutValue(key: PopoverGridSpanKey.self, value: span)
                             }
                         }
-                        .padding(.vertical, 1)
+                        .animation(.spring(response: 0.28, dampingFraction: 0.78), value: widgets)
+                        .animation(.spring(response: 0.28, dampingFraction: 0.78), value: spanSignature)
+                        .animation(.spring(response: 0.34, dampingFraction: 0.78), value: gridColumns)
                     }
-                    .macOSScrollGutter(leading: 13, trailing: 16, top: 2, bottom: 2, indicatorTrailing: 3, indicatorVertical: 4)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                    Divider()
-                        .opacity(0.26)
-                        .padding(.horizontal, 13)
-                    footerRow(isSlender: isSlender)
-                        .padding(.horizontal, 13)
-                        .padding(.bottom, 13)
                 }
+                .macOSScrollGutter(leading: 14, trailing: 18, top: 8, bottom: 8, indicatorTrailing: 3, indicatorVertical: 6)
+                .clipped()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                Divider()
+                    .opacity(0.26)
+                    .padding(.horizontal, 14)
+                footerRow(isSlender: isSlender)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 13)
+                    .allowsHitTesting(!isEditMode)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             .overlay(alignment: .bottomTrailing) {
-                PopoverResizeGrip()
-                    .padding(.trailing, 3)
-                    .padding(.bottom, 3)
+                if !isEditMode {
+                    PopoverResizeGrip()
+                        .padding(.trailing, 3)
+                        .padding(.bottom, 3)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -99,86 +202,301 @@ struct LitePopoverView: View {
     }
 
     @ViewBuilder
-    private func liteWidgetView(_ widget: PopoverWidgetID, isCompact: Bool, isSlender: Bool) -> some View {
+    private func wrappedLiteWidget(
+        _ widget: PopoverWidgetID,
+        span: PopoverWidgetSpan,
+        visibleSpan: PopoverWidgetSpan,
+        gridColumns: Int,
+        cellWidth: CGFloat,
+        rowHeight: CGFloat,
+        gridSpacing: CGFloat,
+        isCompact: Bool,
+        isSlender: Bool
+    ) -> some View {
+        if !isEditMode {
+            liteWidgetView(widget, span: visibleSpan, isCompact: isCompact, isSlender: isSlender)
+        } else {
+            PopoverWidgetEditWrapper(
+                widget: widget,
+                currentSpan: visibleSpan,
+                gridColumns: gridColumns,
+                cellWidth: cellWidth,
+                rowHeight: rowHeight,
+                gridSpacing: gridSpacing,
+                isEditMode: true,
+                canRemove: displayedWidgets.count > 1,
+                lang: lang,
+                studioState: studioState,
+                currentWidgetsProvider: { settings.litePopoverWidgets },
+                onCommitSpan: { committedSpan in
+                    settings.setWidgetSpan(committedSpan, for: widget, isLite: true)
+                },
+                onRemove: {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.80)) {
+                        settings.litePopoverWidgets.removeAll { $0 == widget }
+                        studioState?.liveWidgets = settings.litePopoverWidgets
+                    }
+                },
+                onCommitWidgets: { committed in
+                    settings.litePopoverWidgets = committed
+                }
+            ) {
+                liteWidgetView(widget, span: visibleSpan, isCompact: isCompact, isSlender: isSlender)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func liteWidgetView(_ widget: PopoverWidgetID, span: PopoverWidgetSpan, isCompact: Bool, isSlender: Bool) -> some View {
         switch widget {
         case .captureHero:
-            captureButton(isCompact: isCompact)
+            captureButton(span: span)
+        case .scrollCapture:
+            ScrollCapturePopoverWidget(
+                span: span,
+                hotKeyLabel: settings.scrollCaptureHotKey.displayLabel,
+                includeShadow: settings.scrollCaptureIncludeShadow,
+                autoOCREnabled: false,
+                supportsOCR: false,
+                parallaxStore: uiState.parallaxStore,
+                isEditMode: isEditMode,
+                lang: lang,
+                onToggleShadow: {
+                    settings.scrollCaptureIncludeShadow.toggle()
+                }
+            ) {
+                closePopover()
+                onStartScrollCapture()
+            }
+        case .colorPicker:
+            ColorPickerPopoverWidget(
+                span: span,
+                hotKeyLabel: settings.colorPickerHotKey.displayLabel,
+                colorService: colorPickerService,
+                copyFormat: settings.colorCopyFormat,
+                parallaxStore: uiState.parallaxStore,
+                isEditMode: isEditMode,
+                lang: lang,
+                playSound: settings.playSound,
+                onCycleFormat: {
+                    let all = ColorCopyFormat.allCases
+                    if let idx = all.firstIndex(of: settings.colorCopyFormat) {
+                        settings.colorCopyFormat = all[(idx + 1) % all.count]
+                    }
+                }
+            ) {
+                closePopover()
+                onStartColorPicker()
+            }
+        case .meetingRecorder:
+            MeetingRecorderPopoverWidget(
+                span: span,
+                recorder: meetingRecorder,
+                mode: settings.meetingRecordingMode,
+                parallaxStore: uiState.parallaxStore,
+                isEditMode: isEditMode,
+                lang: lang,
+                onToggleRecording: {
+                    meetingRecorder.toggleRecording(settings: settings)
+                },
+                onCycleMode: {
+                    settings.meetingRecordingMode = settings.meetingRecordingMode == .audioOnly ? .audioAndVideo : .audioOnly
+                },
+                onOpenWorkbench: {
+                    closePopover()
+                    openMeetingTab()
+                }
+            )
         case .translationControls:
-            translationControlBar(isCompact: isCompact, isSlender: isSlender)
+            translationControlBar(span: span, isSlender: isSlender)
         case .statusBanner:
             statusBanner
         case .latestResult:
-            latestResultSection(isCompact: isCompact)
+            latestResultSection(span: span, isCompact: isCompact || span.cols < 4)
         case .recentHistory:
-            recentHistoryCard
+            recentHistoryCard(span: span)
         default:
             EmptyView()
         }
     }
 
-    private func captureButton(isCompact: Bool) -> some View {
-        HStack {
-            if !isCompact { Spacer(minLength: 0) }
+    private func cycleLiteTranslationEngine() {
+        let cur = LiteTranslationEngine(from: settings.translationEngine)
+        let all = LiteTranslationEngine.allCases
+        if let idx = all.firstIndex(of: cur) {
+            settings.translationEngine = all[(idx + 1) % all.count].coreEngine
+        }
+    }
+
+    @ViewBuilder
+    private func captureButton(span: PopoverWidgetSpan) -> some View {
+        let triggerCapture: () -> Void = {
+            closePopover()
+            coordinator.startScreenshotOCR()
+        }
+
+        if span.rows >= 2 || span.cols >= 3 {
+            AppleTVParallaxSurface(
+                id: "lite-capture-parallax",
+                store: uiState.parallaxStore,
+                maxTiltDegrees: 5.5,
+                maxOffset: 5.0,
+                cornerRadius: 16,
+                accentGlow: .accentColor,
+                isEnabled: !isEditMode
+            ) { parallax, hovered in
+                VStack(alignment: .leading, spacing: 6) {
+                    Button(action: triggerCapture) {
+                        HStack(spacing: 9) {
+                            Image(systemName: "text.viewfinder")
+                                .font(.system(size: span.rows >= 2 ? 18 : 16, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .offset(x: parallax.width * 0.9, y: parallax.height * 0.9)
+
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(t("截屏识别", "Capture OCR"))
+                                    .font(.system(size: span.rows >= 2 ? 14 : 13, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+                                    .offset(x: parallax.width * 0.5, y: parallax.height * 0.5)
+                                if span.rows >= 2 {
+                                    Text(t("Apple Vision 极速离线 OCR", "Instant Apple Vision OCR"))
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(.white.opacity(0.86))
+                                        .lineLimit(1)
+                                }
+                            }
+                            Spacer(minLength: 2)
+                            Text(settings.activeHotKeyLabel)
+                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(.white.opacity(0.95))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(.white.opacity(0.22), in: Capsule())
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    if span.rows >= 2 {
+                        Spacer(minLength: 2)
+                    }
+
+                    HStack(spacing: 6) {
+                        Button(action: cycleLiteTranslationEngine) {
+                            Text(LiteTranslationEngine(from: settings.translationEngine).localizedShortLabel(lang))
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(.white.opacity(0.24), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .help(t("点击切换翻译引擎", "Click to switch translation engine"))
+
+                        Button {
+                            settings.autoTranslateScreenshot.toggle()
+                        } label: {
+                            HStack(spacing: 3) {
+                                Image(systemName: settings.autoTranslateScreenshot ? "checkmark.circle.fill" : "circle")
+                                Text(t("自动翻译", "Translate"))
+                            }
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(settings.autoTranslateScreenshot ? Color.black.opacity(0.28) : .white.opacity(0.16), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+
+                        Spacer(minLength: 0)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, span.rows >= 2 ? 11 : 8)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(
+                    LinearGradient(
+                        colors: [
+                            Color.accentColor.opacity(hovered ? 0.96 : 0.86),
+                            Color.accentColor.opacity(hovered ? 0.84 : 0.74),
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                )
+            }
+        } else {
             AppleTVParallaxButton(
                 id: "lite-capture-parallax",
                 store: uiState.parallaxStore,
                 maxTiltDegrees: 5.5,
                 maxOffset: 5.0,
-                cornerRadius: 14,
+                cornerRadius: 16,
                 accentGlow: .accentColor,
-                action: {
-                    closePopover()
-                    coordinator.startScreenshotOCR()
-                }
+                isEnabled: !isEditMode,
+                action: triggerCapture
             ) { parallax, hovered in
-                HStack(spacing: 10) {
-                    Image(systemName: "text.viewfinder")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .offset(x: parallax.width * 1.1, y: parallax.height * 1.1)
-
-                    Text(t("截屏识别", "Capture OCR"))
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .offset(x: parallax.width * 0.6, y: parallax.height * 0.6)
-
-                    Spacer(minLength: 6)
-
-                    Text(settings.activeHotKeyLabel)
-                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(.white.opacity(0.95))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(.white.opacity(0.20), in: Capsule())
-                        .offset(x: parallax.width * 0.4, y: parallax.height * 0.4)
+                Group {
+                    if span.cols == 1 {
+                        VStack(spacing: 4) {
+                            Image(systemName: "text.viewfinder")
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 24, height: 24)
+                                .offset(x: parallax.width * 0.85, y: parallax.height * 0.85)
+                            Text(PopoverWidgetID.captureHero.compactTileTitle(lang))
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 6)
+                    } else {
+                        HStack(spacing: 8) {
+                            Image(systemName: "text.viewfinder")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .offset(x: parallax.width * 1.0, y: parallax.height * 1.0)
+                            Text(t("截屏识别", "Capture OCR"))
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                                .offset(x: parallax.width * 0.55, y: parallax.height * 0.55)
+                            Spacer(minLength: 2)
+                            Text(settings.activeHotKeyLabel)
+                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(.white.opacity(0.95))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(.white.opacity(0.22), in: Capsule())
+                                .offset(x: parallax.width * 0.35, y: parallax.height * 0.35)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                    }
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
-                .frame(maxWidth: isCompact ? .infinity : 300)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(
                     LinearGradient(
                         colors: [
-                            Color.accentColor.opacity(hovered ? 0.96 : 0.85),
-                            Color.accentColor.opacity(hovered ? 0.82 : 0.72),
+                            Color.accentColor.opacity(hovered ? 0.96 : 0.86),
+                            Color.accentColor.opacity(hovered ? 0.84 : 0.74),
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
-                    in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
                 )
-                .overlay {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(Color.white.opacity(hovered ? 0.48 : 0.22), lineWidth: 1)
-                }
             }
-            if !isCompact { Spacer(minLength: 0) }
         }
     }
 
     @ViewBuilder
-    private func translationControlBar(isCompact: Bool, isSlender: Bool) -> some View {
-        if isCompact {
-            VStack(alignment: .leading, spacing: 6) {
+    private func translationControlBar(span: PopoverWidgetSpan, isSlender: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if span.cols <= 3 || span.rows >= 2 {
                 HStack(spacing: 6) {
                     autoTranslateToggle
                     targetLangPicker
@@ -189,15 +507,23 @@ struct LitePopoverView: View {
                     copyTranslationToggle(compactLabel: isSlender)
                     Spacer(minLength: 0)
                 }
+            } else {
+                HStack(spacing: 6) {
+                    autoTranslateToggle
+                    targetLangPicker
+                    enginePicker
+                    copyTranslationToggle(compactLabel: false)
+                    Spacer(minLength: 0)
+                }
             }
-        } else {
-            HStack(spacing: 6) {
-                autoTranslateToggle
-                targetLangPicker
-                enginePicker
-                copyTranslationToggle(compactLabel: false)
-                Spacer(minLength: 0)
-            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.11), lineWidth: 0.8)
         }
     }
 
@@ -282,15 +608,20 @@ struct LitePopoverView: View {
             Text(statusText)
                 .font(.caption)
                 .lineLimit(2)
-            Spacer()
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.11), lineWidth: 0.8)
+        }
     }
 
     @ViewBuilder
-    private func latestResultSection(isCompact: Bool) -> some View {
+    private func latestResultSection(span: PopoverWidgetSpan, isCompact: Bool) -> some View {
         if let latest = coordinator.latestItem {
             if shouldShowSplitTranslation {
                 splitResultSection(latest, isCompact: isCompact)
@@ -306,18 +637,20 @@ struct LitePopoverView: View {
     private func splitResultSection(_ item: LiteOCRItem, isCompact: Bool) -> some View {
         if isCompact {
             VStack(alignment: .leading, spacing: 8) {
-                liteSourcePane(item, height: 105)
-                liteTranslationPane(item, height: 105)
+                liteSourcePane(item)
+                liteTranslationPane(item)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            HStack(alignment: .top, spacing: 10) {
-                liteSourcePane(item, height: 150)
-                liteTranslationPane(item, height: 150)
+            HStack(alignment: .top, spacing: 9) {
+                liteSourcePane(item)
+                liteTranslationPane(item)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
-    private func liteSourcePane(_ item: LiteOCRItem, height: CGFloat) -> some View {
+    private func liteSourcePane(_ item: LiteOCRItem) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 4) {
                 Text(t("OCR 原文", "OCR Source"))
@@ -349,7 +682,7 @@ struct LitePopoverView: View {
                     .textSelection(.enabled)
             }
             .macOSInnerTextScrollGutter()
-            .frame(height: height)
+            .frame(maxHeight: .infinity)
 
             LiteGlassPillButton(
                 id: "lite-copy-orig",
@@ -363,11 +696,15 @@ struct LitePopoverView: View {
             }
         }
         .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.11), lineWidth: 0.8)
+        }
     }
 
-    private func liteTranslationPane(_ item: LiteOCRItem, height: CGFloat) -> some View {
+    private func liteTranslationPane(_ item: LiteOCRItem) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 4) {
                 Text(t("翻译结果", "Translation"))
@@ -394,7 +731,7 @@ struct LitePopoverView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    .frame(maxWidth: .infinity, minHeight: max(60, height - 25), alignment: .center)
+                    .frame(maxWidth: .infinity, minHeight: 54, alignment: .center)
                 } else if let tr = item.translatedText, !tr.isEmpty {
                     Text(tr)
                         .font(.callout)
@@ -405,11 +742,11 @@ struct LitePopoverView: View {
                     Text(t("点击下方“立即翻译”", "Click \"Translate\" below"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, minHeight: max(60, height - 25), alignment: .center)
+                        .frame(maxWidth: .infinity, minHeight: 54, alignment: .center)
                 }
             }
             .macOSInnerTextScrollGutter()
-            .frame(height: height)
+            .frame(maxHeight: .infinity)
 
             HStack(spacing: 6) {
                 LiteGlassPillButton(
@@ -437,8 +774,12 @@ struct LitePopoverView: View {
             }
         }
         .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.11), lineWidth: 0.8)
+        }
     }
 
     private func singleResultCard(_ item: LiteOCRItem) -> some View {
@@ -463,7 +804,7 @@ struct LitePopoverView: View {
                     .textSelection(.enabled)
             }
             .macOSInnerTextScrollGutter()
-            .frame(height: 110)
+            .frame(maxHeight: .infinity)
 
             HStack(spacing: 6) {
                 LiteGlassPillButton(
@@ -491,11 +832,17 @@ struct LitePopoverView: View {
             }
         }
         .padding(11)
-        .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.11), lineWidth: 0.8)
+        }
     }
 
     private var emptyCard: some View {
         VStack(spacing: 6) {
+            Spacer(minLength: 2)
             Image(systemName: "camera.viewfinder")
                 .font(.title3)
                 .foregroundStyle(.secondary)
@@ -503,22 +850,27 @@ struct LitePopoverView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
+            Spacer(minLength: 2)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 16)
-        .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.11), lineWidth: 0.8)
+        }
     }
 
     @ViewBuilder
-    private var recentHistoryCard: some View {
-        let items = Array(coordinator.history.prefix(3))
-        if !items.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text(t("最近识别记录", "Recent Captures"))
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    Spacer()
+    private func recentHistoryCard(span: PopoverWidgetSpan) -> some View {
+        let items = Array(coordinator.history.prefix(span.rows >= 3 ? 6 : 3))
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(t("最近识别记录", "Recent Captures"))
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if !items.isEmpty {
                     Button(t("清空", "Clear")) {
                         coordinator.clearHistory()
                     }
@@ -526,34 +878,62 @@ struct LitePopoverView: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
                 }
-                ForEach(items) { item in
-                    HStack(spacing: 6) {
-                        Text(item.sourceText.replacingOccurrences(of: "\n", with: " "))
-                            .font(.caption)
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        LiteGlassPillButton(
-                            id: "lite-hist-\(item.id.uuidString)",
-                            title: t("复制", "Copy"),
-                            copiedTitle: "✓",
-                            uiState: uiState,
-                            compact: true
-                        ) {
-                            coordinator.copyOriginal(id: item.id)
+            }
+            if items.isEmpty {
+                Spacer(minLength: 2)
+                Text(t("暂无历史识别记录", "No recent captures yet"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                Spacer(minLength: 2)
+            } else {
+                ScrollView {
+                    VStack(spacing: 5) {
+                        ForEach(items) { item in
+                            HStack(spacing: 6) {
+                                Text(item.sourceText.replacingOccurrences(of: "\n", with: " "))
+                                    .font(.caption)
+                                    .lineLimit(1)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                LiteGlassPillButton(
+                                    id: "lite-hist-\(item.id.uuidString)",
+                                    title: t("复制", "Copy"),
+                                    copiedTitle: "✓",
+                                    uiState: uiState,
+                                    compact: true
+                                ) {
+                                    coordinator.copyOriginal(id: item.id)
+                                }
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                         }
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 }
+                .macOSInnerTextScrollGutter()
             }
-            .padding(9)
-            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.11), lineWidth: 0.8)
         }
     }
 
     private func footerRow(isSlender: Bool) -> some View {
         HStack(spacing: 6) {
+            LiteGlassPillButton(
+                id: "lite-open-main",
+                title: isSlender ? "" : t("主窗", "Main"),
+                copiedTitle: nil,
+                systemImage: "macwindow",
+                uiState: uiState,
+                compact: true,
+                action: openMainWindow
+            )
             LiteGlassPillButton(
                 id: "lite-open-settings",
                 title: isSlender ? "" : t("设置", "Settings"),

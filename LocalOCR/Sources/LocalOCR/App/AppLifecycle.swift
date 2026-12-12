@@ -14,6 +14,9 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     let setupManager = EnvironmentSetupManager()
     let updateChecker = ModelUpdateChecker()
     let hotKeyManager = HotKeyManager()
+    let colorPickerService = ScreenColorPickerService()
+    let scrollCaptureController: ScrollCaptureController
+    let meetingRecorder = MeetingRecorderService()
     let uiState: UIInteractionState
 
     var openMainWindow: (() -> Void)?
@@ -24,6 +27,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
 
     private var statusBarController: StatusBarController?
     private var hudController: HUDController?
+    private var colorHUDController: ColorPickedHUDController?
 
     override init() {
         let settings = AppSettings()
@@ -40,6 +44,10 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         self.batchManager = batchManager
         self.subtitleManager = subtitleManager
         self.lanProxy = lanProxy
+        self.scrollCaptureController = ScrollCaptureController(
+            settings: settings,
+            streamingOCRHandler: Self.makeStreamingOCRHandler(settings: settings, mlxManager: mlxManager)
+        )
         let state = UIInteractionState(
             ocrBasePath: settings.ocrBasePath,
             transcribeBasePath: settings.transcribeBasePath
@@ -54,24 +62,37 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         _ = setupManager.syncBundledRuntimeIfNeeded(ocrBasePath: settings.ocrBasePath)
 
         let hud = HUDController(coordinator: coordinator)
+        let colorHUD = ColorPickedHUDController(service: colorPickerService, settings: settings)
         let statusBar = StatusBarController(
             coordinator: coordinator,
             batchManager: batchManager,
             subtitleManager: subtitleManager,
             mlxManager: mlxManager,
+            colorPickerService: colorPickerService,
+            meetingRecorder: meetingRecorder,
             settings: settings,
             uiState: uiState,
             updateChecker: updateChecker,
             openMainWindow: { [weak self] in self?.showMainWindow() },
             openBatchWindow: { [weak self] in self?.showBatchWindow() },
             openSubtitleWindow: { [weak self] in self?.showSubtitleWindow() },
+            openMeetingTab: { [weak self] in self?.showMainWindow(tab: .meeting) },
             openSettings: { [weak self] in self?.showSettingsWindow() },
             openPopoverCustomizer: { [weak self] in self?.showSettingsWindow(tab: .popover) },
             openOnboarding: { [weak self] in self?.showOnboardingWindow() },
+            onStartColorPicker: { [weak self] in self?.startColorPicker() },
+            onStartScrollCapture: { [weak self] in self?.startScrollCapture() },
             onDroppedURLs: { [weak self] urls in self?.handleDroppedURLs(urls) }
         )
         self.hudController = hud
+        self.colorHUDController = colorHUD
         self.statusBarController = statusBar
+
+        meetingRecorder.refreshRecordings(settings: settings)
+
+        colorPickerService.onColorPicked = { [weak self] picked, format in
+            self?.colorHUDController?.show(color: picked, activeFormat: format)
+        }
 
         coordinator.onStatusChanged = { [weak self] newStatus in
             self?.statusBarController?.update(for: newStatus)
@@ -95,9 +116,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
             self?.hideMainWindowForCapture() ?? false
         }
 
-        hotKeyManager.register(binding: settings.activeHotKey) { [weak self] in
-            self?.coordinator.startScreenshotOCR(hideMainWindowIfNeeded: false)
-        }
+        registerAllGlobalHotKeys()
 
         statusBar.update(for: coordinator.status)
         Task { [weak self] in
@@ -260,7 +279,10 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         )
     }
 
-    func showMainWindow() {
+    func showMainWindow(tab: MainWindowTab? = nil) {
+        if let tab {
+            uiState.selectedMainTab = tab
+        }
         if let existing = NSApp.windows.first(where: {
             $0.identifier?.rawValue.contains("main") == true || $0.title == "LocalOCR"
         }) {
@@ -268,9 +290,9 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
                 existing.deminiaturize(nil)
             }
             var frame = existing.frame
-            if frame.width < 480 || frame.height < 580 {
-                let targetW = max(frame.width, 540)
-                let targetH = max(frame.height, 650)
+            if frame.width < 760 || frame.height < 560 {
+                let targetW = max(frame.width, 860)
+                let targetH = max(frame.height, 640)
                 frame.origin.y -= (targetH - frame.height)
                 frame.size = NSSize(width: targetW, height: targetH)
                 existing.setFrame(frame, display: true)
@@ -292,6 +314,82 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         uiState.refreshWhisperModels(transcribeBasePath: settings.transcribeBasePath)
         openSubtitleWindowAction?()
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func startColorPicker() {
+        colorPickerService.startPicking(settings: settings)
+    }
+
+    func startScrollCapture() {
+        scrollCaptureController.startScrollCapture()
+    }
+
+    func syncPopoverSizeFromSettings() {
+        statusBarController?.syncPopoverSizeFromSettings()
+    }
+
+    func registerAllGlobalHotKeys() {
+        _ = hotKeyManager.register(action: .screenshotOCR, binding: settings.activeHotKey) { [weak self] in
+            self?.coordinator.startScreenshotOCR(hideMainWindowIfNeeded: false)
+        }
+        _ = hotKeyManager.register(action: .colorPicker, binding: settings.colorPickerHotKey) { [weak self] in
+            self?.startColorPicker()
+        }
+        _ = hotKeyManager.register(action: .scrollCapture, binding: settings.scrollCaptureHotKey) { [weak self] in
+            self?.startScrollCapture()
+        }
+    }
+
+    private static func makeStreamingOCRHandler(
+        settings: AppSettings,
+        mlxManager: MLXServerManager
+    ) -> ScrollSliceOCRHandler {
+        { sliceCG in
+            let tempURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent("localocr_scroll_slice_\(UUID().uuidString).png")
+            defer { try? FileManager.default.removeItem(at: tempURL) }
+
+            let rep = NSBitmapImageRep(cgImage: sliceCG)
+            guard let pngData = rep.representation(using: .png, properties: [:]) else {
+                return nil
+            }
+            do {
+                try pngData.write(to: tempURL, options: .atomic)
+                let (routingMode, cpuOnly) = await MainActor.run {
+                    (settings.routingMode, settings.computeDeviceMode == .cpuOnly)
+                }
+                let visionEngine = VisionOCREngine()
+                let vision = try await visionEngine.recognize(imageURL: tempURL, cpuOnly: cpuOnly)
+                if routingMode != .visionOnly {
+                    let geometry = ImageGeometry(pixelWidth: sliceCG.width, pixelHeight: sliceCG.height)
+                    let routeDecision = OCRRouter.decide(geometry: geometry, vision: vision, mode: routingMode)
+                    let (serverWarm, baseURL, vlmModel, layoutModel) = await MainActor.run {
+                        (mlxManager.status.isWarm, mlxManager.baseURL, settings.selectedVLMModel, settings.selectedLayoutModel)
+                    }
+                    if routeDecision.useMLX && (routingMode == .alwaysMLX || serverWarm) {
+                        var activeBaseURL = baseURL
+                        if routingMode == .alwaysMLX && !serverWarm {
+                            if let startedURL = try? await mlxManager.ensureRunning() {
+                                activeBaseURL = startedURL
+                            }
+                        }
+                        if let mlxRes = try? await MLXOCRClient().recognize(
+                            fileURL: tempURL,
+                            serverBaseURL: activeBaseURL,
+                            vlmModel: vlmModel,
+                            layoutModel: layoutModel
+                        ) {
+                            let md = mlxRes.markdown.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if !md.isEmpty { return md }
+                        }
+                    }
+                }
+                let trimmed = vision.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                return trimmed.isEmpty ? nil : trimmed
+            } catch {
+                return nil
+            }
+        }
     }
 
     private func hideMainWindowForCapture() -> Bool {

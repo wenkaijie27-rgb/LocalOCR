@@ -8,15 +8,20 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @Bindable var settings: AppSettings
     let coordinator: OCRCoordinator
+    let batchManager: BatchOCRManager
     let subtitleManager: SubtitleManager
     let glossaryStore: GlossaryStore
     let hotKeyManager: HotKeyManager
+    let colorPickerService: ScreenColorPickerService
     let lanProxy: LANProxyServer
     let downloadManager: ModelDownloadManager
     let setupManager: EnvironmentSetupManager
     let updateChecker: ModelUpdateChecker
     let uiState: UIInteractionState
     let openOnboarding: () -> Void
+    let onStartColorPicker: () -> Void
+    let onStartScrollCapture: () -> Void
+    let onPopoverLayoutChanged: () -> Void
 
     private let translationService = TranslationService()
     private let tmStore = TranslationMemoryStore.shared
@@ -209,8 +214,8 @@ struct SettingsView: View {
                 tabBadge(for: tab, selected: selected)
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity)
+            .frame(height: 36, alignment: .leading)
             .background(
                 selected
                     ? Color.accentColor
@@ -343,19 +348,20 @@ struct SettingsView: View {
                             lang: lang,
                             recorderState: uiState.hotKeyRecorder,
                             hotKeyManager: hotKeyManager,
+                            action: .screenshotOCR,
                             onRestoreExisting: {
-                                _ = hotKeyManager.register(binding: settings.activeHotKey) {
+                                _ = hotKeyManager.register(action: .screenshotOCR, binding: settings.activeHotKey) {
                                     coordinator.startScreenshotOCR(hideMainWindowIfNeeded: false)
                                 }
                             },
                             onCommitBinding: { binding in
-                                let ok = hotKeyManager.register(binding: binding) {
+                                let ok = hotKeyManager.register(action: .screenshotOCR, binding: binding) {
                                     coordinator.startScreenshotOCR(hideMainWindowIfNeeded: false)
                                 }
                                 if ok {
                                     settings.customHotKey = binding
                                 } else {
-                                    _ = hotKeyManager.register(binding: settings.activeHotKey) {
+                                    _ = hotKeyManager.register(action: .screenshotOCR, binding: settings.activeHotKey) {
                                         coordinator.startScreenshotOCR(hideMainWindowIfNeeded: false)
                                     }
                                 }
@@ -374,7 +380,7 @@ struct SettingsView: View {
                                 uiState.hotKeyRecorder.stopRecording()
                                 settings.customHotKey = nil
                                 settings.hotKeyPreset = preset
-                                _ = hotKeyManager.register(binding: settings.activeHotKey) {
+                                _ = hotKeyManager.register(action: .screenshotOCR, binding: settings.activeHotKey) {
                                     coordinator.startScreenshotOCR(hideMainWindowIfNeeded: false)
                                 }
                             }
@@ -384,6 +390,82 @@ struct SettingsView: View {
                             .controlSize(.mini)
                         }
                         Spacer()
+                    }
+
+                    Divider().opacity(0.22)
+
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(t("全局屏幕取色快捷键", "Color Picker Shortcut"))
+                                .font(.callout)
+                            Text(t("一键呼出像素放大镜取色并自动复制色号", "Launch pixel loupe color picker & copy value"))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        HotKeyRecorderButton(
+                            currentLabel: settings.colorPickerHotKey.displayLabel,
+                            lang: lang,
+                            recorderState: uiState.colorHotKeyRecorder,
+                            hotKeyManager: hotKeyManager,
+                            action: .colorPicker,
+                            onRestoreExisting: {
+                                _ = hotKeyManager.register(action: .colorPicker, binding: settings.colorPickerHotKey) {
+                                    onStartColorPicker()
+                                }
+                            },
+                            onCommitBinding: { binding in
+                                let ok = hotKeyManager.register(action: .colorPicker, binding: binding) {
+                                    onStartColorPicker()
+                                }
+                                if ok {
+                                    settings.colorPickerHotKey = binding
+                                } else {
+                                    _ = hotKeyManager.register(action: .colorPicker, binding: settings.colorPickerHotKey) {
+                                        onStartColorPicker()
+                                    }
+                                }
+                                return ok
+                            }
+                        )
+                    }
+
+                    Divider().opacity(0.22)
+
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(t("全局滚动长截屏快捷键", "Scroll Capture Shortcut"))
+                                .font(.callout)
+                            Text(t("一键框选区域开始实时长截图拼接与 OCR", "Start region selection for scrolling screenshot & OCR"))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        HotKeyRecorderButton(
+                            currentLabel: settings.scrollCaptureHotKey.displayLabel,
+                            lang: lang,
+                            recorderState: uiState.scrollHotKeyRecorder,
+                            hotKeyManager: hotKeyManager,
+                            action: .scrollCapture,
+                            onRestoreExisting: {
+                                _ = hotKeyManager.register(action: .scrollCapture, binding: settings.scrollCaptureHotKey) {
+                                    onStartScrollCapture()
+                                }
+                            },
+                            onCommitBinding: { binding in
+                                let ok = hotKeyManager.register(action: .scrollCapture, binding: binding) {
+                                    onStartScrollCapture()
+                                }
+                                if ok {
+                                    settings.scrollCaptureHotKey = binding
+                                } else {
+                                    _ = hotKeyManager.register(action: .scrollCapture, binding: settings.scrollCaptureHotKey) {
+                                        onStartScrollCapture()
+                                    }
+                                }
+                                return ok
+                            }
+                        )
                     }
 
                     Divider().opacity(0.22)
@@ -423,6 +505,59 @@ struct SettingsView: View {
                                         : t("未检测到 .venv Python 环境", "Missing .venv Python environment"))
                             }
                         }
+                    }
+                }
+            }
+
+            settingsCard(title: t("屏幕取色器 & 滚动长截屏设置", "Color Picker & Scrolling Screenshot")) {
+                VStack(alignment: .leading, spacing: 10) {
+                    settingRow(title: t("取色默认复制格式", "Default Color Format")) {
+                        HStack(spacing: 8) {
+                            Picker("", selection: $settings.colorCopyFormat) {
+                                ForEach(ColorCopyFormat.allCases) { fmt in
+                                    Text(fmt.localizedLabel(lang)).tag(fmt)
+                                }
+                            }
+                            .labelsHidden()
+                            .frame(width: 190)
+
+                            Button(t("立即取色", "Pick Color")) {
+                                onStartColorPicker()
+                            }
+                            .controlSize(.small)
+                        }
+                    }
+
+                    Divider().opacity(0.22)
+
+                    Toggle(t("长截屏默认添加 macOS 原生窗口阴影（按住 ⌥ 点完成可单次去除）", "Add macOS drop shadow to scroll captures (Hold ⌥ on Done to skip once)"), isOn: $settings.scrollCaptureIncludeShadow)
+                        .font(.callout)
+
+                    Toggle(t("长截屏边滚边拼接实时运行 OCR（结束即出 Markdown）", "Stream OCR while scrolling so Markdown is ready immediately"), isOn: $settings.scrollCaptureAutoOCR)
+                        .font(.callout)
+
+                    HStack(spacing: 10) {
+                        Text(t("长图保存目录", "Save Folder")).font(.callout).frame(width: 90, alignment: .leading)
+                        TextField(t("长截屏导出目录", "Scroll capture export folder"), text: $settings.scrollCaptureOutputDir)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 12, design: .monospaced))
+                        Button(t("浏览…", "Browse…")) {
+                            chooseDirectory { settings.scrollCaptureOutputDir = $0 }
+                        }
+                        Button(t("打开", "Open")) {
+                            openModelFolder(settings.scrollCaptureOutputDirectoryURL)
+                        }
+                    }
+
+                    HStack {
+                        Text(t("支持导出格式：PNG / JPEG / HEIC / PDF / Markdown (.md)", "Supported exports: PNG, JPEG, HEIC, PDF, Markdown (.md)"))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button(t("开始滚动长截屏", "Start Scroll Capture")) {
+                            onStartScrollCapture()
+                        }
+                        .controlSize(.small)
                     }
                 }
             }
@@ -510,98 +645,169 @@ struct SettingsView: View {
         .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
     }
 
-    // MARK: - Tab 2: Control Center Popover Customizer
+    // MARK: - Tab 2: Same-Source WYSIWYG Control Center Popover Customizer
 
     private var popoverCustomizationTab: some View {
         VStack(alignment: .leading, spacing: 12) {
-            settingsCard(title: t("场景模板预设与弹窗尺寸", "Layout Presets & Window Dimensions")) {
-                VStack(alignment: .leading, spacing: 9) {
-                    HStack(spacing: 8) {
+            settingsCard(title: t("场景预设 & 控制中心自由网格（拖拽换位 · 拉角落弧柄自由拉伸）", "WYSIWYG Control Center Grid — Drag Tiles & Stretch Corner Arcs")) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 6) {
                         ForEach(PopoverLayoutPreset.allCases) { preset in
                             Button(preset.localizedTitle(lang)) {
-                                uiState.draftPopoverWidgets = preset.widgets
-                                uiState.popoverSaveNotice = nil
+                                withAnimation(.spring(response: 0.25, dampingFraction: 0.78)) {
+                                    settings.popoverWidgets = preset.widgets
+                                    uiState.popoverStudio.syncFromSettings(
+                                        widgets: preset.widgets,
+                                        spans: settings.resolvedWidgetSpansMap(),
+                                        width: settings.popoverCustomWidth,
+                                        height: settings.popoverCustomHeight,
+                                        defaultWidth: 380,
+                                        defaultHeight: 500,
+                                        force: true
+                                    )
+                                }
+                                uiState.popoverSaveNotice = t("已套用「\(preset.localizedTitle(lang))」✓", "Applied \"\(preset.localizedTitle(lang))\" ✓")
+                                onPopoverLayoutChanged()
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                         }
                         Spacer()
-                    }
-
-                    Divider().opacity(0.22)
-
-                    HStack(spacing: 10) {
-                        let sizeLabel = settings.popoverCustomWidth > 100 && settings.popoverCustomHeight > 100
-                            ? "\(Int(settings.popoverCustomWidth)) × \(Int(settings.popoverCustomHeight)) px"
-                            : t("自动适配内容宽度", "Auto-fit content")
-                        Label("\(t("当前记忆弹窗尺寸", "Saved Popover Size")): \(sizeLabel)", systemImage: "arrow.up.left.and.arrow.down.right")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Button(t("恢复默认尺寸", "Reset Popover Size")) {
-                            settings.popoverCustomWidth = 0
-                            settings.popoverCustomHeight = 0
-                            uiState.popoverSaveNotice = t("弹窗尺寸已重置为自动适配 ✓", "Popover size reset to auto ✓")
+                        Button(t("恢复默认布局与尺寸", "Reset Default")) {
+                            withAnimation(.spring(response: 0.25, dampingFraction: 0.78)) {
+                                settings.popoverWidgets = PopoverLayoutPreset.fullStudio.widgets
+                                settings.popoverWidgetSizes = [:]
+                                settings.popoverWidgetSpans = [:]
+                                settings.popoverCustomWidth = 0
+                                settings.popoverCustomHeight = 0
+                                uiState.popoverStudio.syncFromSettings(
+                                    widgets: PopoverLayoutPreset.fullStudio.widgets,
+                                    spans: settings.resolvedWidgetSpansMap(),
+                                    width: 0,
+                                    height: 0,
+                                    defaultWidth: 380,
+                                    defaultHeight: 500,
+                                    force: true
+                                )
+                            }
+                            uiState.popoverSaveNotice = t("已恢复默认控制中心布局与网格 ✓", "Restored default Control Center grid ✓")
+                            onPopoverLayoutChanged()
                         }
                         .controlSize(.small)
+                    }
+
+                    HStack(spacing: 6) {
+                        Text(t("常见弹窗身材：", "Quick Dimensions:"))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        Button(t("纤细 320×520", "Slender 320×520")) {
+                            settings.popoverCustomWidth = 320
+                            settings.popoverCustomHeight = 520
+                            uiState.popoverStudio.syncFromSettings(widgets: settings.popoverWidgets, spans: settings.resolvedWidgetSpansMap(), width: 320, height: 520, force: true)
+                            onPopoverLayoutChanged()
+                        }
+                        .controlSize(.mini)
+                        Button(t("均衡 420×530", "Balanced 420×530")) {
+                            settings.popoverCustomWidth = 420
+                            settings.popoverCustomHeight = 530
+                            uiState.popoverStudio.syncFromSettings(widgets: settings.popoverWidgets, spans: settings.resolvedWidgetSpansMap(), width: 420, height: 530, force: true)
+                            onPopoverLayoutChanged()
+                        }
+                        .controlSize(.mini)
+                        Button(t("宽屏双栏 560×550", "Wide Split 560×550")) {
+                            settings.popoverCustomWidth = 560
+                            settings.popoverCustomHeight = 550
+                            uiState.popoverStudio.syncFromSettings(widgets: settings.popoverWidgets, spans: settings.resolvedWidgetSpansMap(), width: 560, height: 550, force: true)
+                            onPopoverLayoutChanged()
+                        }
+                        .controlSize(.mini)
+                        Button(t("自动适配", "Auto-Fit")) {
+                            settings.popoverCustomWidth = 0
+                            settings.popoverCustomHeight = 0
+                            uiState.popoverStudio.syncFromSettings(widgets: settings.popoverWidgets, spans: settings.resolvedWidgetSpansMap(), width: 0, height: 0, defaultWidth: 380, defaultHeight: 500, force: true)
+                            onPopoverLayoutChanged()
+                        }
+                        .controlSize(.mini)
+                        Spacer()
+                        if let notice = uiState.popoverSaveNotice {
+                            Text(notice).font(.caption2).foregroundStyle(.green)
+                        }
                     }
                 }
             }
 
-            HStack(alignment: .top, spacing: 12) {
-                // Left column: Active Canvas
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text(t("当前弹窗结构（拖拽上下排序或移出）", "Active Popover Layout (Drag to Reorder)"))
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Text("\(uiState.draftPopoverWidgets.count)")
-                            .font(.caption2.monospacedDigit())
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(Color.accentColor.opacity(0.16), in: Capsule())
-                    }
+            HStack(alignment: .top, spacing: 14) {
+                // Left/Center: Live 100% Same-Source Popover Stage with Fit-to-Viewport Scaling
+                GeometryReader { stageGeo in
+                    ScrollView(.vertical, showsIndicators: true) {
+                        VStack(spacing: 10) {
+                            Text(t("拖拽组件磁吸排布或拖出移除 · 拖拽组件右下角弧柄自由拉宽/拉高 · 拖拽弹窗边缘调列数", "Drag tiles to reorder/remove · Drag bottom-right corner arc to resize tile · Drag outer handles to resize popover"))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
 
-                    ScrollView(.vertical) {
-                        VStack(spacing: 7) {
-                            if uiState.draftPopoverWidgets.isEmpty {
-                                Text(t("从右侧拖入或点击「+ 添加」加入组件", "Drag or click + on the right to add widgets"))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .frame(maxWidth: .infinity, minHeight: 160)
-                            } else {
-                                ForEach(Array(uiState.draftPopoverWidgets.enumerated()), id: \.element) { idx, widget in
-                                    activePopoverTile(widget, index: idx)
-                                        .onDrag {
-                                            uiState.draggingPopoverWidget = widget
-                                            return NSItemProvider(object: widget.rawValue as NSString)
-                                        }
-                                        .onDrop(of: [.plainText], delegate: PopoverWidgetDropDelegate(
-                                            targetWidget: widget,
-                                            uiState: uiState
-                                        ))
+                            WYSIWYGResizablePopoverStage(
+                                studioState: uiState.popoverStudio,
+                                minWidth: 280,
+                                maxWidth: 620,
+                                minHeight: 280,
+                                maxHeight: 580,
+                                availableWidth: stageGeo.size.width,
+                                lang: lang,
+                                onCommitResize: { w, h in
+                                    settings.popoverCustomWidth = w
+                                    settings.popoverCustomHeight = h
+                                    onPopoverLayoutChanged()
                                 }
+                            ) {
+                                StatusPopoverView(
+                                    coordinator: coordinator,
+                                    batchManager: batchManager,
+                                    subtitleManager: subtitleManager,
+                                    mlxManager: coordinator.mlxManager,
+                                    colorPickerService: colorPickerService,
+                                    settings: settings,
+                                    updateChecker: updateChecker,
+                                    uiState: uiState,
+                                    isEditMode: true,
+                                    studioState: uiState.popoverStudio,
+                                    closePopover: {},
+                                    openUploadBatch: {},
+                                    openUploadSubtitle: {},
+                                    openBatchWindow: {},
+                                    openSubtitleWindow: {},
+                                    openMainWindow: {},
+                                    openSettings: {},
+                                    onStartColorPicker: {},
+                                    onStartScrollCapture: {},
+                                    onDroppedURLs: { _ in },
+                                    onLayoutModeChanged: {}
+                                )
                             }
                         }
-                        .padding(8)
-                        .frame(maxWidth: .infinity, minHeight: 240, alignment: .top)
+                        .frame(maxWidth: .infinity, alignment: .top)
+                        .padding(14)
                     }
                     .macOSInnerTextScrollGutter(trailing: 12, indicatorTrailing: 3)
-                    .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
-                    }
-                    .onDrop(of: [.plainText], delegate: PopoverCanvasAppendDropDelegate(uiState: uiState))
+                    .clipped()
                 }
-                .padding(14)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(
+                    LinearGradient(
+                        colors: [Color.black.opacity(0.18), Color.accentColor.opacity(0.06)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
+                }
 
-                // Right column: Available Component Library
+                // Right Column: Control Center Component Library
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(t("可用组件库（拖入左侧或点击添加）", "Available Components (Drag or Click +)"))
+                    Text(t("控制中心组件库（拖入左侧或一键增删/调尺寸）", "Component Library (Drag or Toggle/Resize)"))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
 
@@ -609,146 +815,126 @@ struct SettingsView: View {
                         VStack(spacing: 7) {
                             ForEach(PopoverWidgetID.allCases) { widget in
                                 availablePopoverTile(widget)
-                                    .onDrag {
-                                        uiState.draggingPopoverWidget = widget
-                                        return NSItemProvider(object: widget.rawValue as NSString)
-                                    }
                             }
                         }
-                        .padding(2)
+                        .padding(.vertical, 2)
                     }
                     .macOSInnerTextScrollGutter(trailing: 12, indicatorTrailing: 2)
                 }
-                .padding(14)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(12)
+                .frame(width: 268)
+                .frame(maxHeight: .infinity, alignment: .topLeading)
+                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            HStack(spacing: 10) {
-                Button(t("重置为默认布局", "Restore Default")) {
-                    uiState.draftPopoverWidgets = PopoverLayoutPreset.fullStudio.widgets
-                    uiState.popoverSaveNotice = nil
-                }
-                Button(t("撤销未保存修改", "Revert Changes")) {
-                    uiState.draftPopoverWidgets = settings.popoverWidgets
-                    uiState.popoverSaveNotice = nil
-                }
-                Spacer()
-                if let notice = uiState.popoverSaveNotice {
-                    Text(notice)
-                        .font(.caption)
-                        .foregroundStyle(.green)
-                }
-                Button(t("确定并应用到菜单栏弹窗", "Save & Apply Layout")) {
-                    let final = uiState.draftPopoverWidgets.isEmpty ? [PopoverWidgetID.captureHero] : uiState.draftPopoverWidgets
-                    settings.popoverWidgets = final
-                    uiState.draftPopoverWidgets = final
-                    uiState.popoverSaveNotice = t("弹窗自定义布局已生效 ✓", "Popover layout saved ✓")
-                }
-                .buttonStyle(.borderedProminent)
+            .coordinateSpace(name: PopoverStudioCoordinateSpace.name)
+            .overlay(alignment: .topLeading) {
+                PopoverStudioFloatingDragCard(studioState: uiState.popoverStudio, lang: lang)
             }
-        }
-    }
-
-    private func activePopoverTile(_ widget: PopoverWidgetID, index: Int) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "line.3.horizontal")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Image(systemName: widget.systemImage)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.tint)
-                .frame(width: 20)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(widget.localizedTitle(lang))
-                    .font(.caption.weight(.semibold))
-                    .lineLimit(1)
-                Text(widget.localizedSubtitle(lang))
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+            .onAppear {
+                uiState.popoverStudio.syncFromSettings(
+                    widgets: settings.popoverWidgets,
+                    spans: settings.resolvedWidgetSpansMap(),
+                    width: settings.popoverCustomWidth,
+                    height: settings.popoverCustomHeight,
+                    defaultWidth: 380,
+                    defaultHeight: 500
+                )
             }
-            Spacer(minLength: 4)
-            HStack(spacing: 2) {
-                Button {
-                    guard index > 0 else { return }
-                    uiState.draftPopoverWidgets.swapAt(index, index - 1)
-                } label: {
-                    Image(systemName: "chevron.up").font(.caption2)
-                }
-                .buttonStyle(.plain)
-                .disabled(index == 0)
-
-                Button {
-                    guard index + 1 < uiState.draftPopoverWidgets.count else { return }
-                    uiState.draftPopoverWidgets.swapAt(index, index + 1)
-                } label: {
-                    Image(systemName: "chevron.down").font(.caption2)
-                }
-                .buttonStyle(.plain)
-                .disabled(index + 1 >= uiState.draftPopoverWidgets.count)
-
-                Button {
-                    uiState.draftPopoverWidgets.removeAll { $0 == widget }
-                } label: {
-                    Image(systemName: "minus.circle.fill")
-                        .font(.callout)
-                        .foregroundStyle(.red.opacity(0.85))
-                }
-                .buttonStyle(.plain)
-                .disabled(uiState.draftPopoverWidgets.count <= 1)
-            }
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
         }
     }
 
     private func availablePopoverTile(_ widget: PopoverWidgetID) -> some View {
-        let alreadyAdded = uiState.draftPopoverWidgets.contains(widget)
-        return HStack(spacing: 8) {
-            Image(systemName: widget.systemImage)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(alreadyAdded ? Color.secondary : Color.accentColor)
-                .frame(width: 20)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(widget.localizedTitle(lang))
-                    .font(.caption.weight(.semibold))
-                    .lineLimit(1)
-                Text(widget.localizedSubtitle(lang))
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-            Spacer(minLength: 4)
-            if alreadyAdded {
-                Text(t("已添加", "Added"))
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(.green)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Color.green.opacity(0.14), in: Capsule())
-            } else {
-                Button {
-                    uiState.draftPopoverWidgets.append(widget)
-                    uiState.popoverSaveNotice = nil
-                } label: {
-                    Label(t("添加", "Add"), systemImage: "plus")
-                        .font(.caption2.weight(.semibold))
+        let alreadyAdded = settings.popoverWidgets.contains(widget)
+        let curSpan = settings.widgetSpan(for: widget)
+
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 8) {
+                Image(systemName: widget.systemImage)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(alreadyAdded ? Color.accentColor : Color.secondary)
+                    .frame(width: 18)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(widget.localizedTitle(lang))
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                    Text(widget.localizedSubtitle(lang))
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.mini)
+                Spacer(minLength: 4)
+                if alreadyAdded {
+                    Button {
+                        guard settings.popoverWidgets.count > 1 else { return }
+                        withAnimation(.spring(response: 0.24, dampingFraction: 0.80)) {
+                            settings.popoverWidgets.removeAll { $0 == widget }
+                            uiState.popoverStudio.liveWidgets = settings.popoverWidgets
+                        }
+                    } label: {
+                        Image(systemName: "minus.circle.fill")
+                            .font(.callout)
+                            .foregroundStyle(.red.opacity(0.85))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(settings.popoverWidgets.count <= 1)
+                } else {
+                    Button {
+                        withAnimation(.spring(response: 0.24, dampingFraction: 0.80)) {
+                            settings.popoverWidgets.append(widget)
+                            uiState.popoverStudio.liveWidgets = settings.popoverWidgets
+                        }
+                        uiState.popoverSaveNotice = nil
+                    } label: {
+                        Label(t("添加", "Add"), systemImage: "plus")
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.mini)
+                }
+            }
+
+            HStack(spacing: 6) {
+                Text(alreadyAdded
+                    ? t("网格跨度 \(curSpan.badgeText) · 可在左侧右下角自由拉伸", "Span \(curSpan.badgeText) · drag corner arc to resize")
+                    : t("默认 \(widget.defaultSpan.badgeText) · 拖入左侧自动磁吸排布", "Default \(widget.defaultSpan.badgeText) · drag to insert"))
+                    .font(.system(size: 9))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(Color.primary.opacity(alreadyAdded ? 0.025 : 0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .opacity(alreadyAdded ? 0.72 : 1.0)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7)
+        .background(Color.primary.opacity(alreadyAdded ? 0.055 : 0.025), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(alreadyAdded ? Color.accentColor.opacity(0.28) : Color.primary.opacity(0.08), lineWidth: 1)
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .gesture(
+            DragGesture(minimumDistance: 6, coordinateSpace: .named(PopoverStudioCoordinateSpace.name))
+                .onChanged { val in
+                    let studio = uiState.popoverStudio
+                    if studio.activeDragWidget == nil {
+                        studio.beginDrag(
+                            widget: widget,
+                            origin: alreadyAdded ? .popover : .library,
+                            location: val.location,
+                            currentWidgets: settings.popoverWidgets
+                        )
+                    } else {
+                        studio.updateDrag(location: val.location)
+                    }
+                }
+                .onEnded { _ in
+                    settings.popoverWidgets = uiState.popoverStudio.endDrag()
+                }
+        )
     }
 
     // MARK: - Tab 3: OCR Engine
@@ -2658,70 +2844,5 @@ struct SettingsView: View {
         let scaled = output.transformed(by: CGAffineTransform(scaleX: 8, y: 8))
         guard let cg = context.createCGImage(scaled, from: scaled.extent) else { return nil }
         return NSImage(cgImage: cg, size: NSSize(width: 118, height: 118))
-    }
-}
-
-// MARK: - Drag & Drop Delegates for Control Center Popover Builder
-
-@MainActor
-private struct PopoverWidgetDropDelegate: DropDelegate {
-    let targetWidget: PopoverWidgetID
-    let uiState: UIInteractionState
-
-    func validateDrop(info: DropInfo) -> Bool {
-        uiState.draggingPopoverWidget != nil || info.hasItemsConforming(to: [.plainText])
-    }
-
-    func dropEntered(info: DropInfo) {
-        guard let dragged = uiState.draggingPopoverWidget, dragged != targetWidget else { return }
-        if let toIdx = uiState.draftPopoverWidgets.firstIndex(of: targetWidget) {
-            if let fromIdx = uiState.draftPopoverWidgets.firstIndex(of: dragged) {
-                uiState.draftPopoverWidgets.move(
-                    fromOffsets: IndexSet(integer: fromIdx),
-                    toOffset: toIdx > fromIdx ? toIdx + 1 : toIdx
-                )
-            } else {
-                uiState.draftPopoverWidgets.insert(dragged, at: toIdx)
-            }
-            uiState.popoverSaveNotice = nil
-        }
-    }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: .move)
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        if let dragged = uiState.draggingPopoverWidget {
-            uiState.draggingPopoverWidget = nil
-            if !uiState.draftPopoverWidgets.contains(dragged),
-               let idx = uiState.draftPopoverWidgets.firstIndex(of: targetWidget) {
-                uiState.draftPopoverWidgets.insert(dragged, at: idx)
-            }
-            uiState.popoverSaveNotice = nil
-            return true
-        }
-        return false
-    }
-}
-
-@MainActor
-private struct PopoverCanvasAppendDropDelegate: DropDelegate {
-    let uiState: UIInteractionState
-
-    func validateDrop(info: DropInfo) -> Bool {
-        uiState.draggingPopoverWidget != nil || info.hasItemsConforming(to: [.plainText])
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        if let dragged = uiState.draggingPopoverWidget {
-            uiState.draggingPopoverWidget = nil
-            if !uiState.draftPopoverWidgets.contains(dragged) {
-                uiState.draftPopoverWidgets.append(dragged)
-                uiState.popoverSaveNotice = nil
-            }
-            return true
-        }
-        return false
     }
 }

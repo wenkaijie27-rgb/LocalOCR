@@ -13,15 +13,20 @@ final class StatusBarController: NSObject {
     private let batchManager: BatchOCRManager
     private let subtitleManager: SubtitleManager
     private let mlxManager: MLXServerManager
+    private let colorPickerService: ScreenColorPickerService
+    private let meetingRecorder: MeetingRecorderService
     private let settings: AppSettings
     private let uiState: UIInteractionState
     private let updateChecker: ModelUpdateChecker
     private let openMainWindow: () -> Void
     private let openBatchWindow: () -> Void
     private let openSubtitleWindow: () -> Void
+    private let openMeetingTab: () -> Void
     private let openSettings: () -> Void
     private let openPopoverCustomizer: () -> Void
     private let openOnboarding: () -> Void
+    private let onStartColorPicker: () -> Void
+    private let onStartScrollCapture: () -> Void
     private let onDroppedURLs: ([URL]) -> Void
 
     private let statusItem: NSStatusItem
@@ -49,30 +54,40 @@ final class StatusBarController: NSObject {
         batchManager: BatchOCRManager,
         subtitleManager: SubtitleManager,
         mlxManager: MLXServerManager,
+        colorPickerService: ScreenColorPickerService,
+        meetingRecorder: MeetingRecorderService,
         settings: AppSettings,
         uiState: UIInteractionState,
         updateChecker: ModelUpdateChecker,
         openMainWindow: @escaping () -> Void,
         openBatchWindow: @escaping () -> Void,
         openSubtitleWindow: @escaping () -> Void,
+        openMeetingTab: @escaping () -> Void,
         openSettings: @escaping () -> Void,
         openPopoverCustomizer: @escaping () -> Void,
         openOnboarding: @escaping () -> Void,
+        onStartColorPicker: @escaping () -> Void,
+        onStartScrollCapture: @escaping () -> Void,
         onDroppedURLs: @escaping ([URL]) -> Void
     ) {
         self.coordinator = coordinator
         self.batchManager = batchManager
         self.subtitleManager = subtitleManager
         self.mlxManager = mlxManager
+        self.colorPickerService = colorPickerService
+        self.meetingRecorder = meetingRecorder
         self.settings = settings
         self.uiState = uiState
         self.updateChecker = updateChecker
         self.openMainWindow = openMainWindow
         self.openBatchWindow = openBatchWindow
         self.openSubtitleWindow = openSubtitleWindow
+        self.openMeetingTab = openMeetingTab
         self.openSettings = openSettings
         self.openPopoverCustomizer = openPopoverCustomizer
         self.openOnboarding = openOnboarding
+        self.onStartColorPicker = onStartColorPicker
+        self.onStartScrollCapture = onStartScrollCapture
         self.onDroppedURLs = onDroppedURLs
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         super.init()
@@ -210,6 +225,8 @@ final class StatusBarController: NSObject {
             batchManager: batchManager,
             subtitleManager: subtitleManager,
             mlxManager: mlxManager,
+            colorPickerService: colorPickerService,
+            meetingRecorder: meetingRecorder,
             settings: settings,
             updateChecker: updateChecker,
             uiState: uiState,
@@ -230,6 +247,10 @@ final class StatusBarController: NSObject {
                 self?.hidePopup()
                 self?.openSubtitleWindow()
             },
+            openMeetingTab: { [weak self] in
+                self?.hidePopup()
+                self?.openMeetingTab()
+            },
             openMainWindow: { [weak self] in
                 self?.hidePopup()
                 self?.openMainWindow()
@@ -237,6 +258,14 @@ final class StatusBarController: NSObject {
             openSettings: { [weak self] in
                 self?.hidePopup()
                 self?.openSettings()
+            },
+            onStartColorPicker: { [weak self] in
+                self?.hidePopupImmediately()
+                self?.onStartColorPicker()
+            },
+            onStartScrollCapture: { [weak self] in
+                self?.hidePopupImmediately()
+                self?.onStartScrollCapture()
             },
             onDroppedURLs: { [weak self] urls in
                 self?.hidePopup()
@@ -246,6 +275,16 @@ final class StatusBarController: NSObject {
                 self?.resizeVisiblePopupIfNeeded()
             }
         )
+    }
+
+    func syncPopoverSizeFromSettings() {
+        guard isPopupVisible, let panel = popupPanel, !panel.isActivelyResizing else { return }
+        let target = resolvedPopupSize()
+        var frame = panel.frame
+        let dy = target.height - frame.height
+        frame.origin.y -= dy
+        frame.size = target
+        panel.setFrame(frame, display: true)
     }
 
     private func configureStatusButton() {
@@ -384,6 +423,16 @@ final class StatusBarController: NSObject {
         }
     }
 
+    func hidePopupImmediately() {
+        guard isPopupVisible, let panel = popupPanel else { return }
+        isPopupVisible = false
+        lastHiddenAt = CFAbsoluteTimeGetCurrent()
+        uiState.hoveredID = nil
+        removeDismissMonitors()
+        panel.alphaValue = 0
+        panel.orderOut(nil)
+    }
+
     func hidePopup() {
         guard isPopupVisible, let panel = popupPanel else { return }
         isPopupVisible = false
@@ -502,6 +551,16 @@ final class StatusBarController: NSObject {
         captureItem.target = self
         menu.addItem(captureItem)
 
+        let scrollItem = NSMenuItem(title: "\(t("滚动长截屏", "Scrolling Screenshot")) (\(settings.scrollCaptureHotKey.displayLabel))", action: #selector(triggerScrollCapture), keyEquivalent: "")
+        scrollItem.target = self
+        menu.addItem(scrollItem)
+
+        let colorItem = NSMenuItem(title: "\(t("屏幕取色器", "Color Picker")) (\(settings.colorPickerHotKey.displayLabel))", action: #selector(triggerColorPicker), keyEquivalent: "")
+        colorItem.target = self
+        menu.addItem(colorItem)
+
+        menu.addItem(.separator())
+
         let uploadItem = NSMenuItem(title: t("上传文件 / 批量 OCR…", "Upload / Batch OCR…"), action: #selector(triggerUploadBatch), keyEquivalent: "")
         uploadItem.target = self
         menu.addItem(uploadItem)
@@ -509,6 +568,13 @@ final class StatusBarController: NSObject {
         let subtitleItem = NSMenuItem(title: t("视频生成字幕…", "Video Subtitles…"), action: #selector(triggerUploadSubtitle), keyEquivalent: "")
         subtitleItem.target = self
         menu.addItem(subtitleItem)
+
+        let meetingTitle = meetingRecorder.state.isRecording
+            ? t("停止会议录制 (\(meetingRecorder.formattedElapsed))", "Stop Meeting Recording (\(meetingRecorder.formattedElapsed))")
+            : t("开始后台会议录制", "Start Stealth Meeting Recording")
+        let meetingItem = NSMenuItem(title: meetingTitle, action: #selector(triggerToggleMeetingRecording), keyEquivalent: "")
+        meetingItem.target = self
+        menu.addItem(meetingItem)
 
         let openItem = NSMenuItem(title: t("打开主窗口", "Open Main Window"), action: #selector(triggerOpenMain), keyEquivalent: "")
         openItem.target = self
@@ -547,12 +613,24 @@ final class StatusBarController: NSObject {
         coordinator.startScreenshotOCR(hideMainWindowIfNeeded: false)
     }
 
+    @objc private func triggerScrollCapture() {
+        onStartScrollCapture()
+    }
+
+    @objc private func triggerColorPicker() {
+        onStartColorPicker()
+    }
+
     @objc private func triggerUploadBatch() {
         pickFilesForBatch()
     }
 
     @objc private func triggerUploadSubtitle() {
         pickMediaForSubtitle()
+    }
+
+    @objc private func triggerToggleMeetingRecording() {
+        meetingRecorder.toggleRecording(settings: settings)
     }
 
     @objc private func triggerOpenMain() {

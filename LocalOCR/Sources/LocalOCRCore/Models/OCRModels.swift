@@ -195,6 +195,16 @@ public struct HotKeyBinding: Codable, Equatable, Hashable, Sendable {
         self.carbonModifiers = carbonModifiers
     }
 
+    public static let defaultColorPicker = HotKeyBinding(
+        keyCode: UInt32(kVK_ANSI_C),
+        carbonModifiers: UInt32(optionKey | shiftKey)
+    )
+
+    public static let defaultScrollCapture = HotKeyBinding(
+        keyCode: UInt32(kVK_ANSI_L),
+        carbonModifiers: UInt32(optionKey | shiftKey)
+    )
+
     public static func from(preset: HotKeyPreset) -> HotKeyBinding {
         switch preset {
         case .cmdShift2:

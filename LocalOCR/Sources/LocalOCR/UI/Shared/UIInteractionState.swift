@@ -59,6 +59,42 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+public enum MainWindowTab: String, CaseIterable, Identifiable, Sendable {
+    case capture
+    case batch
+    case subtitle
+    case meeting
+
+    public var id: String { rawValue }
+
+    public func localizedTitle(_ lang: AppLanguage) -> String {
+        switch self {
+        case .capture: L10n.t("截屏与工具", "Capture & Tools", lang)
+        case .batch: L10n.t("批量 OCR / 漫画", "Batch OCR", lang)
+        case .subtitle: L10n.t("视频生成字幕", "Subtitles", lang)
+        case .meeting: L10n.t("会议录制", "Meeting Rec", lang)
+        }
+    }
+
+    public func localizedSubtitle(_ lang: AppLanguage) -> String {
+        switch self {
+        case .capture: L10n.t("截屏 OCR、长截屏、取色与即时翻译", "Screenshot OCR, scroll stitch, color picker & translate", lang)
+        case .batch: L10n.t("PDF / 漫画 CBZ / 图片批量识别与原位翻译", "Batch PDF, manga CBZ & image recognition/translation", lang)
+        case .subtitle: L10n.t("Whisper 音频/视频转录与双语时间轴", "Whisper transcription & bilingual subtitles", lang)
+        case .meeting: L10n.t("底层直录系统声音与麦克风（零注入）", "Stealth ScreenCaptureKit system + mic capture", lang)
+        }
+    }
+
+    public var systemImage: String {
+        switch self {
+        case .capture: "viewfinder"
+        case .batch: "doc.on.doc.fill"
+        case .subtitle: "captions.bubble.fill"
+        case .meeting: "waveform.badge.mic"
+        }
+    }
+}
+
 @MainActor
 @Observable
 final class UIInteractionState {
@@ -85,6 +121,7 @@ final class UIInteractionState {
     )
     var discoveredModels: DiscoveredModels
     var discoveredWhisperModels: [DiscoveredWhisperModel] = []
+    var selectedMainTab: MainWindowTab = .capture
     var selectedSettingsTab: SettingsTab = .general
     var selectedModelCategory: ModelDownloadCategory = .ocr
     let catalogDiscovery = ModelCatalogDiscoveryService()
@@ -93,8 +130,10 @@ final class UIInteractionState {
     let hardwareProfile: HardwareProfile = HardwareProfile.detect()
     let parallaxStore = ParallaxHoverStore()
     let hotKeyRecorder = HotKeyRecorderState()
+    let colorHotKeyRecorder = HotKeyRecorderState()
+    let scrollHotKeyRecorder = HotKeyRecorderState()
+    let popoverStudio = PopoverStudioState()
     var draftPopoverWidgets: [PopoverWidgetID] = []
-    var draggingPopoverWidget: PopoverWidgetID? = nil
     var popoverSaveNotice: String? = nil
     var subtitleTermsDraft: String = ""
     var subtitleTermsSavedMessage: String?
@@ -208,13 +247,13 @@ struct HoverMenuRow<Leading: View, Trailing: View>: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(backgroundFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(backgroundFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .strokeBorder(borderColor, lineWidth: 1)
             }
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.plain)
         .scaleEffect(isHovered ? 1.008 : 1.0)

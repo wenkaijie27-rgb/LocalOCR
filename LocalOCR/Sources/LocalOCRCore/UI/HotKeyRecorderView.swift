@@ -27,6 +27,7 @@ public final class HotKeyRecorderState {
 
     public func toggleRecording(
         hotKeyManager: HotKeyManager,
+        action: HotKeyAction? = nil,
         lang: AppLanguage,
         onBeforeRecord: @escaping () -> Void,
         onCancel: @escaping () -> Void,
@@ -40,7 +41,11 @@ public final class HotKeyRecorderState {
         hintMessage = nil
         isError = false
         onBeforeRecord()
-        hotKeyManager.pauseForRecording()
+        if let action {
+            hotKeyManager.pauseActionForRecording(action)
+        } else {
+            hotKeyManager.pauseForRecording()
+        }
         isRecording = true
 
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -77,8 +82,8 @@ public final class HotKeyRecorderState {
             } else {
                 self.isError = true
                 self.hintMessage = L10n.t(
-                    "快捷键 \(binding.displayLabel) 已被系统或其他应用占用",
-                    "Shortcut \(binding.displayLabel) is already in use",
+                    "快捷键 \(binding.displayLabel) 冲突或已被其他功能/应用占用",
+                    "Shortcut \(binding.displayLabel) conflicts with another action or system app",
                     lang
                 )
             }
@@ -92,6 +97,7 @@ public struct HotKeyRecorderButton: View {
     public let lang: AppLanguage
     @Bindable public var recorderState: HotKeyRecorderState
     public let hotKeyManager: HotKeyManager
+    public let action: HotKeyAction?
     public let onRestoreExisting: () -> Void
     public let onCommitBinding: (HotKeyBinding) -> Bool
 
@@ -100,6 +106,7 @@ public struct HotKeyRecorderButton: View {
         lang: AppLanguage,
         recorderState: HotKeyRecorderState,
         hotKeyManager: HotKeyManager,
+        action: HotKeyAction? = nil,
         onRestoreExisting: @escaping () -> Void,
         onCommitBinding: @escaping (HotKeyBinding) -> Bool
     ) {
@@ -107,6 +114,7 @@ public struct HotKeyRecorderButton: View {
         self.lang = lang
         self.recorderState = recorderState
         self.hotKeyManager = hotKeyManager
+        self.action = action
         self.onRestoreExisting = onRestoreExisting
         self.onCommitBinding = onCommitBinding
     }
@@ -116,6 +124,7 @@ public struct HotKeyRecorderButton: View {
             Button {
                 recorderState.toggleRecording(
                     hotKeyManager: hotKeyManager,
+                    action: action,
                     lang: lang,
                     onBeforeRecord: {},
                     onCancel: onRestoreExisting,

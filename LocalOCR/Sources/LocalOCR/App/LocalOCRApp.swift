@@ -9,9 +9,9 @@ struct LocalOCRApp: App {
     var body: some Scene {
         Window("LocalOCR", id: "main") {
             MainSceneHost(lifecycle: lifecycle)
-                .frame(minWidth: 460, minHeight: 540)
+                .frame(minWidth: 760, minHeight: 560)
         }
-        .defaultSize(width: 540, height: 650)
+        .defaultSize(width: 860, height: 640)
         .windowResizability(.contentMinSize)
         .windowStyle(.hiddenTitleBar)
         .commands {
@@ -65,9 +65,11 @@ struct LocalOCRApp: App {
             SettingsView(
                 settings: lifecycle.settings,
                 coordinator: lifecycle.coordinator,
+                batchManager: lifecycle.batchManager,
                 subtitleManager: lifecycle.subtitleManager,
                 glossaryStore: lifecycle.glossaryStore,
                 hotKeyManager: lifecycle.hotKeyManager,
+                colorPickerService: lifecycle.colorPickerService,
                 lanProxy: lifecycle.lanProxy,
                 downloadManager: lifecycle.downloadManager,
                 setupManager: lifecycle.setupManager,
@@ -75,9 +77,18 @@ struct LocalOCRApp: App {
                 uiState: lifecycle.uiState,
                 openOnboarding: {
                     lifecycle.showOnboardingWindow()
+                },
+                onStartColorPicker: {
+                    lifecycle.startColorPicker()
+                },
+                onStartScrollCapture: {
+                    lifecycle.startScrollCapture()
+                },
+                onPopoverLayoutChanged: {
+                    lifecycle.syncPopoverSizeFromSettings()
                 }
             )
-            .frame(minWidth: 780, minHeight: 580)
+            .frame(minWidth: 820, minHeight: 600)
         }
         .defaultLaunchBehavior(.suppressed)
         .defaultSize(width: 860, height: 640)
@@ -92,12 +103,28 @@ private struct MainSceneHost: View {
     var body: some View {
         MainWindowView(
             coordinator: lifecycle.coordinator,
+            batchManager: lifecycle.batchManager,
+            subtitleManager: lifecycle.subtitleManager,
+            colorPickerService: lifecycle.colorPickerService,
+            meetingRecorder: lifecycle.meetingRecorder,
             settings: lifecycle.settings,
             mlxManager: lifecycle.mlxManager,
             updateChecker: lifecycle.updateChecker,
             uiState: lifecycle.uiState,
+            openBatchWindow: {
+                lifecycle.showBatchWindow()
+            },
+            openSubtitleWindow: {
+                lifecycle.showSubtitleWindow()
+            },
             openSettings: {
                 lifecycle.showSettingsWindow()
+            },
+            onStartScrollCapture: {
+                lifecycle.startScrollCapture()
+            },
+            onStartColorPicker: {
+                lifecycle.startColorPicker()
             },
             onDroppedURLs: { urls in
                 lifecycle.handleDroppedURLs(urls)
@@ -162,6 +189,23 @@ private struct LocalOCRMenuCommands: Commands {
             Button("\(t("截屏识别", "Capture Screenshot OCR")) (\(lifecycle.settings.activeHotKeyLabel))") {
                 lifecycle.coordinator.startScreenshotOCR(hideMainWindowIfNeeded: false)
             }
+
+            Button("\(t("滚动长截屏", "Scrolling Screenshot")) (\(lifecycle.settings.scrollCaptureHotKey.displayLabel))") {
+                lifecycle.startScrollCapture()
+            }
+
+            Button("\(t("屏幕取色器", "Screen Color Picker")) (\(lifecycle.settings.colorPickerHotKey.displayLabel))") {
+                lifecycle.startColorPicker()
+            }
+
+            Button(lifecycle.meetingRecorder.state.isRecording
+                ? t("停止会议录制", "Stop Meeting Recording")
+                : t("开始后台会议录制", "Start Stealth Meeting Recording")
+            ) {
+                lifecycle.meetingRecorder.toggleRecording(settings: lifecycle.settings)
+            }
+
+            Divider()
 
             Button(t("批量 OCR / 漫画翻译…", "Batch OCR / Manga PDF…")) {
                 lifecycle.showBatchWindow()

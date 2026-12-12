@@ -58,6 +58,22 @@ public final class AppSettings {
         static let popoverCustomHeight = "localocr.popoverCustomHeight"
         static let litePopoverCustomWidth = "localocr.litePopoverCustomWidth"
         static let litePopoverCustomHeight = "localocr.litePopoverCustomHeight"
+        static let popoverWidgetSizes = "localocr.popoverWidgetSizes"
+        static let litePopoverWidgetSizes = "localocr.litePopoverWidgetSizes"
+        static let popoverWidgetSpans = "localocr.popoverWidgetSpans"
+        static let litePopoverWidgetSpans = "localocr.litePopoverWidgetSpans"
+        static let didInjectV130ToolWidgets = "localocr.didInjectV130ToolWidgets"
+        static let colorPickerHotKey = "localocr.colorPickerHotKey"
+        static let scrollCaptureHotKey = "localocr.scrollCaptureHotKey"
+        static let colorCopyFormat = "localocr.colorCopyFormat"
+        static let scrollCaptureIncludeShadow = "localocr.scrollCaptureIncludeShadow"
+        static let scrollCaptureOutputDir = "localocr.scrollCaptureOutputDir"
+        static let scrollCaptureAutoOCR = "localocr.scrollCaptureAutoOCR"
+        static let scrollCaptureExportFormats = "localocr.scrollCaptureExportFormats"
+        static let meetingRecordingMode = "localocr.meetingRecordingMode"
+        static let meetingCaptureSystemAudio = "localocr.meetingCaptureSystemAudio"
+        static let meetingCaptureMicrophone = "localocr.meetingCaptureMicrophone"
+        static let meetingOutputDir = "localocr.meetingOutputDir"
     }
 
     nonisolated public static let defaultVLMModel = "mlx-community/PaddleOCR-VL-1.6-5bit"
@@ -316,6 +332,138 @@ public final class AppSettings {
         didSet { defaults.set(litePopoverCustomHeight, forKey: Keys.litePopoverCustomHeight) }
     }
 
+    public var popoverWidgetSizes: [String: PopoverWidgetSize] {
+        didSet {
+            let raw = popoverWidgetSizes.mapValues(\.rawValue)
+            defaults.set(raw, forKey: Keys.popoverWidgetSizes)
+        }
+    }
+
+    public var litePopoverWidgetSizes: [String: PopoverWidgetSize] {
+        didSet {
+            let raw = litePopoverWidgetSizes.mapValues(\.rawValue)
+            defaults.set(raw, forKey: Keys.litePopoverWidgetSizes)
+        }
+    }
+
+    public var popoverWidgetSpans: [String: PopoverWidgetSpan] {
+        didSet {
+            if let data = try? JSONEncoder().encode(popoverWidgetSpans) {
+                defaults.set(data, forKey: Keys.popoverWidgetSpans)
+            }
+        }
+    }
+
+    public var litePopoverWidgetSpans: [String: PopoverWidgetSpan] {
+        didSet {
+            if let data = try? JSONEncoder().encode(litePopoverWidgetSpans) {
+                defaults.set(data, forKey: Keys.litePopoverWidgetSpans)
+            }
+        }
+    }
+
+    public var colorPickerHotKey: HotKeyBinding {
+        didSet {
+            if let data = try? JSONEncoder().encode(colorPickerHotKey) {
+                defaults.set(data, forKey: Keys.colorPickerHotKey)
+            }
+        }
+    }
+
+    public var scrollCaptureHotKey: HotKeyBinding {
+        didSet {
+            if let data = try? JSONEncoder().encode(scrollCaptureHotKey) {
+                defaults.set(data, forKey: Keys.scrollCaptureHotKey)
+            }
+        }
+    }
+
+    public var colorCopyFormat: ColorCopyFormat {
+        didSet { defaults.set(colorCopyFormat.rawValue, forKey: Keys.colorCopyFormat) }
+    }
+
+    public var scrollCaptureIncludeShadow: Bool {
+        didSet { defaults.set(scrollCaptureIncludeShadow, forKey: Keys.scrollCaptureIncludeShadow) }
+    }
+
+    public var scrollCaptureOutputDir: String {
+        didSet { defaults.set(scrollCaptureOutputDir, forKey: Keys.scrollCaptureOutputDir) }
+    }
+
+    public var scrollCaptureAutoOCR: Bool {
+        didSet { defaults.set(scrollCaptureAutoOCR, forKey: Keys.scrollCaptureAutoOCR) }
+    }
+
+    public var scrollCaptureExportFormats: Set<ScrollExportFormat> {
+        didSet { defaults.set(scrollCaptureExportFormats.map(\.rawValue).sorted(), forKey: Keys.scrollCaptureExportFormats) }
+    }
+
+    public var scrollCaptureOutputDirectoryURL: URL {
+        URL(fileURLWithPath: (scrollCaptureOutputDir as NSString).expandingTildeInPath, isDirectory: true)
+    }
+
+    public var meetingRecordingMode: MeetingRecordingMode {
+        didSet { defaults.set(meetingRecordingMode.rawValue, forKey: Keys.meetingRecordingMode) }
+    }
+
+    public var meetingCaptureSystemAudio: Bool {
+        didSet { defaults.set(meetingCaptureSystemAudio, forKey: Keys.meetingCaptureSystemAudio) }
+    }
+
+    public var meetingCaptureMicrophone: Bool {
+        didSet { defaults.set(meetingCaptureMicrophone, forKey: Keys.meetingCaptureMicrophone) }
+    }
+
+    public var meetingOutputDir: String {
+        didSet { defaults.set(meetingOutputDir, forKey: Keys.meetingOutputDir) }
+    }
+
+    public var meetingOutputDirectoryURL: URL {
+        URL(fileURLWithPath: (meetingOutputDir as NSString).expandingTildeInPath, isDirectory: true)
+    }
+
+    public func widgetSize(for widget: PopoverWidgetID, isLite: Bool = false) -> PopoverWidgetSize {
+        let map = isLite ? litePopoverWidgetSizes : popoverWidgetSizes
+        if let saved = map[widget.rawValue], widget.supportedSizes.contains(saved) {
+            return saved
+        }
+        return widget.defaultSize
+    }
+
+    public func setWidgetSize(_ size: PopoverWidgetSize, for widget: PopoverWidgetID, isLite: Bool = false) {
+        let valid = widget.supportedSizes.contains(size) ? size : widget.defaultSize
+        if isLite {
+            litePopoverWidgetSizes[widget.rawValue] = valid
+        } else {
+            popoverWidgetSizes[widget.rawValue] = valid
+        }
+    }
+
+    public func widgetSpan(for widget: PopoverWidgetID, isLite: Bool = false) -> PopoverWidgetSpan {
+        let map = isLite ? litePopoverWidgetSpans : popoverWidgetSpans
+        if let saved = map[widget.rawValue] {
+            return saved.clamped(minSpan: widget.minSpan, maxSpan: widget.maxSpan)
+        }
+        return widget.defaultSpan
+    }
+
+    public func setWidgetSpan(_ span: PopoverWidgetSpan, for widget: PopoverWidgetID, isLite: Bool = false) {
+        let clamped = span.clamped(minSpan: widget.minSpan, maxSpan: widget.maxSpan)
+        if isLite {
+            litePopoverWidgetSpans[widget.rawValue] = clamped
+        } else {
+            popoverWidgetSpans[widget.rawValue] = clamped
+        }
+    }
+
+    public func resolvedWidgetSpansMap(isLite: Bool = false) -> [PopoverWidgetID: PopoverWidgetSpan] {
+        var result: [PopoverWidgetID: PopoverWidgetSpan] = [:]
+        for widget in PopoverWidgetID.allCases {
+            result[widget] = widgetSpan(for: widget, isLite: isLite)
+        }
+        return result
+    }
+
     public var modelsDirectoryURL: URL {
         URL(fileURLWithPath: (ocrBasePath as NSString).expandingTildeInPath, isDirectory: true)
             .appendingPathComponent("models", isDirectory: true)
@@ -533,5 +681,131 @@ public final class AppSettings {
         self.popoverCustomHeight = defaults.double(forKey: Keys.popoverCustomHeight)
         self.litePopoverCustomWidth = defaults.double(forKey: Keys.litePopoverCustomWidth)
         self.litePopoverCustomHeight = defaults.double(forKey: Keys.litePopoverCustomHeight)
+
+        if let rawSizes = defaults.dictionary(forKey: Keys.popoverWidgetSizes) as? [String: String] {
+            var parsed: [String: PopoverWidgetSize] = [:]
+            for (k, v) in rawSizes {
+                if let size = PopoverWidgetSize(rawValue: v) { parsed[k] = size }
+            }
+            self.popoverWidgetSizes = parsed
+        } else {
+            self.popoverWidgetSizes = [:]
+        }
+
+        if let rawLiteSizes = defaults.dictionary(forKey: Keys.litePopoverWidgetSizes) as? [String: String] {
+            var parsed: [String: PopoverWidgetSize] = [:]
+            for (k, v) in rawLiteSizes {
+                if let size = PopoverWidgetSize(rawValue: v) { parsed[k] = size }
+            }
+            self.litePopoverWidgetSizes = parsed
+        } else {
+            self.litePopoverWidgetSizes = [:]
+        }
+
+        if let data = defaults.data(forKey: Keys.popoverWidgetSpans),
+           let decoded = try? JSONDecoder().decode([String: PopoverWidgetSpan].self, from: data) {
+            self.popoverWidgetSpans = decoded
+        } else {
+            self.popoverWidgetSpans = [:]
+        }
+
+        if let data = defaults.data(forKey: Keys.litePopoverWidgetSpans),
+           let decoded = try? JSONDecoder().decode([String: PopoverWidgetSpan].self, from: data) {
+            self.litePopoverWidgetSpans = decoded
+        } else {
+            self.litePopoverWidgetSpans = [:]
+        }
+
+        if let data = defaults.data(forKey: Keys.colorPickerHotKey),
+           let decoded = try? JSONDecoder().decode(HotKeyBinding.self, from: data) {
+            self.colorPickerHotKey = decoded
+        } else {
+            self.colorPickerHotKey = .defaultColorPicker
+        }
+
+        if let data = defaults.data(forKey: Keys.scrollCaptureHotKey),
+           let decoded = try? JSONDecoder().decode(HotKeyBinding.self, from: data) {
+            self.scrollCaptureHotKey = decoded
+        } else {
+            self.scrollCaptureHotKey = .defaultScrollCapture
+        }
+
+        if let rawColorFmt = defaults.string(forKey: Keys.colorCopyFormat),
+           let colorFmt = ColorCopyFormat(rawValue: rawColorFmt) {
+            self.colorCopyFormat = colorFmt
+        } else {
+            self.colorCopyFormat = .hex
+        }
+
+        if defaults.object(forKey: Keys.scrollCaptureIncludeShadow) != nil {
+            self.scrollCaptureIncludeShadow = defaults.bool(forKey: Keys.scrollCaptureIncludeShadow)
+        } else {
+            self.scrollCaptureIncludeShadow = true
+        }
+
+        let picturesDir = fm.urls(for: .picturesDirectory, in: .userDomainMask).first
+            ?? homeDir.appendingPathComponent("Pictures", isDirectory: true)
+        let defaultScrollDir = picturesDir.appendingPathComponent("LocalOCR", isDirectory: true).path
+        self.scrollCaptureOutputDir = defaults.string(forKey: Keys.scrollCaptureOutputDir) ?? defaultScrollDir
+
+        if defaults.object(forKey: Keys.scrollCaptureAutoOCR) != nil {
+            self.scrollCaptureAutoOCR = defaults.bool(forKey: Keys.scrollCaptureAutoOCR)
+        } else {
+            self.scrollCaptureAutoOCR = true
+        }
+
+        if let rawScrollFmts = defaults.stringArray(forKey: Keys.scrollCaptureExportFormats) {
+            let parsed = Set(rawScrollFmts.compactMap(ScrollExportFormat.init(rawValue:)))
+            self.scrollCaptureExportFormats = parsed.isEmpty ? [.png] : parsed
+        } else {
+            self.scrollCaptureExportFormats = [.png]
+        }
+
+        if let rawMeetingMode = defaults.string(forKey: Keys.meetingRecordingMode),
+           let mode = MeetingRecordingMode(rawValue: rawMeetingMode) {
+            self.meetingRecordingMode = mode
+        } else {
+            self.meetingRecordingMode = .audioOnly
+        }
+
+        if defaults.object(forKey: Keys.meetingCaptureSystemAudio) != nil {
+            self.meetingCaptureSystemAudio = defaults.bool(forKey: Keys.meetingCaptureSystemAudio)
+        } else {
+            self.meetingCaptureSystemAudio = true
+        }
+
+        if defaults.object(forKey: Keys.meetingCaptureMicrophone) != nil {
+            self.meetingCaptureMicrophone = defaults.bool(forKey: Keys.meetingCaptureMicrophone)
+        } else {
+            self.meetingCaptureMicrophone = true
+        }
+
+        let docsDir = fm.urls(for: .documentDirectory, in: .userDomainMask).first
+            ?? homeDir.appendingPathComponent("Documents", isDirectory: true)
+        let defaultMeetingDir = docsDir.appendingPathComponent("LocalOCR Meetings", isDirectory: true).path
+        self.meetingOutputDir = defaults.string(forKey: Keys.meetingOutputDir) ?? defaultMeetingDir
+
+        // One-time v1.3.0 migration: ensure upgraded users see Color Picker & Scroll Capture in their popover by default.
+        if !defaults.bool(forKey: Keys.didInjectV130ToolWidgets) {
+            var nextFull = self.popoverWidgets
+            var fullChanged = false
+            for widget in [PopoverWidgetID.colorPicker, PopoverWidgetID.scrollCapture] where !nextFull.contains(widget) {
+                let insertIdx = nextFull.firstIndex(of: .captureHero).map { $0 + 1 } ?? 0
+                nextFull.insert(widget, at: min(insertIdx, nextFull.count))
+                fullChanged = true
+            }
+            if fullChanged { self.popoverWidgets = nextFull }
+
+            var nextLite = self.litePopoverWidgets
+            var liteChanged = false
+            for widget in [PopoverWidgetID.colorPicker, PopoverWidgetID.scrollCapture] where !nextLite.contains(widget) {
+                let insertIdx = nextLite.firstIndex(of: .captureHero).map { $0 + 1 } ?? 0
+                nextLite.insert(widget, at: min(insertIdx, nextLite.count))
+                liteChanged = true
+            }
+            if liteChanged { self.litePopoverWidgets = nextLite }
+
+            defaults.set(true, forKey: Keys.didInjectV130ToolWidgets)
+        }
     }
 }

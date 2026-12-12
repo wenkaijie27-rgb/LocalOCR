@@ -1,0 +1,751 @@
+import AppKit
+@preconcurrency import AVFoundation
+import CoreMedia
+import Foundation
+import Observation
+@preconcurrency import ScreenCaptureKit
+
+public enum MeetingRecordingMode: String, CaseIterable, Codable, Identifiable, Sendable {
+    case audioOnly
+    case audioAndVideo
+
+    public var id: String { rawValue }
+
+    public var fileExtension: String {
+        switch self {
+        case .audioOnly: "m4a"
+        case .audioAndVideo: "mp4"
+        }
+    }
+
+    public func localizedTitle(_ lang: AppLanguage) -> String {
+        switch self {
+        case .audioOnly: L10n.t("仅录音频 (.m4a)", "Audio Only (.m4a)", lang)
+        case .audioAndVideo: L10n.t("录屏+音频 (.mp4)", "Screen + Audio (.mp4)", lang)
+        }
+    }
+
+    public func localizedShortLabel(_ lang: AppLanguage) -> String {
+        switch self {
+        case .audioOnly: L10n.t("音频 .m4a", "Audio .m4a", lang)
+        case .audioAndVideo: L10n.t("视频 .mp4", "Video .mp4", lang)
+        }
+    }
+}
+
+public enum MeetingRecorderState: Equatable, Sendable {
+    case idle
+    case preparing
+    case recording(startedAt: Date)
+    case finishing
+    case error(String)
+
+    public var isRecording: Bool {
+        if case .recording = self { return true }
+        return false
+    }
+
+    public var isBusy: Bool {
+        switch self {
+        case .preparing, .recording, .finishing: true
+        case .idle, .error: false
+        }
+    }
+}
+
+public struct MeetingDisplayChoice: Identifiable, Equatable, Hashable, Sendable {
+    public let id: CGDirectDisplayID
+    public let name: String
+    public let width: Int
+    public let height: Int
+
+    public var label: String {
+        "\(name) (\(width)×\(height))"
+    }
+}
+
+public struct MeetingRecordingItem: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let url: URL
+    public let fileName: String
+    public let fileExtension: String
+    public let createdAt: Date
+    public let fileSizeBytes: Int64
+    public let durationSeconds: Double
+
+    public var formattedSize: String {
+        ByteCountFormatter.string(fromByteCount: fileSizeBytes, countStyle: .file)
+    }
+
+    public var formattedDuration: String {
+        let total = max(0, Int(durationSeconds.rounded()))
+        let h = total / 3600
+        let m = (total % 3600) / 60
+        let s = total % 60
+        if h > 0 {
+            return String(format: "%d:%02d:%02d", h, m, s)
+        }
+        return String(format: "%02d:%02d", m, s)
+    }
+}
+
+/// Pure, lock-free stereo interleaved Float32 mixer used by audio-only `.m4a` capture and verified by tests.
+public enum StereoPCMStreamMixer {
+    public static func mix(system: [Float], microphone: [Float]) -> [Float] {
+        let n = max(system.count, microphone.count)
+        guard n > 0 else { return [] }
+        var out = [Float](repeating: 0, count: n)
+        for i in 0..<n {
+            let sysSample = i < system.count ? system[i] : 0
+            let micSample = i < microphone.count ? microphone[i] : 0
+            out[i] = max(-1.0, min(1.0, sysSample + micSample))
+        }
+        return out
+    }
+
+    public static func computeNormalizedLevel(_ samples: [Float]) -> Double {
+        guard !samples.isEmpty else { return 0 }
+        var sumSq: Float = 0
+        for s in samples {
+            sumSq += s * s
+        }
+        let rms = sqrt(sumSq / Float(samples.count))
+        // Convert linear RMS into smooth 0...1 perceptual dB bar (-54dB floor -> 0dB ceiling)
+        guard rms > 0.0001 else { return 0 }
+        let db = 20.0 * log10(Double(rms))
+        return max(0.0, min(1.0, (db + 54.0) / 54.0))
+    }
+}
+
+// MARK: - Serial Audio Engine (runs exclusively on a dedicated serial DispatchQueue)
+
+private final class MeetingAudioEngine: NSObject, SCStreamOutput, SCRecordingOutputDelegate, @unchecked Sendable {
+    let sampleQueue = DispatchQueue(label: "localocr.meeting.recorder.samples", qos: .userInitiated)
+    private let captureSystem: Bool
+    private let captureMic: Bool
+    private let writeM4A: Bool
+
+    private var assetWriter: AVAssetWriter?
+    private var audioInput: AVAssetWriterInput?
+    private var sessionStarted = false
+    private var framesWritten: Int64 = 0
+    private var finished = false
+
+    private let canonicalFormat = AVAudioFormat(
+        commonFormat: .pcmFormatFloat32,
+        sampleRate: 48_000,
+        channels: 2,
+        interleaved: true
+    )!
+    private var sysConverter: AVAudioConverter?
+    private var sysConverterSourceFormat: AVAudioFormat?
+    private var micConverter: AVAudioConverter?
+    private var micConverterSourceFormat: AVAudioFormat?
+
+    private var sysBuffer: [Float] = []
+    private var micBuffer: [Float] = []
+    private var lastMeterDispatch: CFAbsoluteTime = 0
+
+    var onLevelsUpdate: ((_ sys: Double, _ mic: Double) -> Void)?
+    var onRecordingFailed: ((_ message: String) -> Void)?
+
+    init(
+        outputURL: URL?,
+        writeM4A: Bool,
+        captureSystem: Bool,
+        captureMic: Bool
+    ) throws {
+        self.writeM4A = writeM4A
+        self.captureSystem = captureSystem
+        self.captureMic = captureMic
+        super.init()
+
+        if writeM4A, let outputURL {
+            if FileManager.default.fileExists(atPath: outputURL.path) {
+                try FileManager.default.removeItem(at: outputURL)
+            }
+            let writer = try AVAssetWriter(outputURL: outputURL, fileType: .m4a)
+            let aacSettings: [String: Any] = [
+                AVFormatIDKey: kAudioFormatMPEG4AAC,
+                AVSampleRateKey: 48_000,
+                AVNumberOfChannelsKey: 2,
+                AVEncoderBitRateKey: 128_000,
+            ]
+            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: aacSettings)
+            input.expectsMediaDataInRealTime = true
+            guard writer.canAdd(input) else {
+                throw NSError(domain: "LocalOCR.Meeting", code: -10, userInfo: [
+                    NSLocalizedDescriptionKey: "Cannot attach AAC audio input to AVAssetWriter",
+                ])
+            }
+            writer.add(input)
+            guard writer.startWriting() else {
+                throw writer.error ?? NSError(domain: "LocalOCR.Meeting", code: -11, userInfo: [
+                    NSLocalizedDescriptionKey: "Failed to start audio asset writer",
+                ])
+            }
+            self.assetWriter = writer
+            self.audioInput = input
+        }
+    }
+
+    func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
+        guard !finished, sampleBuffer.isValid, CMSampleBufferDataIsReady(sampleBuffer) else { return }
+
+        switch type {
+        case .audio:
+            guard captureSystem, let interleaved = decodeInterleavedStereoFloat48k(sampleBuffer, isMic: false) else { return }
+            let lvl = StereoPCMStreamMixer.computeNormalizedLevel(interleaved)
+            emitLevels(sys: lvl, mic: nil)
+            if writeM4A {
+                sysBuffer.append(contentsOf: interleaved)
+                flushAvailableMixedChunks()
+            }
+        case .microphone:
+            guard captureMic, let interleaved = decodeInterleavedStereoFloat48k(sampleBuffer, isMic: true) else { return }
+            let lvl = StereoPCMStreamMixer.computeNormalizedLevel(interleaved)
+            emitLevels(sys: nil, mic: lvl)
+            if writeM4A {
+                micBuffer.append(contentsOf: interleaved)
+                flushAvailableMixedChunks()
+            }
+        case .screen:
+            break
+        @unknown default:
+            break
+        }
+    }
+
+    func finish() async {
+        await withCheckedContinuation { continuation in
+            sampleQueue.async { [self] in
+                self.finished = true
+                guard self.writeM4A, let writer = self.assetWriter, let input = self.audioInput else {
+                    continuation.resume()
+                    return
+                }
+
+                self.drainAllPendingAudio()
+                input.markAsFinished()
+                if !self.sessionStarted {
+                    writer.cancelWriting()
+                    continuation.resume()
+                    return
+                }
+                writer.finishWriting {
+                    continuation.resume()
+                }
+            }
+        }
+    }
+
+    // MARK: - SCRecordingOutputDelegate
+
+    func recordingOutputDidStartRecording(_ recordingOutput: SCRecordingOutput) {}
+
+    func recordingOutput(_ recordingOutput: SCRecordingOutput, didFailWithError error: any Error) {
+        onRecordingFailed?(error.localizedDescription)
+    }
+
+    func recordingOutputDidFinishRecording(_ recordingOutput: SCRecordingOutput) {}
+
+    // MARK: - Internal Audio Mixing & SampleBuffer Construction
+
+    private func emitLevels(sys: Double?, mic: Double?) {
+        let now = CFAbsoluteTimeGetCurrent()
+        guard now - lastMeterDispatch >= 0.08 else { return }
+        lastMeterDispatch = now
+        onLevelsUpdate?(sys ?? -1, mic ?? -1)
+    }
+
+    private func flushAvailableMixedChunks() {
+        let chunkSamples = 2048 * 2 // 2048 stereo frames
+        let maxLagSamples = 8192 * 2
+
+        if captureSystem && captureMic {
+            while sysBuffer.count >= chunkSamples && micBuffer.count >= chunkSamples {
+                let s = Array(sysBuffer.prefix(chunkSamples))
+                let m = Array(micBuffer.prefix(chunkSamples))
+                sysBuffer.removeFirst(chunkSamples)
+                micBuffer.removeFirst(chunkSamples)
+                appendMixedFloatPCM(StereoPCMStreamMixer.mix(system: s, microphone: m))
+            }
+            if sysBuffer.count > maxLagSamples && micBuffer.count < chunkSamples {
+                let s = Array(sysBuffer.prefix(chunkSamples))
+                sysBuffer.removeFirst(chunkSamples)
+                appendMixedFloatPCM(s)
+            }
+            if micBuffer.count > maxLagSamples && sysBuffer.count < chunkSamples {
+                let m = Array(micBuffer.prefix(chunkSamples))
+                micBuffer.removeFirst(chunkSamples)
+                appendMixedFloatPCM(m)
+            }
+        } else if captureSystem {
+            while sysBuffer.count >= chunkSamples {
+                let s = Array(sysBuffer.prefix(chunkSamples))
+                sysBuffer.removeFirst(chunkSamples)
+                appendMixedFloatPCM(s)
+            }
+        } else if captureMic {
+            while micBuffer.count >= chunkSamples {
+                let m = Array(micBuffer.prefix(chunkSamples))
+                micBuffer.removeFirst(chunkSamples)
+                appendMixedFloatPCM(m)
+            }
+        }
+    }
+
+    private func drainAllPendingAudio() {
+        if !sysBuffer.isEmpty || !micBuffer.isEmpty {
+            let mixed = StereoPCMStreamMixer.mix(system: sysBuffer, microphone: micBuffer)
+            sysBuffer.removeAll()
+            micBuffer.removeAll()
+            if !mixed.isEmpty {
+                appendMixedFloatPCM(mixed)
+            }
+        }
+    }
+
+    private func appendMixedFloatPCM(_ interleavedStereo: [Float]) {
+        guard let writer = assetWriter, let input = audioInput else { return }
+        let frameCount = AVAudioFrameCount(interleavedStereo.count / 2)
+        guard frameCount > 0 else { return }
+
+        guard let pcmBuf = AVAudioPCMBuffer(pcmFormat: canonicalFormat, frameCapacity: frameCount) else { return }
+        pcmBuf.frameLength = frameCount
+        if let dst = pcmBuf.floatChannelData?[0] {
+            interleavedStereo.withUnsafeBufferPointer { src in
+                guard let base = src.baseAddress else { return }
+                dst.update(from: base, count: Int(frameCount) * 2)
+            }
+        }
+
+        let pts = CMTime(value: framesWritten, timescale: 48_000)
+        guard let sampleBuf = makeCMSampleBuffer(from: pcmBuf, presentationTime: pts) else { return }
+
+        if !sessionStarted {
+            writer.startSession(atSourceTime: .zero)
+            sessionStarted = true
+        }
+        if input.isReadyForMoreMediaData {
+            if input.append(sampleBuf) {
+                framesWritten += Int64(frameCount)
+            }
+        }
+    }
+
+    private func makeCMSampleBuffer(from buffer: AVAudioPCMBuffer, presentationTime: CMTime) -> CMSampleBuffer? {
+        let frames = CMItemCount(buffer.frameLength)
+        guard frames > 0 else { return nil }
+        let asbd = buffer.format.streamDescription
+        var timing = CMSampleTimingInfo(
+            duration: CMTime(value: 1, timescale: 48_000),
+            presentationTimeStamp: presentationTime,
+            decodeTimeStamp: .invalid
+        )
+        var formatDesc: CMAudioFormatDescription?
+        let descStatus = CMAudioFormatDescriptionCreate(
+            allocator: kCFAllocatorDefault,
+            asbd: asbd,
+            layoutSize: 0,
+            layout: nil,
+            magicCookieSize: 0,
+            magicCookie: nil,
+            extensions: nil,
+            formatDescriptionOut: &formatDesc
+        )
+        guard descStatus == noErr, let formatDesc else { return nil }
+
+        var sampleBuffer: CMSampleBuffer?
+        let createStatus = CMSampleBufferCreate(
+            allocator: kCFAllocatorDefault,
+            dataBuffer: nil,
+            dataReady: false,
+            makeDataReadyCallback: nil,
+            refcon: nil,
+            formatDescription: formatDesc,
+            sampleCount: frames,
+            sampleTimingEntryCount: 1,
+            sampleTimingArray: &timing,
+            sampleSizeEntryCount: 0,
+            sampleSizeArray: nil,
+            sampleBufferOut: &sampleBuffer
+        )
+        guard createStatus == noErr, let sampleBuffer else { return nil }
+
+        let setStatus = CMSampleBufferSetDataBufferFromAudioBufferList(
+            sampleBuffer,
+            blockBufferAllocator: kCFAllocatorDefault,
+            blockBufferMemoryAllocator: kCFAllocatorDefault,
+            flags: kCMSampleBufferFlag_AudioBufferList_Assure16ByteAlignment,
+            bufferList: buffer.audioBufferList
+        )
+        guard setStatus == noErr else { return nil }
+        return sampleBuffer
+    }
+
+    private func decodeInterleavedStereoFloat48k(_ sampleBuffer: CMSampleBuffer, isMic: Bool) -> [Float]? {
+        guard let desc = CMSampleBufferGetFormatDescription(sampleBuffer),
+              let asbdPtr = CMAudioFormatDescriptionGetStreamBasicDescription(desc) else {
+            return nil
+        }
+        let frameCount = AVAudioFrameCount(CMSampleBufferGetNumSamples(sampleBuffer))
+        guard frameCount > 0 else { return nil }
+
+        guard let srcFormat = AVAudioFormat(streamDescription: asbdPtr),
+              let srcBuffer = AVAudioPCMBuffer(pcmFormat: srcFormat, frameCapacity: frameCount) else {
+            return nil
+        }
+        srcBuffer.frameLength = frameCount
+        let copyStatus = CMSampleBufferCopyPCMDataIntoAudioBufferList(
+            sampleBuffer,
+            at: 0,
+            frameCount: Int32(frameCount),
+            into: srcBuffer.mutableAudioBufferList
+        )
+        guard copyStatus == noErr else { return nil }
+
+        if srcFormat.isEqual(canonicalFormat), let ptr = srcBuffer.floatChannelData?[0] {
+            return Array(UnsafeBufferPointer(start: ptr, count: Int(frameCount) * 2))
+        }
+
+        let converter: AVAudioConverter?
+        if isMic {
+            if micConverter == nil || micConverterSourceFormat?.isEqual(srcFormat) == false {
+                micConverter = AVAudioConverter(from: srcFormat, to: canonicalFormat)
+                micConverterSourceFormat = srcFormat
+            }
+            converter = micConverter
+        } else {
+            if sysConverter == nil || sysConverterSourceFormat?.isEqual(srcFormat) == false {
+                sysConverter = AVAudioConverter(from: srcFormat, to: canonicalFormat)
+                sysConverterSourceFormat = srcFormat
+            }
+            converter = sysConverter
+        }
+        guard let converter else { return nil }
+
+        let ratio = canonicalFormat.sampleRate / max(1, srcFormat.sampleRate)
+        let dstCapacity = max(128, AVAudioFrameCount(ceil(Double(frameCount) * ratio)) + 32)
+        guard let dstBuffer = AVAudioPCMBuffer(pcmFormat: canonicalFormat, frameCapacity: dstCapacity) else {
+            return nil
+        }
+
+        var fedInput = false
+        var convError: NSError?
+        converter.convert(to: dstBuffer, error: &convError) { _, outStatus in
+            if fedInput {
+                outStatus.pointee = .noDataNow
+                return nil
+            }
+            fedInput = true
+            outStatus.pointee = .haveData
+            return srcBuffer
+        }
+        guard convError == nil, dstBuffer.frameLength > 0, let outPtr = dstBuffer.floatChannelData?[0] else {
+            return nil
+        }
+        return Array(UnsafeBufferPointer(start: outPtr, count: Int(dstBuffer.frameLength) * 2))
+    }
+}
+
+/// Stealth ScreenCaptureKit meeting recorder supporting system audio, microphone, and screen+audio modes
+/// with zero injection into third-party conferencing processes (Zoom, Tencent Meeting, Feishu, Teams).
+@MainActor
+@Observable
+public final class MeetingRecorderService {
+    public private(set) var state: MeetingRecorderState = .idle
+    public private(set) var elapsedSeconds: TimeInterval = 0
+    public private(set) var systemAudioLevel: Double = 0
+    public private(set) var micAudioLevel: Double = 0
+    public private(set) var availableDisplays: [MeetingDisplayChoice] = []
+    public var selectedDisplayID: CGDirectDisplayID = CGMainDisplayID()
+    public private(set) var recordings: [MeetingRecordingItem] = []
+    public private(set) var statusMessage: String?
+
+    @ObservationIgnored private var stream: SCStream?
+    @ObservationIgnored private var recordingOutput: SCRecordingOutput?
+    @ObservationIgnored private var audioEngine: MeetingAudioEngine?
+    @ObservationIgnored private var currentOutputURL: URL?
+    @ObservationIgnored private var timer: Timer?
+
+    public init() {}
+
+    public func refreshDisplays() async {
+        do {
+            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+            let choices: [MeetingDisplayChoice] = content.displays.enumerated().map { idx, d in
+                let name = NSScreen.screens.first {
+                    ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == d.displayID
+                }?.localizedName ?? "Display \(idx + 1)"
+                return MeetingDisplayChoice(id: d.displayID, name: name, width: d.width, height: d.height)
+            }
+            availableDisplays = choices
+            if !choices.contains(where: { $0.id == selectedDisplayID }), let first = choices.first {
+                selectedDisplayID = first.id
+            }
+        } catch {
+            availableDisplays = []
+        }
+    }
+
+    public func refreshRecordings(settings: AppSettings) {
+        let dir = settings.meetingOutputDirectoryURL
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: dir.path),
+              let entries = try? fm.contentsOfDirectory(
+                  at: dir,
+                  includingPropertiesForKeys: [.creationDateKey, .fileSizeKey],
+                  options: [.skipsHiddenFiles]
+              ) else {
+            recordings = []
+            return
+        }
+
+        let supported = entries.filter {
+            let ext = $0.pathExtension.lowercased()
+            return ext == "m4a" || ext == "mp4"
+        }
+
+        var loaded: [MeetingRecordingItem] = []
+        for url in supported {
+            let vals = try? url.resourceValues(forKeys: [.creationDateKey, .fileSizeKey])
+            let created = vals?.creationDate ?? Date.distantPast
+            let size = Int64(vals?.fileSize ?? 0)
+            let asset = AVURLAsset(url: url)
+            let duration = CMTimeGetSeconds(asset.duration)
+            loaded.append(MeetingRecordingItem(
+                id: url.path,
+                url: url,
+                fileName: url.lastPathComponent,
+                fileExtension: url.pathExtension.lowercased(),
+                createdAt: created,
+                fileSizeBytes: size,
+                durationSeconds: duration.isFinite ? duration : 0
+            ))
+        }
+        recordings = loaded.sorted { $0.createdAt > $1.createdAt }
+    }
+
+    public func toggleRecording(settings: AppSettings) {
+        if state.isRecording {
+            Task { await stopRecording(settings: settings) }
+        } else if !state.isBusy {
+            Task { await startRecording(settings: settings) }
+        }
+    }
+
+    public func startRecording(settings: AppSettings) async {
+        guard !state.isBusy else { return }
+        let lang = settings.appLanguage
+        state = .preparing
+        statusMessage = nil
+
+        let wantSys = settings.meetingCaptureSystemAudio
+        var wantMic = settings.meetingCaptureMicrophone
+        if !wantSys && !wantMic {
+            state = .error(L10n.t("请至少开启“系统声音”或“麦克风”中的一项。", "Enable System Audio or Microphone before recording.", lang))
+            return
+        }
+
+        if wantMic {
+            let granted = await requestMicrophonePermissionIfNeeded()
+            if !granted {
+                wantMic = false
+                if !wantSys {
+                    state = .error(L10n.t("未获得麦克风权限，请在系统设置中授权。", "Microphone permission denied in System Settings.", lang))
+                    return
+                }
+                statusMessage = L10n.t("未授权麦克风，已仅录制系统会议音频", "Mic permission unavailable — recording system audio only", lang)
+            }
+        }
+
+        do {
+            let dir = settings.meetingOutputDirectoryURL
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+
+            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+            guard let targetDisplay = content.displays.first(where: { $0.displayID == selectedDisplayID }) ?? content.displays.first else {
+                state = .error(L10n.t("未找到可录制的显示器（请检查屏幕录制权限）。", "No display available (check Screen Recording permission).", lang))
+                return
+            }
+
+            let excludedApps = content.applications.filter {
+                $0.processID == ProcessInfo.processInfo.processIdentifier
+            }
+            let filter = SCContentFilter(display: targetDisplay, excludingApplications: excludedApps, exceptingWindows: [])
+
+            let mode = settings.meetingRecordingMode
+            let stamp = Self.filenameFormatter.string(from: Date())
+            let outputURL = dir.appendingPathComponent("Meeting-\(stamp).\(mode.fileExtension)")
+
+            let config = SCStreamConfiguration()
+            config.excludesCurrentProcessAudio = true
+            config.capturesAudio = wantSys
+            config.captureMicrophone = wantMic
+            config.sampleRate = 48_000
+            config.channelCount = 2
+
+            if mode == .audioAndVideo {
+                let scale = 2
+                config.width = min(1920, max(640, targetDisplay.width * scale / 2))
+                config.height = min(1200, max(480, targetDisplay.height * scale / 2))
+                config.minimumFrameInterval = CMTime(value: 1, timescale: 15)
+                config.showsCursor = true
+            } else {
+                // Minimal lightweight dummy screen frame when saving pure `.m4a` audio.
+                config.width = 16
+                config.height = 16
+                config.minimumFrameInterval = CMTime(value: 1, timescale: 1)
+                config.showsCursor = false
+            }
+
+            let engine = try MeetingAudioEngine(
+                outputURL: mode == .audioOnly ? outputURL : nil,
+                writeM4A: mode == .audioOnly,
+                captureSystem: wantSys,
+                captureMic: wantMic
+            )
+            engine.onLevelsUpdate = { [weak self] sys, mic in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    if sys >= 0 { self.systemAudioLevel = sys }
+                    if mic >= 0 { self.micAudioLevel = mic }
+                }
+            }
+            engine.onRecordingFailed = { [weak self] msg in
+                Task { @MainActor [weak self] in
+                    self?.state = .error(msg)
+                }
+            }
+
+            let newStream = SCStream(filter: filter, configuration: config, delegate: nil)
+            if wantSys {
+                try newStream.addStreamOutput(engine, type: .audio, sampleHandlerQueue: engine.sampleQueue)
+            }
+            if wantMic {
+                try newStream.addStreamOutput(engine, type: .microphone, sampleHandlerQueue: engine.sampleQueue)
+            }
+
+            if mode == .audioAndVideo {
+                let recConfig = SCRecordingOutputConfiguration()
+                recConfig.outputURL = outputURL
+                recConfig.outputFileType = .mp4
+                recConfig.videoCodecType = .h264
+                if #available(macOS 27.0, *) {
+                    recConfig.mixesAudioWithMicrophone = true
+                }
+                let recOut = SCRecordingOutput(configuration: recConfig, delegate: engine)
+                try newStream.addRecordingOutput(recOut)
+                self.recordingOutput = recOut
+            } else {
+                self.recordingOutput = nil
+            }
+
+            try await newStream.startCapture()
+
+            self.stream = newStream
+            self.audioEngine = engine
+            self.currentOutputURL = outputURL
+            let startedAt = Date()
+            self.elapsedSeconds = 0
+            self.state = .recording(startedAt: startedAt)
+            SoundFeedbackService.shared.play(.captureShutter, enabled: settings.playSound)
+            startElapsedTimer(startedAt: startedAt)
+        } catch {
+            await cleanupCaptureObjects()
+            state = .error(error.localizedDescription)
+        }
+    }
+
+    public func stopRecording(settings: AppSettings) async {
+        guard case .recording = state else { return }
+        let lang = settings.appLanguage
+        state = .finishing
+        timer?.invalidate()
+        timer = nil
+
+        if let stream, let recOut = recordingOutput {
+            try? stream.removeRecordingOutput(recOut)
+        }
+        if let stream {
+            try? await stream.stopCapture()
+        }
+        if let engine = audioEngine {
+            await engine.finish()
+        }
+        let savedURL = currentOutputURL
+        await cleanupCaptureObjects()
+        systemAudioLevel = 0
+        micAudioLevel = 0
+        elapsedSeconds = 0
+        state = .idle
+        SoundFeedbackService.shared.play(.ocrComplete, enabled: settings.playSound)
+
+        refreshRecordings(settings: settings)
+        if let savedURL {
+            statusMessage = L10n.t("已保存：\(savedURL.lastPathComponent)", "Saved: \(savedURL.lastPathComponent)", lang)
+        }
+    }
+
+    public func openRecording(_ item: MeetingRecordingItem) {
+        NSWorkspace.shared.open(item.url)
+    }
+
+    public func revealInFinder(_ item: MeetingRecordingItem) {
+        NSWorkspace.shared.activateFileViewerSelecting([item.url])
+    }
+
+    public func deleteRecording(_ item: MeetingRecordingItem, settings: AppSettings) {
+        try? FileManager.default.removeItem(at: item.url)
+        refreshRecordings(settings: settings)
+    }
+
+    private func cleanupCaptureObjects() async {
+        stream = nil
+        recordingOutput = nil
+        audioEngine = nil
+        currentOutputURL = nil
+    }
+
+    private func startElapsedTimer(startedAt: Date) {
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.state.isRecording else { return }
+                self.elapsedSeconds = Date().timeIntervalSince(startedAt)
+            }
+        }
+    }
+
+    private func requestMicrophonePermissionIfNeeded() async -> Bool {
+        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        case .authorized:
+            return true
+        case .notDetermined:
+            return await withCheckedContinuation { continuation in
+                AVCaptureDevice.requestAccess(for: .audio) { granted in
+                    continuation.resume(returning: granted)
+                }
+            }
+        case .denied, .restricted:
+            return false
+        @unknown default:
+            return false
+        }
+    }
+
+    private static let filenameFormatter: DateFormatter = {
+        let df = DateFormatter()
+        df.dateFormat = "yyyy-MM-dd_HH-mm-ss"
+        return df
+    }()
+
+    public var formattedElapsed: String {
+        let total = max(0, Int(elapsedSeconds))
+        let h = total / 3600
+        let m = (total % 3600) / 60
+        let s = total % 60
+        return String(format: "%02d:%02d:%02d", h, m, s)
+    }
+}
