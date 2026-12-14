@@ -259,7 +259,7 @@ public final class BatchOCRManager {
             )))
 
             while !Task.isCancelled {
-                try await Task.sleep(for: .milliseconds(250))
+                try await Task.sleep(for: .milliseconds(400))
                 mlxManager.touchActivity()
 
                 let pollURL = baseURL.appendingPathComponent("api/batch/\(started.job_id)")

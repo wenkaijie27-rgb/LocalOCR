@@ -175,6 +175,7 @@ struct LitePopoverView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .preferredColorScheme(settings.appAppearanceMode.colorScheme)
         .onChange(of: shouldShowSplitTranslation) { _, _ in
             onLayoutModeChanged()
         }
@@ -349,30 +350,30 @@ struct LitePopoverView: View {
                     Button(action: triggerCapture) {
                         HStack(spacing: 9) {
                             Image(systemName: "text.viewfinder")
-                                .font(.system(size: span.rows >= 2 ? 18 : 16, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .font(.system(size: span.rows >= 2 ? 18 : 16, weight: .bold))
+                                .foregroundStyle(.black)
                                 .offset(x: parallax.width * 0.9, y: parallax.height * 0.9)
 
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(t("截屏识别", "Capture OCR"))
                                     .font(.system(size: span.rows >= 2 ? 14 : 13, weight: .bold))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(.black)
                                     .lineLimit(1)
                                     .offset(x: parallax.width * 0.5, y: parallax.height * 0.5)
                                 if span.rows >= 2 {
                                     Text(t("Apple Vision 极速离线 OCR", "Instant Apple Vision OCR"))
-                                        .font(.system(size: 10))
-                                        .foregroundStyle(.white.opacity(0.86))
+                                        .font(.system(size: 10, weight: .medium))
+                                        .foregroundStyle(.black.opacity(0.76))
                                         .lineLimit(1)
                                 }
                             }
                             Spacer(minLength: 2)
                             Text(settings.activeHotKeyLabel)
                                 .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(.white.opacity(0.95))
+                                .foregroundStyle(.black.opacity(0.88))
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 3)
-                                .background(.white.opacity(0.22), in: Capsule())
+                                .background(.black.opacity(0.14), in: Capsule())
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
@@ -387,10 +388,10 @@ struct LitePopoverView: View {
                         Button(action: cycleLiteTranslationEngine) {
                             Text(LiteTranslationEngine(from: settings.translationEngine).localizedShortLabel(lang))
                                 .font(.system(size: 9.5, weight: .bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(.black)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 3)
-                                .background(.white.opacity(0.24), in: Capsule())
+                                .background(.black.opacity(0.14), in: Capsule())
                         }
                         .buttonStyle(.plain)
                         .help(t("点击切换翻译引擎", "Click to switch translation engine"))
@@ -403,10 +404,10 @@ struct LitePopoverView: View {
                                 Text(t("自动翻译", "Translate"))
                             }
                             .font(.system(size: 9.5, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(.black)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
-                            .background(settings.autoTranslateScreenshot ? Color.black.opacity(0.28) : .white.opacity(0.16), in: Capsule())
+                            .background(Color.black.opacity(settings.autoTranslateScreenshot ? 0.24 : 0.11), in: Capsule())
                         }
                         .buttonStyle(.plain)
 
@@ -419,8 +420,8 @@ struct LitePopoverView: View {
                 .background(
                     LinearGradient(
                         colors: [
-                            Color.accentColor.opacity(hovered ? 0.96 : 0.86),
-                            Color.accentColor.opacity(hovered ? 0.84 : 0.74),
+                            Color.accentColor.opacity(hovered ? 0.98 : 0.92),
+                            Color.accentColor.opacity(hovered ? 0.90 : 0.84),
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
@@ -443,34 +444,34 @@ struct LitePopoverView: View {
                     if span.cols == 1 {
                         VStack(spacing: 4) {
                             Image(systemName: "text.viewfinder")
-                                .font(.system(size: 18, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundStyle(.black)
                                 .frame(width: 24, height: 24)
                                 .offset(x: parallax.width * 0.85, y: parallax.height * 0.85)
                             Text(PopoverWidgetID.captureHero.compactTileTitle(lang))
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(.black)
                                 .lineLimit(1)
                         }
                         .padding(.horizontal, 6)
                     } else {
                         HStack(spacing: 8) {
                             Image(systemName: "text.viewfinder")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(.black)
                                 .offset(x: parallax.width * 1.0, y: parallax.height * 1.0)
                             Text(t("截屏识别", "Capture OCR"))
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(.black)
                                 .lineLimit(1)
                                 .offset(x: parallax.width * 0.55, y: parallax.height * 0.55)
                             Spacer(minLength: 2)
                             Text(settings.activeHotKeyLabel)
                                 .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(.white.opacity(0.95))
+                                .foregroundStyle(.black.opacity(0.88))
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 3)
-                                .background(.white.opacity(0.22), in: Capsule())
+                                .background(.black.opacity(0.14), in: Capsule())
                                 .offset(x: parallax.width * 0.35, y: parallax.height * 0.35)
                         }
                         .padding(.horizontal, 12)
@@ -481,8 +482,8 @@ struct LitePopoverView: View {
                 .background(
                     LinearGradient(
                         colors: [
-                            Color.accentColor.opacity(hovered ? 0.96 : 0.86),
-                            Color.accentColor.opacity(hovered ? 0.84 : 0.74),
+                            Color.accentColor.opacity(hovered ? 0.98 : 0.92),
+                            Color.accentColor.opacity(hovered ? 0.90 : 0.84),
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing

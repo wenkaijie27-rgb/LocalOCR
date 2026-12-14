@@ -44,7 +44,36 @@ public enum StatusBarProgressRenderer {
         return img
     }
 
+    private static let spinnerCacheLock = NSLock()
+    private static let spinnerCacheCount = 12
+    nonisolated(unsafe) private static var spinnerFrameCache: [Int: [NSImage]] = [:]
+
     public static func renderProcessingSpinner(phase: Double, size: CGFloat = 16) -> NSImage {
+        let normPhase = phase.truncatingRemainder(dividingBy: 1.0)
+        let positivePhase = normPhase < 0 ? normPhase + 1.0 : normPhase
+        let bucket = Int((positivePhase * Double(spinnerCacheCount)).rounded()) % spinnerCacheCount
+        let quantizedSize = max(12, Int(size.rounded()))
+
+        spinnerCacheLock.lock()
+        if let frames = spinnerFrameCache[quantizedSize], frames.count == spinnerCacheCount {
+            let cached = frames[bucket]
+            spinnerCacheLock.unlock()
+            return cached
+        }
+        spinnerCacheLock.unlock()
+
+        let generatedFrames: [NSImage] = (0..<spinnerCacheCount).map { idx in
+            let p = Double(idx) / Double(spinnerCacheCount)
+            return renderUncachedSpinnerFrame(phase: p, size: CGFloat(quantizedSize))
+        }
+
+        spinnerCacheLock.lock()
+        spinnerFrameCache[quantizedSize] = generatedFrames
+        spinnerCacheLock.unlock()
+        return generatedFrames[bucket]
+    }
+
+    private static func renderUncachedSpinnerFrame(phase: Double, size: CGFloat) -> NSImage {
         let normPhase = phase.truncatingRemainder(dividingBy: 1.0)
         let img = NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
             let insetRect = rect.insetBy(dx: 2.0, dy: 2.0)

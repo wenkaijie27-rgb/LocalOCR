@@ -74,7 +74,7 @@ public final class MLXServerManager {
             try proc.run()
             self.managedProcess = proc
 
-            for _ in 0..<125 {
+            for attempt in 0..<125 {
                 try Task.checkCancellation()
                 if !proc.isRunning {
                     self.updateStatus(.error("进程已退出"))
@@ -85,7 +85,8 @@ public final class MLXServerManager {
                     self.scheduleIdleUnload()
                     return self.baseURL
                 }
-                try await Task.sleep(for: .milliseconds(200))
+                let delayMs = attempt < 12 ? 100 : 250
+                try await Task.sleep(for: .milliseconds(delayMs))
             }
 
             self.updateStatus(.error("启动超时"))

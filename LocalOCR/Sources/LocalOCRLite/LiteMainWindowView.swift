@@ -32,7 +32,7 @@ struct LiteMainWindowView: View {
         }
         .frame(minWidth: 680, minHeight: 520)
         .background(Color(nsColor: .windowBackgroundColor))
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(settings.appAppearanceMode.colorScheme)
     }
 
     // MARK: - Left Sidebar
@@ -471,11 +471,11 @@ struct LiteMainWindowView: View {
                 Spacer(minLength: 8)
 
                 Text(t("选择图片…", "Browse…"))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.yellow)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(.yellow.opacity(0.14), in: Capsule())
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.black)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 5.5)
+                    .background(Color.accentColor.opacity(0.88), in: Capsule())
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)

@@ -622,7 +622,7 @@ public struct PopoverWidgetEditWrapper<Content: View>: View {
                         .overlay {
                             RoundedRectangle(cornerRadius: 16, style: .continuous)
                                 .strokeBorder(
-                                    isBeingResized ? Color.accentColor.opacity(0.88) : Color.white.opacity(0.22),
+                                    isBeingResized ? Color.accentColor.opacity(0.88) : Color.primary.opacity(0.20),
                                     style: StrokeStyle(lineWidth: isBeingResized ? 1.8 : 1.0, dash: isBeingResized ? [] : [4, 3])
                                 )
                         }
@@ -647,15 +647,15 @@ public struct PopoverWidgetEditWrapper<Content: View>: View {
                     Button(action: onRemove) {
                         ZStack {
                             Circle()
-                                .fill(Color(white: 0.20).opacity(0.94))
+                                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.96))
                             Circle()
-                                .strokeBorder(Color.white.opacity(0.32), lineWidth: 0.8)
+                                .strokeBorder(Color.primary.opacity(0.26), lineWidth: 0.8)
                             Image(systemName: "minus")
                                 .font(.system(size: 9, weight: .black))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(.primary)
                         }
                         .frame(width: 18, height: 18)
-                        .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+                        .shadow(color: .black.opacity(0.22), radius: 3, y: 1)
                     }
                     .buttonStyle(.plain)
                     .offset(x: -5, y: -5)
@@ -666,10 +666,10 @@ public struct PopoverWidgetEditWrapper<Content: View>: View {
                 if canResize && !isBeingDragged {
                     ControlCenterCornerArcShape(radius: 11)
                         .stroke(
-                            isBeingResized ? Color.accentColor : Color.white.opacity(0.68),
+                            isBeingResized ? Color.accentColor : Color.primary.opacity(0.45),
                             style: StrokeStyle(lineWidth: 4.2, lineCap: .round)
                         )
-                        .shadow(color: .black.opacity(0.45), radius: 2, y: 1)
+                        .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
                         .frame(width: 26, height: 26)
                         .contentShape(Rectangle())
                         .offset(x: 3, y: 3)
@@ -1466,6 +1466,7 @@ public struct WYSIWYGResizablePopoverStage<Content: View>: View {
     public let minHeight: CGFloat
     public let maxHeight: CGFloat
     public let availableWidth: CGFloat?
+    public let availableHeight: CGFloat?
     public let lang: AppLanguage
     public let onCommitResize: (Double, Double) -> Void
     @ViewBuilder public let content: () -> Content
@@ -1477,6 +1478,7 @@ public struct WYSIWYGResizablePopoverStage<Content: View>: View {
         minHeight: CGFloat = 280,
         maxHeight: CGFloat = 560,
         availableWidth: CGFloat? = nil,
+        availableHeight: CGFloat? = nil,
         lang: AppLanguage,
         onCommitResize: @escaping (Double, Double) -> Void,
         @ViewBuilder content: @escaping () -> Content
@@ -1487,6 +1489,7 @@ public struct WYSIWYGResizablePopoverStage<Content: View>: View {
         self.minHeight = minHeight
         self.maxHeight = maxHeight
         self.availableWidth = availableWidth
+        self.availableHeight = availableHeight
         self.lang = lang
         self.onCommitResize = onCommitResize
         self.content = content
@@ -1501,9 +1504,17 @@ public struct WYSIWYGResizablePopoverStage<Content: View>: View {
     }
 
     private var fitScale: CGFloat {
-        guard let availableWidth, availableWidth > 120 else { return 1.0 }
-        let needed = effectiveW + 28
-        return min(1.0, max(0.55, (availableWidth - 24) / needed))
+        var scale: CGFloat = 1.0
+        if let availableWidth, availableWidth > 120 {
+            let neededW = effectiveW + 28
+            scale = min(scale, (availableWidth - 24) / neededW)
+        }
+        if let availableHeight, availableHeight > 200 {
+            // Reserve room for top instruction caption (~30pt), padding (~28pt), and bottom resize handle bar (~36pt)
+            let neededH = effectiveH
+            scale = min(scale, (availableHeight - 96) / neededH)
+        }
+        return min(1.0, max(0.50, scale))
     }
 
     public var body: some View {

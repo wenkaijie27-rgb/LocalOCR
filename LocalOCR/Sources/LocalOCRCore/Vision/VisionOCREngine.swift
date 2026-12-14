@@ -120,13 +120,16 @@ public struct VisionOCREngine: Sendable {
     }
 
     public func recognize(imageURL: URL, cpuOnly: Bool = false) async throws -> VisionAnalysisResult {
-        let clock = ContinuousClock()
-        let start = clock.now
-
         guard let source = CGImageSourceCreateWithURL(imageURL as CFURL, nil),
               let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
             throw VisionOCRError.imageLoadFailed(imageURL.path)
         }
+        return try await recognize(cgImage: cgImage, cpuOnly: cpuOnly)
+    }
+
+    public func recognize(cgImage: CGImage, cpuOnly: Bool = false) async throws -> VisionAnalysisResult {
+        let clock = ContinuousClock()
+        let start = clock.now
 
         if cpuOnly {
             let lines = try await recognizeWithLegacyVNRequest(cgImage: cgImage, cpuOnly: true)

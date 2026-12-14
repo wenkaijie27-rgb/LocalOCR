@@ -171,6 +171,33 @@ public final class GlossaryStore {
         save()
     }
 
+    public func mergeImportedProfiles(_ imported: [GlossaryProfile]) -> Int {
+        guard !imported.isEmpty else { return 0 }
+        var addedOrUpdated = 0
+        for profile in imported {
+            if let existingIdx = profiles.firstIndex(where: { $0.id == profile.id || $0.name.caseInsensitiveCompare(profile.name) == .orderedSame }) {
+                for entry in profile.entries {
+                    let cleanSrc = entry.source.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let cleanTgt = entry.target.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !cleanSrc.isEmpty else { continue }
+                    if let eIdx = profiles[existingIdx].entries.firstIndex(where: { $0.source.caseInsensitiveCompare(cleanSrc) == .orderedSame }) {
+                        profiles[existingIdx].entries[eIdx].target = cleanTgt
+                    } else {
+                        profiles[existingIdx].entries.append(GlossaryEntry(source: cleanSrc, target: cleanTgt))
+                    }
+                }
+                addedOrUpdated += 1
+            } else {
+                profiles.append(profile)
+                addedOrUpdated += 1
+            }
+        }
+        if addedOrUpdated > 0 {
+            save()
+        }
+        return addedOrUpdated
+    }
+
     private func save() {
         do {
             try FileManager.default.createDirectory(at: storeURL.deletingLastPathComponent(), withIntermediateDirectories: true)

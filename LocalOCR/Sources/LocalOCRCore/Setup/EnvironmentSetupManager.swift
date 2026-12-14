@@ -38,6 +38,19 @@ public struct EnvironmentHealthReport: Sendable, Equatable {
     public let accessibilityGranted: Bool
     public let hardwareSummary: String
 
+    public static let placeholder = EnvironmentHealthReport(
+        runtimeSynced: false,
+        helpersReady: false,
+        pythonReady: false,
+        mlxReady: false,
+        ffmpegReady: false,
+        whisperReady: false,
+        whisperModelReady: false,
+        screenRecordingGranted: false,
+        accessibilityGranted: false,
+        hardwareSummary: ""
+    )
+
     public init(
         runtimeSynced: Bool,
         helpersReady: Bool,

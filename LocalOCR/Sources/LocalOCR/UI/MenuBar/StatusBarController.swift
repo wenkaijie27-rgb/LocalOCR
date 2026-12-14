@@ -277,6 +277,11 @@ final class StatusBarController: NSObject {
         )
     }
 
+    func syncAppearance() {
+        popupPanel?.appearance = settings.appAppearanceMode.nsAppearance
+        uiState.parallaxStore.hoverStyle = settings.buttonHoverStyle
+    }
+
     func syncPopoverSizeFromSettings() {
         guard isPopupVisible, let panel = popupPanel, !panel.isActivelyResizing else { return }
         let target = resolvedPopupSize()
@@ -389,6 +394,9 @@ final class StatusBarController: NSObject {
     private func showPopup() {
         guard let panel = popupPanel, let button = statusItem.button, let btnWindow = button.window else { return }
         uiState.hoveredID = nil
+        uiState.parallaxStore.clearAll()
+        uiState.parallaxStore.hoverStyle = settings.buttonHoverStyle
+        panel.appearance = settings.appAppearanceMode.nsAppearance
 
         if let hostingView {
             hostingView.rootView = makePopoverView()
@@ -428,6 +436,7 @@ final class StatusBarController: NSObject {
         isPopupVisible = false
         lastHiddenAt = CFAbsoluteTimeGetCurrent()
         uiState.hoveredID = nil
+        uiState.parallaxStore.clearAll()
         removeDismissMonitors()
         panel.alphaValue = 0
         panel.orderOut(nil)
@@ -438,6 +447,7 @@ final class StatusBarController: NSObject {
         isPopupVisible = false
         lastHiddenAt = CFAbsoluteTimeGetCurrent()
         uiState.hoveredID = nil
+        uiState.parallaxStore.clearAll()
         removeDismissMonitors()
 
         var endFrame = panel.frame

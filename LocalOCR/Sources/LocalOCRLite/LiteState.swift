@@ -140,6 +140,11 @@ public final class LiteInteractionState {
     var translationTestMeta: String = ""
     var isTestingTranslation: Bool = false
 
+    let appearancePreviewParallax = ParallaxHoverStore()
+    var backupIncludePresets: Bool = true
+    var backupStatusMessage: String? = nil
+    var backupErrorMessage: String? = nil
+
     private var copiedClearTask: Task<Void, Never>?
 
     public init() {}

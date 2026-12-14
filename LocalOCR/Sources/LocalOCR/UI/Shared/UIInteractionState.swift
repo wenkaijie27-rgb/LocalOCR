@@ -5,7 +5,7 @@ import SwiftUI
 
 public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     case general
-    case popover
+    case appearance
     case ocr
     case translation
     case subtitle
@@ -21,7 +21,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     public func localizedTitle(_ lang: AppLanguage) -> String {
         switch self {
         case .general: L10n.t("通用与快捷键", "General & Keys", lang)
-        case .popover: L10n.t("状态栏弹窗", "Popover Layout", lang)
+        case .appearance: L10n.t("界面与外观", "Appearance & Layout", lang)
         case .ocr: L10n.t("OCR 引擎", "OCR Engine", lang)
         case .subtitle: L10n.t("视频字幕", "Subtitles", lang)
         case .models: L10n.t("模型管理", "Models", lang)
@@ -36,10 +36,10 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
 
     public func localizedSubtitle(_ lang: AppLanguage) -> String {
         switch self {
-        case .general: L10n.t("界面语言、自定义快捷键、声音反馈、硬件档案与环境自检", "Language, custom shortcut recorder, sound feedback, hardware profile & diagnostics", lang)
-        case .popover: L10n.t("像控制中心一样自由拖拽编排状态栏弹窗组件与尺寸", "Drag, reorder, and toggle menu bar popover widgets like Control Center", lang)
+        case .general: L10n.t("界面语言、自定义快捷键、自动更新、设置备份与环境自检", "Language, shortcuts, updates, settings backup & diagnostics", lang)
+        case .appearance: L10n.t("浅色/深色主题、按钮悬停动效与控制中心状态栏弹窗工作室", "Light/Dark theme, button hover effects & Control Center popover studio", lang)
         case .ocr: L10n.t("Apple Vision 与本地 MLX 调度策略、纯 CPU 软解及内存释放", "Vision/MLX hybrid routing, Pure CPU software mode, and memory management", lang)
-        case .subtitle: L10n.t("Whisper CoreML + Metal 视频字幕配置与专业术语库", "Whisper CoreML + Metal video subtitle settings and terminology glossary", lang)
+        case .subtitle: L10n.t("Whisper CoreML 视频字幕、开源专业术语包、只言片语与 AI 精校", "Whisper subtitles, open-source term packs, custom names & AI proofreading", lang)
         case .models: L10n.t("按本机内存智能排序的全部 OCR / 翻译 / 漫画 / Whisper 模型目录", "Complete hardware-sorted OCR, translation, manga & Whisper catalog", lang)
         case .lan: L10n.t("同一 Wi-Fi 下手机/平板/电脑免密上传文档与视频", "Zero-login LAN workspace for phones, tablets, and computers on the same Wi-Fi", lang)
         case .translation: L10n.t("全局翻译引擎、AI 人设、专业术语库、漫画引擎 2.0 与 SQLite TM", "Global MT engine, AI personas, glossaries, Manga Engine 2.0 & SQLite TM", lang)
@@ -49,7 +49,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     public var systemImage: String {
         switch self {
         case .general: "gearshape.fill"
-        case .popover: "menubar.rectangle"
+        case .appearance: "paintbrush.pointed.fill"
         case .ocr: "text.viewfinder"
         case .subtitle: "captions.bubble.fill"
         case .models: "cpu.fill"
@@ -115,10 +115,7 @@ final class UIInteractionState {
     var onboardingStepRaw: Int = 0
     var skippedOnboardingStepsRaw: Set<Int> = []
     var onboardingShowSetupLogs: Bool = false
-    var onboardingHealth: EnvironmentHealthReport = EnvironmentSetupManager.probeHealth(
-        ocrBasePath: "",
-        transcribeBasePath: ""
-    )
+    var onboardingHealth: EnvironmentHealthReport = .placeholder
     var discoveredModels: DiscoveredModels
     var discoveredWhisperModels: [DiscoveredWhisperModel] = []
     var selectedMainTab: MainWindowTab = .capture
@@ -137,6 +134,19 @@ final class UIInteractionState {
     var popoverSaveNotice: String? = nil
     var subtitleTermsDraft: String = ""
     var subtitleTermsSavedMessage: String?
+
+    // v1.4.0 Appearance preview, Backup & Subtitle Term Pack UI state
+    let appearancePreviewParallax = ParallaxHoverStore()
+    var backupIncludeGlossaries: Bool = true
+    var backupStatusMessage: String? = nil
+    var backupErrorMessage: String? = nil
+    var selectedTermPackCategory: TermPackCategory = .all
+    var termPackSearchText: String = ""
+    var showPasteTermPackComposer: Bool = false
+    var pasteTermPackName: String = ""
+    var pasteTermPackContent: String = ""
+    var pendingUninstallTermPack: InstalledTermPack? = nil
+    var newQuickPresetName: String = ""
     var translationTestInput: String = "君の名は。This is an Apple Silicon local OCR & translation test."
     var translationTestOutput: String = ""
     var translationTestMeta: String = ""
@@ -280,7 +290,7 @@ struct HoverMenuRow<Leading: View, Trailing: View>: View {
 
     private var borderColor: Color {
         if isProminent {
-            return isHovered ? Color.white.opacity(0.45) : Color.white.opacity(0.22)
+            return isHovered ? Color.primary.opacity(0.32) : Color.primary.opacity(0.16)
         }
         return isHovered ? Color.accentColor.opacity(0.45) : Color.primary.opacity(0.08)
     }

@@ -8,6 +8,7 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate 
     let coordinator: LiteOCRCoordinator
     let hotKeyManager = HotKeyManager()
     let setupManager = EnvironmentSetupManager()
+    let appUpdater = AppUpdateManager(edition: .lite)
     let colorPickerService = ScreenColorPickerService()
     let scrollCaptureController: ScrollCaptureController
     let meetingRecorder = MeetingRecorderService()
@@ -32,6 +33,7 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate 
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        applyAppearanceAndHoverStyle()
         setupMainMenu()
 
         let hud = LiteHUDController(coordinator: coordinator)
@@ -71,6 +73,12 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate 
         coordinator.warmupVision()
         meetingRecorder.refreshRecordings(settings: settings)
 
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            guard let self else { return }
+            self.appUpdater.checkIfDue(settings: self.settings)
+        }
+
         if !settings.hasCompletedOnboarding {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
                 self?.showOnboardingWindow()
@@ -103,6 +111,10 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate 
         let settingsItem = NSMenuItem(title: t("设置…", "Settings…"), action: #selector(menuShowSettings), keyEquivalent: ",")
         settingsItem.target = self
         appMenu.addItem(settingsItem)
+
+        let updateItem = NSMenuItem(title: t("检查应用更新…", "Check for App Updates…"), action: #selector(menuCheckForUpdates), keyEquivalent: "")
+        updateItem.target = self
+        appMenu.addItem(updateItem)
 
         let onboardingItem = NSMenuItem(title: t("权限与持久化签名…", "Permissions & Signing…"), action: #selector(menuShowOnboarding), keyEquivalent: "")
         onboardingItem.target = self
@@ -186,7 +198,18 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate 
 
     @objc private func menuShowMainWindow() { showMainWindow() }
     @objc private func menuShowSettings() { showSettingsWindow() }
+    @objc private func menuCheckForUpdates() {
+        showSettingsWindow()
+        appUpdater.checkForUpdates(settings: settings, userInitiated: true)
+    }
     @objc private func menuShowOnboarding() { showOnboardingWindow() }
+
+    func applyAppearanceAndHoverStyle() {
+        AppearanceManager.apply(settings.appAppearanceMode)
+        uiState.parallaxStore.hoverStyle = settings.buttonHoverStyle
+        uiState.appearancePreviewParallax.hoverStyle = settings.buttonHoverStyle
+        statusBarController?.syncAppearance()
+    }
     @objc private func menuCaptureOCR() { coordinator.startScreenshotOCR() }
     @objc private func menuScrollCapture() { startScrollCapture() }
     @objc private func menuColorPicker() { startColorPicker() }
@@ -267,12 +290,20 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate 
                 hotKeyManager: hotKeyManager,
                 coordinator: coordinator,
                 setupManager: setupManager,
+                appUpdater: appUpdater,
                 colorPickerService: colorPickerService,
                 uiState: uiState,
                 openOnboarding: { [weak self] in self?.showOnboardingWindow() },
                 onStartColorPicker: { [weak self] in self?.startColorPicker() },
                 onStartScrollCapture: { [weak self] in self?.startScrollCapture() },
-                onPopoverLayoutChanged: { [weak self] in self?.statusBarController?.syncPopoverSizeFromSettings() }
+                onPopoverLayoutChanged: { [weak self] in self?.statusBarController?.syncPopoverSizeFromSettings() },
+                onAppearanceChanged: { [weak self] in self?.applyAppearanceAndHoverStyle() },
+                onSettingsImported: { [weak self] in
+                    self?.applyAppearanceAndHoverStyle()
+                    self?.registerAllGlobalHotKeys()
+                    self?.statusBarController?.syncPopoverSizeFromSettings()
+                    self?.setupMainMenu()
+                }
             )
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 760, height: 740),

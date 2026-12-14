@@ -11,17 +11,21 @@ struct SettingsView: View {
     let batchManager: BatchOCRManager
     let subtitleManager: SubtitleManager
     let glossaryStore: GlossaryStore
+    let termPackManager: TermPackManager
     let hotKeyManager: HotKeyManager
     let colorPickerService: ScreenColorPickerService
     let lanProxy: LANProxyServer
     let downloadManager: ModelDownloadManager
     let setupManager: EnvironmentSetupManager
     let updateChecker: ModelUpdateChecker
+    let appUpdater: AppUpdateManager
     let uiState: UIInteractionState
     let openOnboarding: () -> Void
     let onStartColorPicker: () -> Void
     let onStartScrollCapture: () -> Void
     let onPopoverLayoutChanged: () -> Void
+    let onAppearanceChanged: () -> Void
+    let onSettingsImported: () -> Void
 
     private let translationService = TranslationService()
     private let tmStore = TranslationMemoryStore.shared
@@ -139,10 +143,29 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        .preferredColorScheme(settings.appAppearanceMode.colorScheme)
         .onAppear {
             if uiState.draftPopoverWidgets.isEmpty {
                 uiState.draftPopoverWidgets = settings.popoverWidgets
             }
+        }
+        .alert(
+            t("确认卸载术语包？", "Uninstall Terminology Pack?"),
+            isPresented: Binding(
+                get: { uiState.pendingUninstallTermPack != nil },
+                set: { if !$0 { uiState.pendingUninstallTermPack = nil } }
+            ),
+            presenting: uiState.pendingUninstallTermPack
+        ) { pack in
+            Button(t("取消", "Cancel"), role: .cancel) {
+                uiState.pendingUninstallTermPack = nil
+            }
+            Button(t("确认删除", "Delete"), role: .destructive) {
+                termPackManager.uninstallPack(id: pack.id, settings: settings)
+                uiState.pendingUninstallTermPack = nil
+            }
+        } message: { pack in
+            Text(t("将从本地移除「\(pack.name)」（\(pack.termCount) 条词条 · \(pack.formattedSize)），可随时重新下载或导入。", "Will delete \"\(pack.name)\" (\(pack.termCount) entries · \(pack.formattedSize)) from disk."))
         }
     }
 
@@ -198,7 +221,7 @@ struct SettingsView: View {
         let hovered = uiState.hoveredID == hoverID
         return Button {
             uiState.selectedSettingsTab = tab
-            if tab == .popover && uiState.draftPopoverWidgets.isEmpty {
+            if tab == .appearance && uiState.draftPopoverWidgets.isEmpty {
                 uiState.draftPopoverWidgets = settings.popoverWidgets
             }
         } label: {
@@ -239,6 +262,8 @@ struct SettingsView: View {
     @ViewBuilder
     private func tabBadge(for tab: SettingsTab, selected: Bool) -> some View {
         switch tab {
+        case .general where appUpdater.state.hasActionableUpdate:
+            Circle().fill(selected ? .white : .red).frame(width: 8, height: 8)
         case .ocr where coordinator.mlxManager.status.isWarm:
             Circle().fill(selected ? .white : .green).frame(width: 7, height: 7)
         case .subtitle where subtitleManager.jobState.isRunning:
@@ -274,11 +299,13 @@ struct SettingsView: View {
                 }
                 .macOSScrollGutter(leading: 20, trailing: 22, top: 2, bottom: 20, indicatorTrailing: 4, indicatorVertical: 6)
                 .scrollIndicators(.automatic)
-            case .popover:
-                popoverCustomizationTab
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 20)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            case .appearance:
+                ScrollView(.vertical) {
+                    appearanceAndPopoverTab
+                        .padding(.bottom, 6)
+                }
+                .macOSScrollGutter(leading: 20, trailing: 22, top: 2, bottom: 20, indicatorTrailing: 4, indicatorVertical: 6)
+                .scrollIndicators(.automatic)
             case .ocr:
                 ScrollView(.vertical) {
                     ocrTab
@@ -628,6 +655,184 @@ struct SettingsView: View {
                     }
                 }
             }
+
+            appUpdateCard
+
+            settingsBackupCard
+        }
+    }
+
+    private var appUpdateCard: some View {
+        settingsCard(title: t("自动检查更新与持久自签无缝升级", "Auto-Update & Persistent-Signing Seamless Upgrade")) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Text(t("当前版本", "Current Version"))
+                        .font(.callout)
+                    Text(appUpdater.currentVersionBadge)
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color.accentColor.opacity(0.16), in: Capsule())
+                    Text(appUpdater.canSelfReplaceCurrentBundle
+                        ? t("· 已就绪（升级后保留所有设置与录屏权限）", "· Ready for in-place persistent upgrade")
+                        : t("· 开发/只读镜像模式（点击将跳转 Releases 下载页）", "· Dev/RO mode (opens Releases)"))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Spacer()
+                    Button(t("立即检查更新", "Check Now")) {
+                        appUpdater.checkForUpdates(settings: settings, userInitiated: true)
+                    }
+                    .controlSize(.small)
+                    .disabled(appUpdater.state.isBusy)
+                }
+
+                Toggle(t("启动时自动检查 GitHub Releases 最新版本", "Automatically check GitHub Releases for updates"), isOn: $settings.autoCheckAppUpdates)
+                    .font(.callout)
+
+                Toggle(t("发现新版本时自动后台下载、去隔离并执行本机持久证书重签", "Auto-download, clear quarantine, and re-sign updates silently"), isOn: $settings.autoDownloadAppUpdates)
+                    .font(.caption)
+                    .disabled(!settings.autoCheckAppUpdates)
+
+                switch appUpdater.state {
+                case .idle:
+                    EmptyView()
+                case .checking:
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text(t("正在连接 GitHub Releases 检查最新版…", "Checking GitHub Releases…"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                case .upToDate(let ver):
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                        Text(t("当前 v\(ver) 已是最新版本 ✓", "v\(ver) is up to date ✓"))
+                            .font(.caption)
+                            .foregroundStyle(.green)
+                    }
+                case .available(let rel):
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "arrow.down.circle.fill").foregroundStyle(Color.accentColor)
+                            Text(t("发现新版本 \(rel.tagName)", "Update Available: \(rel.tagName)"))
+                                .font(.callout.weight(.semibold))
+                            if !rel.formattedSize.isEmpty {
+                                Text("(\(rel.formattedSize))")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button(t("跳过此版本", "Skip")) {
+                                appUpdater.skipVersion(rel.tagName, settings: settings)
+                            }
+                            .controlSize(.mini)
+                            Button(t("下载并无缝升级", "Download & Upgrade")) {
+                                appUpdater.downloadAndPrepareUpdate(release: rel, settings: settings)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                        }
+                        if !rel.releaseNotes.isEmpty {
+                            Text(rel.releaseNotes)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(4)
+                        }
+                    }
+                    .padding(10)
+                    .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                case .downloading(let rel, let progress):
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack {
+                            Text(t("正在下载 \(rel.tagName) (\(Int(progress * 100))%)…", "Downloading \(rel.tagName) (\(Int(progress * 100))%)…"))
+                                .font(.caption.weight(.medium))
+                            Spacer()
+                            Button(t("取消", "Cancel")) {
+                                appUpdater.cancelUpdate()
+                            }
+                            .controlSize(.mini)
+                        }
+                        ProgressView(value: progress)
+                            .progressViewStyle(.linear)
+                    }
+                case .preparingSignature(let rel):
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text(t("正在解压 \(rel.tagName)、剥离隔离标志并用本机持久证书重签…", "Unpacking \(rel.tagName), clearing quarantine & persistent re-signing…"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                case .readyToRestart(let rel, _):
+                    HStack(spacing: 10) {
+                        Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
+                        Text(t("\(rel.tagName) 已签名就绪，重启后即刻完成升级（全部设置与录屏权限均完整保留）。", "\(rel.tagName) is signed and staged. Restart to apply update with permissions preserved."))
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.green)
+                        Spacer()
+                        Button(t("立即重启完成升级", "Restart & Update")) {
+                            appUpdater.installAndRelaunch()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    }
+                    .padding(10)
+                    .background(Color.green.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                case .failed(let msg):
+                    HStack(spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                        Text(msg)
+                            .font(.caption2)
+                            .foregroundStyle(.orange)
+                            .textSelection(.enabled)
+                        Spacer()
+                        Link(t("Releases 网页", "Releases Page"), destination: AppUpdateManager.releasesWebURL)
+                            .font(.caption2)
+                    }
+                }
+            }
+        }
+    }
+
+    private var settingsBackupCard: some View {
+        settingsCard(title: t("配置备份导出与换机一键迁移", "Settings Backup Export & Cross-Mac Restore")) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(t("一键导出快捷键、外观与弹窗控制中心网格、OCR/翻译/字幕与术语纠错设置（出于安全考虑，默认不导出云端 API Key）。", "Export shortcuts, appearance, Control Center grid, OCR/translation/subtitle settings as JSON (API keys stay in Keychain and are excluded)."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                Toggle(t("同时打包自建术语库与字幕人名/只言片语预设", "Include custom glossaries and subtitle quick name presets"), isOn: Binding(
+                    get: { uiState.backupIncludeGlossaries },
+                    set: { uiState.backupIncludeGlossaries = $0 }
+                ))
+                .font(.caption)
+
+                HStack(spacing: 10) {
+                    Button {
+                        exportSettingsBackup()
+                    } label: {
+                        Label(t("导出设置备份 (.json)…", "Export Settings Backup…"), systemImage: "square.and.arrow.up")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+
+                    Button {
+                        importSettingsBackup()
+                    } label: {
+                        Label(t("从备份恢复配置…", "Import Settings Backup…"), systemImage: "square.and.arrow.down")
+                    }
+                    .controlSize(.small)
+
+                    Spacer()
+                }
+
+                if let okMsg = uiState.backupStatusMessage {
+                    Text(okMsg).font(.caption2).foregroundStyle(.green)
+                }
+                if let errMsg = uiState.backupErrorMessage {
+                    Text(errMsg).font(.caption2).foregroundStyle(.orange)
+                }
+            }
         }
     }
 
@@ -645,10 +850,116 @@ struct SettingsView: View {
         .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
     }
 
-    // MARK: - Tab 2: Same-Source WYSIWYG Control Center Popover Customizer
+    // MARK: - Tab 2: Appearance, Hover Effects & Control Center Popover Studio
 
-    private var popoverCustomizationTab: some View {
+    private var appearanceAndPopoverTab: some View {
         VStack(alignment: .leading, spacing: 12) {
+            settingsCard(title: t("外观主题与按钮交互动效", "Theme Appearance & Button Hover Effects")) {
+                VStack(alignment: .leading, spacing: 12) {
+                    settingRow(title: t("外观模式", "Appearance Mode")) {
+                        Picker("", selection: Binding(
+                            get: { settings.appAppearanceMode },
+                            set: { newMode in
+                                settings.appAppearanceMode = newMode
+                                onAppearanceChanged()
+                            }
+                        )) {
+                            ForEach(AppAppearanceMode.allCases) { mode in
+                                Label(mode.localizedTitle(lang), systemImage: mode.systemImage).tag(mode)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(width: 280)
+                    }
+
+                    Divider().opacity(0.22)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        settingRow(title: t("按钮悬停动效", "Button Hover Style")) {
+                            Picker("", selection: Binding(
+                                get: { settings.buttonHoverStyle },
+                                set: { newStyle in
+                                    settings.buttonHoverStyle = newStyle
+                                    onAppearanceChanged()
+                                }
+                            )) {
+                                ForEach(ButtonHoverStyle.allCases) { style in
+                                    Text(style.localizedTitle(lang)).tag(style)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .frame(width: 340)
+                        }
+
+                        Text(settings.buttonHoverStyle.localizedDescription(lang))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+
+                        HStack(spacing: 12) {
+                            AppleTVParallaxButton(
+                                id: "appearance-preview-accent",
+                                store: uiState.appearancePreviewParallax,
+                                maxTiltDegrees: 6.5,
+                                maxOffset: 5.5,
+                                cornerRadius: 14,
+                                accentGlow: .accentColor,
+                                action: {}
+                            ) { parallax, hovered in
+                                HStack(spacing: 8) {
+                                    Image(systemName: "text.viewfinder")
+                                        .font(.system(size: 16, weight: .bold))
+                                        .offset(x: parallax.width * 0.7, y: parallax.height * 0.7)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(t("主强调按钮预览", "Accent Button Preview"))
+                                            .font(.caption.weight(.bold))
+                                        Text(hovered ? t("悬停触发中 · 移开立即复位", "Hovered · Instant Reset on Exit") : t("快速滑过测试复位丝滑度", "Sweep cursor across to test reset"))
+                                            .font(.caption2)
+                                            .opacity(0.85)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .foregroundStyle(.black)
+                                .padding(.horizontal, 12)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .background(Color.accentColor.opacity(hovered ? 0.96 : 0.86), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            }
+                            .frame(height: 54)
+
+                            AppleTVParallaxSurface(
+                                id: "appearance-preview-glass",
+                                store: uiState.appearancePreviewParallax,
+                                maxTiltDegrees: 6.5,
+                                maxOffset: 5.5,
+                                cornerRadius: 14,
+                                accentGlow: .cyan
+                            ) { parallax, hovered in
+                                HStack(spacing: 8) {
+                                    Image(systemName: "sparkles")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(Color.accentColor)
+                                        .offset(x: parallax.width * 0.7, y: parallax.height * 0.7)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(t("功能卡片预览", "Glass Tile Preview"))
+                                            .font(.caption.weight(.semibold))
+                                        Text(hovered ? t("当前：\(settings.buttonHoverStyle.localizedTitle(lang))", "Active: \(settings.buttonHoverStyle.localizedTitle(lang))") : t("双卡交替划过绝不卡滞", "Zero stuck hover between tiles"))
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 12)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .background(Color.primary.opacity(hovered ? 0.10 : 0.055), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            }
+                            .frame(height: 54)
+                        }
+                        .padding(.top, 2)
+                    }
+                }
+            }
+
             settingsCard(title: t("场景预设 & 控制中心自由网格（拖拽换位 · 拉角落弧柄自由拉伸）", "WYSIWYG Control Center Grid — Drag Tiles & Stretch Corner Arcs")) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 6) {
@@ -753,6 +1064,7 @@ struct SettingsView: View {
                                 minHeight: 280,
                                 maxHeight: 580,
                                 availableWidth: stageGeo.size.width,
+                                availableHeight: stageGeo.size.height,
                                 lang: lang,
                                 onCommitResize: { w, h in
                                     settings.popoverCustomWidth = w
@@ -791,10 +1103,10 @@ struct SettingsView: View {
                     .macOSInnerTextScrollGutter(trailing: 12, indicatorTrailing: 3)
                     .clipped()
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, minHeight: 500)
                 .background(
                     LinearGradient(
-                        colors: [Color.black.opacity(0.18), Color.accentColor.opacity(0.06)],
+                        colors: [Color.primary.opacity(0.05), Color.accentColor.opacity(0.06)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
@@ -823,7 +1135,7 @@ struct SettingsView: View {
                 }
                 .padding(12)
                 .frame(width: 268)
-                .frame(maxHeight: .infinity, alignment: .topLeading)
+                .frame(minHeight: 500, alignment: .topLeading)
                 .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -903,7 +1215,7 @@ struct SettingsView: View {
                     ? t("网格跨度 \(curSpan.badgeText) · 可在左侧右下角自由拉伸", "Span \(curSpan.badgeText) · drag corner arc to resize")
                     : t("默认 \(widget.defaultSpan.badgeText) · 拖入左侧自动磁吸排布", "Default \(widget.defaultSpan.badgeText) · drag to insert"))
                     .font(.system(size: 9))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
@@ -1624,14 +1936,97 @@ struct SettingsView: View {
                 }
             }
 
-            settingsCard(title: t("专业术语提示词 (terms.txt · 同时作用于语音识别与翻译对齐)", "Terminology Prompt (terms.txt · Whisper & Translation)")) {
+            settingsCard(title: t("本次专属只言片语 & 人名（最高优先级 · 自动置顶写入 Prompt 并同音纠偏）", "Ad-Hoc Names & Custom Phrases (Highest Priority)")) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(t("填入本场会议或视频特有的姓名、代号、产品名（逗号或换行分隔），支持 错词=>正词 强制规则（如：温凯杰, LocalOCR, 温开杰=>温凯杰）。", "Enter meeting/video specific people names, codenames, or wrong=>right overrides separated by commas or newlines."))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+
+                    TextEditor(text: $settings.subtitleCustomHotwords)
+                        .font(.system(size: 12))
+                        .frame(height: 78)
+                        .padding(6)
+                        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+
+                    HStack(spacing: 8) {
+                        TextField(
+                            t("预设名称（如：产品周会 / AI 论文课）", "Preset name (e.g. Weekly Sync)"),
+                            text: Binding(
+                                get: { uiState.newQuickPresetName },
+                                set: { uiState.newQuickPresetName = $0 }
+                            )
+                        )
+                        .textFieldStyle(.roundedBorder)
+                        .frame(maxWidth: 240)
+
+                        Button(t("存为快捷预设", "Save Preset")) {
+                            let cleanTerms = settings.subtitleCustomHotwords.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !cleanTerms.isEmpty else { return }
+                            let rawName = uiState.newQuickPresetName.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let name = rawName.isEmpty ? "预设 \(settings.subtitleTermQuickPresets.count + 1)" : rawName
+                            var list = settings.subtitleTermQuickPresets
+                            if let idx = list.firstIndex(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+                                list[idx].terms = cleanTerms
+                            } else {
+                                list.append(SubtitleTermQuickPreset(name: name, terms: cleanTerms))
+                            }
+                            settings.subtitleTermQuickPresets = list
+                            uiState.newQuickPresetName = ""
+                        }
+                        .controlSize(.small)
+                        .disabled(settings.subtitleCustomHotwords.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                        Spacer()
+
+                        Button(t("清空当前", "Clear")) {
+                            settings.subtitleCustomHotwords = ""
+                        }
+                        .controlSize(.small)
+                        .disabled(settings.subtitleCustomHotwords.isEmpty)
+                    }
+
+                    if !settings.subtitleTermQuickPresets.isEmpty {
+                        WrappingFlowLayout(horizontalSpacing: 6, verticalSpacing: 6) {
+                            ForEach(settings.subtitleTermQuickPresets) { preset in
+                                HStack(spacing: 4) {
+                                    Button {
+                                        settings.subtitleCustomHotwords = preset.terms
+                                    } label: {
+                                        Text(preset.name)
+                                            .font(.caption2.weight(.semibold))
+                                    }
+                                    .buttonStyle(.plain)
+
+                                    Button {
+                                        settings.subtitleTermQuickPresets.removeAll { $0.id == preset.id }
+                                    } label: {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background(Color.accentColor.opacity(0.14), in: Capsule())
+                            }
+                        }
+                    }
+                }
+            }
+
+            subtitleTermCorrectionCard
+
+            termPackCenterCard
+
+            settingsCard(title: t("兼容传统 terms.txt 提示词（用于全局字幕与翻译对齐兜底）", "Legacy terms.txt Prompt (Fallback Glossary)")) {
                 VStack(alignment: .leading, spacing: 8) {
                     TextEditor(text: Binding(
                         get: { uiState.subtitleTermsDraft },
                         set: { uiState.subtitleTermsDraft = $0 }
                     ))
                     .font(.system(size: 12))
-                    .frame(height: 92)
+                    .frame(height: 68)
                     .padding(6)
                     .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
 
@@ -1644,7 +2039,7 @@ struct SettingsView: View {
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Button(t("保存术语词库", "Save Terms")) {
+                        Button(t("保存 terms.txt", "Save terms.txt")) {
                             do {
                                 try LocalModelScanner.saveTermsPrompt(uiState.subtitleTermsDraft, transcribeBasePath: settings.transcribeBasePath)
                                 uiState.subtitleTermsSavedMessage = t("已保存 ✓", "Saved ✓")
@@ -1653,12 +2048,484 @@ struct SettingsView: View {
                                 uiState.subtitleTermsSavedMessage = "\(t("保存失败", "Save failed")): \(error.localizedDescription)"
                             }
                         }
-                        .buttonStyle(.borderedProminent)
                         .controlSize(.small)
                     }
                 }
             }
         }
+    }
+
+    private var proofreadModelChoices: [(id: String, label: String)] {
+        var rows: [(String, String)] = [
+            ("", t("跟随翻译页本地模型 (\(URL(fileURLWithPath: settings.selectedTranslationModel).lastPathComponent))", "Follow Translation Model (\(URL(fileURLWithPath: settings.selectedTranslationModel).lastPathComponent))")),
+        ]
+        var seen = Set<String>()
+        let preferred = [
+            "mlx-community/Qwen3-1.7B-4bit",
+            "mlx-community/Qwen2.5-3B-Instruct-4bit",
+            "mlx-community/Qwen3-4B-4bit",
+            "mlx-community/Qwen3-8B-4bit",
+            "mlx-community/Qwen3-14B-4bit",
+            "mlx-community/Qwen3-32B-4bit",
+        ]
+        for id in preferred {
+            let installed = installedLowerIDs.contains(id.lowercased())
+            let suffix = installed ? t(" · 已安装", " · Installed") : t(" · 需先下载", " · Download in Models")
+            rows.append((id, "\(URL(fileURLWithPath: id).lastPathComponent)\(suffix)"))
+            seen.insert(id.lowercased())
+        }
+        for model in uiState.discoveredModels.translationModels where !seen.contains(model.id.lowercased()) {
+            rows.append((model.id, "\(model.displayName) · \(t("已安装", "Installed"))"))
+            seen.insert(model.id.lowercased())
+        }
+        if !settings.selectedProofreadModel.isEmpty && !seen.contains(settings.selectedProofreadModel.lowercased()) {
+            rows.append((settings.selectedProofreadModel, settings.selectedProofreadModel))
+        }
+        return rows
+    }
+
+    private var subtitleTermCorrectionCard: some View {
+        settingsCard(title: t("双阶段专业术语纠错与大模型上下文精校", "Two-Stage Phonetic & Contextual AI Terminology Proofreading")) {
+            VStack(alignment: .leading, spacing: 10) {
+                Toggle(t("开启零延迟本地同音/拼写纠错（默认开启 · 支持万级词库毫秒匹配，突破 Whisper 224-token 限制）", "Enable instant local phonetic & alias correction (Default On · Bypasses Whisper 224-token cap)"), isOn: $settings.subtitlePhoneticCorrectionEnabled)
+                    .font(.callout)
+
+                Divider().opacity(0.22)
+
+                settingRow(title: t("AI 上下文术语精校", "Contextual LLM Proofread")) {
+                    Picker("", selection: $settings.subtitleLLMProofreadMode) {
+                        ForEach(SubtitleLLMProofreadMode.allCases) { mode in
+                            Text(mode.localizedTitle(lang)).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize(horizontal: true, vertical: false)
+                }
+
+                Text(settings.subtitleLLMProofreadMode.localizedDescription(lang))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+
+                if settings.subtitleLLMProofreadMode != .off {
+                    Divider().opacity(0.22)
+
+                    settingRow(title: t("精校大模型引擎", "Proofread Engine")) {
+                        Picker("", selection: $settings.subtitleProofreadProvider) {
+                            ForEach(SubtitleProofreadProvider.allCases) { prov in
+                                Text(prov.localizedTitle(lang)).tag(prov)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .fixedSize(horizontal: true, vertical: false)
+                    }
+
+                    if settings.subtitleProofreadProvider == .localMLX {
+                        settingRow(title: t("本地精校模型", "Local Proofread Model")) {
+                            Picker("", selection: $settings.selectedProofreadModel) {
+                                ForEach(proofreadModelChoices, id: \.id) { choice in
+                                    Text(choice.label).tag(choice.id)
+                                }
+                            }
+                            .labelsHidden()
+                            .frame(width: 310)
+                        }
+
+                        let effLower = settings.effectiveProofreadModel.lowercased()
+                        if effLower.contains("hy-mt") || effLower.contains("hy_mt") || effLower.contains("translategemma") {
+                            Text(t("提示：当前所选模型为纯翻译专项模型（HY-MT/TranslateGemma），建议改选 Qwen3-1.7B / Qwen3-4B / Qwen3-8B 指令模型以获得最佳同音字纠错效果。", "Tip: HY-MT / TranslateGemma are translation-only models. Pick Qwen3-1.7B / 4B / 8B above for best same-language ASR proofreading."))
+                                .font(.caption2)
+                                .foregroundStyle(.orange)
+                        }
+
+                        HStack {
+                            Spacer()
+                            Button {
+                                uiState.selectedSettingsTab = .models
+                                uiState.selectedModelCategory = .translation
+                            } label: {
+                                Label(t("前往模型管理下载大/小精校模型 →", "Download Small/Large Proofread Models →"), systemImage: "cpu.fill")
+                            }
+                            .controlSize(.small)
+                        }
+                    } else {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 6) {
+                                Text(t("常用接口快捷填充：", "Provider Presets:"))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                ForEach(BYOKProviderPreset.allCases) { preset in
+                                    Button(preset.displayName) {
+                                        settings.customAPIBaseURL = preset.defaultBaseURL
+                                        settings.customAPIModel = preset.defaultModel
+                                    }
+                                    .controlSize(.mini)
+                                }
+                            }
+
+                            HStack(spacing: 8) {
+                                Text("Base URL").font(.caption).frame(width: 68, alignment: .leading)
+                                TextField("https://api.deepseek.com/v1", text: $settings.customAPIBaseURL)
+                                    .textFieldStyle(.roundedBorder)
+                                    .font(.system(size: 11.5, design: .monospaced))
+                            }
+                            HStack(spacing: 8) {
+                                Text(t("模型名", "Model")).font(.caption).frame(width: 68, alignment: .leading)
+                                TextField("deepseek-chat", text: $settings.customAPIModel)
+                                    .textFieldStyle(.roundedBorder)
+                                    .font(.system(size: 11.5, design: .monospaced))
+                            }
+                            HStack(spacing: 8) {
+                                Text("API Key").font(.caption).frame(width: 68, alignment: .leading)
+                                SecureField(
+                                    t("输入后点保存，仅存入本机 Keychain", "Stored securely in macOS Keychain"),
+                                    text: Binding(
+                                        get: { uiState.byokAPIKeyDraft },
+                                        set: { uiState.byokAPIKeyDraft = $0 }
+                                    )
+                                )
+                                .textFieldStyle(.roundedBorder)
+                                Button(t("保存 Key", "Save Key")) {
+                                    let trimmed = uiState.byokAPIKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                                    if trimmed.isEmpty {
+                                        KeychainStore.deleteAPIKey()
+                                        uiState.byokKeySavedHint = t("已清除 Key", "Cleared Key")
+                                    } else if KeychainStore.saveAPIKey(trimmed) {
+                                        uiState.byokKeySavedHint = t("已存入 Keychain ✓", "Saved ✓")
+                                    }
+                                }
+                                .controlSize(.small)
+                            }
+                            HStack {
+                                if let hint = uiState.byokKeySavedHint {
+                                    Text(hint).font(.caption2).foregroundStyle(.green)
+                                }
+                                Spacer()
+                                Button {
+                                    uiState.selectedSettingsTab = .translation
+                                } label: {
+                                    Label(t("前往「翻译与漫画」测试 API 连通性 →", "Test API Connection in Translate & Manga →"), systemImage: "character.bubble.fill")
+                                }
+                                .controlSize(.small)
+                            }
+                        }
+                        .padding(10)
+                        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                }
+            }
+        }
+    }
+
+    private var termPackCenterCard: some View {
+        settingsCard(title: t("开源专业术语包管理中心（GitHub 精选直连下载 · 导入 · 更新 · 定位）", "Open-Source Terminology Pack Manager (GitHub Download, Import, Update & Finder)")) {
+            VStack(alignment: .leading, spacing: 10) {
+                WrappingFlowLayout(horizontalSpacing: 6, verticalSpacing: 6) {
+                    ForEach(TermPackCategory.allCases) { cat in
+                        let selected = uiState.selectedTermPackCategory == cat
+                        Button {
+                            uiState.selectedTermPackCategory = cat
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: cat.systemImage).font(.caption2)
+                                Text(cat.localizedTitle(lang)).font(.caption.weight(selected ? .semibold : .medium))
+                            }
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(selected ? Color.accentColor : Color.primary.opacity(0.06), in: Capsule())
+                            .foregroundStyle(selected ? .black : .primary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    TextField(
+                        t("搜索术语包名称、GitHub 来源或领域…", "Filter term packs by name, repo, or domain…"),
+                        text: Binding(
+                            get: { uiState.termPackSearchText },
+                            set: { uiState.termPackSearchText = $0 }
+                        )
+                    )
+                    .textFieldStyle(.roundedBorder)
+
+                    Toggle(t("国内镜像", "CN Mirror"), isOn: $settings.useHFMirror)
+                        .toggleStyle(.checkbox)
+                        .font(.caption)
+
+                    Button {
+                        termPackManager.checkForUpdates(useChinaMirror: settings.useHFMirror)
+                    } label: {
+                        Label(termPackManager.isCheckingUpdates ? t("检查中…", "Checking…") : t("检查更新", "Check Updates"), systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    .controlSize(.small)
+                    .disabled(termPackManager.isCheckingUpdates)
+
+                    Button {
+                        termPackManager.openTermPacksDirectory()
+                    } label: {
+                        Label(t("打开术语包目录", "Open Folder"), systemImage: "folder")
+                    }
+                    .controlSize(.small)
+                }
+
+                HStack(spacing: 8) {
+                    Button {
+                        importTermPackFromFile()
+                    } label: {
+                        Label(t("导入本地文件 (.txt/.csv/.json/.md)…", "Import File (.txt/.csv/.json/.md)…"), systemImage: "tray.and.arrow.down")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+
+                    Button {
+                        uiState.showPasteTermPackComposer.toggle()
+                    } label: {
+                        Label(t("粘贴文本/AI生成词库建包…", "Paste Terms / Create Pack…"), systemImage: "doc.on.clipboard")
+                    }
+                    .controlSize(.small)
+
+                    Spacer()
+
+                    Text(t("已安装 \(termPackManager.installedPacks.count) 包 · 已启用 \(settings.enabledTermPackIDs.count) 包", "Installed \(termPackManager.installedPacks.count) · Enabled \(settings.enabledTermPackIDs.count)"))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+
+                if uiState.showPasteTermPackComposer {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            TextField(
+                                t("输入新建术语包名称（如：量子物理专词库）", "New pack name (e.g. Quantum Physics)"),
+                                text: Binding(
+                                    get: { uiState.pasteTermPackName },
+                                    set: { uiState.pasteTermPackName = $0 }
+                                )
+                            )
+                            .textFieldStyle(.roundedBorder)
+
+                            Button(t("创建并启用", "Create & Enable")) {
+                                do {
+                                    _ = try termPackManager.importFromPastedText(
+                                        uiState.pasteTermPackContent,
+                                        customName: uiState.pasteTermPackName,
+                                        category: .custom,
+                                        settings: settings
+                                    )
+                                    uiState.pasteTermPackName = ""
+                                    uiState.pasteTermPackContent = ""
+                                    uiState.showPasteTermPackComposer = false
+                                } catch {
+                                    // Shown via Text error notice below
+                                }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                        }
+                        TextEditor(text: Binding(
+                            get: { uiState.pasteTermPackContent },
+                            set: { uiState.pasteTermPackContent = $0 }
+                        ))
+                        .font(.system(size: 11.5))
+                        .frame(height: 82)
+                        .padding(6)
+                        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+                    }
+                    .padding(10)
+                    .background(Color.accentColor.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+
+                if let msg = termPackManager.statusMessage {
+                    Text(msg).font(.caption2).foregroundStyle(.green)
+                }
+                if let err = termPackManager.errorMessage {
+                    Text(err).font(.caption2).foregroundStyle(.orange)
+                }
+
+                Divider().opacity(0.22)
+
+                let customInstalled = termPackManager.installedPacks.filter { pack in
+                    pack.isCustom &&
+                    (uiState.selectedTermPackCategory == .all || uiState.selectedTermPackCategory == pack.category) &&
+                    (uiState.termPackSearchText.isEmpty || pack.name.localizedCaseInsensitiveContains(uiState.termPackSearchText))
+                }
+                let catalogFiltered = TermPackCatalog.curatedPacks.filter { item in
+                    (uiState.selectedTermPackCategory == .all || uiState.selectedTermPackCategory == item.category) &&
+                    (uiState.termPackSearchText.isEmpty ||
+                        item.nameZH.localizedCaseInsensitiveContains(uiState.termPackSearchText) ||
+                        item.nameEN.localizedCaseInsensitiveContains(uiState.termPackSearchText) ||
+                        item.sourceRepo.localizedCaseInsensitiveContains(uiState.termPackSearchText))
+                }
+
+                ScrollView(.vertical) {
+                    VStack(spacing: 8) {
+                        ForEach(customInstalled) { pack in
+                            installedOnlyPackRow(pack)
+                        }
+                        ForEach(catalogFiltered) { item in
+                            catalogTermPackRow(item)
+                        }
+                        if customInstalled.isEmpty && catalogFiltered.isEmpty {
+                            Text(t("当前筛选条件下暂无术语包，可切换分类或点击上方按钮导入文件/粘贴文本创建。", "No matching packs for current filter."))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .padding(.vertical, 8)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+                .macOSInnerTextScrollGutter(trailing: 12, indicatorTrailing: 2)
+                .frame(minHeight: 260, maxHeight: 380)
+                .clipped()
+            }
+        }
+    }
+
+    private func installedOnlyPackRow(_ pack: InstalledTermPack) -> some View {
+        let isEnabled = settings.enabledTermPackIDs.contains(pack.id)
+        return HStack(spacing: 10) {
+            Toggle("", isOn: Binding(
+                get: { isEnabled },
+                set: { on in
+                    var next = settings.enabledTermPackIDs
+                    if on { next.insert(pack.id) } else { next.remove(pack.id) }
+                    settings.enabledTermPackIDs = next
+                }
+            ))
+            .toggleStyle(.checkbox)
+            .labelsHidden()
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(pack.name).font(.callout.weight(.semibold))
+                    Text(pack.category.localizedTitle(lang))
+                        .font(.system(size: 10, weight: .semibold))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.accentColor.opacity(0.15), in: Capsule())
+                    Text(t("\(pack.termCount) 词 · \(pack.formattedSize)", "\(pack.termCount) terms · \(pack.formattedSize)"))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                Text(pack.sourceRepo)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            Button(t("在 Finder 中显示", "Reveal")) {
+                termPackManager.revealPackInFinder(id: pack.id)
+            }
+            .controlSize(.mini)
+
+            Button(t("卸载", "Delete"), role: .destructive) {
+                uiState.pendingUninstallTermPack = pack
+            }
+            .controlSize(.mini)
+        }
+        .padding(10)
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private func catalogTermPackRow(_ item: TermPackCatalogItem) -> some View {
+        let installed = termPackManager.installedPack(for: item.id)
+        let isEnabled = settings.enabledTermPackIDs.contains(item.id)
+        let isDownloading = termPackManager.downloadingPackID == item.id
+        let hasUpgrade = termPackManager.upgradablePackIDs.contains(item.id)
+
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 10) {
+                if installed != nil {
+                    Toggle("", isOn: Binding(
+                        get: { isEnabled },
+                        set: { on in
+                            var next = settings.enabledTermPackIDs
+                            if on { next.insert(item.id) } else { next.remove(item.id) }
+                            settings.enabledTermPackIDs = next
+                        }
+                    ))
+                    .toggleStyle(.checkbox)
+                    .labelsHidden()
+                    .padding(.top, 2)
+                }
+
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(item.localizedName(lang))
+                            .font(.callout.weight(.semibold))
+                        Text(item.category.localizedTitle(lang))
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.primary.opacity(0.08), in: Capsule())
+                        Text(installed.map { "\($0.termCount) 词 · \($0.formattedSize)" } ?? "~\(item.estimatedTermCount) 词 · \(item.estimatedSizeText)")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Text(item.localizedDescription(lang))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    HStack(spacing: 8) {
+                        if let url = URL(string: item.sourceURL) {
+                            Link(destination: url) {
+                                HStack(spacing: 3) {
+                                    Image(systemName: "link")
+                                    Text("GitHub: \(item.sourceRepo)")
+                                }
+                                .font(.caption2)
+                            }
+                        }
+                        Text("· \(item.license)")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Spacer(minLength: 8)
+
+                VStack(alignment: .trailing, spacing: 5) {
+                    if let installed {
+                        HStack(spacing: 6) {
+                            if hasUpgrade {
+                                Button(t("更新", "Update")) {
+                                    termPackManager.downloadPack(item, useChinaMirror: settings.useHFMirror, settings: settings)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.mini)
+                                .disabled(termPackManager.downloadingPackID != nil)
+                            }
+                            Button(t("在 Finder 中显示", "Reveal")) {
+                                termPackManager.revealPackInFinder(id: installed.id)
+                            }
+                            .controlSize(.mini)
+                            Button(t("卸载", "Uninstall"), role: .destructive) {
+                                uiState.pendingUninstallTermPack = installed
+                            }
+                            .controlSize(.mini)
+                        }
+                    } else {
+                        Button(isDownloading ? t("下载中…", "Downloading…") : t("一键下载", "Download")) {
+                            termPackManager.downloadPack(item, useChinaMirror: settings.useHFMirror, settings: settings)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(termPackManager.downloadingPackID != nil)
+                    }
+                }
+            }
+
+            if isDownloading {
+                ProgressView(value: termPackManager.downloadProgress)
+                    .progressViewStyle(.linear)
+            }
+        }
+        .padding(10)
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     // MARK: - Tab 6: Full Hardware-Aware Model Catalog (All Tiers)
@@ -1832,7 +2699,7 @@ struct SettingsView: View {
                                         .font(.system(size: 10, weight: .semibold, design: .monospaced))
                                         .padding(.horizontal, 5)
                                         .padding(.vertical, 1)
-                                        .background(selected ? Color.white.opacity(0.24) : Color.primary.opacity(0.08), in: Capsule())
+                                        .background(selected ? Color.primary.opacity(0.18) : Color.primary.opacity(0.08), in: Capsule())
                                 }
                             }
                             .foregroundStyle(selected ? .white : .primary)
@@ -1845,7 +2712,7 @@ struct SettingsView: View {
                             )
                             .overlay {
                                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .strokeBorder(selected ? Color.white.opacity(0.25) : Color.primary.opacity(0.08), lineWidth: 1)
+                                    .strokeBorder(selected ? Color.accentColor.opacity(0.65) : Color.primary.opacity(0.08), lineWidth: 1)
                             }
                             .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
@@ -2832,6 +3699,60 @@ struct SettingsView: View {
         chooseDirectory { newPath in
             settings.lanWebOutputDir = newPath
             Task { await lanProxy.syncArchiveDirectoryIfRunning() }
+        }
+    }
+
+    private func exportSettingsBackup() {
+        uiState.backupStatusMessage = nil
+        uiState.backupErrorMessage = nil
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "LocalOCR-Settings-Backup.json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let data = try settings.exportBackupData(
+                edition: "LocalOCR Full",
+                appVersion: appUpdater.currentVersion.formatted,
+                glossaryStore: glossaryStore,
+                includeGlossariesAndPresets: uiState.backupIncludeGlossaries
+            )
+            try data.write(to: url, options: .atomic)
+            uiState.backupStatusMessage = t("设置备份已导出到 \(url.lastPathComponent) ✓", "Exported settings backup to \(url.lastPathComponent) ✓")
+        } catch {
+            uiState.backupErrorMessage = error.localizedDescription
+        }
+    }
+
+    private func importSettingsBackup() {
+        uiState.backupStatusMessage = nil
+        uiState.backupErrorMessage = nil
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.json]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let data = try Data(contentsOf: url)
+            let result = try settings.importBackupData(data, glossaryStore: glossaryStore)
+            uiState.backupStatusMessage = result.summaryText(lang: lang) + " ✓"
+            onSettingsImported()
+        } catch {
+            uiState.backupErrorMessage = error.localizedDescription
+        }
+    }
+
+    private func importTermPackFromFile() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.plainText, .commaSeparatedText, .json]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            _ = try termPackManager.importFromFile(url: url, settings: settings)
+        } catch {
+            // Surface feedback gracefully
         }
     }
 

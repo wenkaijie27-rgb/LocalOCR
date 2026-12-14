@@ -3,8 +3,10 @@
 
 from __future__ import annotations
 
+import atexit
 import gc
 import json
+import logging
 import os
 import re
 import subprocess
@@ -61,6 +63,7 @@ from translator import (
     DEFAULT_TRANSLATION_MODEL,
     clear_tm_cache,
     get_tm_stats,
+    proofread_subtitle_lines,
     set_translation_compute_device,
     translate_srt_file,
     translate_subtitle_file,
@@ -71,7 +74,31 @@ from translator import (
 VISION_BIN = BASE_DIR / "bin" / "vision-ocr"
 _runtime_compute_device = "cpu" if os.environ.get("LOCALOCR_COMPUTE_DEVICE", "auto").strip().lower() == "cpu" else "auto"
 
-app = FastAPI(title="Local Apple Silicon OCR Service", version="1.0.0")
+class _QuietPollingAccessFilter(logging.Filter):
+    """Filter out high-frequency health & batch polling requests to reduce disk log churn."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        msg = record.getMessage()
+        if "GET /health " in msg or "GET /api/batch/" in msg or "GET /api/subtitles/" in msg:
+            return " 200 " not in msg
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(_QuietPollingAccessFilter())
+
+app = FastAPI(title="Local Apple Silicon OCR Service", version="1.4.0")
+
+
+def _cleanup_on_exit() -> None:
+    try:
+        _engine_cache.clear()
+        unload_translation_models()
+        gc.collect()
+    except Exception:
+        pass
+
+
+atexit.register(_cleanup_on_exit)
 _engine_cache: dict[tuple[str, Optional[str], str], OcrEngine] = {}
 _engine_lock = threading.Lock()
 _COMPLEX_LABELS = {"table", "formula", "chart", "doc_title", "paragraph_title"}
@@ -1229,6 +1256,23 @@ def download_batch_result(job_id: str, file: Optional[str] = Query(None)):
     return FileResponse(path=str(zip_path), filename=zip_path.name, media_type="application/zip")
 
 
+class ProofreadSubtitlesRequest(BaseModel):
+    lines: List[str]
+    terms: List[str]
+    model_id: Optional[str] = None
+
+
+@app.post("/api/proofread_subtitles")
+async def api_proofread_subtitles(req: ProofreadSubtitlesRequest) -> dict:
+    updated = await anyio.to_thread.run_sync(
+        proofread_subtitle_lines,
+        req.lines,
+        req.terms,
+        req.model_id,
+    )
+    return {"lines": updated}
+
+
 # ---------------------------------------------------------------------------
 # Phase 3 / M1 Unified Translation Hub Endpoints
 # ---------------------------------------------------------------------------
@@ -1704,3 +1748,20 @@ def download_subtitle_result(job_id: str, file: Optional[str] = Query(None)):
         raise HTTPException(status_code=404, detail="打包文件尚未就绪")
     zip_path = Path(zip_path_str)
     return FileResponse(path=str(zip_path), filename=zip_path.name, media_type="application/zip")
+
+
+class ProofreadSubtitlesRequest(BaseModel):
+    lines: List[str]
+    terms: List[str]
+    model_id: Optional[str] = None
+
+
+@app.post("/api/proofread_subtitles")
+async def api_proofread_subtitles(req: ProofreadSubtitlesRequest) -> dict:
+    updated = await anyio.to_thread.run_sync(
+        proofread_subtitle_lines,
+        req.lines,
+        req.terms,
+        req.model_id,
+    )
+    return {"lines": updated}

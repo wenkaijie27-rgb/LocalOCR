@@ -13,6 +13,8 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     let downloadManager = ModelDownloadManager()
     let setupManager = EnvironmentSetupManager()
     let updateChecker = ModelUpdateChecker()
+    let appUpdater = AppUpdateManager(edition: .full)
+    let termPackManager = TermPackManager()
     let hotKeyManager = HotKeyManager()
     let colorPickerService = ScreenColorPickerService()
     let scrollCaptureController: ScrollCaptureController
@@ -35,7 +37,13 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         let glossaryStore = GlossaryStore(seedTranscribeBasePath: settings.transcribeBasePath)
         let coordinator = OCRCoordinator(settings: settings, mlxManager: mlxManager, glossaryStore: glossaryStore)
         let batchManager = BatchOCRManager(settings: settings, mlxManager: mlxManager, glossaryStore: glossaryStore)
-        let subtitleManager = SubtitleManager(settings: settings, mlxManager: mlxManager, glossaryStore: glossaryStore)
+        let termPackManager = self.termPackManager
+        let subtitleManager = SubtitleManager(
+            settings: settings,
+            mlxManager: mlxManager,
+            glossaryStore: glossaryStore,
+            termPackManager: termPackManager
+        )
         let lanProxy = LANProxyServer(settings: settings, mlxManager: mlxManager, glossaryStore: glossaryStore)
         self.settings = settings
         self.mlxManager = mlxManager
@@ -60,6 +68,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         _ = setupManager.syncBundledRuntimeIfNeeded(ocrBasePath: settings.ocrBasePath)
+        applyAppearanceAndHoverStyle()
 
         let hud = HUDController(coordinator: coordinator)
         let colorHUD = ColorPickedHUDController(service: colorPickerService, settings: settings)
@@ -78,7 +87,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
             openSubtitleWindow: { [weak self] in self?.showSubtitleWindow() },
             openMeetingTab: { [weak self] in self?.showMainWindow(tab: .meeting) },
             openSettings: { [weak self] in self?.showSettingsWindow() },
-            openPopoverCustomizer: { [weak self] in self?.showSettingsWindow(tab: .popover) },
+            openPopoverCustomizer: { [weak self] in self?.showSettingsWindow(tab: .appearance) },
             openOnboarding: { [weak self] in self?.showOnboardingWindow() },
             onStartColorPicker: { [weak self] in self?.startColorPicker() },
             onStartScrollCapture: { [weak self] in self?.startScrollCapture() },
@@ -140,6 +149,12 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
                 settings: self.settings,
                 force: false
             )
+        }
+
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            guard let self else { return }
+            self.appUpdater.checkIfDue(settings: self.settings)
         }
 
         if settings.prewarmMLXOnLaunch {
@@ -221,7 +236,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         if let tab {
             uiState.selectedSettingsTab = tab
         }
-        if uiState.draftPopoverWidgets.isEmpty || tab == .popover {
+        if uiState.draftPopoverWidgets.isEmpty || tab == .appearance {
             uiState.draftPopoverWidgets = settings.popoverWidgets
             uiState.popoverSaveNotice = nil
         }
@@ -311,7 +326,13 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     }
 
     func showSubtitleWindow() {
-        uiState.refreshWhisperModels(transcribeBasePath: settings.transcribeBasePath)
+        let transPath = settings.transcribeBasePath
+        Task { [weak self] in
+            let scanned = await Task.detached(priority: .utility) {
+                LocalModelScanner.scanWhisperModels(transcribeBasePath: transPath)
+            }.value
+            self?.uiState.discoveredWhisperModels = scanned
+        }
         openSubtitleWindowAction?()
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -326,6 +347,13 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
 
     func syncPopoverSizeFromSettings() {
         statusBarController?.syncPopoverSizeFromSettings()
+    }
+
+    func applyAppearanceAndHoverStyle() {
+        AppearanceManager.apply(settings.appAppearanceMode)
+        uiState.parallaxStore.hoverStyle = settings.buttonHoverStyle
+        uiState.appearancePreviewParallax.hoverStyle = settings.buttonHoverStyle
+        statusBarController?.syncAppearance()
     }
 
     func registerAllGlobalHotKeys() {
@@ -345,21 +373,12 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         mlxManager: MLXServerManager
     ) -> ScrollSliceOCRHandler {
         { sliceCG in
-            let tempURL = FileManager.default.temporaryDirectory
-                .appendingPathComponent("localocr_scroll_slice_\(UUID().uuidString).png")
-            defer { try? FileManager.default.removeItem(at: tempURL) }
-
-            let rep = NSBitmapImageRep(cgImage: sliceCG)
-            guard let pngData = rep.representation(using: .png, properties: [:]) else {
-                return nil
-            }
             do {
-                try pngData.write(to: tempURL, options: .atomic)
                 let (routingMode, cpuOnly) = await MainActor.run {
                     (settings.routingMode, settings.computeDeviceMode == .cpuOnly)
                 }
                 let visionEngine = VisionOCREngine()
-                let vision = try await visionEngine.recognize(imageURL: tempURL, cpuOnly: cpuOnly)
+                let vision = try await visionEngine.recognize(cgImage: sliceCG, cpuOnly: cpuOnly)
                 if routingMode != .visionOnly {
                     let geometry = ImageGeometry(pixelWidth: sliceCG.width, pixelHeight: sliceCG.height)
                     let routeDecision = OCRRouter.decide(geometry: geometry, vision: vision, mode: routingMode)
@@ -373,12 +392,18 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
                                 activeBaseURL = startedURL
                             }
                         }
-                        if let mlxRes = try? await MLXOCRClient().recognize(
-                            fileURL: tempURL,
-                            serverBaseURL: activeBaseURL,
-                            vlmModel: vlmModel,
-                            layoutModel: layoutModel
-                        ) {
+                        let tempURL = FileManager.default.temporaryDirectory
+                            .appendingPathComponent("localocr_scroll_slice_\(UUID().uuidString).png")
+                        defer { try? FileManager.default.removeItem(at: tempURL) }
+                        let rep = NSBitmapImageRep(cgImage: sliceCG)
+                        if let pngData = rep.representation(using: .png, properties: [:]),
+                           (try? pngData.write(to: tempURL, options: .atomic)) != nil,
+                           let mlxRes = try? await MLXOCRClient().recognize(
+                               fileURL: tempURL,
+                               serverBaseURL: activeBaseURL,
+                               vlmModel: vlmModel,
+                               layoutModel: layoutModel
+                           ) {
                             let md = mlxRes.markdown.trimmingCharacters(in: .whitespacesAndNewlines)
                             if !md.isEmpty { return md }
                         }

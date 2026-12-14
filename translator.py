@@ -460,6 +460,47 @@ def translate_microsoft_batch(
     return results
 
 
+def _resolve_local_hf_snapshot(repo_or_path: str) -> str:
+    raw = (repo_or_path or "").strip()
+    if not raw:
+        return raw
+    direct = Path(raw).expanduser()
+    if direct.is_dir():
+        return str(direct)
+    if "/" not in raw:
+        return raw
+
+    hf_home = Path(os.environ.get("HF_HOME", str(BASE_DIR / "models"))).expanduser()
+    cache_dir = hf_home / "hub" / ("models--" + raw.replace("/", "--"))
+    if not cache_dir.is_dir():
+        return raw
+
+    snapshots_dir = cache_dir / "snapshots"
+    candidates: List[Path] = []
+    ref_main = cache_dir / "refs" / "main"
+    if ref_main.is_file():
+        try:
+            rev = ref_main.read_text(encoding="utf-8").strip()
+            if rev:
+                candidates.append(snapshots_dir / rev)
+        except Exception:
+            pass
+    if snapshots_dir.is_dir():
+        try:
+            dirs = [p for p in snapshots_dir.iterdir() if p.is_dir()]
+            dirs.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+            candidates.extend(dirs)
+        except Exception:
+            pass
+
+    for cand in candidates:
+        if (cand / "config.json").is_file():
+            has_weights = any(cand.glob("*.safetensors")) or (cand / "model.safetensors.index.json").is_file()
+            if has_weights:
+                return str(cand)
+    return raw
+
+
 def _get_mlx_mt(model_id: str):
     import mlx.core as mx
     from mlx_lm import load
@@ -467,11 +508,12 @@ def _get_mlx_mt(model_id: str):
     dev = "cpu" if os.environ.get("LOCALOCR_COMPUTE_DEVICE", _runtime_compute_device).strip().lower() == "cpu" else "auto"
     mx.set_default_device(mx.cpu if dev == "cpu" else mx.gpu)
 
+    resolved = _resolve_local_hf_snapshot(model_id)
     key = (model_id, dev)
     with _mt_lock:
         pair = _mt_cache.get(key)
         if pair is None:
-            pair = load(model_id)
+            pair = load(resolved)
             _mt_cache[key] = pair
         return pair
 
@@ -1521,3 +1563,79 @@ def translate_srt_file(
         export_ass=export_ass,
     )
     return outs[0]
+
+
+def proofread_subtitle_lines(
+    lines: List[str],
+    terms: List[str],
+    model_id: Optional[str] = None,
+) -> List[str]:
+    """Use local MLX LLM to proofread ASR homophone errors in subtitle lines using exact numbering."""
+    if not lines:
+        return lines
+    clean_terms = [t.strip() for t in terms if t and t.strip()]
+    if not clean_terms:
+        return lines
+
+    eff_model = (model_id or "").strip() or DEFAULT_TRANSLATION_MODEL
+    if _is_specialist_mt_model(eff_model):
+        # Specialist MT models only translate rather than proofread same-language ASR errors reliably.
+        # Fall back cleanly unless an instruction LLM is chosen; skip destructive rewrites.
+        return lines
+
+    numbered_input = "\n".join(f"[{idx}] {text}" for idx, text in enumerate(lines))
+    sys_prompt = (
+        "You are a precise speech-to-text terminology & proper-noun proofreader. "
+        "Fix ONLY homophone typos, personal names, brand names, and technical terms using the provided reference list. "
+        "Do NOT translate, do NOT summarize, do NOT rewrite grammar unnecessarily, and preserve exact [N] line numbering 1-to-1."
+    )
+    user_prompt = (
+        "Reference terminology & proper names (use when context matches phonetically or semantically):\n"
+        + ", ".join(clean_terms[:120])
+        + "\n\nOutput every line in exact `[N] text` format with zero extra commentary:\n"
+        + numbered_input
+    )
+
+    try:
+        from mlx_lm import generate
+        model, tokenizer = _get_mlx_mt(eff_model)
+        messages = [
+            {"role": "system", "content": sys_prompt},
+            {"role": "user", "content": user_prompt},
+        ]
+        if hasattr(tokenizer, "apply_chat_template"):
+            try:
+                prompt = tokenizer.apply_chat_template(
+                    messages,
+                    tokenize=False,
+                    add_generation_prompt=True,
+                    enable_thinking=False,
+                )
+            except TypeError:
+                prompt = tokenizer.apply_chat_template(
+                    messages,
+                    tokenize=False,
+                    add_generation_prompt=True,
+                )
+        else:
+            prompt = f"{sys_prompt}\n\n{user_prompt}\n"
+
+        max_tokens = min(4096, max(256, len(numbered_input) * 2))
+        raw = generate(model, tokenizer, prompt=prompt, max_tokens=max_tokens, verbose=False)
+        cleaned = _strip_think_tags(str(raw)).strip()
+
+        parsed: dict[int, str] = {}
+        for row in cleaned.splitlines():
+            m = re.match(r"^\s*\[(\d+)\]\s*(.+?)\s*$", row)
+            if m:
+                parsed[int(m.group(1))] = m.group(2).strip()
+
+        if not parsed:
+            return lines
+        result = list(lines)
+        for idx, orig in enumerate(lines):
+            if idx in parsed and parsed[idx]:
+                result[idx] = parsed[idx]
+        return result
+    except Exception:
+        return lines

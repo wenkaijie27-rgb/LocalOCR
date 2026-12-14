@@ -74,6 +74,19 @@ public final class AppSettings {
         static let meetingCaptureSystemAudio = "localocr.meetingCaptureSystemAudio"
         static let meetingCaptureMicrophone = "localocr.meetingCaptureMicrophone"
         static let meetingOutputDir = "localocr.meetingOutputDir"
+        static let appAppearanceMode = "localocr.appAppearanceMode"
+        static let buttonHoverStyle = "localocr.buttonHoverStyle"
+        static let autoCheckAppUpdates = "localocr.autoCheckAppUpdates"
+        static let autoDownloadAppUpdates = "localocr.autoDownloadAppUpdates"
+        static let lastAppUpdateCheckTime = "localocr.lastAppUpdateCheckTime"
+        static let skippedAppUpdateVersion = "localocr.skippedAppUpdateVersion"
+        static let enabledTermPackIDs = "localocr.enabledTermPackIDs"
+        static let subtitleCustomHotwords = "localocr.subtitleCustomHotwords"
+        static let subtitleTermQuickPresets = "localocr.subtitleTermQuickPresets"
+        static let subtitlePhoneticCorrectionEnabled = "localocr.subtitlePhoneticCorrectionEnabled"
+        static let subtitleLLMProofreadMode = "localocr.subtitleLLMProofreadMode"
+        static let subtitleProofreadProvider = "localocr.subtitleProofreadProvider"
+        static let selectedProofreadModel = "localocr.selectedProofreadModel"
     }
 
     nonisolated public static let defaultVLMModel = "mlx-community/PaddleOCR-VL-1.6-5bit"
@@ -420,6 +433,67 @@ public final class AppSettings {
 
     public var meetingOutputDirectoryURL: URL {
         URL(fileURLWithPath: (meetingOutputDir as NSString).expandingTildeInPath, isDirectory: true)
+    }
+
+    public var appAppearanceMode: AppAppearanceMode {
+        didSet { defaults.set(appAppearanceMode.rawValue, forKey: Keys.appAppearanceMode) }
+    }
+
+    public var buttonHoverStyle: ButtonHoverStyle {
+        didSet { defaults.set(buttonHoverStyle.rawValue, forKey: Keys.buttonHoverStyle) }
+    }
+
+    public var autoCheckAppUpdates: Bool {
+        didSet { defaults.set(autoCheckAppUpdates, forKey: Keys.autoCheckAppUpdates) }
+    }
+
+    public var autoDownloadAppUpdates: Bool {
+        didSet { defaults.set(autoDownloadAppUpdates, forKey: Keys.autoDownloadAppUpdates) }
+    }
+
+    public var lastAppUpdateCheckTime: Double {
+        didSet { defaults.set(lastAppUpdateCheckTime, forKey: Keys.lastAppUpdateCheckTime) }
+    }
+
+    public var skippedAppUpdateVersion: String {
+        didSet { defaults.set(skippedAppUpdateVersion, forKey: Keys.skippedAppUpdateVersion) }
+    }
+
+    public var enabledTermPackIDs: Set<String> {
+        didSet { defaults.set(Array(enabledTermPackIDs).sorted(), forKey: Keys.enabledTermPackIDs) }
+    }
+
+    public var subtitleCustomHotwords: String {
+        didSet { defaults.set(subtitleCustomHotwords, forKey: Keys.subtitleCustomHotwords) }
+    }
+
+    public var subtitleTermQuickPresets: [SubtitleTermQuickPreset] {
+        didSet {
+            if let data = try? JSONEncoder().encode(subtitleTermQuickPresets) {
+                defaults.set(data, forKey: Keys.subtitleTermQuickPresets)
+            }
+        }
+    }
+
+    public var subtitlePhoneticCorrectionEnabled: Bool {
+        didSet { defaults.set(subtitlePhoneticCorrectionEnabled, forKey: Keys.subtitlePhoneticCorrectionEnabled) }
+    }
+
+    public var subtitleLLMProofreadMode: SubtitleLLMProofreadMode {
+        didSet { defaults.set(subtitleLLMProofreadMode.rawValue, forKey: Keys.subtitleLLMProofreadMode) }
+    }
+
+    public var subtitleProofreadProvider: SubtitleProofreadProvider {
+        didSet { defaults.set(subtitleProofreadProvider.rawValue, forKey: Keys.subtitleProofreadProvider) }
+    }
+
+    public var selectedProofreadModel: String {
+        didSet { defaults.set(selectedProofreadModel, forKey: Keys.selectedProofreadModel) }
+    }
+
+    public var effectiveProofreadModel: String {
+        let trimmed = selectedProofreadModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? selectedTranslationModel : trimmed
     }
 
     public func widgetSize(for widget: PopoverWidgetID, isLite: Bool = false) -> PopoverWidgetSize {
@@ -784,6 +858,61 @@ public final class AppSettings {
             ?? homeDir.appendingPathComponent("Documents", isDirectory: true)
         let defaultMeetingDir = docsDir.appendingPathComponent("LocalOCR Meetings", isDirectory: true).path
         self.meetingOutputDir = defaults.string(forKey: Keys.meetingOutputDir) ?? defaultMeetingDir
+
+        if let rawAppearance = defaults.string(forKey: Keys.appAppearanceMode),
+           let appearance = AppAppearanceMode(rawValue: rawAppearance) {
+            self.appAppearanceMode = appearance
+        } else {
+            self.appAppearanceMode = .system
+        }
+
+        if let rawHover = defaults.string(forKey: Keys.buttonHoverStyle),
+           let hover = ButtonHoverStyle(rawValue: rawHover) {
+            self.buttonHoverStyle = hover
+        } else {
+            self.buttonHoverStyle = .appleTVParallax
+        }
+
+        if defaults.object(forKey: Keys.autoCheckAppUpdates) != nil {
+            self.autoCheckAppUpdates = defaults.bool(forKey: Keys.autoCheckAppUpdates)
+        } else {
+            self.autoCheckAppUpdates = true
+        }
+
+        self.autoDownloadAppUpdates = defaults.bool(forKey: Keys.autoDownloadAppUpdates)
+        self.lastAppUpdateCheckTime = defaults.double(forKey: Keys.lastAppUpdateCheckTime)
+        self.skippedAppUpdateVersion = defaults.string(forKey: Keys.skippedAppUpdateVersion) ?? ""
+        self.enabledTermPackIDs = Set(defaults.stringArray(forKey: Keys.enabledTermPackIDs) ?? [])
+        self.subtitleCustomHotwords = defaults.string(forKey: Keys.subtitleCustomHotwords) ?? ""
+
+        if let data = defaults.data(forKey: Keys.subtitleTermQuickPresets),
+           let decoded = try? JSONDecoder().decode([SubtitleTermQuickPreset].self, from: data) {
+            self.subtitleTermQuickPresets = decoded
+        } else {
+            self.subtitleTermQuickPresets = []
+        }
+
+        if defaults.object(forKey: Keys.subtitlePhoneticCorrectionEnabled) != nil {
+            self.subtitlePhoneticCorrectionEnabled = defaults.bool(forKey: Keys.subtitlePhoneticCorrectionEnabled)
+        } else {
+            self.subtitlePhoneticCorrectionEnabled = true
+        }
+
+        if let rawProofMode = defaults.string(forKey: Keys.subtitleLLMProofreadMode),
+           let proofMode = SubtitleLLMProofreadMode(rawValue: rawProofMode) {
+            self.subtitleLLMProofreadMode = proofMode
+        } else {
+            self.subtitleLLMProofreadMode = .onDemand
+        }
+
+        if let rawProofProvider = defaults.string(forKey: Keys.subtitleProofreadProvider),
+           let proofProvider = SubtitleProofreadProvider(rawValue: rawProofProvider) {
+            self.subtitleProofreadProvider = proofProvider
+        } else {
+            self.subtitleProofreadProvider = .localMLX
+        }
+
+        self.selectedProofreadModel = defaults.string(forKey: Keys.selectedProofreadModel) ?? ""
 
         // One-time v1.3.0 migration: ensure upgraded users see Color Picker & Scroll Capture in their popover by default.
         if !defaults.bool(forKey: Keys.didInjectV130ToolWidgets) {

@@ -65,6 +65,7 @@ public final class SubtitleManager {
     private let settings: AppSettings
     private let mlxManager: MLXServerManager?
     private let glossaryStore: GlossaryStore?
+    private let termPackManager: TermPackManager?
     private let translationService = TranslationService()
     private var runTask: Task<Void, Never>?
     private var processBox: ActiveProcessBox?
@@ -73,11 +74,13 @@ public final class SubtitleManager {
     public init(
         settings: AppSettings,
         mlxManager: MLXServerManager? = nil,
-        glossaryStore: GlossaryStore? = nil
+        glossaryStore: GlossaryStore? = nil,
+        termPackManager: TermPackManager? = nil
     ) {
         self.settings = settings
         self.mlxManager = mlxManager
         self.glossaryStore = glossaryStore
+        self.termPackManager = termPackManager
     }
 
     public static func collectSupportedMedia(from urls: [URL]) -> [URL] {
@@ -230,21 +233,36 @@ public final class SubtitleManager {
         let effectiveFormats = formats.isEmpty ? [.srt] : formats
         let wantSRT = effectiveFormats.contains(.srt)
         let wantASS = effectiveFormats.contains(.ass)
-        let language = settings.subtitleLanguage.rawValue
-        let prompt = glossaryStore?.formattedPrompt(forIDString: settings.activeGlossaryID, fallbackTranscribePath: basePath)
+        let language = settings.subtitleLanguage
+        let glossaryPrompt = glossaryStore?.formattedPrompt(forIDString: settings.activeGlossaryID, fallbackTranscribePath: basePath)
             ?? LocalModelScanner.loadTermsPrompt(transcribeBasePath: basePath)
-        let useCustomOut = settings.subtitleUseCustomOutputDir
-        let customOutDir = (settings.subtitleCustomOutputDir as NSString).expandingTildeInPath
+        let enabledPackEntries = termPackManager?.loadEntries(forPackIDs: settings.enabledTermPackIDs) ?? []
+        let customHotwords = settings.subtitleCustomHotwords
+        let prompt = SubtitleTermProcessor.buildWhisperPrompt(
+            customHotwords: customHotwords,
+            glossaryPrompt: glossaryPrompt,
+            enabledPackEntries: enabledPackEntries,
+            language: language
+        )
+        let phoneticEnabled = settings.subtitlePhoneticCorrectionEnabled
+        let llmProofreadMode = settings.subtitleLLMProofreadMode
+        let llmProofreadProvider = settings.subtitleProofreadProvider
+        let proofreadMLXModel = settings.effectiveProofreadModel
         let trTargetLang = settings.translationTargetLang
         let trEngine = settings.translationEngine
         let trMode = settings.subtitleTranslateMode
+        let needsInternalSRT = wantSRT || wantASS || trMode != .none || phoneticEnabled || llmProofreadMode != .off
+
+        let useCustomOut = settings.subtitleUseCustomOutputDir
+        let customOutDir = (settings.subtitleCustomOutputDir as NSString).expandingTildeInPath
+        let apiKey = KeychainStore.loadAPIKey() ?? ""
         let trOptions = TranslationRequestOptions(
             persona: settings.translationPersona == .general ? .subtitle : settings.translationPersona,
             customPersonaPrompt: settings.customPersonaPrompt,
-            glossary: prompt.isEmpty ? nil : prompt,
+            glossary: glossaryPrompt.isEmpty ? nil : glossaryPrompt,
             mlxModel: settings.selectedTranslationModel,
             apiBaseURL: settings.customAPIBaseURL,
-            apiKey: KeychainStore.loadAPIKey() ?? "",
+            apiKey: apiKey,
             apiModel: settings.customAPIModel,
             usePersistentCache: settings.translationMemoryEnabled
         )
@@ -352,8 +370,9 @@ public final class SubtitleManager {
                         ffmpegBin: ffmpegBin,
                         whisperBin: whisperBin,
                         modelPath: modelPath,
-                        language: language,
+                        language: language.rawValue,
                         formats: effectiveFormats,
+                        forceInternalSRT: needsInternalSRT,
                         prompt: prompt,
                         threads: pCores,
                         cpuOnly: cpuOnly,
@@ -384,6 +403,94 @@ public final class SubtitleManager {
                     if Task.isCancelled || box.isCancelled {
                         setJobState(.cancelled)
                         return
+                    }
+
+                    // Stage B & C: Two-stage terminology correction (instant phonetic + optional LLM proofreading)
+                    if let srtURL = internalSRT,
+                       (phoneticEnabled || llmProofreadMode != .off),
+                       let rawSRTText = try? String(contentsOf: srtURL, encoding: .utf8) {
+                        var cues = TranslationService.parseSubtitleCues(rawSRTText, fileExtension: "srt")
+                        var cuesModified = false
+                        var suspectIndices = Set<Int>()
+                        var candidateTerms: [String] = []
+
+                        if phoneticEnabled && !cues.isEmpty {
+                            updateRunningProgress(
+                                completedFiles: doneSoFar,
+                                totalFiles: max(1, items.count),
+                                currentFile: item.fileName,
+                                filePercent: 98,
+                                stage: "同音专业术语纠错中…",
+                                jobStart: jobStart
+                            )
+                            let cuesSnapshot = cues
+                            let report = await Task.detached(priority: .userInitiated) {
+                                SubtitleTermProcessor.applyLocalPhoneticCorrection(
+                                    cues: cuesSnapshot,
+                                    customHotwords: customHotwords,
+                                    enabledPackEntries: enabledPackEntries
+                                )
+                            }.value
+                            if report.directReplacementCount > 0 {
+                                cues = report.correctedCues
+                                cuesModified = true
+                            }
+                            suspectIndices = report.suspectCueIndices
+                            candidateTerms = report.matchedCandidateTerms
+                        }
+
+                        if llmProofreadMode != .off && !cues.isEmpty {
+                            let shouldRunLLM = (llmProofreadMode == .always) || !suspectIndices.isEmpty
+                            if shouldRunLLM {
+                                updateRunningProgress(
+                                    completedFiles: doneSoFar,
+                                    totalFiles: max(1, items.count),
+                                    currentFile: item.fileName,
+                                    filePercent: 99,
+                                    stage: "AI 上下文术语精校中…",
+                                    jobStart: jobStart
+                                )
+                                var activeMLXBaseURL: URL? = nil
+                                if llmProofreadProvider == .localMLX, let mlxMgr {
+                                    activeMLXBaseURL = try? await mlxMgr.ensureRunning()
+                                }
+                                let proofRes = await SubtitleTermProcessor.proofreadWithLLM(
+                                    cues: cues,
+                                    mode: llmProofreadMode,
+                                    provider: llmProofreadProvider,
+                                    suspectCueIndices: suspectIndices,
+                                    candidateTerms: candidateTerms,
+                                    customHotwords: customHotwords,
+                                    enabledPackEntries: enabledPackEntries,
+                                    mlxBaseURL: activeMLXBaseURL,
+                                    mlxModel: proofreadMLXModel,
+                                    apiBaseURL: settings.customAPIBaseURL,
+                                    apiKey: apiKey,
+                                    apiModel: settings.customAPIModel
+                                )
+                                if proofRes.editedCount > 0 {
+                                    cues = proofRes.cues
+                                    cuesModified = true
+                                }
+                            }
+                        }
+
+                        if cuesModified {
+                            let stemURL = srtURL.deletingPathExtension()
+                            try? SubtitleTermProcessor.renderSRT(cues: cues).write(to: srtURL, atomically: true, encoding: .utf8)
+                            if effectiveFormats.contains(.vtt) {
+                                let vttURL = URL(fileURLWithPath: stemURL.path + ".vtt")
+                                try? SubtitleTermProcessor.renderVTT(cues: cues).write(to: vttURL, atomically: true, encoding: .utf8)
+                            }
+                            if effectiveFormats.contains(.txt) {
+                                let txtURL = URL(fileURLWithPath: stemURL.path + ".txt")
+                                try? SubtitleTermProcessor.renderTXT(cues: cues).write(to: txtURL, atomically: true, encoding: .utf8)
+                            }
+                            if wantASS {
+                                let assURL = URL(fileURLWithPath: stemURL.path + ".ass")
+                                try? TranslationService.writeASSFile(cues: cues, translations: nil, to: assURL, mode: .none)
+                            }
+                        }
                     }
 
                     if trMode != .none, let srtURL = internalSRT {
@@ -496,6 +603,7 @@ public final class SubtitleManager {
         modelPath: String,
         language: String,
         formats: [SubtitleExportFormat],
+        forceInternalSRT: Bool,
         prompt: String,
         threads: Int,
         cpuOnly: Bool,
@@ -557,6 +665,7 @@ public final class SubtitleManager {
             modelPath: modelPath,
             language: language,
             formats: formats,
+            forceSRT: forceInternalSRT,
             outPrefix: outPrefix,
             prompt: prompt,
             threads: threads,
@@ -599,7 +708,7 @@ public final class SubtitleManager {
         guard !written.isEmpty else {
             throw SubtitleRunnerError.message("未生成字幕文件，请检查音轨或模型配置")
         }
-        let internalSRT = (wantSRT || wantASS) && FileManager.default.fileExists(atPath: srtURL.path) ? srtURL : nil
+        let internalSRT = (wantSRT || wantASS || forceInternalSRT) && FileManager.default.fileExists(atPath: srtURL.path) ? srtURL : nil
         return (written, internalSRT)
     }
 
@@ -638,6 +747,7 @@ public final class SubtitleManager {
         modelPath: String,
         language: String,
         formats: [SubtitleExportFormat],
+        forceSRT: Bool,
         outPrefix: String,
         prompt: String,
         threads: Int,
@@ -663,7 +773,7 @@ public final class SubtitleManager {
                 args.append(flag)
             }
         }
-        if formats.contains(.ass) && !formats.contains(.srt) {
+        if (formats.contains(.ass) || forceSRT) && !formats.contains(.srt) {
             args.append("-osrt")
         }
         if !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

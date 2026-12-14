@@ -43,6 +43,48 @@ HEADER_FOOTER_LABELS = {"header", "footer", "number"}
 SKIP_VLM_LABELS = {"image"}
 
 
+def _resolve_local_hf_snapshot(repo_or_path: str) -> str:
+    """Resolve cached HuggingFace snapshot directory locally to avoid slow hub checks."""
+    raw = (repo_or_path or "").strip()
+    if not raw:
+        return raw
+    direct = Path(raw).expanduser()
+    if direct.is_dir():
+        return str(direct)
+    if "/" not in raw:
+        return raw
+
+    hf_home = Path(os.environ.get("HF_HOME", str(BASE_DIR / "models"))).expanduser()
+    cache_dir = hf_home / "hub" / ("models--" + raw.replace("/", "--"))
+    if not cache_dir.is_dir():
+        return raw
+
+    ref_main = cache_dir / "refs" / "main"
+    snapshots_dir = cache_dir / "snapshots"
+    candidates: List[Path] = []
+    if ref_main.is_file():
+        try:
+            rev = ref_main.read_text(encoding="utf-8").strip()
+            if rev:
+                candidates.append(snapshots_dir / rev)
+        except Exception:
+            pass
+    if snapshots_dir.is_dir():
+        try:
+            dirs = [p for p in snapshots_dir.iterdir() if p.is_dir()]
+            dirs.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+            candidates.extend(dirs)
+        except Exception:
+            pass
+
+    for cand in candidates:
+        if (cand / "config.json").is_file():
+            has_weights = any(cand.glob("*.safetensors")) or (cand / "model.safetensors.index.json").is_file()
+            if has_weights:
+                return str(cand)
+    return raw
+
+
 def configure_mlx_runtime(compute_device: Optional[str] = None) -> str:
     """Configure MLX default device (GPU/NAX vs CPU) and adaptive cache limit."""
     import mlx.core as mx
@@ -609,13 +651,15 @@ class OcrEngine:
         from mlx_vlm.utils import get_model_path, load_config, load_model
 
         if self._vlm_model is None:
+            resolved_vlm = _resolve_local_hf_snapshot(self.model_id)
             print(f"[MLX-OCR] 正在加载 VLM 模型: {self.model_id} ...", file=sys.stderr)
-            self._vlm_model, self._vlm_processor = load(self.model_id)
-            self._vlm_config = load_config(self.model_id)
+            self._vlm_model, self._vlm_processor = load(resolved_vlm)
+            self._vlm_config = load_config(resolved_vlm)
 
         if self.mode == "layout" and self.layout_model_id and self._layout_model is None:
+            resolved_layout = _resolve_local_hf_snapshot(self.layout_model_id)
             print(f"[MLX-OCR] 正在加载版面检测模型: {self.layout_model_id} ...", file=sys.stderr)
-            local_layout = Path(self.layout_model_id)
+            local_layout = Path(resolved_layout)
             layout_path = local_layout if local_layout.is_dir() else get_model_path(self.layout_model_id)
             self._layout_model = load_model(layout_path)
             if hasattr(self._layout_model, "eval"):

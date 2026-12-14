@@ -10,6 +10,7 @@ struct LocalOCRApp: App {
         Window("LocalOCR", id: "main") {
             MainSceneHost(lifecycle: lifecycle)
                 .frame(minWidth: 760, minHeight: 560)
+                .preferredColorScheme(lifecycle.settings.appAppearanceMode.colorScheme)
         }
         .defaultSize(width: 860, height: 640)
         .windowResizability(.contentMinSize)
@@ -25,6 +26,7 @@ struct LocalOCRApp: App {
                 uiState: lifecycle.uiState
             )
             .frame(minWidth: 620, minHeight: 580)
+            .preferredColorScheme(lifecycle.settings.appAppearanceMode.colorScheme)
         }
         .defaultLaunchBehavior(.suppressed)
         .defaultSize(width: 660, height: 650)
@@ -34,9 +36,14 @@ struct LocalOCRApp: App {
             SubtitleWindowView(
                 settings: lifecycle.settings,
                 subtitleManager: lifecycle.subtitleManager,
-                uiState: lifecycle.uiState
+                termPackManager: lifecycle.termPackManager,
+                uiState: lifecycle.uiState,
+                openSubtitleSettings: {
+                    lifecycle.showSettingsWindow(tab: .subtitle)
+                }
             )
             .frame(minWidth: 600, minHeight: 560)
+            .preferredColorScheme(lifecycle.settings.appAppearanceMode.colorScheme)
         }
         .defaultLaunchBehavior(.suppressed)
         .defaultSize(width: 650, height: 640)
@@ -56,6 +63,7 @@ struct LocalOCRApp: App {
                 }
             )
             .frame(minWidth: 640, minHeight: 580)
+            .preferredColorScheme(lifecycle.settings.appAppearanceMode.colorScheme)
         }
         .defaultLaunchBehavior(.suppressed)
         .defaultSize(width: 720, height: 640)
@@ -68,12 +76,14 @@ struct LocalOCRApp: App {
                 batchManager: lifecycle.batchManager,
                 subtitleManager: lifecycle.subtitleManager,
                 glossaryStore: lifecycle.glossaryStore,
+                termPackManager: lifecycle.termPackManager,
                 hotKeyManager: lifecycle.hotKeyManager,
                 colorPickerService: lifecycle.colorPickerService,
                 lanProxy: lifecycle.lanProxy,
                 downloadManager: lifecycle.downloadManager,
                 setupManager: lifecycle.setupManager,
                 updateChecker: lifecycle.updateChecker,
+                appUpdater: lifecycle.appUpdater,
                 uiState: lifecycle.uiState,
                 openOnboarding: {
                     lifecycle.showOnboardingWindow()
@@ -86,9 +96,19 @@ struct LocalOCRApp: App {
                 },
                 onPopoverLayoutChanged: {
                     lifecycle.syncPopoverSizeFromSettings()
+                },
+                onAppearanceChanged: {
+                    lifecycle.applyAppearanceAndHoverStyle()
+                },
+                onSettingsImported: {
+                    lifecycle.applyAppearanceAndHoverStyle()
+                    lifecycle.registerAllGlobalHotKeys()
+                    lifecycle.syncPopoverSizeFromSettings()
+                    lifecycle.refreshAllScannedState()
                 }
             )
             .frame(minWidth: 820, minHeight: 600)
+            .preferredColorScheme(lifecycle.settings.appAppearanceMode.colorScheme)
         }
         .defaultLaunchBehavior(.suppressed)
         .defaultSize(width: 860, height: 640)
@@ -176,8 +196,13 @@ private struct LocalOCRMenuCommands: Commands {
             }
             .keyboardShortcut(",", modifiers: .command)
 
-            Button(t("自定义状态栏弹窗…", "Customize Popover Layout…")) {
-                lifecycle.showSettingsWindow(tab: .popover)
+            Button(t("界面外观与状态栏弹窗…", "Appearance & Popover Studio…")) {
+                lifecycle.showSettingsWindow(tab: .appearance)
+            }
+
+            Button(t("检查应用更新…", "Check for App Updates…")) {
+                lifecycle.showSettingsWindow(tab: .general)
+                lifecycle.appUpdater.checkForUpdates(settings: lifecycle.settings, userInitiated: true)
             }
 
             Button(t("重新运行引导向导…", "Welcome & Setup Wizard…")) {

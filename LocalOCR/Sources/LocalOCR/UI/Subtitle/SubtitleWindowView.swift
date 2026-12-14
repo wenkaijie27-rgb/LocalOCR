@@ -6,7 +6,23 @@ import UniformTypeIdentifiers
 struct SubtitleWindowView: View {
     @Bindable var settings: AppSettings
     let subtitleManager: SubtitleManager
+    let termPackManager: TermPackManager?
     let uiState: UIInteractionState
+    let openSubtitleSettings: (() -> Void)?
+
+    init(
+        settings: AppSettings,
+        subtitleManager: SubtitleManager,
+        termPackManager: TermPackManager? = nil,
+        uiState: UIInteractionState,
+        openSubtitleSettings: (() -> Void)? = nil
+    ) {
+        self.settings = settings
+        self.subtitleManager = subtitleManager
+        self.termPackManager = termPackManager
+        self.uiState = uiState
+        self.openSubtitleSettings = openSubtitleSettings
+    }
 
     private var lang: AppLanguage { settings.appLanguage }
     private func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
@@ -59,6 +75,7 @@ struct SubtitleWindowView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(nsColor: .windowBackgroundColor))
+        .preferredColorScheme(settings.appAppearanceMode.colorScheme)
         .onDrop(of: [.fileURL], isTargeted: Binding(
             get: { uiState.subtitleDropTargeted },
             set: { uiState.subtitleDropTargeted = $0 }
@@ -233,6 +250,42 @@ struct SubtitleWindowView: View {
                 Toggle(t("拖入即自动开始", "Auto-start on Drop"), isOn: $settings.subtitleAutoStartOnDrop)
                     .toggleStyle(.checkbox)
                     .font(.caption)
+            }
+
+            HStack(spacing: 8) {
+                Text(t("人名 / 只言片语", "Names & Terms"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                TextField(
+                    t("本次人名、代号或纠错（如：温凯杰, LocalOCR, 温开杰=>温凯杰）", "Ad-hoc names/terms (e.g. Jane Doe, LocalOCR, wrong=>right)"),
+                    text: $settings.subtitleCustomHotwords
+                )
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: 11.5))
+                .frame(minWidth: 160)
+                .disabled(subtitleManager.jobState.isRunning)
+
+                let activePackCount = termPackManager?.installedPacks.filter { settings.enabledTermPackIDs.contains($0.id) }.count ?? settings.enabledTermPackIDs.count
+                Button {
+                    if let openSubtitleSettings {
+                        openSubtitleSettings()
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "text.book.closed.fill")
+                            .font(.caption2)
+                        Text(t("词库:\(activePackCount) · \(settings.subtitleLLMProofreadMode.localizedTitle(lang))", "Packs:\(activePackCount) · \(settings.subtitleLLMProofreadMode.localizedTitle(lang))"))
+                            .font(.caption2.weight(.semibold))
+                            .lineLimit(1)
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.accentColor.opacity(0.14), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .layoutPriority(1)
+                .help(t("打开开源专业术语包与 AI 精校设置", "Configure open-source term packs & AI proofreading"))
             }
         }
     }

@@ -7,12 +7,15 @@ struct LiteSettingsView: View {
     let hotKeyManager: HotKeyManager
     let coordinator: LiteOCRCoordinator
     let setupManager: EnvironmentSetupManager
+    let appUpdater: AppUpdateManager
     let colorPickerService: ScreenColorPickerService
     @Bindable var uiState: LiteInteractionState
     let openOnboarding: () -> Void
     let onStartColorPicker: () -> Void
     let onStartScrollCapture: () -> Void
     let onPopoverLayoutChanged: () -> Void
+    let onAppearanceChanged: () -> Void
+    let onSettingsImported: () -> Void
 
     private let translationService = TranslationService()
 
@@ -267,8 +270,97 @@ struct LiteSettingsView: View {
                     }
                 }
 
-                card(title: t("所见即所得状态栏弹窗工作室（控制中心网格 · 拖拽磁吸与右下角自由拉伸）", "WYSIWYG Control Center Grid Studio (Drag, Magnetic Snap & Corner-Arc Resize)")) {
+                card(title: t("界面与外观、悬停动效 & 状态栏弹窗工作室（控制中心网格 · 拖拽磁吸与右下角拉伸）", "Interface Appearance, Hover Effects & Control Center Popover Studio")) {
                     VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text(t("外观主题", "Appearance Mode")).font(.callout)
+                            Spacer()
+                            Picker("", selection: Binding(
+                                get: { settings.appAppearanceMode },
+                                set: { newMode in
+                                    settings.appAppearanceMode = newMode
+                                    onAppearanceChanged()
+                                }
+                            )) {
+                                ForEach(AppAppearanceMode.allCases) { mode in
+                                    Label(mode.localizedTitle(lang), systemImage: mode.systemImage).tag(mode)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .frame(width: 260)
+                        }
+
+                        HStack {
+                            Text(t("按钮悬停动效", "Hover Style")).font(.callout)
+                            Spacer()
+                            Picker("", selection: Binding(
+                                get: { settings.buttonHoverStyle },
+                                set: { newStyle in
+                                    settings.buttonHoverStyle = newStyle
+                                    onAppearanceChanged()
+                                }
+                            )) {
+                                ForEach(ButtonHoverStyle.allCases) { style in
+                                    Text(style.localizedTitle(lang)).tag(style)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .frame(width: 310)
+                        }
+
+                        HStack(spacing: 10) {
+                            AppleTVParallaxButton(
+                                id: "lite-preview-accent",
+                                store: uiState.appearancePreviewParallax,
+                                maxTiltDegrees: 6.5,
+                                maxOffset: 5.5,
+                                cornerRadius: 12,
+                                accentGlow: .accentColor,
+                                action: {}
+                            ) { parallax, hovered in
+                                HStack(spacing: 6) {
+                                    Image(systemName: "text.viewfinder")
+                                        .font(.system(size: 14, weight: .bold))
+                                        .offset(x: parallax.width * 0.7, y: parallax.height * 0.7)
+                                    Text(t("强调按钮动效预览", "Accent Hover Preview"))
+                                        .font(.caption.weight(.bold))
+                                    Spacer(minLength: 0)
+                                }
+                                .foregroundStyle(.black)
+                                .padding(.horizontal, 10)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .background(Color.accentColor.opacity(hovered ? 0.96 : 0.86), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+                            .frame(height: 44)
+
+                            AppleTVParallaxSurface(
+                                id: "lite-preview-glass",
+                                store: uiState.appearancePreviewParallax,
+                                maxTiltDegrees: 6.5,
+                                maxOffset: 5.5,
+                                cornerRadius: 12,
+                                accentGlow: .cyan
+                            ) { parallax, hovered in
+                                HStack(spacing: 6) {
+                                    Image(systemName: "sparkles")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(Color.accentColor)
+                                        .offset(x: parallax.width * 0.7, y: parallax.height * 0.7)
+                                    Text(t("滑过测试丝滑复位", "Zero-Stuck Hover Test"))
+                                        .font(.caption.weight(.medium))
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 10)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .background(Color.primary.opacity(hovered ? 0.10 : 0.055), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+                            .frame(height: 44)
+                        }
+
+                        Divider().opacity(0.22)
+
                         HStack(spacing: 6) {
                             Button(t("纤细 310×480", "Slender 310×480")) {
                                 settings.litePopoverCustomWidth = 310
@@ -316,6 +408,7 @@ struct LiteSettingsView: View {
                                         minHeight: 270,
                                         maxHeight: 500,
                                         availableWidth: stageGeo.size.width,
+                                        availableHeight: stageGeo.size.height,
                                         lang: lang,
                                         onCommitResize: { w, h in
                                             settings.litePopoverCustomWidth = w
@@ -345,7 +438,7 @@ struct LiteSettingsView: View {
                                 .clipped()
                             }
                             .frame(maxWidth: .infinity, minHeight: 430)
-                            .background(Color.black.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(t("组件库 (拖入左侧 · 角落拉伸)", "Widgets (Drag / Stretch)"))
@@ -393,7 +486,7 @@ struct LiteSettingsView: View {
                                         }
                                         Text(added ? t("网格 \(curSpan.badgeText)", "Span \(curSpan.badgeText)") : t("默认 \(widget.defaultSpan.badgeText)", "Default \(widget.defaultSpan.badgeText)"))
                                             .font(.system(size: 9))
-                                            .foregroundStyle(.tertiary)
+                                            .foregroundStyle(.secondary)
                                     }
                                     .padding(7)
                                     .background(Color.primary.opacity(added ? 0.05 : 0.025), in: RoundedRectangle(cornerRadius: 8))
@@ -564,14 +657,166 @@ struct LiteSettingsView: View {
                         }
                     }
                 }
+
+                card(title: t("自动检查更新与持久自签无缝升级", "Auto-Update & Persistent-Signing Seamless Upgrade")) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 8) {
+                            Text(t("当前版本", "Current Version")).font(.callout)
+                            Text(appUpdater.currentVersionBadge)
+                                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(Color.accentColor.opacity(0.16), in: Capsule())
+                            Spacer()
+                            Button(t("立即检查更新", "Check Now")) {
+                                appUpdater.checkForUpdates(settings: settings, userInitiated: true)
+                            }
+                            .controlSize(.small)
+                            .disabled(appUpdater.state.isBusy)
+                        }
+
+                        Toggle(t("启动时自动检查 GitHub Releases 最新版本", "Automatically check GitHub Releases"), isOn: $settings.autoCheckAppUpdates)
+                            .font(.callout)
+
+                        Toggle(t("发现新版本时自动下载、去除隔离并执行本机持久证书重签", "Auto-download & persistent re-sign updates silently"), isOn: $settings.autoDownloadAppUpdates)
+                            .font(.caption)
+                            .disabled(!settings.autoCheckAppUpdates)
+
+                        switch appUpdater.state {
+                        case .idle:
+                            EmptyView()
+                        case .checking:
+                            HStack(spacing: 8) {
+                                ProgressView().controlSize(.small)
+                                Text(t("正在检查最新版…", "Checking GitHub Releases…"))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        case .upToDate(let ver):
+                            Text(t("当前 v\(ver) 已是最新版本 ✓", "v\(ver) is up to date ✓"))
+                                .font(.caption)
+                                .foregroundStyle(.green)
+                        case .available(let rel):
+                            HStack(spacing: 8) {
+                                Text(t("发现新版 \(rel.tagName) (\(rel.formattedSize))", "Available: \(rel.tagName) (\(rel.formattedSize))"))
+                                    .font(.caption.weight(.semibold))
+                                Spacer()
+                                Button(t("跳过", "Skip")) {
+                                    appUpdater.skipVersion(rel.tagName, settings: settings)
+                                }
+                                .controlSize(.mini)
+                                Button(t("下载并无缝升级", "Download & Upgrade")) {
+                                    appUpdater.downloadAndPrepareUpdate(release: rel, settings: settings)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.small)
+                            }
+                        case .downloading(let rel, let progress):
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(t("正在下载 \(rel.tagName) (\(Int(progress * 100))%)…", "Downloading \(rel.tagName) (\(Int(progress * 100))%)…"))
+                                    .font(.caption)
+                                ProgressView(value: progress).progressViewStyle(.linear)
+                            }
+                        case .preparingSignature(let rel):
+                            HStack(spacing: 8) {
+                                ProgressView().controlSize(.small)
+                                Text(t("正在为 \(rel.tagName) 去隔离并用本机持久证书重签…", "Clearing quarantine & re-signing \(rel.tagName)…"))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        case .readyToRestart(let rel, _):
+                            HStack(spacing: 8) {
+                                Text(t("\(rel.tagName) 已签名就绪，重启即完成升级（保留权限与设置）", "\(rel.tagName) ready to restart with permissions preserved"))
+                                    .font(.caption)
+                                    .foregroundStyle(.green)
+                                Spacer()
+                                Button(t("立即重启完成升级", "Restart & Update")) {
+                                    appUpdater.installAndRelaunch()
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.small)
+                            }
+                        case .failed(let msg):
+                            Text(msg).font(.caption2).foregroundStyle(.orange)
+                        }
+                    }
+                }
+
+                card(title: t("设置备份导出与换机恢复", "Settings Backup Export & Restore")) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(t("支持导出现有快捷键、外观、弹窗网格与翻译设置（自动排除 Keychain API Key），换机一键还原。", "Export shortcuts, appearance, popover grid, and translation preferences (API keys excluded)."))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        HStack(spacing: 10) {
+                            Button(t("导出设置备份…", "Export Backup…")) {
+                                exportLiteBackup()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+
+                            Button(t("从备份导入恢复…", "Import Backup…")) {
+                                importLiteBackup()
+                            }
+                            .controlSize(.small)
+                            Spacer()
+                        }
+                        if let okMsg = uiState.backupStatusMessage {
+                            Text(okMsg).font(.caption2).foregroundStyle(.green)
+                        }
+                        if let errMsg = uiState.backupErrorMessage {
+                            Text(errMsg).font(.caption2).foregroundStyle(.orange)
+                        }
+                    }
+                }
             }
         }
         .macOSScrollGutter(leading: 20, trailing: 22, top: 20, bottom: 20, indicatorTrailing: 4, indicatorVertical: 8)
         .background(Color(nsColor: .windowBackgroundColor))
+        .preferredColorScheme(settings.appAppearanceMode.colorScheme)
         .onAppear {
             if uiState.draftLiteWidgets.isEmpty {
                 uiState.draftLiteWidgets = settings.litePopoverWidgets
             }
+        }
+    }
+
+    private func exportLiteBackup() {
+        uiState.backupStatusMessage = nil
+        uiState.backupErrorMessage = nil
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "LocalOCRLite-Settings-Backup.json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let data = try settings.exportBackupData(
+                edition: "LocalOCR Lite",
+                appVersion: appUpdater.currentVersion.formatted,
+                glossaryStore: nil,
+                includeGlossariesAndPresets: false
+            )
+            try data.write(to: url, options: .atomic)
+            uiState.backupStatusMessage = t("设置备份已导出到 \(url.lastPathComponent) ✓", "Exported backup to \(url.lastPathComponent) ✓")
+        } catch {
+            uiState.backupErrorMessage = error.localizedDescription
+        }
+    }
+
+    private func importLiteBackup() {
+        uiState.backupStatusMessage = nil
+        uiState.backupErrorMessage = nil
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.json]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let data = try Data(contentsOf: url)
+            let res = try settings.importBackupData(data, glossaryStore: nil)
+            uiState.backupStatusMessage = res.summaryText(lang: lang) + " ✓"
+            onSettingsImported()
+        } catch {
+            uiState.backupErrorMessage = error.localizedDescription
         }
     }
 
