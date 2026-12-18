@@ -108,6 +108,17 @@ def get_comic_vision_status(models_dir: Optional[Path] = None) -> dict:
     }
 
 
+def _coreml_ep_cache_dir(onnx_path: Path) -> Optional[Path]:
+    try:
+        st = onnx_path.stat()
+        root = Path.home() / "Library" / "Caches" / "LocalOCR" / "coreml_ep"
+        d = root / f"{onnx_path.stem}-{st.st_size}-{st.st_mtime_ns}"
+        d.mkdir(parents=True, exist_ok=True)
+        return d
+    except Exception:
+        return None
+
+
 class ComicBubbleDetector:
     """RT-DETRv2 comic bubble & floating text detector running on ONNX Runtime + CoreML GPU/NPU (or CPU)."""
 
@@ -119,17 +130,31 @@ class ComicBubbleDetector:
         opts = ort.SessionOptions()
         opts.log_severity_level = 3
         available = ort.get_available_providers()
-        providers: List[Any] = []
+        attempts: List[List[Any]] = []
         if self.compute_device != "cpu" and "CoreMLExecutionProvider" in available:
-            providers.append(
-                ("CoreMLExecutionProvider", {"ModelFormat": "MLProgram", "MLComputeUnits": "ALL"})
-            )
-        providers.append("CPUExecutionProvider")
+            base_opts = {"ModelFormat": "MLProgram", "MLComputeUnits": "ALL"}
+            cache_dir = _coreml_ep_cache_dir(onnx_path)
+            if cache_dir is not None:
+                # Without ModelCacheDirectory the CoreML EP recompiles the graph on every session load
+                # (seconds to minutes). The cache dir name carries size+mtime, so an updated model never
+                # reuses a stale compiled artefact (ORT does not detect model changes itself).
+                tuned = dict(base_opts)
+                tuned["ModelCacheDirectory"] = str(cache_dir)
+                tuned["SpecializationStrategy"] = "FastPrediction"
+                attempts.append([("CoreMLExecutionProvider", tuned), "CPUExecutionProvider"])
+            attempts.append([("CoreMLExecutionProvider", base_opts), "CPUExecutionProvider"])
+        attempts.append(["CPUExecutionProvider"])
 
-        try:
-            self.session = ort.InferenceSession(str(onnx_path), sess_options=opts, providers=providers)
-        except Exception:
-            self.session = ort.InferenceSession(str(onnx_path), sess_options=opts, providers=["CPUExecutionProvider"])
+        last_exc: Optional[Exception] = None
+        self.session = None
+        for providers in attempts:
+            try:
+                self.session = ort.InferenceSession(str(onnx_path), sess_options=opts, providers=providers)
+                break
+            except Exception as exc:  # older ORT may reject newer provider options; try the next set
+                last_exc = exc
+        if self.session is None:
+            raise last_exc or RuntimeError("无法创建漫画检测器推理会话")
 
         inputs = self.session.get_inputs()
         self.image_input_name = inputs[0].name
@@ -400,6 +425,66 @@ def _ocr_single_crop(page_image: Image.Image, norm_box: List[float], tmp_dir: Pa
     return ""
 
 
+def _parse_vision_page_event(ev: dict) -> str:
+    lines = ev.get("lines") or []
+    if lines:
+        return _clean_ocr_text(_join_comic_lines(lines))
+    return _clean_ocr_text(str(ev.get("text", "")))
+
+
+def _ocr_crops_batch(page_image: Image.Image, norm_boxes: List[List[float]], tmp_dir: Path) -> List[str]:
+    """OCR many bubble crops with ONE vision-ocr process (was one process per crop).
+
+    vision-ocr --stream-pages emits one `page` JSON line per input image, in argument order.
+    If the batch run fails part-way, the crops without a result fall back to the per-crop path.
+    """
+    results: List[str] = [""] * len(norm_boxes)
+    if not norm_boxes or not _VISION_BIN.is_file():
+        return results
+    w, h = page_image.size
+    jobs: List[Tuple[int, Path]] = []
+    for idx, norm_box in enumerate(norm_boxes):
+        y0, x0, y1, x1 = norm_box
+        py0 = max(0, int(y0 / 1000.0 * h) - 6)
+        px0 = max(0, int(x0 / 1000.0 * w) - 6)
+        py1 = min(h, int(y1 / 1000.0 * h) + 6)
+        px1 = min(w, int(x1 / 1000.0 * w) + 6)
+        if py1 - py0 < 14 or px1 - px0 < 14:
+            continue
+        crop_path = tmp_dir / f"crop_{idx:04d}.png"
+        page_image.crop((px0, py0, px1, py1)).save(crop_path, compress_level=1)
+        jobs.append((idx, crop_path))
+    if not jobs:
+        return results
+    events: List[dict] = []
+    try:
+        proc = subprocess.run(
+            [str(_VISION_BIN), *[str(p) for _, p in jobs], "--lang", "auto", "--stream-pages"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        for line in proc.stdout.splitlines():
+            s = line.strip()
+            if not s.startswith("{"):
+                continue
+            try:
+                ev = json.loads(s)
+            except Exception:
+                continue
+            if ev.get("event", "page") == "page":
+                events.append(ev)
+    except Exception:
+        events = []
+    for (idx, _), ev in zip(jobs, events):
+        results[idx] = _parse_vision_page_event(ev)
+    # Batch aborted early (vision-ocr exits on the first unreadable file): finish the rest one by one.
+    for j in range(len(events), len(jobs)):
+        idx, _ = jobs[j]
+        results[idx] = _ocr_single_crop(page_image, norm_boxes[idx], tmp_dir, 10000 + idx)
+    return results
+
+
 def _deduplicate_blocks(blocks: List[dict]) -> List[dict]:
     """Remove duplicate or significantly overlapping blocks so translations never stack on top of each other."""
     kept: List[dict] = []
@@ -521,10 +606,16 @@ def classify_page_blocks(
         if uncovered_boxes and page_image is not None:
             with tempfile.TemporaryDirectory(prefix="localocr_crop_ocr_") as crop_tmp_str:
                 crop_tmp = Path(crop_tmp_str)
-                for u_idx, (ubox, ukind) in enumerate(uncovered_boxes):
+                pending = [
+                    (ubox, ukind)
+                    for ubox, ukind in uncovered_boxes
+                    if not any(_box_iou(ubox, c["bbox"]) >= 0.45 for c in candidate_items)
+                ]
+                crop_texts = _ocr_crops_batch(page_image, [b for b, _ in pending], crop_tmp)
+                for (ubox, ukind), crop_txt in zip(pending, crop_texts):
+                    # Same order-dependent suppression as before: a crop accepted earlier hides later overlaps.
                     if any(_box_iou(ubox, c["bbox"]) >= 0.45 for c in candidate_items):
                         continue
-                    crop_txt = _ocr_single_crop(page_image, ubox, crop_tmp, u_idx)
                     if crop_txt:
                         candidate_items.append({
                             "text": crop_txt,

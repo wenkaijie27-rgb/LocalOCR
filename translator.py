@@ -16,10 +16,12 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
 import httpx
+
+BASE_DIR = Path(__file__).resolve().parent  # used by _resolve_local_hf_snapshot (was undefined → NameError)
 
 DEFAULT_TRANSLATION_MODEL = "mlx-community/HY-MT1.5-1.8B-4bit"
 DEFAULT_BYOK_BASE_URL = "https://api.deepseek.com/v1"
@@ -261,6 +263,7 @@ def unload_translation_models() -> None:
     """Release cached MLX translation models and Metal memory."""
     with _mt_lock:
         _mt_cache.clear()
+        _prefix_cache.reset()
         gc.collect()
         if "mlx.core" in sys.modules:
             sys.modules["mlx.core"].clear_cache()
@@ -501,6 +504,84 @@ def _resolve_local_hf_snapshot(repo_or_path: str) -> str:
     return raw
 
 
+class _PrefixPromptCache:
+    """Reuses the KV cache of the longest shared token prefix between consecutive MLX prompts.
+
+    Batch subtitle / comic / document translation sends many prompts that start with the same
+    system prompt + persona + glossary block. Re-running prefill over that block for every segment
+    is pure waste (prefill is the compute-bound phase that M-series GPUs / M5 Neural Accelerators
+    accelerate, but still the dominant cost for short segments). Any failure falls back to plain
+    generation. Callers must already hold `_mt_lock`.
+    """
+
+    def __init__(self) -> None:
+        self.model_ref: Optional[int] = None
+        self.cache: Any = None
+        self.tokens: List[int] = []
+
+    def reset(self) -> None:
+        self.model_ref = None
+        self.cache = None
+        self.tokens = []
+
+
+_prefix_cache = _PrefixPromptCache()
+_PREFIX_CACHE_ENABLED = os.environ.get("LOCALOCR_PREFIX_CACHE", "1").strip() != "0"
+
+
+def _encode_like_mlx_lm(tokenizer: Any, prompt: str) -> List[int]:
+    bos = getattr(tokenizer, "bos_token", None)
+    add_special = bos is None or not prompt.startswith(bos)
+    return list(tokenizer.encode(prompt, add_special_tokens=add_special))
+
+
+def _mlx_generate_cached(model: Any, tokenizer: Any, prompt: str, max_tokens: int) -> str:
+    """Drop-in for `mlx_lm.generate(model, tokenizer, prompt=..., max_tokens=..., verbose=False)`."""
+    from mlx_lm import generate
+
+    if not _PREFIX_CACHE_ENABLED:
+        return generate(model, tokenizer, prompt=prompt, max_tokens=max_tokens, verbose=False)
+    try:
+        from mlx_lm import stream_generate
+        from mlx_lm.models.cache import can_trim_prompt_cache, make_prompt_cache, trim_prompt_cache
+
+        tokens = _encode_like_mlx_lm(tokenizer, prompt)
+        pc = _prefix_cache
+        if pc.model_ref != id(model) or pc.cache is None or not can_trim_prompt_cache(pc.cache):
+            pc.reset()
+            pc.cache = make_prompt_cache(model)
+            pc.model_ref = id(model)
+            if not can_trim_prompt_cache(pc.cache):
+                pc.reset()
+                return generate(model, tokenizer, prompt=prompt, max_tokens=max_tokens, verbose=False)
+
+        common = 0
+        for a, b in zip(pc.tokens, tokens):
+            if a != b:
+                break
+            common += 1
+        if common >= len(tokens):
+            common = len(tokens) - 1  # always leave >=1 token to prefill so generation has logits
+        cached_len = pc.cache[0].offset if pc.cache and hasattr(pc.cache[0], "offset") else len(pc.tokens)
+        if cached_len > common:
+            trim_prompt_cache(pc.cache, cached_len - common)
+
+        pieces: List[str] = []
+        for resp in stream_generate(model, tokenizer, prompt=tokens[common:], max_tokens=max_tokens, prompt_cache=pc.cache):
+            pieces.append(resp.text)
+
+        # Keep only the prompt in the cache; generated tokens differ per segment and are not reusable.
+        offset_now = pc.cache[0].offset if hasattr(pc.cache[0], "offset") else len(tokens)
+        if offset_now > len(tokens):
+            trim_prompt_cache(pc.cache, offset_now - len(tokens))
+        pc.tokens = tokens
+        return "".join(pieces)
+    except Exception as exc:
+        print(f"[Translator] prefix cache disabled for this call: {exc}", file=sys.stderr)
+        _prefix_cache.reset()
+        return generate(model, tokenizer, prompt=prompt, max_tokens=max_tokens, verbose=False)
+
+
 def _get_mlx_mt(model_id: str):
     import mlx.core as mx
     from mlx_lm import load
@@ -642,7 +723,7 @@ def _translate_mlx_single(
         cap = 512 if len(text) < 200 else 4096
         max_toks = max(64, min(cap, int(len(text) * 2.4) + 48))
         with _mt_lock:
-            out_raw = generate(model, tokenizer, prompt=prompt_str, max_tokens=max_toks, verbose=False)
+            out_raw = _mlx_generate_cached(model, tokenizer, prompt_str, max_toks)
         return _strip_think_tags(out_raw)
 
     result = _run_once(glossary)
@@ -979,7 +1060,7 @@ def translate_batch(
                     p_str = f"{sys_p}\n\n{usr_p}"
                 max_toks = max(256, min(4096, int(len(prompt_body) * 2.0) + 128))
                 with _mt_lock:
-                    raw = _strip_think_tags(generate(model, tokenizer, prompt=p_str, max_tokens=max_toks, verbose=False))
+                    raw = _strip_think_tags(_mlx_generate_cached(model, tokenizer, p_str, max_toks))
 
             parsed = _parse_bracket_numbered_lines(raw)
             win_out: List[Tuple[int, str]] = []
@@ -1255,7 +1336,7 @@ def translate_batch(
 
                 max_toks = max(256, min(4096, int(len(numbered) * 2.2) + 128))
                 with _mt_lock:
-                    raw = _strip_think_tags(generate(model, tokenizer, prompt=prompt_str, max_tokens=max_toks, verbose=False))
+                    raw = _strip_think_tags(_mlx_generate_cached(model, tokenizer, prompt_str, max_toks))
 
                 parsed = _parse_bracket_numbered_lines(raw)
                 if len(parsed) == len(batch_strs):
@@ -1621,7 +1702,8 @@ def proofread_subtitle_lines(
             prompt = f"{sys_prompt}\n\n{user_prompt}\n"
 
         max_tokens = min(4096, max(256, len(numbered_input) * 2))
-        raw = generate(model, tokenizer, prompt=prompt, max_tokens=max_tokens, verbose=False)
+        with _mt_lock:  # was unlocked: MLX generation must not interleave with other translations
+            raw = _mlx_generate_cached(model, tokenizer, prompt, max_tokens)
         cleaned = _strip_think_tags(str(raw)).strip()
 
         parsed: dict[int, str] = {}

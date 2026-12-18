@@ -41,6 +41,40 @@ def find_ffmpeg(tool: str = "ffmpeg") -> Optional[str]:
     return None
 
 
+_VAD_SUPPORT_CACHE: dict = {}
+
+
+def _vad_args(whisper_bin: Path, model_path: Path) -> List[str]:
+    """`--vad --vad-model <silero>` when whisper-cli supports VAD and a Silero model sits next to the
+    Whisper models (the macOS app downloads it on first subtitle run). Otherwise no extra args."""
+    try:
+        key = (str(whisper_bin), whisper_bin.stat().st_mtime_ns)
+    except OSError:
+        return []
+    supported = _VAD_SUPPORT_CACHE.get(key)
+    if supported is None:
+        try:
+            out = subprocess.run([str(whisper_bin), "--help"], capture_output=True, text=True, timeout=10)
+            help_text = (out.stdout or "") + (out.stderr or "")
+        except Exception:
+            help_text = ""
+        supported = "--vad" in help_text and "--vad-model" in help_text
+        _VAD_SUPPORT_CACHE[key] = supported
+    if not supported:
+        return []
+    try:
+        candidates = sorted(model_path.parent.glob("ggml-silero-*.bin"), key=lambda p: p.name, reverse=True)
+    except OSError:
+        return []
+    for cand in candidates:
+        try:
+            if cand.stat().st_size > 100_000:
+                return ["--vad", "--vad-model", str(cand)]
+        except OSError:
+            continue
+    return []
+
+
 def find_whisper_cli(transcribe_dir: Path = DEFAULT_TRANSCRIBE_DIR) -> Optional[Path]:
     """Locate whisper-cli in custom build dir, transcribe bin dir, Homebrew, or PATH."""
     candidates = [
@@ -289,6 +323,7 @@ def run_subtitle_single_file(
             w_cmd.append("-otxt")
         if eff_prompt:
             w_cmd.extend(["--prompt", eff_prompt])
+        w_cmd.extend(_vad_args(Path(whisper_bin), Path(model_path)))
         w_cmd.append(str(wav_input_path))
 
         w_proc = subprocess.Popen(

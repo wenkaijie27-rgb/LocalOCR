@@ -131,6 +131,7 @@ public final class EnvironmentSetupManager {
                 "download_model.py",
                 "web_ui.html",
                 "requirements.txt",
+                "requirements.lock",
             ]
             for name in rootFiles {
                 let src = bundledRuntime.appendingPathComponent(name)
@@ -358,7 +359,10 @@ public final class EnvironmentSetupManager {
                     ? "正在通过国内镜像安装 MLX 与 CoreML 依赖（首次约 1–2 分钟）…"
                     : "正在安装 MLX 与 CoreML 依赖（首次约 1–2 分钟）…"
 
-                var installArgs = ["pip", "install", "--python", pyURL.path, "-r", reqURL.path]
+                // Pin to the known-good versions when the bundled constraints file is present.
+                let lockURL = baseURL.appendingPathComponent("requirements.lock")
+                let constraintArgs = FileManager.default.fileExists(atPath: lockURL.path) ? ["-c", lockURL.path] : []
+                var installArgs = ["pip", "install", "--python", pyURL.path, "-r", reqURL.path] + constraintArgs
                 if useChinaMirror {
                     installArgs.append(contentsOf: ["--index-url", "https://pypi.tuna.tsinghua.edu.cn/simple"])
                 }
@@ -373,7 +377,7 @@ public final class EnvironmentSetupManager {
                     self.appendLog("⚠ 默认源安装受阻，自动切换清华大学镜像重试…")
                     self.statusMessage = "检测到网络波动，正在自动切换国内镜像并重试…"
                     _ = try? await self.runStreamingCommand(executable: uvURL.path, arguments: ["cache", "clean"], workingDirectory: baseURL)
-                    let mirrorArgs = ["pip", "install", "--python", pyURL.path, "-r", reqURL.path, "--index-url", "https://pypi.tuna.tsinghua.edu.cn/simple"]
+                    let mirrorArgs = ["pip", "install", "--python", pyURL.path, "-r", reqURL.path] + constraintArgs + ["--index-url", "https://pypi.tuna.tsinghua.edu.cn/simple"]
                     installRes = try await self.runStreamingCommand(
                         executable: uvURL.path,
                         arguments: mirrorArgs,

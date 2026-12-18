@@ -177,7 +177,61 @@ def _cleanup_on_exit() -> None:
 
 atexit.register(_cleanup_on_exit)
 _engine_cache: dict[tuple[str, Optional[str], str], OcrEngine] = {}
-_engine_lock = threading.Lock()
+class _PriorityEngineLock:
+    """MLX engine lock where interactive requests (screenshot upgrade, /ocr) jump ahead of batch pages.
+
+    A plain threading.Lock is not fair: a batch worker releasing and immediately re-acquiring it between
+    pages could keep a waiting screenshot request blocked for the whole batch. Batch pages now yield
+    whenever an interactive request is waiting, so a screenshot waits for at most one page.
+    `with _engine_lock:` keeps working and counts as interactive.
+    """
+
+    def __init__(self) -> None:
+        self._cond = threading.Condition(threading.Lock())
+        self._busy = False
+        self._interactive_waiting = 0
+
+    def _acquire(self, interactive: bool) -> None:
+        with self._cond:
+            if interactive:
+                self._interactive_waiting += 1
+                try:
+                    while self._busy:
+                        self._cond.wait()
+                finally:
+                    self._interactive_waiting -= 1
+            else:
+                while self._busy or self._interactive_waiting > 0:
+                    self._cond.wait()
+            self._busy = True
+
+    def _release(self) -> None:
+        with self._cond:
+            self._busy = False
+            self._cond.notify_all()
+
+    def __enter__(self) -> "_PriorityEngineLock":
+        self._acquire(True)
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self._release()
+
+    class _Background:
+        def __init__(self, owner: "_PriorityEngineLock") -> None:
+            self._owner = owner
+
+        def __enter__(self) -> None:
+            self._owner._acquire(False)
+
+        def __exit__(self, *exc) -> None:
+            self._owner._release()
+
+    def background(self) -> "_PriorityEngineLock._Background":
+        return _PriorityEngineLock._Background(self)
+
+
+_engine_lock = _PriorityEngineLock()
 _COMPLEX_LABELS = {"table", "formula", "chart", "doc_title", "paragraph_title"}
 _MD_TABLE_SEP_RE = re.compile(r"^\|\s*:?-{2,}:?\s*\|", re.MULTILINE)
 _MD_HEADING_RE = re.compile(r"^#{1,2}\s+", re.MULTILINE)
@@ -698,7 +752,7 @@ def _run_mlx_single_image(
 ) -> PageResult:
     from PIL import Image
 
-    with _engine_lock:
+    with _engine_lock.background():  # batch pages yield to interactive requests
         mlx_engine = get_mlx_engine(model_id=model_id, layout_model_id=layout_model_id, mode=mode)
         with Image.open(image_path) as im:
             return mlx_engine.process_image(im, page_num=page_num)

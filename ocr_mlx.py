@@ -85,6 +85,28 @@ def _resolve_local_hf_snapshot(repo_or_path: str) -> str:
     return raw
 
 
+def _default_cache_mb(mx: Any) -> int:
+    """Metal buffer-cache budget scaled to unified memory (was a fixed 1536 MB for every Mac).
+
+    The cache only holds freed buffers for reuse; on 8 GB Macs a big cache competes with the
+    model weights themselves, on 32 GB+ Macs a bigger cache avoids re-allocations between pages.
+    """
+    try:
+        info = mx.device_info() if hasattr(mx, "device_info") else mx.metal.device_info()
+        mem_gb = int(info.get("memory_size", 0)) / (1024 ** 3)
+    except Exception:
+        return 1536
+    if mem_gb <= 0:
+        return 1536
+    if mem_gb <= 8.5:
+        return 512
+    if mem_gb <= 16.5:
+        return 1024
+    if mem_gb <= 32.5:
+        return 2048
+    return 4096
+
+
 def configure_mlx_runtime(compute_device: Optional[str] = None) -> str:
     """Configure MLX default device (GPU/NAX vs CPU) and adaptive cache limit."""
     import mlx.core as mx
@@ -94,9 +116,9 @@ def configure_mlx_runtime(compute_device: Optional[str] = None) -> str:
     mx.set_default_device(mx.cpu if dev == "cpu" else mx.gpu)
 
     try:
-        cache_mb = int(os.environ.get("LOCALOCR_MLX_CACHE_MB", "1536"))
+        cache_mb = int(os.environ.get("LOCALOCR_MLX_CACHE_MB", "") or _default_cache_mb(mx))
     except ValueError:
-        cache_mb = 1536
+        cache_mb = _default_cache_mb(mx)
     if dev == "cpu":
         cache_mb = min(cache_mb, 512)
     cache_bytes = max(256, cache_mb) * 1024 * 1024

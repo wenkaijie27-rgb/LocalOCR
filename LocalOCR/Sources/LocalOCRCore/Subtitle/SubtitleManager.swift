@@ -659,6 +659,7 @@ public final class SubtitleManager {
         }
         let outPrefix = outDirURL.appendingPathComponent(effectiveStem).path
         onStageProgress(10, cpuOnly ? "CPU 软解语音识别中" : "CoreML 加速语音识别中")
+        let vadArgs = await WhisperVADSupport.arguments(whisperBin: whisperBin, whisperModelPath: modelPath)
 
         try await runWhisperCLI(
             whisperBin: whisperBin,
@@ -670,6 +671,7 @@ public final class SubtitleManager {
             prompt: prompt,
             threads: threads,
             cpuOnly: cpuOnly,
+            vadArgs: vadArgs,
             wavPath: wavPath,
             box: box,
             onWhisperPercent: { pct in
@@ -752,6 +754,7 @@ public final class SubtitleManager {
         prompt: String,
         threads: Int,
         cpuOnly: Bool,
+        vadArgs: [String] = [],
         wavPath: String,
         box: ActiveProcessBox,
         onWhisperPercent: @escaping @Sendable (Int) -> Void
@@ -779,6 +782,7 @@ public final class SubtitleManager {
         if !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             args.append(contentsOf: ["--prompt", prompt])
         }
+        args.append(contentsOf: vadArgs)
         args.append(wavPath)
         proc.arguments = args
 
