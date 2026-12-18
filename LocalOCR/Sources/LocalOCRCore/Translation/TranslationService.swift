@@ -231,6 +231,7 @@ public final class TranslationService: Sendable {
                 api_model: nil
             )
             var req = URLRequest(url: baseURL.appendingPathComponent("api/translate"))
+            BackendAuth.authorize(&req)
             req.httpMethod = "POST"
             req.timeoutInterval = 120
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -308,6 +309,7 @@ public final class TranslationService: Sendable {
                 export_ass: exportASS
             )
             var req = URLRequest(url: baseURL.appendingPathComponent("api/translate_srt"))
+            BackendAuth.authorize(&req)
             req.httpMethod = "POST"
             req.timeoutInterval = 300
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")

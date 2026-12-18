@@ -110,6 +110,7 @@ public final class MLXServerManager {
     public func syncComputeDevice(_ mode: ComputeDeviceMode) async {
         guard status == .warm else { return }
         var req = URLRequest(url: baseURL.appendingPathComponent("api/runtime/compute_device"))
+        BackendAuth.authorize(&req)
         req.httpMethod = "POST"
         req.timeoutInterval = 4.0
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -133,6 +134,7 @@ public final class MLXServerManager {
         updateStatus(.unloading)
 
         var request = URLRequest(url: baseURL.appendingPathComponent("unload"))
+        BackendAuth.authorize(&request)
         request.httpMethod = "POST"
         request.timeoutInterval = 3.0
         _ = try? await URLSession.shared.data(for: request)
@@ -182,6 +184,7 @@ public final class MLXServerManager {
             env[k] = v
         }
         env["LOCALOCR_COMPUTE_DEVICE"] = settings.computeDeviceMode.rawValue
+        env[BackendAuth.environmentKey] = BackendAuth.token
         proc.environment = env
 
         let logHandle = Self.openServerLogHandle()
@@ -239,6 +242,7 @@ public final class MLXServerManager {
 
     private func checkHealth(timeout: TimeInterval) async -> Bool {
         var req = URLRequest(url: baseURL.appendingPathComponent("health"))
+        BackendAuth.authorize(&req)
         req.httpMethod = "GET"
         req.timeoutInterval = timeout
         do {

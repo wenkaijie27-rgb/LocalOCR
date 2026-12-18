@@ -182,6 +182,7 @@ public final class BatchOCRManager {
         let baseURL = mlxManager.baseURL
         Task {
             var req = URLRequest(url: baseURL.appendingPathComponent("api/batch/\(jobID)/cancel"))
+            BackendAuth.authorize(&req)
             req.httpMethod = "POST"
             req.timeoutInterval = 3
             _ = try? await URLSession.shared.data(for: req)
@@ -231,6 +232,7 @@ public final class BatchOCRManager {
             )
 
             var req = URLRequest(url: baseURL.appendingPathComponent("api/batch_local"))
+            BackendAuth.authorize(&req)
             req.httpMethod = "POST"
             req.timeoutInterval = 15
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -263,7 +265,7 @@ public final class BatchOCRManager {
                 mlxManager.touchActivity()
 
                 let pollURL = baseURL.appendingPathComponent("api/batch/\(started.job_id)")
-                let (pollData, pollResp) = try await URLSession.shared.data(from: pollURL)
+                let (pollData, pollResp) = try await URLSession.shared.data(for: BackendAuth.authorizedRequest(url: pollURL))
                 guard let pollHTTP = pollResp as? HTTPURLResponse, (200...299).contains(pollHTTP.statusCode) else {
                     continue
                 }

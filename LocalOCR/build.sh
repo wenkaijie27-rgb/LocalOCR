@@ -248,8 +248,13 @@ if [ -n "$RELEASE_DIR" ]; then
     rm -f "$ZIP_OUT" "$DMG_OUT"
     ditto -c -k --sequesterRsrc --keepParent "$APP_BUNDLE" "$ZIP_OUT"
     hdiutil create -volname "$VOL_NAME" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_OUT" >/dev/null
+    # SHA-256 sidecars: upload these next to the .zip/.dmg on GitHub Releases.
+    # The in-app updater refuses to install an update whose checksum it cannot verify
+    # (it uses GitHub's asset digest when available, otherwise "<asset>.sha256").
+    ( cd "$RELEASE_DIR" && shasum -a 256 "$(basename "$ZIP_OUT")" > "$(basename "$ZIP_OUT").sha256" \
+        && shasum -a 256 "$(basename "$DMG_OUT")" > "$(basename "$DMG_OUT").sha256" )
     echo "Release artifacts created:"
-    ls -lh "$DMG_OUT" "$ZIP_OUT"
+    ls -lh "$DMG_OUT" "$ZIP_OUT" "$ZIP_OUT.sha256" "$DMG_OUT.sha256"
     exit 0
 fi
 

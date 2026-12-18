@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import Foundation
 import Observation
 
@@ -64,6 +65,8 @@ public struct GitHubReleaseAssetPayload: Decodable, Sendable, Equatable {
     public let name: String
     public let size: Int64
     public let browser_download_url: String
+    /// GitHub-computed checksum, e.g. "sha256:ab12…" (absent on old uploads / older API responses).
+    public var digest: String? = nil
 }
 
 public struct GitHubLatestReleasePayload: Decodable, Sendable {
@@ -85,6 +88,10 @@ public struct AppReleaseInfo: Equatable, Sendable {
     public let assetName: String?
     public let assetDownloadURL: URL?
     public let assetSizeBytes: Int64
+    /// Expected lowercase hex SHA-256 of the asset, when GitHub reports it.
+    public var assetSHA256: String? = nil
+    /// Location of a "<asset>.sha256" sidecar file, used when no digest is reported.
+    public var checksumURL: URL? = nil
 
     public var formattedSize: String {
         guard assetSizeBytes > 0 else { return "" }
@@ -242,6 +249,23 @@ public final class AppUpdateManager {
                 }
                 try Task.checkCancellation()
 
+                // Integrity gate: the staged app is about to lose its quarantine flag and be
+                // re-signed with the locally trusted certificate, so never accept bytes we
+                // cannot match against the checksum published with the release.
+                guard let expectedSHA = await Self.resolveExpectedSHA256(for: release) else {
+                    throw NSError(domain: "AppUpdate", code: 6, userInfo: [
+                        NSLocalizedDescriptionKey: L10n.t("未能获取升级包的 SHA-256 校验值，为安全起见已停止自动安装。请前往 Releases 页面手动下载。", "Could not obtain the update's SHA-256 checksum, so the automatic install was stopped for safety. Please download it manually from the Releases page.", settings.appLanguage),
+                    ])
+                }
+                let actualSHA = try await Task.detached(priority: .userInitiated) {
+                    try Self.sha256Hex(ofFileAt: zipURL)
+                }.value
+                guard actualSHA == expectedSHA else {
+                    throw NSError(domain: "AppUpdate", code: 7, userInfo: [
+                        NSLocalizedDescriptionKey: L10n.t("升级包 SHA-256 校验不一致，文件可能已损坏或被篡改，已拒绝安装。", "Update archive failed SHA-256 verification (corrupted or tampered); install refused.", settings.appLanguage),
+                    ])
+                }
+
                 self.state = .preparingSignature(release)
 
                 // Unpack using ditto (preserves macOS resource forks & symlinks)
@@ -265,6 +289,15 @@ public final class AppUpdateManager {
                    newBundleID != expectedBundleID {
                     throw NSError(domain: "AppUpdate", code: 4, userInfo: [
                         NSLocalizedDescriptionKey: "Bundle ID 不匹配 (\(newBundleID) ≠ \(expectedBundleID))，已拒绝安装以防覆盖错误应用。",
+                    ])
+                }
+
+                let stagedVersionRaw = Bundle(url: stagedAppURL)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+                guard let stagedVersionRaw,
+                      let stagedVersion = SemanticVersion(parsing: stagedVersionRaw),
+                      stagedVersion == release.version else {
+                    throw NSError(domain: "AppUpdate", code: 8, userInfo: [
+                        NSLocalizedDescriptionKey: L10n.t("升级包内应用版本 (\(stagedVersionRaw ?? "?")) 与发布版本 \(release.tagName) 不一致，已拒绝安装。", "Bundled app version (\(stagedVersionRaw ?? "?")) does not match release \(release.tagName); install refused.", settings.appLanguage),
                     ])
                 }
 
@@ -410,6 +443,9 @@ public final class AppUpdateManager {
         let asset = selectAsset(from: payload.assets, edition: edition)
         let htmlURL = URL(string: payload.html_url) ?? releasesWebURL
         let dlURL = asset.flatMap { URL(string: $0.browser_download_url) }
+        let sidecar = asset.flatMap { chosen in
+            payload.assets.first { $0.name.lowercased() == chosen.name.lowercased() + ".sha256" }
+        }
         return AppReleaseInfo(
             tagName: payload.tag_name,
             version: version,
@@ -418,7 +454,9 @@ public final class AppUpdateManager {
             htmlURL: htmlURL,
             assetName: asset?.name,
             assetDownloadURL: dlURL,
-            assetSizeBytes: asset?.size ?? 0
+            assetSizeBytes: asset?.size ?? 0,
+            assetSHA256: asset.flatMap { normalizedSHA256(fromDigest: $0.digest) },
+            checksumURL: sidecar.flatMap { URL(string: $0.browser_download_url) }
         )
     }
 
@@ -514,8 +552,61 @@ public final class AppUpdateManager {
             htmlURL: finalURL,
             assetName: resolvedAssetURL != nil ? assetName : nil,
             assetDownloadURL: resolvedAssetURL,
-            assetSizeBytes: resolvedSize
+            assetSizeBytes: resolvedSize,
+            assetSHA256: nil,
+            checksumURL: resolvedAssetURL.flatMap { URL(string: $0.absoluteString + ".sha256") }
         )
+    }
+
+    /// Accepts GitHub's "sha256:<hex>" digest format (or bare hex) and returns lowercase hex.
+    public nonisolated static func normalizedSHA256(fromDigest digest: String?) -> String? {
+        guard var raw = digest?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !raw.isEmpty else {
+            return nil
+        }
+        if raw.hasPrefix("sha256:") {
+            raw.removeFirst("sha256:".count)
+        } else if raw.contains(":") {
+            return nil
+        }
+        return isSHA256Hex(raw) ? raw : nil
+    }
+
+    /// Parses `shasum -a 256` output ("<hex>  <file>") or a bare hex digest.
+    public nonisolated static func parseSHA256Sidecar(_ text: String) -> String? {
+        guard let first = text
+            .split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "\n" || $0 == "\r" })
+            .first else { return nil }
+        let candidate = String(first).lowercased()
+        return isSHA256Hex(candidate) ? candidate : nil
+    }
+
+    nonisolated static func isSHA256Hex(_ s: String) -> Bool {
+        s.count == 64 && s.allSatisfy { ("0"..."9").contains($0) || ("a"..."f").contains($0) }
+    }
+
+    public nonisolated static func sha256Hex(ofFileAt url: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty {
+            hasher.update(data: chunk)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    private nonisolated static func resolveExpectedSHA256(for release: AppReleaseInfo) async -> String? {
+        if let known = release.assetSHA256 {
+            return known
+        }
+        guard let sidecarURL = release.checksumURL else { return nil }
+        var req = URLRequest(url: sidecarURL, timeoutInterval: 15)
+        req.setValue("LocalOCR-Updater", forHTTPHeaderField: "User-Agent")
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+              let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode),
+              let text = String(data: data, encoding: .utf8) else {
+            return nil
+        }
+        return parseSHA256Sidecar(text)
     }
 
     private nonisolated static func locateAppBundle(in root: URL) -> URL? {

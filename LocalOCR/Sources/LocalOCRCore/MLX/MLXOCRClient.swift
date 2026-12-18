@@ -78,6 +78,7 @@ public struct MLXOCRClient: Sendable {
                 URLQueryItem(name: "layout_model", value: effectiveLayout),
             ]
             var req = URLRequest(url: components.url!)
+            BackendAuth.authorize(&req)
             req.httpMethod = "POST"
             req.timeoutInterval = 180
             request = req
@@ -97,6 +98,7 @@ public struct MLXOCRClient: Sendable {
 
             let boundary = "Boundary-\(UUID().uuidString)"
             var req = URLRequest(url: components.url!)
+            BackendAuth.authorize(&req)
             req.httpMethod = "POST"
             req.timeoutInterval = 180
             req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")

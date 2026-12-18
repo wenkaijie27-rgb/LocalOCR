@@ -577,19 +577,17 @@ public final class EnvironmentSetupManager {
                             ])
                         }
                     } else {
-                        self.subtitleStatusMessage = "正在请求授权以安装 Homebrew 及 ffmpeg / whisper-cpp…"
-                        let script = """
-                        NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" && /opt/homebrew/bin/brew install whisper-cpp ffmpeg
-                        """
-                        let res = try await self.runAdminShellScript(script)
-                        if !res.ok {
-                            let detail = res.output.trimmingCharacters(in: .whitespacesAndNewlines)
-                            throw NSError(domain: "LocalOCRSubtitleSetup", code: -20, userInfo: [
-                                NSLocalizedDescriptionKey: detail.isEmpty
-                                    ? "未能自动安装 Homebrew / whisper-cpp / ffmpeg，请确认输入了管理员密码或网络通畅。"
-                                    : "安装失败：\(detail)",
-                            ])
-                        }
+                        // Homebrew refuses to run as root ("Don't run this as root!"), so it must not be
+                        // installed through `do shell script … with administrator privileges`. Its installer
+                        // also needs an interactive sudo prompt on macOS. Hand it to Terminal as the current
+                        // user, where the official installer can ask for the password itself.
+                        self.subtitleStatusMessage = "未检测到 Homebrew，正在打开「终端」运行官方安装程序…"
+                        let opened = Self.openHomebrewInstallerInTerminal()
+                        throw NSError(domain: "LocalOCRSubtitleSetup", code: -20, userInfo: [
+                            NSLocalizedDescriptionKey: opened
+                                ? "已在「终端」中打开 Homebrew 安装程序：请按提示输入开机密码，等待 whisper-cpp 与 ffmpeg 安装完成后，回到这里重新点击配置。"
+                                : "未检测到 Homebrew，且无法自动打开「终端」。请访问 https://brew.sh 安装 Homebrew 后执行 `brew install whisper-cpp ffmpeg`，再回到这里重新配置。",
+                        ])
                     }
                 }
 
@@ -870,6 +868,44 @@ public final class EnvironmentSetupManager {
         if logLines.count > 120 {
             logLines.removeFirst(logLines.count - 120)
         }
+    }
+
+    /// Writes a `.command` script that installs Homebrew (as the current user, with the
+    /// installer's own interactive sudo prompt) plus whisper-cpp & ffmpeg, then opens it in Terminal.
+    nonisolated static func makeHomebrewInstallCommandScript() -> String {
+        """
+        #!/bin/bash
+        set -e
+        echo "LocalOCR：正在安装 Homebrew（请按提示输入开机密码）…"
+        /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+        if [ -x /opt/homebrew/bin/brew ]; then
+          eval "$(/opt/homebrew/bin/brew shellenv)"
+        elif [ -x /usr/local/bin/brew ]; then
+          eval "$(/usr/local/bin/brew shellenv)"
+        fi
+        echo "LocalOCR：正在安装 whisper-cpp 与 ffmpeg…"
+        brew install whisper-cpp ffmpeg
+        echo ""
+        echo "✓ 完成。现在可以回到 LocalOCR 重新点击「配置字幕引擎」，然后关闭此窗口。"
+        """
+    }
+
+    @discardableResult
+    static func openHomebrewInstallerInTerminal() -> Bool {
+        let fm = FileManager.default
+        let scriptURL = fm.temporaryDirectory.appendingPathComponent("LocalOCR-Install-Homebrew-\(UUID().uuidString.prefix(8)).command")
+        do {
+            try makeHomebrewInstallCommandScript().write(to: scriptURL, atomically: true, encoding: .utf8)
+            try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: scriptURL.path)
+        } catch {
+            return false
+        }
+        let terminalURL = URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app")
+        if fm.fileExists(atPath: terminalURL.path) {
+            NSWorkspace.shared.open([scriptURL], withApplicationAt: terminalURL, configuration: NSWorkspace.OpenConfiguration())
+            return true
+        }
+        return NSWorkspace.shared.open(scriptURL)
     }
 
     private func runAdminShellScript(_ script: String) async throws -> (ok: Bool, output: String) {

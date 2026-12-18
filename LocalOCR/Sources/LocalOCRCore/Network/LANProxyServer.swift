@@ -91,6 +91,7 @@ public final class LANProxyServer {
 
     private func syncArchiveDirectory(to backendURL: URL) async {
         var req = URLRequest(url: backendURL.appendingPathComponent("config"))
+        BackendAuth.authorize(&req)
         req.httpMethod = "POST"
         req.timeoutInterval = 3
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")

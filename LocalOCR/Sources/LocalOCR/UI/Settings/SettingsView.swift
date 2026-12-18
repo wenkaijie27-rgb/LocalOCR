@@ -3646,6 +3646,7 @@ struct SettingsView: View {
         var pyKB = 0.0
         let url = coordinator.mlxManager.baseURL.appendingPathComponent("api/translation_cache/stats")
         var req = URLRequest(url: url)
+        BackendAuth.authorize(&req)
         req.timeoutInterval = 1.5
         if let (data, resp) = try? await URLSession.shared.data(for: req),
            (resp as? HTTPURLResponse)?.statusCode == 200,
@@ -3665,6 +3666,7 @@ struct SettingsView: View {
         await tmStore.clearAll()
         let url = coordinator.mlxManager.baseURL.appendingPathComponent("api/translation_cache/clear")
         var req = URLRequest(url: url)
+        BackendAuth.authorize(&req)
         req.httpMethod = "POST"
         req.timeoutInterval = 2.0
         _ = try? await URLSession.shared.data(for: req)

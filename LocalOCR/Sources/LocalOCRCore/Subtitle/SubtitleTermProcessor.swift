@@ -444,6 +444,7 @@ public enum SubtitleTermProcessor {
         baseURL: URL
     ) async -> [String]? {
         var req = URLRequest(url: baseURL.appendingPathComponent("api/proofread_subtitles"))
+        BackendAuth.authorize(&req)
         req.httpMethod = "POST"
         req.timeoutInterval = 120
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")

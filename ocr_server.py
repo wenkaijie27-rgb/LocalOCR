@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import atexit
 import gc
+import hmac
 import json
 import logging
 import os
@@ -21,8 +22,8 @@ from pathlib import Path
 from typing import List, Optional
 
 import anyio
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -87,6 +88,82 @@ class _QuietPollingAccessFilter(logging.Filter):
 logging.getLogger("uvicorn.access").addFilter(_QuietPollingAccessFilter())
 
 app = FastAPI(title="Local Apple Silicon OCR Service", version="1.4.0")
+
+
+# ---------------------------------------------------------------------------
+# Backend access guard (LAN safety)
+# ---------------------------------------------------------------------------
+# The macOS app exposes this service to the LAN through a raw TCP relay
+# (LANProxyServer.swift), so every request reaches us from 127.0.0.1 and the
+# peer address cannot tell the local app apart from a phone on the same Wi-Fi.
+# The app therefore sends a shared secret in BACKEND_TOKEN_HEADER. Requests
+# without it are treated as untrusted LAN visitors and may only use the routes
+# the bundled web UI needs. Everything else (/config, /ocr_local,
+# /api/batch_local, /api/translate_srt, /unload, /docs ...) is app-only.
+BACKEND_TOKEN_HEADER = "x-localocr-token"
+BACKEND_TOKEN_FILE = Path.home() / "Library" / "Application Support" / "LocalOCR" / "backend_token"
+
+
+def _load_backend_token() -> str:
+    env_token = os.environ.get("LOCALOCR_BACKEND_TOKEN", "").strip()
+    if env_token:
+        return env_token
+    try:
+        return BACKEND_TOKEN_FILE.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+_BACKEND_TOKEN = _load_backend_token()
+
+_LAN_PUBLIC_ROUTES = [
+    ("GET", re.compile(r"^/$")),
+    ("GET", re.compile(r"^/health$")),
+    ("GET", re.compile(r"^/models$")),
+    ("GET", re.compile(r"^/api/subtitles/models$")),
+    ("POST", re.compile(r"^/api/batch$")),
+    ("GET", re.compile(r"^/api/batch/[0-9a-f]{32}$")),
+    ("POST", re.compile(r"^/api/batch/[0-9a-f]{32}/cancel$")),
+    ("GET", re.compile(r"^/api/batch/[0-9a-f]{32}/download$")),
+    ("POST", re.compile(r"^/api/subtitles/upload$")),
+    ("GET", re.compile(r"^/api/subtitles/[0-9a-f]{32}$")),
+    ("POST", re.compile(r"^/api/subtitles/[0-9a-f]{32}/cancel$")),
+    ("GET", re.compile(r"^/api/subtitles/[0-9a-f]{32}/download$")),
+    ("POST", re.compile(r"^/api/translate$")),
+]
+
+# Query parameters an untrusted visitor must not control (they would let a LAN
+# client choose where on the Mac files get written).
+_LAN_FORBIDDEN_QUERY_PARAMS = {"save_dir"}
+
+
+def is_trusted_request(request: Request) -> bool:
+    if not _BACKEND_TOKEN:
+        # No token configured (e.g. developer runs serve.sh by hand): keep the
+        # legacy open behaviour. The app always configures a token.
+        return True
+    supplied = request.headers.get(BACKEND_TOKEN_HEADER, "")
+    return hmac.compare_digest(supplied.encode("utf-8"), _BACKEND_TOKEN.encode("utf-8"))
+
+
+def is_lan_public_route(method: str, path: str) -> bool:
+    method = method.upper()
+    if method == "HEAD":
+        method = "GET"
+    return any(m == method and rx.match(path) for m, rx in _LAN_PUBLIC_ROUTES)
+
+
+@app.middleware("http")
+async def _backend_access_guard(request: Request, call_next):
+    if is_trusted_request(request):
+        request.state.localocr_trusted = True
+        return await call_next(request)
+    request.state.localocr_trusted = False
+    if not is_lan_public_route(request.method, request.url.path):
+        return JSONResponse(status_code=403, content={"detail": "此接口仅限本机 LocalOCR 应用调用"})
+    if _LAN_FORBIDDEN_QUERY_PARAMS.intersection(request.query_params.keys()):
+        return JSONResponse(status_code=403, content={"detail": "局域网访问不允许指定保存目录"})
+    return await call_next(request)
 
 
 def _cleanup_on_exit() -> None:
@@ -1326,7 +1403,13 @@ def api_translation_cache_clear() -> dict:
 
 
 @app.post("/api/translate")
-async def api_translate(req: TranslateRequest) -> dict:
+async def api_translate(req: TranslateRequest, request: Request) -> dict:
+    if not getattr(request.state, "localocr_trusted", True):
+        # LAN visitors may use the owner's configured engines, but must never
+        # point the stored BYOK API key at a server of their choosing.
+        req.api_base_url = None
+        req.api_key = None
+        req.api_model = None
     if not req.text.strip():
         return {"translated_text": "", "engine_label": req.engine, "target_lang": req.target_lang, "elapsed_ms": 0}
     glossary = _effective_glossary(req.glossary)
@@ -1748,20 +1831,3 @@ def download_subtitle_result(job_id: str, file: Optional[str] = Query(None)):
         raise HTTPException(status_code=404, detail="打包文件尚未就绪")
     zip_path = Path(zip_path_str)
     return FileResponse(path=str(zip_path), filename=zip_path.name, media_type="application/zip")
-
-
-class ProofreadSubtitlesRequest(BaseModel):
-    lines: List[str]
-    terms: List[str]
-    model_id: Optional[str] = None
-
-
-@app.post("/api/proofread_subtitles")
-async def api_proofread_subtitles(req: ProofreadSubtitlesRequest) -> dict:
-    updated = await anyio.to_thread.run_sync(
-        proofread_subtitle_lines,
-        req.lines,
-        req.terms,
-        req.model_id,
-    )
-    return {"lines": updated}
