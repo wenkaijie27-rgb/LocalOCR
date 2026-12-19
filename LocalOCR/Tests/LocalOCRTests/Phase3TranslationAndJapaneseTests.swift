@@ -121,17 +121,15 @@ struct Phase3TranslationAndJapaneseTests {
         defer { try? FileManager.default.removeItem(at: tmpDir) }
 
         let jsonURL = tmpDir.appendingPathComponent("glossaries.json")
-        let store = GlossaryStore(storeURL: jsonURL, seedTranscribeBasePath: tmpDir.path)
+        let store = GlossaryStore(storeURL: jsonURL)
         let profile = store.addProfile(name: "测试漫画")
         store.addEntry(profileID: profile.id, source: "先輩", target: "学长")
         store.addEntry(profileID: profile.id, source: "AI", target: "")
 
-        let prompt = store.formattedPrompt(forIDString: profile.id.uuidString, fallbackTranscribePath: tmpDir.path)
+        let prompt = store.formattedPrompt(forIDString: profile.id.uuidString)
         #expect(prompt.contains("先輩 -> 学长"))
         #expect(prompt.contains("AI"))
-        // Empty glossary ID must never fall back to legacy Whisper terms.txt
-        try "FongCyte flow cytometry".write(to: tmpDir.appendingPathComponent("terms.txt"), atomically: true, encoding: .utf8)
-        #expect(store.formattedPrompt(forIDString: "", fallbackTranscribePath: tmpDir.path).isEmpty)
+        #expect(store.formattedPrompt(forIDString: "").isEmpty)
 
         let csvURL = tmpDir.appendingPathComponent("export.csv")
         try store.exportCSV(profileID: profile.id, to: csvURL)

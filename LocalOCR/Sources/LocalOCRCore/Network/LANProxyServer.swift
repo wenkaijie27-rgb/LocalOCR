@@ -95,11 +95,13 @@ public final class LANProxyServer {
         req.httpMethod = "POST"
         req.timeoutInterval = 3
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let termsPrompt = LocalModelScanner.loadTermsPrompt(transcribeBasePath: settings.transcribeBasePath)
-        let activeGlossary = glossaryStore?.formattedPrompt(
-            forIDString: settings.activeGlossaryID,
-            fallbackTranscribePath: settings.transcribeBasePath
-        ) ?? ""
+        let activeGlossary = glossaryStore?.formattedPrompt(forIDString: settings.activeGlossaryID) ?? ""
+        let termsPrompt = SubtitleTermProcessor.buildWhisperPrompt(
+            customHotwords: settings.subtitleCustomHotwords,
+            glossaryPrompt: activeGlossary,
+            enabledPackEntries: [],
+            language: settings.subtitleLanguage
+        )
         let body: [String: Any] = [
             "web_save_dir": settings.lanWebOutputDir,
             "transcribe_base_dir": settings.transcribeBasePath,

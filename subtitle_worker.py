@@ -156,18 +156,6 @@ def scan_whisper_models(transcribe_dir: Path = DEFAULT_TRANSCRIBE_DIR) -> list[d
     return records
 
 
-def load_default_prompt(transcribe_dir: Path = DEFAULT_TRANSCRIBE_DIR) -> str:
-    """Load glossary/initial prompt from terms.txt if present."""
-    terms_path = transcribe_dir / "terms.txt"
-    if not terms_path.is_file():
-        return ""
-    try:
-        raw = terms_path.read_text(encoding="utf-8")
-        return " ".join(line.strip() for line in raw.splitlines() if line.strip())
-    except Exception:
-        return ""
-
-
 def _perf_core_count() -> int:
     try:
         out = subprocess.check_output(["sysctl", "-n", "hw.perflevel0.logicalcpu"], text=True, timeout=2).strip()
@@ -249,7 +237,7 @@ def run_subtitle_single_file(
     out_prefix = out_dir / safe_stem
     want_ass = "ass" in fmt_list
     want_srt = "srt" in fmt_list
-    eff_prompt = prompt.strip() if prompt is not None else load_default_prompt(transcribe_dir)
+    eff_prompt = (prompt or "").strip()
     lang = (language or "zh").strip() or "zh"
 
     def _cancelled() -> bool:

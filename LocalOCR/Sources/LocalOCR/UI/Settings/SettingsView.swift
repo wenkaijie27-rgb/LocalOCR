@@ -1679,7 +1679,7 @@ struct SettingsView: View {
                 HStack(spacing: 8) {
                     Text(t("当前生效词库", "Active Profile")).font(.callout)
                     Picker("", selection: $settings.activeGlossaryID) {
-                        Text(t("仅回退 terms.txt / 无", "Fallback terms.txt / None")).tag("")
+                        Text(t("不使用术语库", "None")).tag("")
                         ForEach(glossaryStore.profiles) { profile in
                             Text("\(profile.name) (\(profile.entries.count))").tag(profile.id.uuidString)
                         }
@@ -1795,7 +1795,7 @@ struct SettingsView: View {
                         }
                     }
                 } else {
-                    Text(t("未选择术语库时，将自动使用字幕页面的 terms.txt 作为术语提示。", "When unselected, uses Subtitle workspace terms.txt automatically."))
+                    Text(t("未选择术语库时，翻译不注入术语。", "When unselected, no glossary is injected into translation."))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -2018,40 +2018,6 @@ struct SettingsView: View {
             subtitleTermCorrectionCard
 
             termPackCenterCard
-
-            settingsCard(title: t("兼容传统 terms.txt 提示词（用于全局字幕与翻译对齐兜底）", "Legacy terms.txt Prompt (Fallback Glossary)")) {
-                VStack(alignment: .leading, spacing: 8) {
-                    TextEditor(text: Binding(
-                        get: { uiState.subtitleTermsDraft },
-                        set: { uiState.subtitleTermsDraft = $0 }
-                    ))
-                    .font(.system(size: 12))
-                    .frame(height: 68)
-                    .padding(6)
-                    .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
-
-                    HStack {
-                        if let saved = uiState.subtitleTermsSavedMessage {
-                            Text(saved).font(.caption2).foregroundStyle(.green)
-                        } else {
-                            Text(t("支持中英日混合术语列表，会同步给本地与局域网服务。", "Supports mixed CJK/EN terms; synced to both local and LAN services."))
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Button(t("保存 terms.txt", "Save terms.txt")) {
-                            do {
-                                try LocalModelScanner.saveTermsPrompt(uiState.subtitleTermsDraft, transcribeBasePath: settings.transcribeBasePath)
-                                uiState.subtitleTermsSavedMessage = t("已保存 ✓", "Saved ✓")
-                                Task { await lanProxy.syncArchiveDirectoryIfRunning() }
-                            } catch {
-                                uiState.subtitleTermsSavedMessage = "\(t("保存失败", "Save failed")): \(error.localizedDescription)"
-                            }
-                        }
-                        .controlSize(.small)
-                    }
-                }
-            }
         }
     }
 
@@ -3570,9 +3536,7 @@ struct SettingsView: View {
         let model = settings.selectedTranslationModel
         let mgr = coordinator.mlxManager
         let glossary = glossaryStore.formattedPrompt(
-            forIDString: settings.activeGlossaryID,
-            fallbackTranscribePath: settings.transcribeBasePath
-        )
+            forIDString: settings.activeGlossaryID)
         let apiKey = uiState.byokAPIKeyDraft.isEmpty ? (KeychainStore.loadAPIKey() ?? "") : uiState.byokAPIKeyDraft
         let options = TranslationRequestOptions(
             persona: settings.translationPersona,

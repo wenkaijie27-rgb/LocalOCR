@@ -234,8 +234,7 @@ public final class SubtitleManager {
         let wantSRT = effectiveFormats.contains(.srt)
         let wantASS = effectiveFormats.contains(.ass)
         let language = settings.subtitleLanguage
-        let glossaryPrompt = glossaryStore?.formattedPrompt(forIDString: settings.activeGlossaryID, fallbackTranscribePath: basePath)
-            ?? LocalModelScanner.loadTermsPrompt(transcribeBasePath: basePath)
+        let glossaryPrompt = glossaryStore?.formattedPrompt(forIDString: settings.activeGlossaryID) ?? ""
         let enabledPackEntries = termPackManager?.loadEntries(forPackIDs: settings.enabledTermPackIDs) ?? []
         let customHotwords = settings.subtitleCustomHotwords
         let prompt = SubtitleTermProcessor.buildWhisperPrompt(

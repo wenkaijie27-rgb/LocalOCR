@@ -43,12 +43,9 @@ public final class GlossaryStore {
             .appendingPathComponent("glossaries.json")
     }
 
-    public init(
-        storeURL: URL? = nil,
-        seedTranscribeBasePath: String = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Transcribe", isDirectory: true).path
-    ) {
+    public init(storeURL: URL? = nil) {
         self.storeURL = storeURL ?? Self.defaultStoreURL
-        load(seedTranscribeBasePath: seedTranscribeBasePath)
+        load()
     }
 
     public func activeProfile(idString: String) -> GlossaryProfile? {
@@ -131,7 +128,7 @@ public final class GlossaryStore {
         try (lines.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
     }
 
-    public func formattedPrompt(forIDString idString: String, fallbackTranscribePath: String) -> String {
+    public func formattedPrompt(forIDString idString: String) -> String {
         guard let profile = activeProfile(idString: idString) else {
             return ""
         }
@@ -146,7 +143,7 @@ public final class GlossaryStore {
         return joined.count > 1200 ? String(joined.prefix(1200)) : joined
     }
 
-    private func load(seedTranscribeBasePath: String) {
+    private func load() {
         if let data = try? Data(contentsOf: storeURL),
            let decoded = try? JSONDecoder().decode(GlossaryDiskPayload.self, from: data),
            !decoded.profiles.isEmpty {
@@ -154,20 +151,10 @@ public final class GlossaryStore {
             return
         }
 
-        var seeded: [GlossaryProfile] = []
-        let legacyTerms = LocalModelScanner.loadTermsPrompt(transcribeBasePath: seedTranscribeBasePath)
-        if !legacyTerms.isEmpty {
-            let tokens = legacyTerms
-                .split(separator: " ")
-                .map(String.init)
-                .filter { !$0.isEmpty }
-            let entries = tokens.prefix(40).map { GlossaryEntry(source: $0, target: "") }
-            seeded.append(GlossaryProfile(name: "默认专业术语 (terms.txt)", entries: entries))
-        } else {
-            seeded.append(GlossaryProfile(name: "默认专业术语", entries: []))
-        }
-        seeded.append(GlossaryProfile(name: "漫画角色与专有名词", entries: []))
-        profiles = seeded
+        profiles = [
+            GlossaryProfile(name: "默认专业术语", entries: []),
+            GlossaryProfile(name: "漫画角色与专有名词", entries: []),
+        ]
         save()
     }
 

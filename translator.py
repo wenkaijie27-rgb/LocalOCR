@@ -1610,42 +1610,6 @@ def translate_subtitle_file(
     return written
 
 
-def translate_srt_file(
-    srt_path: Path,
-    out_dir: Optional[Path] = None,
-    target_lang: str = "zh-Hans",
-    engine: str = "google",
-    model_id: Optional[str] = None,
-    mode: str = "bilingual",
-    glossary: Optional[str] = None,
-    persona: str = "subtitle",
-    custom_persona_prompt: Optional[str] = None,
-    api_base_url: Optional[str] = None,
-    api_key: Optional[str] = None,
-    api_model: Optional[str] = None,
-    export_srt: bool = True,
-    export_ass: bool = False,
-) -> Path:
-    """Backward-compatible wrapper returning the primary generated subtitle file."""
-    outs = translate_subtitle_file(
-        sub_path=srt_path,
-        out_dir=out_dir,
-        target_lang=target_lang,
-        engine=engine,
-        model_id=model_id,
-        mode=mode,
-        glossary=glossary,
-        persona=persona,
-        custom_persona_prompt=custom_persona_prompt,
-        api_base_url=api_base_url,
-        api_key=api_key,
-        api_model=api_model,
-        export_srt=export_srt,
-        export_ass=export_ass,
-    )
-    return outs[0]
-
-
 def proofread_subtitle_lines(
     lines: List[str],
     terms: List[str],

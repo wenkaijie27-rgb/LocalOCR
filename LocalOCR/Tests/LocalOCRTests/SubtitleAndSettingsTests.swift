@@ -64,15 +64,6 @@ struct SubtitleAndSettingsTests {
         #expect(settings.subtitleUseCustomOutputDir == false)
         #expect(settings.subtitleModel == AppSettings.defaultWhisperModel)
         #expect(settings.subtitleTranslateMode == .none)
-        #expect(settings.subtitleTranslateEnabled == false)
-
-        // Compatibility wrapper toggles cleanly
-        settings.subtitleTranslateEnabled = true
-        #expect(settings.subtitleTranslateMode == .bilingual)
-        settings.subtitleTranslateMode = .translatedOnly
-        #expect(settings.subtitleTranslateEnabled == true)
-        settings.subtitleTranslateEnabled = false
-        #expect(settings.subtitleTranslateMode == .none)
     }
 
     @MainActor

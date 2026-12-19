@@ -202,9 +202,7 @@ public final class BatchOCRManager {
                 .map(\.rawValue)
 
             let activeGlossary = glossaryStore?.formattedPrompt(
-                forIDString: settings.activeGlossaryID,
-                fallbackTranscribePath: settings.transcribeBasePath
-            ) ?? ""
+                forIDString: settings.activeGlossaryID) ?? ""
 
             let payload = BatchStartPayload(
                 inputs: items.map { $0.sourceURL.path },

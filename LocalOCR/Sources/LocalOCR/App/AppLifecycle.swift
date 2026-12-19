@@ -34,7 +34,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     override init() {
         let settings = AppSettings()
         let mlxManager = MLXServerManager(settings: settings)
-        let glossaryStore = GlossaryStore(seedTranscribeBasePath: settings.transcribeBasePath)
+        let glossaryStore = GlossaryStore()
         let coordinator = OCRCoordinator(settings: settings, mlxManager: mlxManager, glossaryStore: glossaryStore)
         let batchManager = BatchOCRManager(settings: settings, mlxManager: mlxManager, glossaryStore: glossaryStore)
         let termPackManager = self.termPackManager
@@ -270,10 +270,9 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     private func refreshAllScannedStateAsync() async {
         let ocrPath = settings.ocrBasePath
         let transPath = settings.transcribeBasePath
-        let scanned = await Task.detached(priority: .utility) { () -> (DiscoveredModels, [DiscoveredWhisperModel], String, Bool, Bool, Bool) in
+        let scanned = await Task.detached(priority: .utility) { () -> (DiscoveredModels, [DiscoveredWhisperModel], Bool, Bool, Bool) in
             let models = LocalModelScanner.scan(ocrBasePath: ocrPath)
             let whisper = LocalModelScanner.scanWhisperModels(transcribeBasePath: transPath)
-            let terms = LocalModelScanner.loadTermsPrompt(transcribeBasePath: transPath)
 
             let ocrBase = (ocrPath as NSString).expandingTildeInPath
             let py = URL(fileURLWithPath: ocrBase, isDirectory: true).appendingPathComponent(".venv/bin/python").path
@@ -281,16 +280,15 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
 
             let whisperOK = LocalModelScanner.findWhisperCLI(transcribeBasePath: transPath) != nil
             let ffmpegOK = LocalModelScanner.findExecutable("ffmpeg") != nil
-            return (models, whisper, terms, pythonOK, whisperOK, ffmpegOK)
+            return (models, whisper, pythonOK, whisperOK, ffmpegOK)
         }.value
 
         uiState.applyScannedState(
             models: scanned.0,
             whisperModels: scanned.1,
-            termsPrompt: scanned.2,
-            pythonOK: scanned.3,
-            whisperOK: scanned.4,
-            ffmpegOK: scanned.5
+            pythonOK: scanned.2,
+            whisperOK: scanned.3,
+            ffmpegOK: scanned.4
         )
     }
 

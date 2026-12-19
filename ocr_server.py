@@ -52,7 +52,6 @@ from subtitle_worker import (
     SUPPORTED_SUBTITLE_INPUT_EXTS,
     find_ffmpeg,
     find_whisper_cli,
-    load_default_prompt,
     probe_duration_sec,
     run_subtitle_single_file,
     sanitize_subtitle_formats,
@@ -66,7 +65,6 @@ from translator import (
     get_tm_stats,
     proofread_subtitle_lines,
     set_translation_compute_device,
-    translate_srt_file,
     translate_subtitle_file,
     translate_text,
     unload_translation_models,
@@ -699,7 +697,6 @@ def update_server_config(cfg: ServerConfigUpdate) -> dict:
 
 
 def _effective_glossary(override: Optional[str] = None) -> str:
-    # Keep translation glossary strictly decoupled from Whisper terms.txt unless explicitly configured
     if override is not None:
         return override.strip()
     if _runtime_translation_glossary and _runtime_translation_glossary.strip():
@@ -1721,11 +1718,7 @@ def _run_subtitle_worker(
 @app.get("/api/subtitles/models")
 def list_subtitle_models() -> dict:
     whisper_bin = find_whisper_cli(_runtime_transcribe_dir)
-    default_prompt = (
-        _runtime_subtitle_prompt
-        if _runtime_subtitle_prompt is not None
-        else load_default_prompt(_runtime_transcribe_dir)
-    )
+    default_prompt = _runtime_subtitle_prompt or ""
     return {
         "transcribe_dir": str(_runtime_transcribe_dir),
         "whisper_available": whisper_bin is not None,
@@ -1786,11 +1779,7 @@ async def start_subtitle_upload(
         raise HTTPException(status_code=400, detail="上传媒体文件均为空")
 
     fmt_list = sanitize_subtitle_formats(formats.split(","))
-    eff_prompt = prompt if prompt is not None else (
-        _runtime_subtitle_prompt
-        if _runtime_subtitle_prompt is not None
-        else load_default_prompt(_runtime_transcribe_dir)
-    )
+    eff_prompt = prompt if prompt is not None else (_runtime_subtitle_prompt or "")
     items = [
         {
             "name": f.name,

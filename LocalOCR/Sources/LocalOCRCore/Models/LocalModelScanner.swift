@@ -385,32 +385,6 @@ public enum LocalModelScanner {
         return findExecutable("whisper-cli", extraCandidates: extra)
     }
 
-    private final class TermsPromptCache: @unchecked Sendable {
-        private let lock = NSLock()
-        private var entry: (path: String, mtime: Date, text: String)?
-
-        func get(path: String, mtime: Date) -> String? {
-            lock.lock()
-            defer { lock.unlock() }
-            guard let entry, entry.path == path, entry.mtime == mtime else { return nil }
-            return entry.text
-        }
-
-        func set(path: String, mtime: Date, text: String) {
-            lock.lock()
-            entry = (path, mtime, text)
-            lock.unlock()
-        }
-
-        func invalidate() {
-            lock.lock()
-            entry = nil
-            lock.unlock()
-        }
-    }
-
-    private static let termsCache = TermsPromptCache()
-
     public static func performanceCoreCount() -> Int {
         var count: Int32 = 0
         var size = MemoryLayout<Int32>.size
@@ -418,31 +392,6 @@ public enum LocalModelScanner {
             return min(12, max(2, Int(count)))
         }
         return min(8, max(2, ProcessInfo.processInfo.activeProcessorCount / 2))
-    }
-
-    public static func loadTermsPrompt(transcribeBasePath: String) -> String {
-        let baseURL = URL(fileURLWithPath: (transcribeBasePath as NSString).expandingTildeInPath, isDirectory: true)
-        let termsURL = baseURL.appendingPathComponent("terms.txt")
-        let mtime = modDate(termsURL)
-        if let hit = termsCache.get(path: termsURL.path, mtime: mtime) {
-            return hit
-        }
-
-        guard let raw = try? String(contentsOf: termsURL, encoding: .utf8) else { return "" }
-        let joined = raw.components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
-        termsCache.set(path: termsURL.path, mtime: mtime, text: joined)
-        return joined
-    }
-
-    public static func saveTermsPrompt(_ text: String, transcribeBasePath: String) throws {
-        let baseURL = URL(fileURLWithPath: (transcribeBasePath as NSString).expandingTildeInPath, isDirectory: true)
-        try FileManager.default.createDirectory(at: baseURL, withIntermediateDirectories: true)
-        let termsURL = baseURL.appendingPathComponent("terms.txt")
-        try text.write(to: termsURL, atomically: true, encoding: .utf8)
-        termsCache.invalidate()
     }
 
     private static func hasMatchingCoreMLEncoder(for modelURL: URL) -> Bool {

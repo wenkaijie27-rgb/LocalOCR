@@ -132,8 +132,6 @@ final class UIInteractionState {
     let popoverStudio = PopoverStudioState()
     var draftPopoverWidgets: [PopoverWidgetID] = []
     var popoverSaveNotice: String? = nil
-    var subtitleTermsDraft: String = ""
-    var subtitleTermsSavedMessage: String?
 
     // v1.4.0 Appearance preview, Backup & Subtitle Term Pack UI state
     let appearancePreviewParallax = ParallaxHoverStore()
@@ -188,14 +186,12 @@ final class UIInteractionState {
     func applyScannedState(
         models: DiscoveredModels,
         whisperModels: [DiscoveredWhisperModel],
-        termsPrompt: String,
         pythonOK: Bool,
         whisperOK: Bool,
         ffmpegOK: Bool
     ) {
         discoveredModels = models
         discoveredWhisperModels = whisperModels
-        subtitleTermsDraft = termsPrompt
         envStatusPythonOK = pythonOK
         envStatusWhisperOK = whisperOK
         envStatusFFmpegOK = ffmpegOK
@@ -208,7 +204,6 @@ final class UIInteractionState {
 
     func refreshWhisperModels(transcribeBasePath: String) {
         discoveredWhisperModels = LocalModelScanner.scanWhisperModels(transcribeBasePath: transcribeBasePath)
-        subtitleTermsDraft = LocalModelScanner.loadTermsPrompt(transcribeBasePath: transcribeBasePath)
     }
 
     func refreshEnvironmentStatus(ocrBasePath: String, transcribeBasePath: String) {

@@ -181,7 +181,7 @@ public final class OCRCoordinator {
         let targetLang = settings.translationTargetLang
         let mlxManager = self.mlxManager
         let service = self.translationService
-        let glossary = glossaryStore?.formattedPrompt(forIDString: settings.activeGlossaryID, fallbackTranscribePath: settings.transcribeBasePath) ?? ""
+        let glossary = glossaryStore?.formattedPrompt(forIDString: settings.activeGlossaryID) ?? ""
         let options = TranslationRequestOptions(
             persona: settings.translationPersona,
             customPersonaPrompt: settings.customPersonaPrompt,

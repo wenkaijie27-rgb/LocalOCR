@@ -36,7 +36,6 @@ public final class AppSettings {
         static let autoTranslateScreenshot = "localocr.autoTranslateScreenshot"
         static let copyTranslationToClipboard = "localocr.copyTranslationToClipboard"
         static let batchTranslateEnabled = "localocr.batchTranslateEnabled"
-        static let subtitleTranslateEnabled = "localocr.subtitleTranslateEnabled"
         static let subtitleTranslateMode = "localocr.subtitleTranslateMode"
         static let translationPersona = "localocr.translationPersona"
         static let customPersonaPrompt = "localocr.customPersonaPrompt"
@@ -62,7 +61,6 @@ public final class AppSettings {
         static let litePopoverWidgetSizes = "localocr.litePopoverWidgetSizes"
         static let popoverWidgetSpans = "localocr.popoverWidgetSpans"
         static let litePopoverWidgetSpans = "localocr.litePopoverWidgetSpans"
-        static let didInjectV130ToolWidgets = "localocr.didInjectV130ToolWidgets"
         static let colorPickerHotKey = "localocr.colorPickerHotKey"
         static let scrollCaptureHotKey = "localocr.scrollCaptureHotKey"
         static let colorCopyFormat = "localocr.colorCopyFormat"
@@ -226,24 +224,9 @@ public final class AppSettings {
         didSet { defaults.set(batchTranslateEnabled, forKey: Keys.batchTranslateEnabled) }
     }
 
-    public var subtitleTranslateEnabled: Bool {
-        get { subtitleTranslateMode != .none }
-        set {
-            if newValue {
-                if subtitleTranslateMode == .none {
-                    subtitleTranslateMode = .bilingual
-                }
-            } else {
-                subtitleTranslateMode = .none
-            }
-            defaults.set(newValue, forKey: Keys.subtitleTranslateEnabled)
-        }
-    }
-
     public var subtitleTranslateMode: SubtitleTranslateMode {
         didSet {
             defaults.set(subtitleTranslateMode.rawValue, forKey: Keys.subtitleTranslateMode)
-            defaults.set(subtitleTranslateMode != .none, forKey: Keys.subtitleTranslateEnabled)
         }
     }
 
@@ -676,8 +659,6 @@ public final class AppSettings {
         if let rawSubTrMode = defaults.string(forKey: Keys.subtitleTranslateMode),
            let subTrMode = SubtitleTranslateMode(rawValue: rawSubTrMode) {
             self.subtitleTranslateMode = subTrMode
-        } else if defaults.bool(forKey: Keys.subtitleTranslateEnabled) {
-            self.subtitleTranslateMode = .bilingual
         } else {
             self.subtitleTranslateMode = .none
         }
@@ -913,28 +894,5 @@ public final class AppSettings {
         }
 
         self.selectedProofreadModel = defaults.string(forKey: Keys.selectedProofreadModel) ?? ""
-
-        // One-time v1.3.0 migration: ensure upgraded users see Color Picker & Scroll Capture in their popover by default.
-        if !defaults.bool(forKey: Keys.didInjectV130ToolWidgets) {
-            var nextFull = self.popoverWidgets
-            var fullChanged = false
-            for widget in [PopoverWidgetID.colorPicker, PopoverWidgetID.scrollCapture] where !nextFull.contains(widget) {
-                let insertIdx = nextFull.firstIndex(of: .captureHero).map { $0 + 1 } ?? 0
-                nextFull.insert(widget, at: min(insertIdx, nextFull.count))
-                fullChanged = true
-            }
-            if fullChanged { self.popoverWidgets = nextFull }
-
-            var nextLite = self.litePopoverWidgets
-            var liteChanged = false
-            for widget in [PopoverWidgetID.colorPicker, PopoverWidgetID.scrollCapture] where !nextLite.contains(widget) {
-                let insertIdx = nextLite.firstIndex(of: .captureHero).map { $0 + 1 } ?? 0
-                nextLite.insert(widget, at: min(insertIdx, nextLite.count))
-                liteChanged = true
-            }
-            if liteChanged { self.litePopoverWidgets = nextLite }
-
-            defaults.set(true, forKey: Keys.didInjectV130ToolWidgets)
-        }
     }
 }
