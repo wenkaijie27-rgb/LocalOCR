@@ -184,6 +184,7 @@ public final class MLXServerManager {
             env[k] = v
         }
         env["LOCALOCR_COMPUTE_DEVICE"] = settings.computeDeviceMode.rawValue
+        env["LOCALOCR_SPECULATIVE"] = settings.translationSpeculativeDecoding ? "1" : "0"
         env[BackendAuth.environmentKey] = BackendAuth.token
         proc.environment = env
 

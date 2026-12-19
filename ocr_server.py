@@ -26,6 +26,10 @@ from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
+from mlx_memory import BUDGET as _MEMORY_BUDGET
+from mlx_memory import device_info as _mlx_device_info
+from mlx_memory import warm_imports_async, weight_bytes
+
 BASE_DIR = Path(__file__).resolve().parent
 os.environ.setdefault("HF_HOME", str(BASE_DIR / "models"))
 
@@ -174,6 +178,7 @@ def _cleanup_on_exit() -> None:
 
 
 atexit.register(_cleanup_on_exit)
+warm_imports_async()
 _engine_cache: dict[tuple[str, Optional[str], str], OcrEngine] = {}
 class _PriorityEngineLock:
     """MLX engine lock where interactive requests (screenshot upgrade, /ocr) jump ahead of batch pages.
@@ -255,11 +260,19 @@ def get_mlx_engine(
     mode: str = "layout",
 ) -> OcrEngine:
     key = (model_id, layout_model_id if mode == "layout" else None, mode)
+    budget_name = f"ocr:{key[0]}|{key[1] or ''}|{key[2]}"
     engine = _engine_cache.get(key)
     if engine is None:
         engine = OcrEngine(model_id=model_id, layout_model_id=layout_model_id, mode=mode)
         engine.ensure_loaded()
         _engine_cache[key] = engine
+        _MEMORY_BUDGET.register(
+            budget_name,
+            weight_bytes(engine._vlm_model, engine._layout_model),
+            lambda k=key: _engine_cache.pop(k, None),
+        )
+    else:
+        _MEMORY_BUDGET.touch(budget_name)
     return engine
 
 
@@ -295,6 +308,7 @@ def _parse_term_hints(raw: Optional[str]) -> Optional[List[str]]:
 def unload_models() -> dict:
     with _engine_lock:
         _engine_cache.clear()
+        _MEMORY_BUDGET.unregister_prefix("ocr:")
         gc.collect()
         if "mlx.core" in sys.modules:
             sys.modules["mlx.core"].clear_cache()
@@ -341,6 +355,56 @@ def health() -> dict:
         "ffmpeg_available": find_ffmpeg("ffmpeg") is not None,
         "byok_configured": bool(_runtime_byok_api_key.strip()),
         "comic_vision": _get_comic_vision_status(),
+        "memory": _MEMORY_BUDGET.snapshot(),
+    }
+
+
+@app.get("/api/runtime/diagnostics")
+def runtime_diagnostics() -> dict:
+    """MLX version, GPU architecture, whether M5+ GPU Neural Accelerators can be used, memory budget."""
+    import platform
+
+    info = _mlx_device_info()
+    try:
+        import mlx.core as mx
+
+        mlx_version = getattr(mx, "__version__", "")
+    except Exception:
+        mlx_version = ""
+    versions = {}
+    for mod in ("mlx_vlm", "mlx_lm"):
+        try:
+            versions[mod] = __import__(mod).__version__
+        except Exception:
+            versions[mod] = ""
+    arch = str(info.get("architecture", ""))
+    macos = platform.mac_ver()[0]
+    try:
+        macos_tuple = tuple(int(x) for x in macos.split(".")[:2])
+    except ValueError:
+        macos_tuple = (0, 0)
+    # GPU Neural Accelerators: M5-generation GPUs (applegpu_g17*) + macOS 26.2+ + MLX >= 0.30.
+    try:
+        mlx_tuple = tuple(int(x) for x in mlx_version.split(".")[:2])
+    except ValueError:
+        mlx_tuple = (0, 0)
+    gpu_gen = 0
+    if arch.startswith("applegpu_g"):
+        try:
+            gpu_gen = int("".join(ch for ch in arch[len("applegpu_g"):] if ch.isdigit())[:2] or 0)
+        except ValueError:
+            gpu_gen = 0
+    return {
+        "mlx": mlx_version,
+        **versions,
+        "macos": macos,
+        "gpu_architecture": arch,
+        "device_name": info.get("device_name", ""),
+        "memory_gb": round(int(info.get("memory_size", 0) or 0) / (1024 ** 3), 1),
+        "recommended_working_set_gb": round(int(info.get("max_recommended_working_set_size", 0) or 0) / (1024 ** 3), 1),
+        "neural_accelerators": gpu_gen >= 17 and macos_tuple >= (26, 2) and mlx_tuple >= (0, 30),
+        "memory": _MEMORY_BUDGET.snapshot(),
+        "wired_limit_mb": _MEMORY_BUDGET.wired_limit_bytes() // (1024 * 1024),
     }
 
 

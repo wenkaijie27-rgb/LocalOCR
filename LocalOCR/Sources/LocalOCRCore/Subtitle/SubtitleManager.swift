@@ -236,6 +236,15 @@ public final class SubtitleManager {
         let glossaryPrompt = lexiconStore?.translationGlossaryPayload() ?? ""
         let enabledPackEntries = lexiconStore?.subtitleCorrectionEntries() ?? []
         let customHotwords = settings.subtitleCustomHotwords
+        // Feedback loop: "wrong=>right" pairs typed for this job are remembered in the lexicon,
+        // so the same mistake is fixed automatically next time without retyping it.
+        if let lexiconStore {
+            for rule in SubtitleTermProcessor.parseCustomHotwords(customHotwords) {
+                for alias in rule.aliases where !(lexiconStore.stats[rule.canonical.lowercased()]?.learnedVariants.contains(alias) ?? false) {
+                    lexiconStore.learnCorrection(wrong: alias, right: rule.canonical)
+                }
+            }
+        }
         let prompt = lexiconStore?.whisperPrompt(
             sessionHotwords: customHotwords,
             language: language,

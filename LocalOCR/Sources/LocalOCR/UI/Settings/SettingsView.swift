@@ -328,6 +328,19 @@ struct SettingsView: View {
                 }
                 .macOSScrollGutter(leading: 20, trailing: 22, top: 2, bottom: 20, indicatorTrailing: 4, indicatorVertical: 6)
                 .scrollIndicators(.automatic)
+            case .lexicon:
+                ScrollView(.vertical) {
+                    LexiconBrowserView(
+                        settings: settings,
+                        lexiconStore: lexiconStore,
+                        termPackManager: termPackManager,
+                        state: uiState.lexiconBrowser,
+                        onLexiconChanged: { Task { await lanProxy.syncArchiveDirectoryIfRunning() } }
+                    )
+                    .padding(.bottom, 6)
+                }
+                .macOSScrollGutter(leading: 20, trailing: 22, top: 2, bottom: 20, indicatorTrailing: 4, indicatorVertical: 6)
+                .scrollIndicators(.automatic)
             case .models:
                 modelsTab
                     .padding(.horizontal, 20)
@@ -1419,6 +1432,16 @@ struct SettingsView: View {
                 Text(settings.translationEngine.localizedTierDescription(lang))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+
+                Toggle(t("投机解码（实验）：大号 Hy-MT 用已安装的同家族 1.8B 小模型打草稿，生成更快", "Speculative decoding (experimental): draft with the installed 1.8B sibling of a larger Hy-MT"), isOn: Binding(
+                    get: { settings.translationSpeculativeDecoding },
+                    set: { on in
+                        settings.translationSpeculativeDecoding = on
+                        Task { await coordinator.mlxManager.unloadAndSleep() }
+                    }
+                ))
+                .font(.caption)
+                .help(t("需要同时安装 7B 与 1.8B 两档；切换后会重启本地后端。接受率低时可能反而变慢。", "Needs both the 7B and the 1.8B model installed; toggling restarts the local backend."))
 
                 if settings.translationEngine == .customAPI {
                     Divider().opacity(0.25)

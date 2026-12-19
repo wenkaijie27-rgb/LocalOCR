@@ -9,6 +9,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     case ocr
     case translation
     case subtitle
+    case lexicon
     case models
     case lan
 
@@ -24,6 +25,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .appearance: L10n.t("界面与外观", "Appearance & Layout", lang)
         case .ocr: L10n.t("OCR 引擎", "OCR Engine", lang)
         case .subtitle: L10n.t("视频字幕", "Subtitles", lang)
+        case .lexicon: L10n.t("领域词库", "Lexicon", lang)
         case .models: L10n.t("模型管理", "Models", lang)
         case .lan: L10n.t("局域网服务", "LAN Web", lang)
         case .translation: L10n.t("翻译与漫画", "Translate & Manga", lang)
@@ -40,6 +42,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .appearance: L10n.t("浅色/深色主题、按钮悬停动效与控制中心状态栏弹窗工作室", "Light/Dark theme, button hover effects & Control Center popover studio", lang)
         case .ocr: L10n.t("Apple Vision 与本地 MLX 调度策略、纯 CPU 软解及内存释放", "Vision/MLX hybrid routing, Pure CPU software mode, and memory management", lang)
         case .subtitle: L10n.t("Whisper CoreML 视频字幕、开源专业术语包、只言片语与 AI 精校", "Whisper subtitles, open-source term packs, custom names & AI proofreading", lang)
+        case .lexicon: L10n.t("一份词库同时喂给字幕、截图 OCR、翻译与漫画：分栏词库树、每个模型的前置预算、场景预设与纠错学习", "One lexicon for subtitles, OCR, translation & manga: column tree, per-model budgets, presets & learning", lang)
         case .models: L10n.t("按本机内存智能排序的全部 OCR / 翻译 / 漫画 / Whisper 模型目录", "Complete hardware-sorted OCR, translation, manga & Whisper catalog", lang)
         case .lan: L10n.t("同一 Wi-Fi 下手机/平板/电脑免密上传文档与视频", "Zero-login LAN workspace for phones, tablets, and computers on the same Wi-Fi", lang)
         case .translation: L10n.t("全局翻译引擎、AI 人设、专业术语库、漫画引擎 2.0 与 SQLite TM", "Global MT engine, AI personas, glossaries, Manga Engine 2.0 & SQLite TM", lang)
@@ -52,6 +55,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .appearance: "paintbrush.pointed.fill"
         case .ocr: "text.viewfinder"
         case .subtitle: "captions.bubble.fill"
+        case .lexicon: "books.vertical.fill"
         case .models: "cpu.fill"
         case .lan: "network"
         case .translation: "character.bubble.fill"
@@ -155,6 +159,7 @@ final class UIInteractionState {
     var byokKeySavedHint: String?
     var newGlossaryName: String = ""
     var editingGlossaryID: String = ""
+    let lexiconBrowser = LexiconBrowserState()
     var newTermSource: String = ""
     var newTermTarget: String = ""
     var glossaryStatusMessage: String?

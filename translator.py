@@ -21,6 +21,8 @@ from urllib.parse import urlparse
 
 import httpx
 
+from mlx_memory import BUDGET as _MEMORY_BUDGET
+from mlx_memory import weight_bytes
 from lexicon import (
     hymt_target_name,
     missing_terms,
@@ -272,6 +274,9 @@ def unload_translation_models() -> None:
     """Release cached MLX translation models and Metal memory."""
     with _mt_lock:
         _mt_cache.clear()
+        _MEMORY_BUDGET.unregister_prefix("mt:")
+        _MEMORY_BUDGET.unregister_prefix("mt-draft:")
+        _draft_models.clear()
         _prefix_cache.reset()
         gc.collect()
         if "mlx.core" in sys.modules:
@@ -544,25 +549,45 @@ def _encode_like_mlx_lm(tokenizer: Any, prompt: str) -> List[int]:
     return list(tokenizer.encode(prompt, add_special_tokens=add_special))
 
 
+def _trim_cache_to(cache: List[Any], length: int) -> None:
+    """Trim every layer cache (main + draft halves alike) back to `length` tokens."""
+    for c in cache:
+        off = getattr(c, "offset", None)
+        if off is not None and off > length:
+            c.trim(off - length)
+
+
 def _mlx_generate_cached(model: Any, tokenizer: Any, prompt: str, max_tokens: int) -> str:
-    """Drop-in for `mlx_lm.generate(model, tokenizer, prompt=..., max_tokens=..., verbose=False)`."""
+    """Drop-in for `mlx_lm.generate(model, tokenizer, prompt=..., max_tokens=..., verbose=False)`.
+
+    When speculative decoding is enabled and a same-family draft model is loaded for `model`,
+    generation goes through mlx_lm's speculative path; the reusable prefix cache then holds the
+    main model's layers followed by the draft model's layers (the layout mlx_lm expects).
+    """
     from mlx_lm import generate
 
+    draft = _draft_models.get(id(model))
+    extra: Dict[str, Any] = {"draft_model": draft, "num_draft_tokens": _SPECULATIVE_DRAFT_TOKENS} if draft is not None else {}
+
     if not _PREFIX_CACHE_ENABLED:
-        return generate(model, tokenizer, prompt=prompt, max_tokens=max_tokens, verbose=False)
+        return generate(model, tokenizer, prompt=prompt, max_tokens=max_tokens, verbose=False, **extra)
     try:
         from mlx_lm import stream_generate
-        from mlx_lm.models.cache import can_trim_prompt_cache, make_prompt_cache, trim_prompt_cache
+        from mlx_lm.models.cache import can_trim_prompt_cache, make_prompt_cache
 
         tokens = _encode_like_mlx_lm(tokenizer, prompt)
         pc = _prefix_cache
-        if pc.model_ref != id(model) or pc.cache is None or not can_trim_prompt_cache(pc.cache):
+        ref = (id(model), id(draft) if draft is not None else None)
+        if pc.model_ref != ref or pc.cache is None or not can_trim_prompt_cache(pc.cache):
             pc.reset()
-            pc.cache = make_prompt_cache(model)
-            pc.model_ref = id(model)
+            cache = make_prompt_cache(model)
+            if draft is not None:
+                cache = cache + make_prompt_cache(draft)
+            pc.cache = cache
+            pc.model_ref = ref
             if not can_trim_prompt_cache(pc.cache):
                 pc.reset()
-                return generate(model, tokenizer, prompt=prompt, max_tokens=max_tokens, verbose=False)
+                return generate(model, tokenizer, prompt=prompt, max_tokens=max_tokens, verbose=False, **extra)
 
         common = 0
         for a, b in zip(pc.tokens, tokens):
@@ -571,24 +596,80 @@ def _mlx_generate_cached(model: Any, tokenizer: Any, prompt: str, max_tokens: in
             common += 1
         if common >= len(tokens):
             common = len(tokens) - 1  # always leave >=1 token to prefill so generation has logits
-        cached_len = pc.cache[0].offset if pc.cache and hasattr(pc.cache[0], "offset") else len(pc.tokens)
-        if cached_len > common:
-            trim_prompt_cache(pc.cache, cached_len - common)
+        _trim_cache_to(pc.cache, common)
 
         pieces: List[str] = []
-        for resp in stream_generate(model, tokenizer, prompt=tokens[common:], max_tokens=max_tokens, prompt_cache=pc.cache):
+        for resp in stream_generate(
+            model, tokenizer, prompt=tokens[common:], max_tokens=max_tokens, prompt_cache=pc.cache, **extra
+        ):
             pieces.append(resp.text)
 
         # Keep only the prompt in the cache; generated tokens differ per segment and are not reusable.
-        offset_now = pc.cache[0].offset if hasattr(pc.cache[0], "offset") else len(tokens)
-        if offset_now > len(tokens):
-            trim_prompt_cache(pc.cache, offset_now - len(tokens))
+        _trim_cache_to(pc.cache, len(tokens))
         pc.tokens = tokens
         return "".join(pieces)
     except Exception as exc:
         print(f"[Translator] prefix cache disabled for this call: {exc}", file=sys.stderr)
         _prefix_cache.reset()
-        return generate(model, tokenizer, prompt=prompt, max_tokens=max_tokens, verbose=False)
+        return generate(model, tokenizer, prompt=prompt, max_tokens=max_tokens, verbose=False, **extra)
+
+
+# ---- Speculative decoding (opt-in, LOCALOCR_SPECULATIVE=1) ----
+# A larger Hy-MT model (e.g. 7B) is paired with its installed 1.8B sibling as the draft model.
+# Both share one tokenizer, so mlx_lm can verify draft tokens in a single batched forward pass.
+_SPECULATIVE_DRAFT_TOKENS = max(1, int(os.environ.get("LOCALOCR_SPECULATIVE_DRAFT_TOKENS", "3") or 3))
+_draft_models: Dict[int, Any] = {}
+
+
+def _speculative_enabled() -> bool:
+    return os.environ.get("LOCALOCR_SPECULATIVE", "0").strip().lower() in ("1", "true", "yes")
+
+
+def _draft_sibling_id(model_id: str) -> Optional[str]:
+    """Return the 1.8B sibling repo/path of a larger Hy-MT model, or None when there is none."""
+    raw = (model_id or "").strip()
+    name = raw.rstrip("/").split("/")[-1]
+    low = name.lower()
+    if "hy-mt" not in low and "hunyuan-mt" not in low:
+        return None
+    m = re.search(r"(?<![\d.])(\d+(?:\.\d+)?)B", name, flags=re.IGNORECASE)
+    if not m or float(m.group(1)) <= 2.0:
+        return None
+    sibling_name = name[: m.start()] + "1.8B" + name[m.end():]
+    stripped = raw.rstrip("/")
+    parent = stripped.rsplit("/", 1)[0] + "/" if "/" in stripped else ""
+    return parent + sibling_name
+
+
+def _is_locally_available(model_id: str) -> bool:
+    resolved = _resolve_local_hf_snapshot(model_id)
+    return Path(resolved).expanduser().is_dir()
+
+
+def _attach_draft_model(model_id: str, dev: str, model: Any, tokenizer: Any) -> None:
+    if not _speculative_enabled() or dev == "cpu" or id(model) in _draft_models:
+        return
+    sibling = _draft_sibling_id(model_id)
+    if not sibling or not _is_locally_available(sibling):
+        return
+    try:
+        from mlx_lm import load
+
+        draft, draft_tok = load(_resolve_local_hf_snapshot(sibling))
+        if getattr(draft_tok, "vocab_size", None) != getattr(tokenizer, "vocab_size", None):
+            print(f"[Translator] speculative draft {sibling} skipped: tokenizer mismatch", file=sys.stderr)
+            return
+        _draft_models[id(model)] = draft
+        model_key = id(model)
+
+        def _evict_draft(k=model_key) -> None:
+            _draft_models.pop(k, None)
+            _prefix_cache.reset()
+
+        _MEMORY_BUDGET.register(f"mt-draft:{sibling}|{dev}", weight_bytes(draft), _evict_draft)
+        print(f"[Translator] speculative decoding: {model_id} drafted by {sibling}", file=sys.stderr)
+    except Exception as exc:
+        print(f"[Translator] speculative draft load failed: {exc}", file=sys.stderr)
 
 
 def _get_mlx_mt(model_id: str):
@@ -600,11 +681,23 @@ def _get_mlx_mt(model_id: str):
 
     resolved = _resolve_local_hf_snapshot(model_id)
     key = (model_id, dev)
+    budget_name = f"mt:{model_id}|{dev}"
     with _mt_lock:
         pair = _mt_cache.get(key)
         if pair is None:
             pair = load(resolved)
             _mt_cache[key] = pair
+
+            def _evict(k=key, mref=id(pair[0])) -> None:
+                _mt_cache.pop(k, None)
+                _draft_models.pop(mref, None)
+                _MEMORY_BUDGET.unregister_prefix("mt-draft:")
+                _prefix_cache.reset()
+
+            _MEMORY_BUDGET.register(budget_name, weight_bytes(pair[0]), _evict)
+        else:
+            _MEMORY_BUDGET.touch(budget_name)
+        _attach_draft_model(model_id, dev, pair[0], pair[1])
         return pair
 
 

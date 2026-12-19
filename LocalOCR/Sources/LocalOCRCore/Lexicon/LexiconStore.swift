@@ -32,6 +32,8 @@ public final class LexiconStore {
     @ObservationIgnored private var caches: [String: AnyObject] = [:]
     @ObservationIgnored private var cacheRevision: Int = -1
     @ObservationIgnored private var pendingSave: Task<Void, Never>?
+    @ObservationIgnored private var countIndex: [String: (Int, Int)] = [:]
+    @ObservationIgnored private var countIndexRevision: Int = -1
 
     private final class Box<T>: @unchecked Sendable {
         let value: T
@@ -173,7 +175,31 @@ public final class LexiconStore {
         return cached(key) { Box(self.tree.selectedEntries(self.selection, scope: scope).count) }.value
     }
 
-    public func state(ofNode key: String) -> LexiconNodeState { tree.state(of: key, selection: selection) }
+    public func state(ofNode key: String) -> LexiconNodeState {
+        let c = nodeCounts(key)
+        if c.total == 0 || c.selected == 0 { return .none }
+        return c.selected == c.total ? .all : .partial
+    }
+
+    /// Selected/total entries under a node. One pass over the lexicon per revision, then O(1).
+    public func nodeCounts(_ key: String) -> (selected: Int, total: Int) {
+        if countIndexRevision != revision {
+            var index: [String: (Int, Int)] = [:]
+            for entry in tree.entries {
+                let on = selection.isSelected(entry) ? 1 : 0
+                var keyPath = ""
+                for component in entry.path {
+                    keyPath = keyPath.isEmpty ? component : keyPath + "/" + component
+                    let cur = index[keyPath] ?? (0, 0)
+                    index[keyPath] = (cur.0 + on, cur.1 + 1)
+                }
+            }
+            countIndex = index
+            countIndexRevision = revision
+        }
+        let c = countIndex[key] ?? (0, 0)
+        return (c.0, c.1)
+    }
 
     public func setNode(_ path: [String], selected: Bool) {
         selection.setNode(path, selected: selected)
@@ -274,6 +300,22 @@ public final class LexiconStore {
             contextHitIDs: hitIDs,
             stats: stats
         )
+    }
+
+    /// Static allocation for the budget bar (cached per revision and model).
+    public func previewAllocation(for spec: TermInjectionSpec, scope: LexiconScope) -> LexiconAllocation {
+        cached("alloc.\(scope.rawValue).\(spec.channel.rawValue).\(spec.modelID)") {
+            Box(self.allocation(for: spec, scope: scope))
+        }.value
+    }
+
+    public static func scope(for spec: TermInjectionSpec) -> LexiconScope {
+        switch spec.channel {
+        case .whisperPrompt: .subtitle
+        case .visionCustomWords, .vlmPromptHint: .ocr
+        case .mtTermTemplate, .llmGlossary: .translation
+        case .none: spec.modelID == "google" || spec.modelID == "microsoft" ? .translation : .ocr
+        }
     }
 
     /// Whisper `--prompt`: session hotwords first, then pinned and top-scored selected terms (≤180 tokens).

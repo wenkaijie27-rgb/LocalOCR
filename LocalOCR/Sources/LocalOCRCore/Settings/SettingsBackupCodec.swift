@@ -9,6 +9,7 @@ public struct AppSettingsSnapshot: Codable, Equatable, Sendable {
     public var computeDeviceMode: ComputeDeviceMode
     public var mlxIdleTimeoutMinutes: Int
     public var prewarmMLXOnLaunch: Bool
+    public var translationSpeculativeDecoding: Bool?
     public var selectedVLMModel: String
     public var selectedLayoutModel: String
 
@@ -223,6 +224,7 @@ extension AppSettings {
             computeDeviceMode: computeDeviceMode,
             mlxIdleTimeoutMinutes: mlxIdleTimeoutMinutes,
             prewarmMLXOnLaunch: prewarmMLXOnLaunch,
+            translationSpeculativeDecoding: translationSpeculativeDecoding,
             selectedVLMModel: selectedVLMModel,
             selectedLayoutModel: selectedLayoutModel,
             hotKeyPreset: hotKeyPreset,
@@ -327,6 +329,7 @@ extension AppSettings {
         computeDeviceMode = s.computeDeviceMode
         mlxIdleTimeoutMinutes = s.mlxIdleTimeoutMinutes
         prewarmMLXOnLaunch = s.prewarmMLXOnLaunch
+        translationSpeculativeDecoding = s.translationSpeculativeDecoding ?? false
         if !s.selectedVLMModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             selectedVLMModel = s.selectedVLMModel
         }

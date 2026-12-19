@@ -13,6 +13,7 @@ public final class AppSettings {
         static let selectedVLMModel = "localocr.selectedVLMModel"
         static let selectedLayoutModel = "localocr.selectedLayoutModel"
         static let prewarmMLXOnLaunch = "localocr.prewarmMLXOnLaunch"
+        static let translationSpeculativeDecoding = "localocr.translationSpeculativeDecoding"
         static let lanWebEnabled = "localocr.lanWebEnabled"
         static let lanWebPort = "localocr.lanWebPort"
         static let lanWebOutputDir = "localocr.lanWebOutputDir"
@@ -124,6 +125,11 @@ public final class AppSettings {
 
     public var prewarmMLXOnLaunch: Bool {
         didSet { defaults.set(prewarmMLXOnLaunch, forKey: Keys.prewarmMLXOnLaunch) }
+    }
+
+    /// Use the installed 1.8B sibling of a larger Hy-MT model as a speculative-decoding draft (experimental).
+    public var translationSpeculativeDecoding: Bool {
+        didSet { defaults.set(translationSpeculativeDecoding, forKey: Keys.translationSpeculativeDecoding) }
     }
 
     public var lanWebEnabled: Bool {
@@ -529,6 +535,15 @@ public final class AppSettings {
             .appendingPathComponent("models", isDirectory: true)
     }
 
+    /// MLX idle-unload default by unified memory: small Macs give memory back sooner,
+    /// big Macs keep models resident longer so the next request skips the reload.
+    public static func defaultIdleTimeoutMinutes(memoryGB: Int) -> Int {
+        if memoryGB <= 8 { return 5 }
+        if memoryGB <= 16 { return 10 }
+        if memoryGB <= 36 { return 20 }
+        return 30
+    }
+
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         let fm = FileManager.default
@@ -550,7 +565,7 @@ public final class AppSettings {
         if defaults.object(forKey: Keys.mlxIdleTimeoutMinutes) != nil {
             self.mlxIdleTimeoutMinutes = defaults.integer(forKey: Keys.mlxIdleTimeoutMinutes)
         } else {
-            self.mlxIdleTimeoutMinutes = 10
+            self.mlxIdleTimeoutMinutes = Self.defaultIdleTimeoutMinutes(memoryGB: HardwareProfile.detect().memoryGB)
         }
         if let rawPreset = defaults.string(forKey: Keys.hotKeyPreset),
            let preset = HotKeyPreset(rawValue: rawPreset) {
@@ -574,6 +589,7 @@ public final class AppSettings {
         } else {
             self.prewarmMLXOnLaunch = false
         }
+        self.translationSpeculativeDecoding = defaults.bool(forKey: Keys.translationSpeculativeDecoding)
         self.lanWebEnabled = defaults.bool(forKey: Keys.lanWebEnabled)
         let savedPort = defaults.integer(forKey: Keys.lanWebPort)
         self.lanWebPort = savedPort > 0 ? savedPort : 8766

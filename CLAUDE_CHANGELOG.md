@@ -6,6 +6,75 @@
 
 ---
 
+## 2026-12-18 · 会话 5：合并分支 + 清理历史包袱 + 领域词库 2.0 + 剩余 M 芯片优化（分支 `claude/project-thread-97htsx`）
+
+**动机**：把会话 3/4 的工作并入 main；App 尚未发布，删掉所有兼容/迁移代码；实现设计稿《领域词库树与双层架构 2.0》和剩余性能项。
+
+### 1. 分支合并
+- `main` 本地快进到 `perf-m-chip`（`1e4722b`，已包含 `security-hardening`）。两个旧分支保留未删。
+- 之后的工作都在 `claude/project-thread-97htsx` 上，完成后本地 `main` 快进到该分支。**main 没有推送**，只推送了工作分支。
+
+### 2. 删除历史包袱（提交 `6dc4631`）
+| 位置 | 删除内容 |
+|---|---|
+| `LocalModelScanner.swift` | `TermsPromptCache`、`loadTermsPrompt`、`saveTermsPrompt`（全局 terms.txt 回退） |
+| `GlossaryManager.swift` | 只保留 `init(storeURL:)`；`formattedPrompt(forIDString:)` 去掉回退参数；首次启动种子「默认专业术语」「漫画角色与专有名词」 |
+| `SettingsView` / `UIInteractionState` / `AppLifecycle` | 「Legacy terms.txt」卡片、`subtitleTermsDraft` 等状态、扫描结果里的 termsPrompt |
+| `AppSettings.swift` | v1.3.0 `didInjectV130ToolWidgets` 迁移、`subtitleTranslateEnabled` 兼容包装及其 key 回退 |
+| `subtitle_worker.py` / `ocr_server.py` / `translator.py` | `load_default_prompt`、terms 回退、`translate_srt_file` 包装 |
+- 有意保留：`~/OCR`、`~/Transcribe` 默认路径探测（开发目录探测，不是迁移）；无令牌时 ocr_server 的开放行为；CPU-only 下的旧版 VN 请求。
+- 设计稿复制到 `docs/research/2026-12-18_领域词库树与双层架构2.0设计稿.md`。
+
+### 3. 领域词库 2.0（提交 `b334cb1` + 本次界面提交）
+**架构**：词包（TermPackManager）、我的词库（GlossaryStore）、学到的纠错（learned）统一成 `LexiconEntry`，按路径组成一棵树；一个全局 `LexiconSelection` 决定哪些词参与（替代原来的 `enabledTermPackIDs` + `activeGlossaryID`，无迁移）；每个模型按自己的「前置预算」取词，取不下的词交给后置纠错。
+
+新文件（`LocalOCRCore/Lexicon/`）：
+| 文件 | 内容 |
+|---|---|
+| `LexiconModels.swift` | `LexiconEntry`（term/variants/targets[语言或 "*"]/path/weight/freq/scope/doNotTranslate）、`LexiconSelection`（节点规则 + 词条规则 + 置顶，子节点继承最近祖先，`setNode` 清掉后代规则）、`LexiconPreset`、`TermInjectionSpec`（Whisper 180 token、Vision customWords 300 条、VLM 提示 120 token 仅限自由提示模型、Hy-MT 每段 ≤12 条官方模板、LLM 每段 ≤400 token、Google/Microsoft 不支持 → 预替换） |
+| `LexiconTree.swift` | 节点、子节点、递归计数、三态选中状态 |
+| `LexiconMatcher.swift` | Aho-Corasick，最左最长，ASCII 词边界，大小写不敏感 |
+| `LexiconAllocator.swift` | token 估算（CJK×1.5，其余/4）；按 会话热词 → 置顶 → 上下文命中 → `weight×log(2+freq)×boost×recency` 排序装入预算；`whisperPrompt` |
+| `LexiconCorrector.swift` | 门控后置纠错：已知变体（高置信）、字形混淆骨架（rn→m、0→o、1/i→l、已/巳→己…）、拉丁词编辑距离 1；Vision/VLM 双引擎对账；`LexiconCompliance`（漏译检测、预替换、重试提示） |
+| `LexiconStore.swift` | `@MainActor @Observable` 统一入口；状态存 `Application Support/LocalOCR/lexicon_state.json`（选择、预设、使用统计、学到的纠错）；各通道 API：`whisperPrompt`、`subtitleCorrectionEntries`、`visionCustomWords(contextText:)`、`vlmPromptHints`、`ocrCorrector`、`translationGlossaryPayload`（JSON，≤20000 字符）、`learnCorrection`、`previewAllocation`、`nodeCounts` |
+
+接入点：
+- `VisionOCREngine`：所有请求类型设置 `customWords`；新增 `recognizeFast`。`OCRCoordinator`：选中 OCR 词超过 300 条且非 CPU 模式时，先跑 `.fast` 识别判断领域，再挑该领域的 300 个词给 accurate；Vision 结果走 `lexiconCorrected`，VLM 结果走 `lexiconReconciled`；VLM 请求带 `hints`。
+- `MLXOCRClient`：`termHints` → `hints` 查询参数（换行分隔，≤40 条）。
+- `SubtitleManager` / `BatchOCRManager` / `LANProxyServer`：Whisper 提示、字幕纠错、翻译术语都走 LexiconStore。删除 `SubtitleTermProcessor.buildWhisperPrompt`。字幕热词里写 `错=>对` 会自动记入「学到的纠错」（反馈闭环）。
+- `TermPackEntry` 新增可选 `path`、`targets`；`TermPackManager` 新增 `revision`、`onPackInstalled`（自动选中新装词包）、`onPackRemoved`。
+- `SettingsBackupCodec`：去掉旧两个字段，新增 `lexiconSelection`、`lexiconPresets`。
+- 设置页新标签「领域词库」（`UI/Settings/LexiconBrowserView.swift`，状态在 `LexiconBrowserState`，遵守无 @State 规则）：预算条（Whisper/Vision/VLM/翻译 分段切换，显示各模型实际能装下多少词）、Finder 分栏树（三态勾选、计数、搜索、只看已选、按频次排序、单栏最多显示 600 条）、置顶、预设保存/应用、手动添加纠错。「我的词库」卡片改名并加「参与领域词库」开关。
+
+后端：
+- `lexicon.py`（新）：Python 版 AC 自动机、术语解析（JSON 或 `a -> b; c`，带 LRU）、`render_llm_glossary`、`render_hymt_terms`（Hy-MT 官方「参考下面的翻译」模板）、漏译检测、预替换。
+- `translator.py`：每段只注入命中的术语；Hy-MT 有命中时用官方术语模板；新包装 `translate_text` / `translate_batch`：Google/Microsoft 先预替换，其他引擎漏译时用预替换文本重试一次（批量最多 64 次重试）。
+- `comic_translator.py`：每页命中术语块 + 每个气泡漏译重试。`ocr_mlx.py` / `ocr_server.py`：VLM 术语提示（表格/公式任务不加）。
+
+### 4. 剩余 M 芯片优化（本次提交）
+| 文件 | 改动 |
+|---|---|
+| `mlx_memory.py`（新） | 常驻模型内存预算：`max_recommended_working_set_size × 档位比例`（≤8G 0.5 / ≤16G 0.6 / ≤36G 0.7 / 更大 0.75），超出时按 LRU 卸载；`mx.set_wired_limit` 设为 min(推荐值×0.9, 常驻×1.1+256MB)；后台线程预热 import（mlx/mlx_vlm/mlx_lm）。环境变量：`LOCALOCR_RESIDENT_BUDGET_MB`、`LOCALOCR_WIRED_LIMIT=0`、`LOCALOCR_WARM_IMPORTS=0`。 |
+| `ocr_server.py` | OCR 引擎和翻译模型都登记到预算；`/health` 增加 `memory`；新接口 `GET /api/runtime/diagnostics`（仅 App 令牌）：mlx/mlx_vlm/mlx_lm 版本、macOS、GPU 架构、内存、推荐工作集、是否有 M5 Neural Accelerators（applegpu_g17+ 且 macOS 26.2+ 且 MLX ≥0.30）。 |
+| `translator.py` | 翻译模型按 `mt:` 登记，被预算卸载时清前缀缓存。**投机解码（实验，默认关）**：大号 Hy-MT（如 7B）自动找本地已安装的 1.8B 同族模型当草稿（`num_draft_tokens=3`，可用 `LOCALOCR_SPECULATIVE_DRAFT_TOKENS` 调），分词器不一致或 CPU 模式时不启用；前缀 KV 缓存改为「主模型层 + 草稿层」拼接，按层各自裁剪（`_trim_cache_to`）。 |
+| `AppSettings` / `SettingsBackupCodec` / `MLXServerManager` / `SettingsView` | 新设置 `translationSpeculativeDecoding`（备份字段为可选），通过 `LOCALOCR_SPECULATIVE` 传给后端；开关在「本地 MLX 精翻模型」下方，切换后重启后端。MLX 空闲卸载默认值按内存分档：≤8G 5 分钟 / ≤16G 10 / ≤36G 20 / 更大 30（`AppSettings.defaultIdleTimeoutMinutes`，只影响首次默认值）。 |
+| `build.sh` / `EnvironmentSetupManager.rootFiles` | 打包带上 `lexicon.py`、`mlx_memory.py` |
+
+### 验证（M2 16GB / macOS 27.3）
+- `swift build` 通过；`swift test` **76/76 通过**（含新的 `DomainLexiconTests` 7 个）。
+- Python unittest **32/32 通过**（新增 `test_lexicon.py` 10 个、`test_mlx_memory.py` 4 个、`test_speculative.py` 5 个）。
+- 诊断接口实测：mlx 0.32.5、mlx_vlm 0.8.1、mlx_lm 0.32.2、applegpu_g14g、无 Neural Accelerators、常驻预算 7274MB。
+- 投机解码：本机只装了 1.8B，无法测 7B 加速比；用 1.8B 自己当草稿跑通了投机路径 + 拼接前缀缓存，译文与普通生成逐字一致。
+
+### 遗留 / 注意
+- Lite 版未接入领域词库（保持零 Python/零 MLX；Vision 没有 customWords）。如需对等，可把 LexiconStore 的纯 Swift 部分直接给 Lite 用。
+- 「领域词库」设置页未做截图级视觉检查，只验证了编译。
+- 未做：Whisper 按 30 秒分段滚动提示、LoRA 第三层、原生 CoreML 漫画检测器、mlx-swift 迁移、长文档 `max_kv_size`、在设置页展示诊断信息。
+- Vision fast→accurate 目前只用于挑选领域词，没有「先出快速结果」的预览界面。
+- 投机解码需要同时装 7B 和 1.8B；接受率低时可能反而变慢，所以默认关闭。
+
+---
+
 ## 2026-12-18 · 会话 4：M 芯片性能优化落地（分支 `perf-m-chip` @ `2955a4c`，基于 `security-hardening` @ `0f747dd`）
 
 **动机**：落实调研报告中的 P0/P1 性能项；同时评估 Core AI、设计全 App 领域词库树。
