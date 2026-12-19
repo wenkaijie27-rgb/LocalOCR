@@ -462,6 +462,8 @@ public final class MeetingRecorderService {
     public var selectedDisplayID: CGDirectDisplayID = CGMainDisplayID()
     public private(set) var recordings: [MeetingRecordingItem] = []
     public private(set) var statusMessage: String?
+    /// Delete confirmation + undo toast for the recordings list.
+    public let deletions = DestructiveActionCenter()
 
     @ObservationIgnored private var stream: SCStream?
     @ObservationIgnored private var recordingOutput: SCRecordingOutput?
@@ -696,9 +698,26 @@ public final class MeetingRecorderService {
         NSWorkspace.shared.activateFileViewerSelecting([item.url])
     }
 
-    public func deleteRecording(_ item: MeetingRecordingItem, settings: AppSettings) {
-        try? FileManager.default.removeItem(at: item.url)
+    /// Moves the recording (and subtitles exported next to it with the same name) to the Trash.
+    public func deleteRecording(_ item: MeetingRecordingItem, settings: AppSettings) -> UndoableDeletion? {
+        let fm = FileManager.default
+        let stem = item.url.deletingPathExtension()
+        let siblings = ["srt", "vtt", "ass", "txt", "md"].map { stem.appendingPathExtension($0) }.filter { fm.fileExists(atPath: $0.path) }
+        var moved: [(URL, URL)] = []
+        for url in [item.url] + siblings {
+            if let landed = try? UserLibrary.trash(url) { moved.append((url, landed)) }
+        }
         refreshRecordings(settings: settings)
+        guard !moved.isEmpty else { return nil }
+        let extra = siblings.isEmpty ? "" : L10n.t("（连同 \(siblings.count) 个同名字幕文件）", " (with \(siblings.count) subtitle files)", settings.appLanguage)
+        return UndoableDeletion(message: L10n.t("已把「\(item.fileName)」移到废纸篓\(extra)", "Moved \"\(item.fileName)\" to the Trash\(extra)", settings.appLanguage)) { [weak self] in
+            var ok = true
+            for (original, trashed) in moved {
+                if (try? UserLibrary.restore(from: trashed, to: original)) == nil { ok = false }
+            }
+            self?.refreshRecordings(settings: settings)
+            return ok
+        }
     }
 
     private func cleanupCaptureObjects() async {

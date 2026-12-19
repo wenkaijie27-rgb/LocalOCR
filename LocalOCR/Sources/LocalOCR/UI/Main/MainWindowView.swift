@@ -9,6 +9,7 @@ struct MainWindowView: View {
     let subtitleManager: SubtitleManager
     let colorPickerService: ScreenColorPickerService
     let meetingRecorder: MeetingRecorderService
+    let lexiconStore: LexiconStore
     @Bindable var settings: AppSettings
     let mlxManager: MLXServerManager
     let updateChecker: ModelUpdateChecker
@@ -175,15 +176,23 @@ struct MainWindowView: View {
             BatchOCRWindowView(
                 settings: settings,
                 batchManager: batchManager,
-                uiState: uiState
+                uiState: uiState,
+                lexiconStore: lexiconStore,
+                openLexicon: {
+                    uiState.lexiconBrowser.section = .session
+                    uiState.selectedSettingsTab = .lexicon
+                    openSettings()
+                }
             )
         case .subtitle:
             SubtitleWindowView(
                 settings: settings,
                 subtitleManager: subtitleManager,
+                lexiconStore: lexiconStore,
                 uiState: uiState,
                 openSubtitleSettings: {
-                    uiState.selectedSettingsTab = .subtitle
+                    uiState.lexiconBrowser.section = .tree
+                    uiState.selectedSettingsTab = .lexicon
                     openSettings()
                 }
             )

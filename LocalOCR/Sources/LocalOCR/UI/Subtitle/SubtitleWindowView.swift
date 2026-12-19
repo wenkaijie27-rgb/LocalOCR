@@ -95,6 +95,14 @@ struct SubtitleWindowView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
+            Button {
+                openWindow(id: "subtitleEditor")
+                NSApp.activate(ignoringOtherApps: true)
+            } label: {
+                Label(t("字幕校对", "Proofread"), systemImage: "text.badge.checkmark")
+            }
+            .controlSize(.small)
+            .help(t("打开字幕校对窗口：改一个词，全片相同的错一起改", "Open the proofreading window"))
             HoverGlassPillButton(
                 id: "sub-add-files",
                 title: t("添加视频/文件夹", "Add Media/Folders"),
@@ -254,9 +262,28 @@ struct SubtitleWindowView: View {
             }
 
             HStack(spacing: 8) {
-                Text(t("人名 / 只言片语", "Names & Terms"))
+                Text(t("本次专属词", "Session terms"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
+                    .help(t("这次视频特有的人名、产品名；在「设置 › 领域词库 › ① 本次专属词」里可以存成场景预设", "Names specific to this video; save as a scene preset in Settings › Lexicon"))
+                if let lexiconStore, !lexiconStore.scenePresets.isEmpty {
+                    Menu {
+                        ForEach(lexiconStore.scenePresets) { preset in
+                            Button(preset.name) {
+                                if let applied = lexiconStore.applyScenePreset(preset.id) {
+                                    settings.subtitleCustomHotwords = applied.sessionTerms
+                                }
+                            }
+                        }
+                    } label: {
+                        Text(lexiconStore.activeScenePreset?.name ?? t("场景", "Scene"))
+                            .font(.caption2)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .disabled(subtitleManager.jobState.isRunning)
+                    .help(t("切换场景预设", "Switch scene preset"))
+                }
                 TextField(
                     t("本次人名、代号或纠错（如：温凯杰, LocalOCR, 温开杰=>温凯杰）", "Ad-hoc names/terms (e.g. Jane Doe, LocalOCR, wrong=>right)"),
                     text: $settings.subtitleCustomHotwords
@@ -275,7 +302,7 @@ struct SubtitleWindowView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "text.book.closed.fill")
                             .font(.caption2)
-                        Text(t("词库:\(activeTermCount) 词 · \(settings.subtitleLLMProofreadMode.localizedTitle(lang))", "Lexicon:\(activeTermCount) · \(settings.subtitleLLMProofreadMode.localizedTitle(lang))"))
+                        Text(t("词库 \(Self.compact(activeTermCount, lang)) 词 · \(settings.subtitleLLMProofreadMode.localizedTitle(lang))", "Lexicon \(Self.compact(activeTermCount, lang)) · \(settings.subtitleLLMProofreadMode.localizedTitle(lang))"))
                             .font(.caption2.weight(.semibold))
                             .lineLimit(1)
                     }
@@ -286,9 +313,14 @@ struct SubtitleWindowView: View {
                 }
                 .buttonStyle(.plain)
                 .layoutPriority(1)
-                .help(t("打开开源专业术语包与 AI 精校设置", "Configure open-source term packs & AI proofreading"))
+                .help(t("已选 \(activeTermCount.formatted()) 个词。点开「设置 › 领域词库」查看和勾选", "\(activeTermCount.formatted()) terms selected. Click to open Settings › Lexicon"))
             }
         }
+    }
+
+    static func compact(_ n: Int, _ lang: AppLanguage) -> String {
+        if n < 10_000 { return n.formatted() }
+        return L10n.t(String(format: "%.1f万", Double(n) / 10_000), String(format: "%.1fk", Double(n) / 1_000), lang)
     }
 
     private var outputLocationSection: some View {

@@ -42,6 +42,14 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
             glossaryStore: glossaryStore,
             language: { settings.appLanguage }
         )
+        lexiconStore.migrateLegacyQuickPresets(from: .standard)
+        // Files in the library (scene presets, own tables, learned corrections) may be edited in Finder.
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                _ = glossaryStore.reloadIfChanged()
+                lexiconStore.reloadLibraryIfChanged()
+            }
+        }
         let coordinator = OCRCoordinator(settings: settings, mlxManager: mlxManager, lexiconStore: lexiconStore)
         let batchManager = BatchOCRManager(settings: settings, mlxManager: mlxManager, lexiconStore: lexiconStore)
         let subtitleManager = SubtitleManager(

@@ -28,6 +28,21 @@ struct SubtitleEditorView: View {
                     .padding(.bottom, 10)
             }
 
+            if !session.suggestions.isEmpty {
+                suggestionsPanel
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 10)
+            }
+
+            if session.hasDocument && session.pendingPair == nil && session.suggestions.isEmpty {
+                Text(t("直接在下面改字：改完按回车或停顿 1 秒，会自动在全片查找相同或读音相近的错写。", "Edit a line below; press Return or pause for a second and the same mistake is searched across the file."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 8)
+            }
+
             Divider().opacity(0.28)
 
             if session.hasDocument {
@@ -49,6 +64,7 @@ struct SubtitleEditorView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(nsColor: .windowBackgroundColor))
         .preferredColorScheme(settings.appAppearanceMode.colorScheme)
+        .background(UnsavedChangesGuard(session: session, lang: lang))
     }
 
     // MARK: Header
@@ -135,7 +151,7 @@ struct SubtitleEditorView: View {
                     }
                 }
                 .macOSInnerTextScrollGutter()
-                .frame(maxHeight: 180)
+                .frame(height: min(180, CGFloat(session.candidates.count) * 26 + 4))
             }
 
             HStack(spacing: 10) {
@@ -155,7 +171,7 @@ struct SubtitleEditorView: View {
                         retranscribe()
                     }
                     .disabled(checkedCueCount == 0 || session.isRetranscribing)
-                    .help(t("只重新跑这几句对应的音频，把正确的词放进 Whisper 提示里", "Runs Whisper again only on these cues, with the corrected term in the prompt"))
+                    .help(t("把这几句的音频合在一起再跑一次 Whisper，提示里只放新词、本次专属词和钉住的词。结果会列出来让你对比后再采用，不会直接覆盖。", "Runs Whisper once more on just these cues (prompt: the new word, session terms, pinned). Results are shown for review, never applied automatically."))
                 }
                 Button(t("替换选中的 \(session.checkedCount) 处", "Replace \(session.checkedCount)")) {
                     session.applyChecked(learn: learnClosure)
@@ -169,6 +185,74 @@ struct SubtitleEditorView: View {
         .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(Color.accentColor.opacity(0.25), lineWidth: 1)
+        }
+    }
+
+    // MARK: Re-recognition suggestions
+
+    private var suggestionsPanel: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "waveform.badge.magnifyingglass").foregroundStyle(.tint)
+                Text(t("重新识别的结果（\(session.suggestions.count) 段）：对比后再决定用不用", "Re-recognised (\(session.suggestions.count)): compare before using"))
+                    .font(.callout.weight(.medium))
+                Spacer()
+                let withTerm = session.suggestions.filter(\.containsTerm).count
+                if withTerm > 0 && withTerm < session.suggestions.count {
+                    Button(t("只采用含新词的 \(withTerm) 段", "Use \(withTerm) with the word")) { session.acceptAllSuggestions(onlyWithTerm: true) }
+                        .controlSize(.small)
+                }
+                Button(t("全部采用", "Use all")) { session.acceptAllSuggestions() }
+                    .controlSize(.small)
+                Button(t("全部放弃", "Discard all")) { session.discardAllSuggestions() }
+                    .controlSize(.small)
+            }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 6) {
+                    ForEach(session.suggestions) { suggestion in
+                        suggestionRow(suggestion)
+                    }
+                }
+            }
+            .macOSInnerTextScrollGutter()
+            .frame(height: min(240, CGFloat(session.suggestions.count) * 58 + 4))
+        }
+        .padding(12)
+        .background(Color.green.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.green.opacity(0.25), lineWidth: 1)
+        }
+    }
+
+    private func suggestionRow(_ suggestion: SubtitleRetranscribeSuggestion) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Text(timeLabel(suggestion.cueIndex))
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(width: 52, alignment: .leading)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(t("现在", "Now")).font(.caption2).foregroundStyle(.secondary).frame(width: 30, alignment: .leading)
+                    Text(suggestion.original).font(.callout).foregroundStyle(.secondary)
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(t("新的", "New")).font(.caption2).foregroundStyle(.green).frame(width: 30, alignment: .leading)
+                    Text(suggestion.proposed).font(.callout)
+                    if !suggestion.containsTerm {
+                        Text(t("没识别出新词", "word not heard"))
+                            .font(.caption2)
+                            .padding(.horizontal, 5)
+                            .background(Color.orange.opacity(0.15), in: Capsule())
+                            .foregroundStyle(.orange)
+                    }
+                }
+            }
+            Spacer(minLength: 6)
+            Button(t("采用", "Use")) { session.acceptSuggestion(suggestion.id) }
+                .controlSize(.small)
+            Button(t("放弃", "Discard")) { session.discardSuggestion(suggestion.id) }
+                .controlSize(.small)
         }
     }
 
@@ -328,5 +412,81 @@ struct SubtitleEditorView: View {
             if FileManager.default.fileExists(atPath: candidate.path) { return candidate }
         }
         return nil
+    }
+}
+
+/// Asks before closing the proofreading window with unsaved edits. Installs itself as the window's
+/// delegate and forwards everything else to SwiftUI's own delegate.
+private struct UnsavedChangesGuard: NSViewRepresentable {
+    let session: SubtitleProofreadSession
+    let lang: AppLanguage
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async { context.coordinator.attach(to: view.window) }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        context.coordinator.session = session
+        context.coordinator.lang = lang
+        DispatchQueue.main.async { context.coordinator.attach(to: nsView.window) }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(session: session, lang: lang) }
+
+    @MainActor
+    final class Coordinator: NSObject, NSWindowDelegate {
+        var session: SubtitleProofreadSession
+        var lang: AppLanguage
+        private weak var window: NSWindow?
+        nonisolated(unsafe) private weak var original: NSWindowDelegate?
+
+        init(session: SubtitleProofreadSession, lang: AppLanguage) {
+            self.session = session
+            self.lang = lang
+        }
+
+        func attach(to window: NSWindow?) {
+            guard let window, window !== self.window || window.delegate !== self else { return }
+            if window.delegate !== self { original = window.delegate }
+            self.window = window
+            window.delegate = self
+        }
+
+        override func responds(to aSelector: Selector!) -> Bool {
+            super.responds(to: aSelector) || (original?.responds(to: aSelector) ?? false)
+        }
+
+        override func forwardingTarget(for aSelector: Selector!) -> Any? {
+            if let original, original.responds(to: aSelector) { return original }
+            return super.forwardingTarget(for: aSelector)
+        }
+
+        func windowShouldClose(_ sender: NSWindow) -> Bool {
+            guard session.isDirty else { return original?.windowShouldClose?(sender) ?? true }
+            let alert = NSAlert()
+            alert.messageText = L10n.t("字幕还有没保存的修改", "The subtitles have unsaved changes", lang)
+            alert.informativeText = L10n.t("关闭前要保存吗？不保存的话，这次的修改会丢失。", "Save before closing? Unsaved edits will be lost.", lang)
+            alert.addButton(withTitle: L10n.t("保存", "Save", lang))
+            alert.addButton(withTitle: L10n.t("取消", "Cancel", lang))
+            alert.addButton(withTitle: L10n.t("不保存", "Don't Save", lang))
+            alert.buttons[2].hasDestructiveAction = true
+            switch alert.runModal() {
+            case .alertFirstButtonReturn:
+                do {
+                    try session.save()
+                    return true
+                } catch {
+                    session.statusMessage = L10n.t("保存失败：", "Save failed: ", lang) + error.localizedDescription
+                    return false
+                }
+            case .alertThirdButtonReturn:
+                session.revertToSaved()
+                return true
+            default:
+                return false
+            }
+        }
     }
 }

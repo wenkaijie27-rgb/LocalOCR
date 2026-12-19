@@ -6,6 +6,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
+    @Environment(\.openWindow) private var openWindow
     @Bindable var settings: AppSettings
     let coordinator: OCRCoordinator
     let batchManager: BatchOCRManager
@@ -150,24 +151,7 @@ struct SettingsView: View {
                 uiState.draftPopoverWidgets = settings.popoverWidgets
             }
         }
-        .alert(
-            t("确认卸载术语包？", "Uninstall Terminology Pack?"),
-            isPresented: Binding(
-                get: { uiState.pendingUninstallTermPack != nil },
-                set: { if !$0 { uiState.pendingUninstallTermPack = nil } }
-            ),
-            presenting: uiState.pendingUninstallTermPack
-        ) { pack in
-            Button(t("取消", "Cancel"), role: .cancel) {
-                uiState.pendingUninstallTermPack = nil
-            }
-            Button(t("确认删除", "Delete"), role: .destructive) {
-                termPackManager.uninstallPack(id: pack.id)
-                uiState.pendingUninstallTermPack = nil
-            }
-        } message: { pack in
-            Text(t("将从本地移除「\(pack.name)」（\(pack.termCount) 条词条 · \(pack.formattedSize)），可随时重新下载或导入。", "Will delete \"\(pack.name)\" (\(pack.termCount) entries · \(pack.formattedSize)) from disk."))
-        }
+        .destructiveActionHost(uiState.lexiconActions, lang: lang)
     }
 
     // MARK: - Sidebar
@@ -334,7 +318,9 @@ struct SettingsView: View {
                         settings: settings,
                         lexiconStore: lexiconStore,
                         termPackManager: termPackManager,
+                        glossaryStore: glossaryStore,
                         state: uiState.lexiconBrowser,
+                        actions: uiState.lexiconActions,
                         onLexiconChanged: { Task { await lanProxy.syncArchiveDirectoryIfRunning() } }
                     )
                     .padding(.bottom, 6)
@@ -1352,23 +1338,16 @@ struct SettingsView: View {
                 }
             }
 
-            settingsCard(title: t("日文竖排与原位翻译 PDF 能力", "Vertical Japanese & In-Place Translated PDF")) {
-                HStack(spacing: 16) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(t("竖排日文与气泡聚簇", "Vertical Japanese & Bubble Clustering"))
-                            .font(.caption.weight(.semibold))
-                        Text(t("自动按「右上 → 左下」列序重排日文对白，避免漫画对话气泡被误判为 Markdown 表格。", "Detects vertical columns and sorts Japanese top-right to bottom-left cleanly."))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                    Divider().frame(height: 36).opacity(0.3)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(t("原位翻译 PDF（保留漫画/插画）", "In-Place Translated PDF (Preserve Art)"))
-                            .font(.caption.weight(.semibold))
-                        Text(t("通过 CoreML 气泡分割 + LaMa 神经网络无损擦除 + CoreText 竖排/横排矢量叠字。", "Uses CoreML segmentation + LaMa inpainting + CoreText vector typesetting."))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
+            settingsCard(title: t("PDF、漫画和整本书", "PDFs, manga and whole books")) {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "doc.on.doc.fill").foregroundStyle(.tint)
+                    Text(t("多页 PDF、图片文件夹和 .cbz 漫画在「批量 OCR」里处理：竖排日文会按右上到左下的顺序重排，也可以直接生成保留原图的翻译版 PDF。", "Multi-page PDFs, image folders and .cbz manga are handled in Batch OCR, including vertical Japanese and in-place translated PDFs."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    Button(t("打开批量 OCR", "Open Batch OCR")) { openWindow(id: "batch") }
+                        .controlSize(.small)
                 }
             }
         }
@@ -1381,7 +1360,11 @@ struct SettingsView: View {
             translationEngineCard
             translationPersonaAndBehaviorCard
             comicTranslationCard
-            glossaryManagerCard
+            lexiconLinkCard(
+                title: t("我的词库 · 术语与指定译法", "My lexicons · terms and required translations"),
+                detail: t("自己整理的术语表已移到「领域词库 › 我的词库」，那里可以新建、重命名、编辑、导入导出、在 Finder 中查看。翻译时会自动带上段落里出现的术语。", "Your own term tables moved to Lexicon › My lexicons."),
+                section: .mine
+            )
             translationMemoryAndTestCard
         }
         .onAppear {
@@ -1420,13 +1403,7 @@ struct SettingsView: View {
                 Divider().opacity(0.22)
 
                 settingRow(title: t("本地 MLX 精翻模型", "Local MLX MT Model")) {
-                    Picker("", selection: $settings.selectedTranslationModel) {
-                        ForEach(translationModelChoices) { model in
-                            Text(model.pickerLabel).tag(model.id)
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(width: 320)
+                    currentModelLink(translationModelChoices.first { $0.id == settings.selectedTranslationModel }?.pickerLabel ?? settings.selectedTranslationModel)
                 }
 
                 Text(settings.translationEngine.localizedTierDescription(lang))
@@ -1695,159 +1672,28 @@ struct SettingsView: View {
         }
     }
 
-    private var glossaryManagerCard: some View {
-        let activeProfile = glossaryStore.activeProfile(idString: uiState.editingGlossaryID)
-            ?? glossaryStore.profiles.first
-
-        return settingsCard(title: t("我的词库 · 自建术语与译法（领域词库的一部分）", "My Lexicon · Own Terms & Translations")) {
+    private var translationMemoryAndTestCard: some View {
+        settingsCard(title: t("翻译记忆（翻过的句子再遇到时直接复用）& 连通性测试", "Translation memory & live test")) {
             VStack(alignment: .leading, spacing: 9) {
-                HStack(spacing: 8) {
-                    Text(t("编辑", "Edit")).font(.callout)
-                    Picker("", selection: Binding(
-                        get: { activeProfile?.id.uuidString ?? "" },
-                        set: { uiState.editingGlossaryID = $0 }
-                    )) {
-                        ForEach(glossaryStore.profiles) { profile in
-                            Text("\(profile.name) (\(profile.entries.count))").tag(profile.id.uuidString)
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(width: 200)
-
-                    if let profile = activeProfile {
-                        Toggle(t("参与领域词库", "In lexicon"), isOn: Binding(
-                            get: { lexiconStore.isGlossarySelected(profile.id) },
-                            set: { on in
-                                lexiconStore.setGlossary(profile.id, selected: on)
-                                Task { await lanProxy.syncArchiveDirectoryIfRunning() }
-                            }
-                        ))
-                        .toggleStyle(.checkbox)
-                        .help(t("勾选后该词库同时作用于字幕、截图 OCR、翻译与漫画（也可在「领域词库」树中逐词勾选）", "When checked, these terms feed subtitles, OCR, translation and comics (fine-tune per term in the Lexicon tree)"))
-
-                        Button(role: .destructive) {
-                            glossaryStore.deleteProfile(id: profile.id)
-                            uiState.editingGlossaryID = glossaryStore.profiles.first?.id.uuidString ?? ""
-                            Task { await lanProxy.syncArchiveDirectoryIfRunning() }
-                        } label: {
-                            Image(systemName: "trash")
-                        }
-                        .controlSize(.small)
-                    }
-
-                    Spacer()
-
-                    TextField(t("新建术语库（如 漫画角色库）", "New profile (e.g. Manga Cast)"), text: Binding(
-                        get: { uiState.newGlossaryName },
-                        set: { uiState.newGlossaryName = $0 }
-                    ))
-                    .textFieldStyle(.roundedBorder)
-                    .font(.caption)
-                    .frame(width: 190)
-
-                    Button(t("新建", "New")) {
-                        let created = glossaryStore.addProfile(name: uiState.newGlossaryName)
-                        uiState.editingGlossaryID = created.id.uuidString
-                        lexiconStore.setGlossary(created.id, selected: true)
-                        uiState.newGlossaryName = ""
-                        uiState.glossaryStatusMessage = t("已创建「\(created.name)」", "Created \"\(created.name)\"")
-                        Task { await lanProxy.syncArchiveDirectoryIfRunning() }
-                    }
-                    .controlSize(.small)
-                }
-
-                if let profile = activeProfile {
-                    HStack(spacing: 6) {
-                        TextField(t("原文术语", "Source term"), text: Binding(
-                            get: { uiState.newTermSource },
-                            set: { uiState.newTermSource = $0 }
-                        ))
-                        .textFieldStyle(.roundedBorder)
-                        .font(.caption)
-
-                        Text("→").font(.caption).foregroundStyle(.secondary)
-
-                        TextField(t("指定译法（可留空保持原文）", "Target translation (optional)"), text: Binding(
-                            get: { uiState.newTermTarget },
-                            set: { uiState.newTermTarget = $0 }
-                        ))
-                        .textFieldStyle(.roundedBorder)
-                        .font(.caption)
-
-                        Button(t("添加词条", "Add Term")) {
-                            glossaryStore.addEntry(profileID: profile.id, source: uiState.newTermSource, target: uiState.newTermTarget)
-                            uiState.newTermSource = ""
-                            uiState.newTermTarget = ""
-                            Task { await lanProxy.syncArchiveDirectoryIfRunning() }
-                        }
-                        .controlSize(.small)
-                        .disabled(uiState.newTermSource.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
-
-                    if profile.entries.isEmpty {
-                        Text(t("暂无词条 · 可手动添加或从 CSV 导入 (source,target)", "No entries yet · Add terms or import CSV (source,target)"))
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "externaldrive.badge.checkmark").foregroundStyle(.tint)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(uiState.tmStatsText).font(.caption).foregroundStyle(.secondary)
+                        Text(t("翻译记忆分两份存：本地 MLX 模型翻的句子由后台服务保存（translation_memory.sqlite3），Apple 翻译和在线接口翻的由 App 自己保存（translation_memory_swift.sqlite3）。清空不会影响词库，只是以后同样的句子要重新翻译。", "Two stores: local MLX translations (backend) and Apple/online translations (app). Clearing never touches the lexicon; sentences just get translated again."))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
-                            .padding(.vertical, 6)
-                    } else {
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 4) {
-                                ForEach(profile.entries) { entry in
-                                    HStack(spacing: 6) {
-                                        Text(entry.source).font(.caption.weight(.medium)).lineLimit(1)
-                                        Text("→").font(.caption2).foregroundStyle(.secondary)
-                                        Text(entry.target.isEmpty ? t("(保持原文)", "(Keep)") : entry.target)
-                                            .font(.caption)
-                                            .foregroundStyle(entry.target.isEmpty ? .secondary : .primary)
-                                            .lineLimit(1)
-                                        Spacer()
-                                        Button {
-                                            glossaryStore.removeEntry(profileID: profile.id, entryID: entry.id)
-                                            Task { await lanProxy.syncArchiveDirectoryIfRunning() }
-                                        } label: {
-                                            Image(systemName: "xmark.circle").font(.caption2).foregroundStyle(.secondary)
-                                        }
-                                        .buttonStyle(.plain)
-                                    }
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 6))
-                                }
-                            }
-                        }
-                        .macOSInnerTextScrollGutter()
-                        .frame(maxHeight: 110)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-
-                    HStack(spacing: 8) {
-                        Button(t("导入 CSV…", "Import CSV…")) { importGlossaryCSV(into: profile.id) }.controlSize(.small)
-                        Button(t("导出 CSV…", "Export CSV…")) { exportGlossaryCSV(profile: profile) }
-                            .controlSize(.small)
-                            .disabled(profile.entries.isEmpty)
-                        Spacer()
-                        if let status = uiState.glossaryStatusMessage {
-                            Text(status).font(.caption2).foregroundStyle(.secondary)
-                        }
-                    }
-                } else {
-                    Text(t("还没有自建词库，在右侧输入名称新建。", "No profile yet; create one on the right."))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-    }
-
-    private var translationMemoryAndTestCard: some View {
-        settingsCard(title: t("翻译记忆缓存 (SQLite TM) & 连通性实时测试", "SQLite Translation Memory & Live Test")) {
-            VStack(alignment: .leading, spacing: 9) {
-                HStack(spacing: 8) {
-                    Image(systemName: "externaldrive.badge.checkmark").foregroundStyle(.tint)
-                    Text(uiState.tmStatsText).font(.caption).foregroundStyle(.secondary)
                     Spacer()
                     Button(t("刷新统计", "Refresh")) { Task { await refreshTMStats() } }.controlSize(.small)
-                    Button(uiState.isClearingTM ? t("清空中…", "Clearing…") : t("清空缓存", "Clear TM")) {
-                        Task { await clearAllTMCache() }
+                    Button(uiState.isClearingTM ? t("清空中…", "Clearing…") : t("清空…", "Clear…")) {
+                        uiState.lexiconActions.confirm(
+                            title: t("清空全部翻译记忆？", "Clear all translation memory?"),
+                            message: t("两份记忆（\(uiState.tmStatsText)）都会被清空，无法撤销。词库和设置不受影响。", "Both stores (\(uiState.tmStatsText)) are cleared. This cannot be undone. The lexicon is not affected."),
+                            confirmTitle: t("清空", "Clear")
+                        ) {
+                            Task { await clearAllTMCache() }
+                        }
                     }
                     .controlSize(.small)
                     .disabled(uiState.isClearingTM)
@@ -1893,13 +1739,7 @@ struct SettingsView: View {
             settingsCard(title: t("语音识别默认配置", "Speech Recognition Defaults")) {
                 VStack(alignment: .leading, spacing: 10) {
                     settingRow(title: t("默认 Whisper 模型", "Whisper Model")) {
-                        Picker("", selection: $settings.subtitleModel) {
-                            ForEach(whisperChoices) { m in
-                                Text(m.pickerLabel).tag(m.id)
-                            }
-                        }
-                        .labelsHidden()
-                        .frame(width: 290)
+                        currentModelLink(whisperChoices.first { $0.id == settings.subtitleModel }?.pickerLabel ?? settings.subtitleModel)
                     }
 
                     Divider().opacity(0.22)
@@ -1971,88 +1811,13 @@ struct SettingsView: View {
                 }
             }
 
-            settingsCard(title: t("本次专属只言片语 & 人名（最高优先级 · 自动置顶写入 Prompt 并同音纠偏）", "Ad-Hoc Names & Custom Phrases (Highest Priority)")) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(t("填入本场会议或视频特有的姓名、代号、产品名（逗号或换行分隔），支持 错词=>正词 强制规则（如：温凯杰, LocalOCR, 温开杰=>温凯杰）。", "Enter meeting/video specific people names, codenames, or wrong=>right overrides separated by commas or newlines."))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-
-                    TextEditor(text: $settings.subtitleCustomHotwords)
-                        .font(.system(size: 12))
-                        .frame(height: 78)
-                        .padding(6)
-                        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
-
-                    HStack(spacing: 8) {
-                        TextField(
-                            t("预设名称（如：产品周会 / AI 论文课）", "Preset name (e.g. Weekly Sync)"),
-                            text: Binding(
-                                get: { uiState.newQuickPresetName },
-                                set: { uiState.newQuickPresetName = $0 }
-                            )
-                        )
-                        .textFieldStyle(.roundedBorder)
-                        .frame(maxWidth: 240)
-
-                        Button(t("存为快捷预设", "Save Preset")) {
-                            let cleanTerms = settings.subtitleCustomHotwords.trimmingCharacters(in: .whitespacesAndNewlines)
-                            guard !cleanTerms.isEmpty else { return }
-                            let rawName = uiState.newQuickPresetName.trimmingCharacters(in: .whitespacesAndNewlines)
-                            let name = rawName.isEmpty ? "预设 \(settings.subtitleTermQuickPresets.count + 1)" : rawName
-                            var list = settings.subtitleTermQuickPresets
-                            if let idx = list.firstIndex(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
-                                list[idx].terms = cleanTerms
-                            } else {
-                                list.append(SubtitleTermQuickPreset(name: name, terms: cleanTerms))
-                            }
-                            settings.subtitleTermQuickPresets = list
-                            uiState.newQuickPresetName = ""
-                        }
-                        .controlSize(.small)
-                        .disabled(settings.subtitleCustomHotwords.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-
-                        Spacer()
-
-                        Button(t("清空当前", "Clear")) {
-                            settings.subtitleCustomHotwords = ""
-                        }
-                        .controlSize(.small)
-                        .disabled(settings.subtitleCustomHotwords.isEmpty)
-                    }
-
-                    if !settings.subtitleTermQuickPresets.isEmpty {
-                        WrappingFlowLayout(horizontalSpacing: 6, verticalSpacing: 6) {
-                            ForEach(settings.subtitleTermQuickPresets) { preset in
-                                HStack(spacing: 4) {
-                                    Button {
-                                        settings.subtitleCustomHotwords = preset.terms
-                                    } label: {
-                                        Text(preset.name)
-                                            .font(.caption2.weight(.semibold))
-                                    }
-                                    .buttonStyle(.plain)
-
-                                    Button {
-                                        settings.subtitleTermQuickPresets.removeAll { $0.id == preset.id }
-                                    } label: {
-                                        Image(systemName: "xmark.circle.fill")
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 4)
-                                .background(Color.accentColor.opacity(0.14), in: Capsule())
-                            }
-                        }
-                    }
-                }
-            }
+            lexiconLinkCard(
+                title: t("本次专属词 · 场景预设 · 术语来源", "Session terms · scene presets · term sources"),
+                detail: t("本次专属词、场景预设和开源术语包（词库源）已统一移到「领域词库」页，字幕、会议转写、截图 OCR 和翻译共用同一份。当前本次专属词 \(SubtitleTermProcessor.parseCustomHotwords(settings.subtitleCustomHotwords).count) 个，场景：\(lexiconStore.activeScenePreset?.name ?? t("未选择", "none"))。", "Session terms, scene presets and term sources now live in the Lexicon tab."),
+                section: .session
+            )
 
             subtitleTermCorrectionCard
-
-            termPackCenterCard
         }
     }
 
@@ -2218,309 +1983,6 @@ struct SettingsView: View {
             }
         }
     }
-
-    private var termPackCenterCard: some View {
-        settingsCard(title: t("开源专业术语包管理中心（GitHub 精选直连下载 · 导入 · 更新 · 定位）", "Open-Source Terminology Pack Manager (GitHub Download, Import, Update & Finder)")) {
-            VStack(alignment: .leading, spacing: 10) {
-                WrappingFlowLayout(horizontalSpacing: 6, verticalSpacing: 6) {
-                    ForEach(TermPackCategory.allCases) { cat in
-                        let selected = uiState.selectedTermPackCategory == cat
-                        Button {
-                            uiState.selectedTermPackCategory = cat
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: cat.systemImage).font(.caption2)
-                                Text(cat.localizedTitle(lang)).font(.caption.weight(selected ? .semibold : .medium))
-                            }
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 4)
-                            .background(selected ? Color.accentColor : Color.primary.opacity(0.06), in: Capsule())
-                            .foregroundStyle(selected ? .black : .primary)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-
-                HStack(spacing: 8) {
-                    TextField(
-                        t("搜索术语包名称、GitHub 来源或领域…", "Filter term packs by name, repo, or domain…"),
-                        text: Binding(
-                            get: { uiState.termPackSearchText },
-                            set: { uiState.termPackSearchText = $0 }
-                        )
-                    )
-                    .textFieldStyle(.roundedBorder)
-
-                    Toggle(t("国内镜像", "CN Mirror"), isOn: $settings.useHFMirror)
-                        .toggleStyle(.checkbox)
-                        .font(.caption)
-
-                    Button {
-                        termPackManager.checkForUpdates(useChinaMirror: settings.useHFMirror)
-                    } label: {
-                        Label(termPackManager.isCheckingUpdates ? t("检查中…", "Checking…") : t("检查更新", "Check Updates"), systemImage: "arrow.triangle.2.circlepath")
-                    }
-                    .controlSize(.small)
-                    .disabled(termPackManager.isCheckingUpdates)
-
-                    Button {
-                        termPackManager.openTermPacksDirectory()
-                    } label: {
-                        Label(t("打开术语包目录", "Open Folder"), systemImage: "folder")
-                    }
-                    .controlSize(.small)
-                }
-
-                HStack(spacing: 8) {
-                    Button {
-                        importTermPackFromFile()
-                    } label: {
-                        Label(t("导入本地文件 (.txt/.csv/.json/.md)…", "Import File (.txt/.csv/.json/.md)…"), systemImage: "tray.and.arrow.down")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-
-                    Button {
-                        uiState.showPasteTermPackComposer.toggle()
-                    } label: {
-                        Label(t("粘贴文本/AI生成词库建包…", "Paste Terms / Create Pack…"), systemImage: "doc.on.clipboard")
-                    }
-                    .controlSize(.small)
-
-                    Spacer()
-
-                    Text(t("已安装 \(termPackManager.installedPacks.count) 包 · 已启用 \(termPackManager.installedPacks.filter { lexiconStore.isPackSelected($0.id) }.count) 包", "Installed \(termPackManager.installedPacks.count) · Enabled \(termPackManager.installedPacks.filter { lexiconStore.isPackSelected($0.id) }.count)"))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-
-                if uiState.showPasteTermPackComposer {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 8) {
-                            TextField(
-                                t("输入新建术语包名称（如：量子物理专词库）", "New pack name (e.g. Quantum Physics)"),
-                                text: Binding(
-                                    get: { uiState.pasteTermPackName },
-                                    set: { uiState.pasteTermPackName = $0 }
-                                )
-                            )
-                            .textFieldStyle(.roundedBorder)
-
-                            Button(t("创建并启用", "Create & Enable")) {
-                                do {
-                                    _ = try termPackManager.importFromPastedText(
-                                        uiState.pasteTermPackContent,
-                                        customName: uiState.pasteTermPackName,
-                                        category: .custom
-                                    )
-                                    uiState.pasteTermPackName = ""
-                                    uiState.pasteTermPackContent = ""
-                                    uiState.showPasteTermPackComposer = false
-                                } catch {
-                                    // Shown via Text error notice below
-                                }
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.small)
-                        }
-                        TextEditor(text: Binding(
-                            get: { uiState.pasteTermPackContent },
-                            set: { uiState.pasteTermPackContent = $0 }
-                        ))
-                        .font(.system(size: 11.5))
-                        .frame(height: 82)
-                        .padding(6)
-                        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
-                    }
-                    .padding(10)
-                    .background(Color.accentColor.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-
-                if let msg = termPackManager.statusMessage {
-                    Text(msg).font(.caption2).foregroundStyle(.green)
-                }
-                if let err = termPackManager.errorMessage {
-                    Text(err).font(.caption2).foregroundStyle(.orange)
-                }
-
-                Divider().opacity(0.22)
-
-                let customInstalled = termPackManager.installedPacks.filter { pack in
-                    pack.isCustom &&
-                    (uiState.selectedTermPackCategory == .all || uiState.selectedTermPackCategory == pack.category) &&
-                    (uiState.termPackSearchText.isEmpty || pack.name.localizedCaseInsensitiveContains(uiState.termPackSearchText))
-                }
-                let catalogFiltered = TermPackCatalog.curatedPacks.filter { item in
-                    (uiState.selectedTermPackCategory == .all || uiState.selectedTermPackCategory == item.category) &&
-                    (uiState.termPackSearchText.isEmpty ||
-                        item.nameZH.localizedCaseInsensitiveContains(uiState.termPackSearchText) ||
-                        item.nameEN.localizedCaseInsensitiveContains(uiState.termPackSearchText) ||
-                        item.sourceRepo.localizedCaseInsensitiveContains(uiState.termPackSearchText))
-                }
-
-                ScrollView(.vertical) {
-                    VStack(spacing: 8) {
-                        ForEach(customInstalled) { pack in
-                            installedOnlyPackRow(pack)
-                        }
-                        ForEach(catalogFiltered) { item in
-                            catalogTermPackRow(item)
-                        }
-                        if customInstalled.isEmpty && catalogFiltered.isEmpty {
-                            Text(t("当前筛选条件下暂无术语包，可切换分类或点击上方按钮导入文件/粘贴文本创建。", "No matching packs for current filter."))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .padding(.vertical, 8)
-                        }
-                    }
-                    .padding(.vertical, 2)
-                }
-                .macOSInnerTextScrollGutter(trailing: 12, indicatorTrailing: 2)
-                .frame(minHeight: 260, maxHeight: 380)
-                .clipped()
-            }
-        }
-    }
-
-    private func installedOnlyPackRow(_ pack: InstalledTermPack) -> some View {
-        let isEnabled = lexiconStore.isPackSelected(pack.id)
-        return HStack(spacing: 10) {
-            Toggle("", isOn: Binding(
-                get: { isEnabled },
-                set: { on in lexiconStore.setPack(pack.id, selected: on) }
-            ))
-            .toggleStyle(.checkbox)
-            .labelsHidden()
-
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(pack.name).font(.callout.weight(.semibold))
-                    Text(pack.category.localizedTitle(lang))
-                        .font(.system(size: 10, weight: .semibold))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Color.accentColor.opacity(0.15), in: Capsule())
-                    Text(t("\(pack.termCount) 词 · \(pack.formattedSize)", "\(pack.termCount) terms · \(pack.formattedSize)"))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-                Text(pack.sourceRepo)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-
-            Button(t("在 Finder 中显示", "Reveal")) {
-                termPackManager.revealPackInFinder(id: pack.id)
-            }
-            .controlSize(.mini)
-
-            Button(t("卸载", "Delete"), role: .destructive) {
-                uiState.pendingUninstallTermPack = pack
-            }
-            .controlSize(.mini)
-        }
-        .padding(10)
-        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-    }
-
-    private func catalogTermPackRow(_ item: TermPackCatalogItem) -> some View {
-        let installed = termPackManager.installedPack(for: item.id)
-        let isEnabled = lexiconStore.isPackSelected(item.id)
-        let isDownloading = termPackManager.downloadingPackID == item.id
-        let hasUpgrade = termPackManager.upgradablePackIDs.contains(item.id)
-
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .top, spacing: 10) {
-                if installed != nil {
-                    Toggle("", isOn: Binding(
-                        get: { isEnabled },
-                        set: { on in lexiconStore.setPack(item.id, selected: on) }
-                    ))
-                    .toggleStyle(.checkbox)
-                    .labelsHidden()
-                    .padding(.top, 2)
-                }
-
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text(item.localizedName(lang))
-                            .font(.callout.weight(.semibold))
-                        Text(item.category.localizedTitle(lang))
-                            .font(.system(size: 10, weight: .semibold))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color.primary.opacity(0.08), in: Capsule())
-                        Text(installed.map { "\($0.termCount) 词 · \($0.formattedSize)" } ?? "~\(item.estimatedTermCount) 词 · \(item.estimatedSizeText)")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    Text(item.localizedDescription(lang))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    HStack(spacing: 8) {
-                        if let url = URL(string: item.sourceURL) {
-                            Link(destination: url) {
-                                HStack(spacing: 3) {
-                                    Image(systemName: "link")
-                                    Text("GitHub: \(item.sourceRepo)")
-                                }
-                                .font(.caption2)
-                            }
-                        }
-                        Text("· \(item.license)")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                Spacer(minLength: 8)
-
-                VStack(alignment: .trailing, spacing: 5) {
-                    if let installed {
-                        HStack(spacing: 6) {
-                            if hasUpgrade {
-                                Button(t("更新", "Update")) {
-                                    termPackManager.downloadPack(item, useChinaMirror: settings.useHFMirror)
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .controlSize(.mini)
-                                .disabled(termPackManager.downloadingPackID != nil)
-                            }
-                            Button(t("在 Finder 中显示", "Reveal")) {
-                                termPackManager.revealPackInFinder(id: installed.id)
-                            }
-                            .controlSize(.mini)
-                            Button(t("卸载", "Uninstall"), role: .destructive) {
-                                uiState.pendingUninstallTermPack = installed
-                            }
-                            .controlSize(.mini)
-                        }
-                    } else {
-                        Button(isDownloading ? t("下载中…", "Downloading…") : t("一键下载", "Download")) {
-                            termPackManager.downloadPack(item, useChinaMirror: settings.useHFMirror)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
-                        .disabled(termPackManager.downloadingPackID != nil)
-                    }
-                }
-            }
-
-            if isDownloading {
-                ProgressView(value: termPackManager.downloadProgress)
-                    .progressViewStyle(.linear)
-            }
-        }
-        .padding(10)
-        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-    }
-
-    // MARK: - Tab 6: Full Hardware-Aware Model Catalog (All Tiers)
 
     private var modelsTab: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -3600,35 +3062,6 @@ struct SettingsView: View {
         }
     }
 
-    private func importGlossaryCSV(into profileID: UUID) {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = false
-        panel.allowedContentTypes = [.commaSeparatedText, .plainText]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            let count = try glossaryStore.importCSV(from: url, into: profileID)
-            uiState.glossaryStatusMessage = t("已导入 \(count) 条", "Imported \(count)")
-            Task { await lanProxy.syncArchiveDirectoryIfRunning() }
-        } catch {
-            uiState.glossaryStatusMessage = "\(t("导入失败", "Import failed")): \(error.localizedDescription)"
-        }
-    }
-
-    private func exportGlossaryCSV(profile: GlossaryProfile) {
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.commaSeparatedText]
-        panel.nameFieldStringValue = "\(profile.name).csv"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            try glossaryStore.exportCSV(profileID: profile.id, to: url)
-            uiState.glossaryStatusMessage = t("已导出 CSV ✓", "Exported CSV ✓")
-        } catch {
-            uiState.glossaryStatusMessage = "\(t("导出失败", "Export failed")): \(error.localizedDescription)"
-        }
-    }
-
     private func refreshTMStats() async {
         let swiftStats = await tmStore.stats()
         var pyCount = 0
@@ -3646,7 +3079,7 @@ struct SettingsView: View {
         let totalCount = swiftStats.entryCount + pyCount
         let totalKB = ((swiftStats.sizeKB + pyKB) * 10.0).rounded() / 10.0
         await MainActor.run {
-            uiState.tmStatsText = t("\(totalCount) 条已缓存 · \(totalKB) KB", "\(totalCount) cached entries · \(totalKB) KB")
+            uiState.tmStatsText = t("共 \(totalCount) 句 · \(totalKB) KB（MLX \(pyCount) 句，Apple/在线 \(swiftStats.entryCount) 句）", "\(totalCount) sentences · \(totalKB) KB (MLX \(pyCount), Apple/online \(swiftStats.entryCount))")
         }
     }
 
@@ -3661,6 +3094,38 @@ struct SettingsView: View {
         _ = try? await URLSession.shared.data(for: req)
         await refreshTMStats()
         await MainActor.run { uiState.isClearingTM = false }
+    }
+
+    /// Shows the model in use; models are chosen in one place, the model manager.
+    private func currentModelLink(_ label: String) -> some View {
+        HStack(spacing: 8) {
+            Text(label.isEmpty ? t("未选择", "None") : label)
+                .font(.callout)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(label)
+            Button(t("在模型管理中更换…", "Change in Models…")) { uiState.selectedSettingsTab = .models }
+                .controlSize(.small)
+        }
+    }
+
+    /// Points to a page of the 领域词库 tab (where a feature moved to).
+    private func lexiconLinkCard(title: String, detail: String, section: LexiconSection) -> some View {
+        settingsCard(title: title) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "books.vertical.fill").foregroundStyle(.tint)
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Button(t("打开「\(section.title(lang))」", "Open \(section.title(lang))")) {
+                    uiState.lexiconBrowser.section = section
+                    uiState.selectedSettingsTab = .lexicon
+                }
+                .controlSize(.small)
+            }
+        }
     }
 
     private func settingsCard<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {

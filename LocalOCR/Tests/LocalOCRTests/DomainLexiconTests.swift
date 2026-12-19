@@ -138,7 +138,7 @@ struct DomainLexiconTests {
         defer { try? FileManager.default.removeItem(at: tmp) }
 
         let packs = TermPackManager(directoryURL: tmp.appendingPathComponent("packs", isDirectory: true))
-        let glossary = GlossaryStore(storeURL: tmp.appendingPathComponent("glossaries.json"))
+        let glossary = GlossaryStore(directoryURL: tmp.appendingPathComponent("My Lexicons", isDirectory: true), legacyStoreURL: tmp.appendingPathComponent("glossaries.json"))
         let stateURL = tmp.appendingPathComponent("lexicon_state.json")
         let store = LexiconStore(termPackManager: packs, glossaryStore: glossary, stateURL: stateURL)
 
@@ -161,15 +161,18 @@ struct DomainLexiconTests {
         #expect(brandNew?.path == ["user", "learned"])
         #expect(store.ocrCorrector()?.correct("用露卡识别").text == "用LocalOCR识别")
 
-        store.savePreset(named: "例会")
+        let preset = store.createScenePreset(name: "例会", sessionTerms: "张玮", includeSelection: true)
+        #expect(FileManager.default.fileExists(atPath: store.scenePresetFileURL(preset.id)?.path ?? ""))
         store.setPack(pack.id, selected: false)
         #expect(!store.isPackSelected(pack.id))
-        store.applyPreset(store.presets[0].id)
+        #expect(store.applyScenePreset(preset.id)?.sessionTerms == "张玮")
         #expect(store.isPackSelected(pack.id))
         store.saveNow()
 
         let reopened = LexiconStore(termPackManager: packs, glossaryStore: glossary, stateURL: stateURL)
-        #expect(reopened.presets.map(\.name) == ["例会"])
+        #expect(reopened.scenePresets.map(\.name) == ["例会"])
+        #expect(reopened.activeScenePresetID == preset.id)
+        #expect(reopened.learnedCorrections.contains { $0.right == "Kubernetes" && $0.wrong == ["Kubemetes"] })
         #expect(reopened.isPackSelected(pack.id))
         #expect(reopened.stats["kubernetes"]?.learnedVariants == ["Kubemetes"])
         #expect(reopened.selectedEntries().contains { $0.term == "LocalOCR" })

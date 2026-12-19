@@ -7,6 +7,8 @@ struct BatchOCRWindowView: View {
     @Bindable var settings: AppSettings
     let batchManager: BatchOCRManager
     let uiState: UIInteractionState
+    var lexiconStore: LexiconStore? = nil
+    var openLexicon: (() -> Void)? = nil
 
     private var lang: AppLanguage { settings.appLanguage }
     private func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
@@ -62,6 +64,25 @@ struct BatchOCRWindowView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
+            if let lexiconStore {
+                let count = lexiconStore.selectedCount(scope: .ocr)
+                Button {
+                    openLexicon?()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "books.vertical.fill").font(.caption2)
+                        Text(t("词库 \(SubtitleWindowView.compact(count, lang)) 词 · 场景：\(lexiconStore.activeScenePreset?.name ?? "未选")", "Lexicon \(SubtitleWindowView.compact(count, lang)) · Scene: \(lexiconStore.activeScenePreset?.name ?? "none")"))
+                            .font(.caption2.weight(.semibold))
+                            .lineLimit(1)
+                    }
+                    .fixedSize()
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.accentColor.opacity(0.14), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .help(t("识别和翻译会用这些词（本次专属词优先）。点开「设置 › 领域词库」", "OCR and translation use these terms. Click to open Settings › Lexicon"))
+            }
             HoverGlassPillButton(
                 id: "batch-add-files",
                 title: t("添加文件/文件夹", "Add Files/Folders"),

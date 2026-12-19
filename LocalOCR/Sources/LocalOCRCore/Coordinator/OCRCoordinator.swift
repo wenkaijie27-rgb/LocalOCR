@@ -270,7 +270,7 @@ public final class OCRCoordinator {
     private func lexiconCorrected(_ text: String) -> String {
         guard !text.isEmpty, let lexiconStore, let corrector = lexiconStore.ocrCorrector() else { return text }
         let result = corrector.correct(text)
-        lexiconStore.recordHits(entryIDs: result.applied.map(\.entryID))
+        lexiconStore.recordCorrections(result.applied, source: L10n.t("截图 OCR", "Screenshot OCR", settings.appLanguage))
         return result.text
     }
 
@@ -278,18 +278,18 @@ public final class OCRCoordinator {
     private func lexiconReconciled(_ result: MLXOCRResult, visionText: String) -> MLXOCRResult {
         guard let lexiconStore, let corrector = lexiconStore.ocrCorrector() else { return result }
         var copy = result
-        var used: [String] = []
+        var used: [LexiconCorrection] = []
         if !result.plainText.isEmpty {
             let r = corrector.reconcile(primary: result.plainText, reference: visionText)
             copy.plainText = r.text
-            used += r.applied.map(\.entryID)
+            used += r.applied
         }
         if !result.markdown.isEmpty {
             let r = corrector.reconcile(primary: result.markdown, reference: visionText)
             copy.markdown = r.text
-            used += r.applied.map(\.entryID)
+            used += r.applied
         }
-        lexiconStore.recordHits(entryIDs: used)
+        lexiconStore.recordCorrections(used, source: L10n.t("MLX 精识别", "MLX OCR", settings.appLanguage))
         return copy
     }
 

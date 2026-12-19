@@ -23,7 +23,12 @@ struct LocalOCRApp: App {
             BatchOCRWindowView(
                 settings: lifecycle.settings,
                 batchManager: lifecycle.batchManager,
-                uiState: lifecycle.uiState
+                uiState: lifecycle.uiState,
+                lexiconStore: lifecycle.lexiconStore,
+                openLexicon: {
+                    lifecycle.uiState.lexiconBrowser.section = .session
+                    lifecycle.showSettingsWindow(tab: .lexicon)
+                }
             )
             .frame(minWidth: 620, minHeight: 580)
             .preferredColorScheme(lifecycle.settings.appAppearanceMode.colorScheme)
@@ -39,7 +44,8 @@ struct LocalOCRApp: App {
                 lexiconStore: lifecycle.lexiconStore,
                 uiState: lifecycle.uiState,
                 openSubtitleSettings: {
-                    lifecycle.showSettingsWindow(tab: .subtitle)
+                    lifecycle.uiState.lexiconBrowser.section = .tree
+                    lifecycle.showSettingsWindow(tab: .lexicon)
                 }
             )
             .frame(minWidth: 600, minHeight: 560)
@@ -142,6 +148,7 @@ private struct MainSceneHost: View {
             subtitleManager: lifecycle.subtitleManager,
             colorPickerService: lifecycle.colorPickerService,
             meetingRecorder: lifecycle.meetingRecorder,
+            lexiconStore: lifecycle.lexiconStore,
             settings: lifecycle.settings,
             mlxManager: lifecycle.mlxManager,
             updateChecker: lifecycle.updateChecker,

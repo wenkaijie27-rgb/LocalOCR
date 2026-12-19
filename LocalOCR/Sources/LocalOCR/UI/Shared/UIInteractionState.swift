@@ -147,7 +147,6 @@ final class UIInteractionState {
     var showPasteTermPackComposer: Bool = false
     var pasteTermPackName: String = ""
     var pasteTermPackContent: String = ""
-    var pendingUninstallTermPack: InstalledTermPack? = nil
     var newQuickPresetName: String = ""
     var translationTestInput: String = "君の名は。This is an Apple Silicon local OCR & translation test."
     var translationTestOutput: String = ""
@@ -160,6 +159,8 @@ final class UIInteractionState {
     var newGlossaryName: String = ""
     var editingGlossaryID: String = ""
     let lexiconBrowser = LexiconBrowserState()
+    /// Delete confirmations and the undo toast of the settings window.
+    let lexiconActions = DestructiveActionCenter()
     let subtitleProofread = SubtitleProofreadSession()
     var newTermSource: String = ""
     var newTermTarget: String = ""

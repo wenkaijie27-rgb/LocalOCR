@@ -210,6 +210,9 @@ mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
 cp -X "$INFO_PLIST_SRC" "$APP_BUNDLE/Contents/Info.plist"
 cp -X "$BIN_PATH" "$APP_BUNDLE/Contents/MacOS/$PRODUCT_NAME"
 cp -X "$ICNS" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+mkdir -p "$APP_BUNDLE/Contents/Resources/lexicon"
+cp -X "$RESOURCES/lexicon/common_words_zh.txt" "$APP_BUNDLE/Contents/Resources/lexicon/common_words_zh.txt"
+cp -X "$RESOURCES/lexicon/term_sources.json" "$APP_BUNDLE/Contents/Resources/lexicon/term_sources.json"
 
 if [ "$LITE_INTEL" = false ]; then
     stage_runtime_bundle "$APP_BUNDLE"

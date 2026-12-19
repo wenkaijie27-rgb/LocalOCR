@@ -98,10 +98,11 @@ public struct SettingsBackupEnvelope: Codable, Equatable, Sendable {
     public var exportedAt: Date
     public var snapshot: AppSettingsSnapshot
     public var glossaries: [GlossaryProfile]?
-    public var termQuickPresets: [SubtitleTermQuickPreset]?
-    /// Domain-lexicon tree selection and named scene presets.
+    /// Old backups: 本次专属词 quick presets (imported as scene presets).
+    public var termQuickPresets: [LegacyTermQuickPreset]?
+    /// Domain-lexicon tree selection and scene presets.
     public var lexiconSelection: LexiconSelection?
-    public var lexiconPresets: [LexiconPreset]?
+    public var lexiconPresets: [ScenePreset]?
 
     public init(
         schemaVersion: Int = Self.currentSchemaVersion,
@@ -110,9 +111,9 @@ public struct SettingsBackupEnvelope: Codable, Equatable, Sendable {
         exportedAt: Date = Date(),
         snapshot: AppSettingsSnapshot,
         glossaries: [GlossaryProfile]? = nil,
-        termQuickPresets: [SubtitleTermQuickPreset]? = nil,
+        termQuickPresets: [LegacyTermQuickPreset]? = nil,
         lexiconSelection: LexiconSelection? = nil,
-        lexiconPresets: [LexiconPreset]? = nil
+        lexiconPresets: [ScenePreset]? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.appEdition = appEdition
@@ -124,6 +125,12 @@ public struct SettingsBackupEnvelope: Codable, Equatable, Sendable {
         self.lexiconSelection = lexiconSelection
         self.lexiconPresets = lexiconPresets
     }
+}
+
+public struct LegacyTermQuickPreset: Codable, Hashable, Sendable {
+    public var id: UUID
+    public var name: String
+    public var terms: String
 }
 
 public struct SettingsBackupImportResult: Equatable, Sendable {
@@ -146,7 +153,7 @@ public struct SettingsBackupImportResult: Equatable, Sendable {
             parts.append(L10n.t("合并术语库 \(importedGlossaryCount) 套", "merged \(importedGlossaryCount) glossary profiles", lang))
         }
         if importedPresetCount > 0 {
-            parts.append(L10n.t("人名/热词预设 \(importedPresetCount) 组", "\(importedPresetCount) term presets", lang))
+            parts.append(L10n.t("场景预设 \(importedPresetCount) 个", "\(importedPresetCount) scene presets", lang))
         }
         if !skippedUnwritablePaths.isEmpty {
             parts.append(L10n.t("保留本机默认路径 \(skippedUnwritablePaths.count) 项", "kept \(skippedUnwritablePaths.count) local default path(s)", lang))
@@ -305,9 +312,9 @@ extension AppSettings {
             appVersion: appVersion,
             snapshot: makeSnapshot(),
             glossaries: includeGlossariesAndPresets ? glossaryStore?.profiles : nil,
-            termQuickPresets: includeGlossariesAndPresets ? subtitleTermQuickPresets : nil,
+            termQuickPresets: nil,
             lexiconSelection: includeGlossariesAndPresets ? lexiconStore?.selection : nil,
-            lexiconPresets: includeGlossariesAndPresets ? lexiconStore?.presets : nil
+            lexiconPresets: includeGlossariesAndPresets ? lexiconStore?.scenePresets : nil
         )
         return try SettingsBackupCodec.encodeBackup(envelope: envelope)
     }
@@ -437,22 +444,14 @@ extension AppSettings {
         if let importedGlossaries = envelope.glossaries, let glossaryStore {
             glossaryCount = glossaryStore.mergeImportedProfiles(importedGlossaries)
         }
-        if let lexiconStore {
-            lexiconStore.importBackup(selection: envelope.lexiconSelection, presets: envelope.lexiconPresets)
-        }
-
         var presetCount = 0
-        if let importedPresets = envelope.termQuickPresets, !importedPresets.isEmpty {
-            var merged = subtitleTermQuickPresets
-            for preset in importedPresets {
-                if let idx = merged.firstIndex(where: { $0.id == preset.id || $0.name.caseInsensitiveCompare(preset.name) == .orderedSame }) {
-                    merged[idx].terms = preset.terms
-                } else {
-                    merged.append(preset)
-                }
-                presetCount += 1
+        if let lexiconStore {
+            var presets = envelope.lexiconPresets ?? []
+            for legacy in envelope.termQuickPresets ?? [] where !presets.contains(where: { $0.name == legacy.name }) {
+                presets.append(ScenePreset(id: legacy.id, name: legacy.name, sessionTerms: legacy.terms))
             }
-            subtitleTermQuickPresets = merged
+            presetCount = presets.count
+            lexiconStore.importBackup(selection: envelope.lexiconSelection, presets: presets)
         }
 
         return SettingsBackupImportResult(

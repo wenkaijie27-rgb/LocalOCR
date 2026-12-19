@@ -6,6 +6,45 @@
 
 ---
 
+## 2026-12-19 · 会话 7：全面修复 A1–A7（交互审查报告里的问题）（分支 `claude/project-thread-97htsx`）
+
+**动机**：用户看过 App 后指出：词库层级对用户不可见、预设只能删不能改且看不到文件、删除无确认、1.8 万词无法全选、医学只有一个来源等。先做一轮全面修复（审查报告 https://claude.ai/artifact/GsGse4FMVvJ34uW21thBpy ，计划 A1–A7），用户验收后再回到原计划第 2 步起。
+
+### 改动
+| 文件 | 改动 |
+|---|---|
+| `LocalOCRCore/Library/UserLibrary.swift`（新） | 资料库根目录 `Application Support/LocalOCR/Library/`（`Scene Presets/`、`My Lexicons/`、`Term Sources/`、`Learned Corrections.json`）；`LibraryFolder<Item>`：一项一个 JSON，按名字命名文件、改名同步改文件名、重复 id 自动修复、签名检测 Finder 里的修改；`trash/restore`（移到废纸篓 + 撤销）；`UndoableDeletion`。 |
+| `LocalOCRCore/UI/DestructiveActionCenter.swift`（新） | 统一的「确认对话框 + 底部撤销条（10 秒）」，`.destructiveActionHost(_:lang:)`。设置窗口（`uiState.lexiconActions`）和会议录制（`recorder.deletions`）都用它。 |
+| `Translation/GlossaryManager.swift`（重写） | 「我的词库」改为 `My Lexicons/` 下一表一文件；旧 `glossaries.json` 一次性迁移：丢弃空的种子表，去掉表名里的「(terms.txt)」，把「以下是关于…、…」这类句子拆成词、去掉标题和日常词，然后删除旧文件。新增 rename/duplicate/删除（废纸篓+撤销）/批量删除/导入 CSV·JSON/导出 CSV·JSON/在 Finder 显示。`init(storeURL:)` 已删除，改 `init(directoryURL:legacyStoreURL:)`。 |
+| `Lexicon/LexiconTermness.swift`（新）+ `Resources/lexicon/common_words_zh.txt`（新，jieba MIT 前 4 万多字词） | 专业程度打分：越常见越接近 0；默认门槛 0.35。 |
+| `Lexicon/LexiconModels.swift` | `LexiconEntry.termness`；`LexiconPreset` → `ScenePreset`（本次专属词 + 可选 ④ 勾选 + 备注，一预设一文件）；`LexiconTier`、`LexiconHitRecord`；`inheritedSelection`。 |
+| `Lexicon/LexiconAllocator.swift` | 排序分乘以专业程度；本次专属词最多占 `sessionShare`（默认 40%），其他层用不完再还给它；`frontTiers/usageByTier` 供预算条显示。 |
+| `Lexicon/LexiconCorrector.swift` | 支持「以后别这样改」的禁用对。 |
+| `Lexicon/LexiconStore.swift`（重写） | 场景预设 CRUD（新建/改名/编辑/用当前内容更新/复制/导入/导出/删除可撤销/应用后可撤销）；学到的纠错存成 `Learned Corrections.json`（可编辑、删除可撤销、导出）；最近命中 / 最近自动纠错记录；禁用纠错对；`setEntries/invertEntries/selectByTermness`；新装来源默认只勾专业词，词频表类（THUOCL）再限前 2000（`selectionCap(for:)`）；旧 UserDefaults 快捷预设迁移为场景预设；`reloadLibraryIfChanged()`（App 激活时调用）。旧 `presets/savePreset/applyPreset/deletePreset` 已删除。 |
+| `Subtitle/TermPackModels.swift` + `TermPackManager.swift` + `Resources/lexicon/term_sources.json`（新，24 个来源，医学 16 个） | 词库源目录改为 JSON（内置 + 在线刷新 `raw.githubusercontent.com/.../term_sources.json`，可走镜像）；来源带语言/类型/许可；新增 rime `.dict.yaml` 与逐行词表解析；安装前预览（总数 + 前 120 个）；任意 GitHub 链接安装（blob 自动转 raw）；卸载移到废纸篓可撤销；目录迁到 `Library/Term Sources`。**修复旧 bug**：manifest 用 ISO-8601 写日期、却用默认格式读，导致每次重启已装来源都「消失」。 |
+| `Settings/AppSettings.swift`、`Models/AppearanceAndUpdateModels.swift`、`Settings/SettingsBackupCodec.swift` | 删除 `subtitleTermQuickPresets` / `SubtitleTermQuickPreset`；备份改存 `[ScenePreset]`，旧备份里的快捷预设导入为场景预设（`LegacyTermQuickPreset`）。 |
+| `UI/Settings/LexiconBrowserView.swift`（重写）+ `LexiconTreeSection.swift`、`LexiconLibrarySections.swift`、`LexiconSourcesSection.swift`（新） | 领域词库页：顶部按模型切换的分段预算条（点色块跳到对应层）；左侧六层 ①本次专属词 ②钉住 ③动态命中 ④已选词·词库树 ⑤后置纠错池 ⑥学到的纠错 + 场景预设 / 词库源 / 我的词库；④ 有搜索、排序（排序分/专业程度/词频/名称）、只看已选、隐藏日常词、全选(勾选结果)/全不选/反选/按专业程度勾选（均可撤销）、⇧ 连选、⌘A、分页（每页 200，「共 18,749 个，当前 1–200」）、多来源合并显示「N 个来源」、大数缩写（1.9万）带悬停全数。 |
+| `UI/Settings/SettingsView.swift` | 视频字幕页的本次专属词卡、术语包中心，翻译页的「我的词库」卡都移走，换成跳转卡片；删除旧卸载 alert；翻译记忆卡说明两份数据库（MLX 后台 / Apple·在线）并分开计数，清空前确认；OCR 页「PDF/漫画能力」介绍卡改为「打开批量 OCR」入口；翻译页、字幕页的模型选择改为「当前模型 + 在模型管理中更换」。 |
+| `Subtitle/SubtitleProofreadSession.swift`、`SubtitleManager.swift`、`SubtitleCorrection.swift`、`UI/Subtitle/SubtitleEditorView.swift` | 重新识别：提示词只放新词 + 本次专属词 + 钉住的词（`essentialsOnly`）；多句合成一段音频（中间 1.5 秒静音）只跑一次 Whisper，再按时间切回；中文结果繁转简（主转写流程的输出文件也转）；结果变成「现在 / 新的」对比建议，逐条或全部采用、放弃，不再直接覆盖；「已修改」改为与上次保存内容比较（撤销回原样后保存按钮变灰）；关闭窗口时有未保存修改会询问（保存 / 取消 / 不保存）；候选列表按内容高度显示；空闲时显示「改完按回车或停顿 1 秒」提示；差异扩展避开「是/的/了…」等虚字（我是文凯杰→温开杰 得到 文凯杰）。 |
+| `UI/Subtitle/SubtitleWindowView.swift`、`UI/Main/MainWindowView.swift`、`App/LocalOCRApp.swift`、`UI/Batch/BatchOCRWindowView.swift` | 主窗口字幕页传入 lexiconStore（修「词库:0 词」）；词库计数可点，跳到 设置 › 领域词库 › ④；字幕页头部加「字幕校对」按钮和场景切换菜单；批量 OCR 头部显示「词库 N 词 · 场景」。 |
+| `Tools/MeetingRecorderService.swift`、`UI/MeetingRecorderWorkbenchView.swift` | 删除录音改为先确认、连同同名字幕一起移到废纸篓、可撤销。 |
+| `Coordinator/OCRCoordinator.swift` | OCR / VLM 的自动纠错记进「最近自动改过的地方」。 |
+| `App/AppLifecycle.swift` | 启动时迁移旧快捷预设；App 激活时重新读取资料库文件。 |
+| `build.sh` | 把 `Resources/lexicon/` 两个文件拷进 App。 |
+| 测试 | 更新 3 个旧测试；新增 `UserLibraryAndLayersTests.swift`（9 个：文件/改名/废纸篓撤销、旧表迁移清洗、专业程度、专属词名额、来源解析与链接、音频拼接与繁转简、校对未保存判断与建议、manifest 重启后仍在）。 |
+
+### 验证
+- `swift test` 89/89 通过；Python 32/32 通过；`build.sh` 安装到 `~/Applications/LocalOCR.app`。
+- 实机启动：旧 `glossaries.json` 已迁成 `Library/My Lexicons/默认专业术语.json`（18 条，「以下是关于层浪生物」→「层浪生物」）；旧快捷预设「预设 1」迁成 `Library/Scene Presets/预设 1.json`；医学源重启后仍在，默认只勾 2,000 个；词库树分页、工具栏、词库源目录（24 个）和「临床医学词库」预览（实际 90,065 词）截图检查正常。
+
+### 遗留
+- 模型统一入口只改了翻译页和字幕页的设置项，字幕窗口里的临时模型切换保留。
+- 「自动检测语言」时 Whisper 输出不做繁转简（避免改动真正的繁体内容），只对「中文」做。
+- 旧 `term_packs` 里不在 manifest 中的文件（如 thuocl-car.json）不会自动恢复，需在词库源里重新安装。
+- 「实验选项」归入计划第 6 步「高级设置」。
+
+---
+
 ## 2026-12-19 · 会话 6：计划第 1 步——字幕校对「改一个词，全片一起改，并记进词库」（分支 `claude/project-thread-97htsx`）
 
 **动机**：用户要求加强语音转文字的后期编辑：改一个词后，把全片读音/字形相近的错写法一次替换，并记入领域词库；也能用新词重新识别受影响的片段。计划文档：https://claude.ai/artifact/R1mHD4gKicANSwAXzomV7z

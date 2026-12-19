@@ -16,6 +16,14 @@ public final class TermPackManager {
     public private(set) var upgradablePackIDs: Set<String> = []
     public private(set) var statusMessage: String? = nil
     public private(set) var errorMessage: String? = nil
+    /// Catalog shown in the source browser: online copy when refreshed, bundled copy otherwise.
+    public private(set) var catalog: [TermPackCatalogItem] = TermPackCatalog.builtIn
+    public private(set) var catalogUpdated: String?
+    public private(set) var isRefreshingCatalog = false
+    public private(set) var catalogMessage: String?
+    /// Preview of a source before installing: first terms and total count.
+    public private(set) var previewingID: String?
+    public private(set) var preview: (id: String, total: Int, sample: [String])?
 
     public let directoryURL: URL
     /// Bumped on every install / update / removal so the domain lexicon can rebuild.
@@ -27,18 +35,161 @@ public final class TermPackManager {
     private var entriesCache: [String: [TermPackEntry]] = [:]
 
     public static var defaultDirectoryURL: URL {
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support", isDirectory: true)
-        return appSupport
-            .appendingPathComponent("LocalOCR", isDirectory: true)
-            .appendingPathComponent("term_packs", isDirectory: true)
+        UserLibrary.defaultRootURL.appendingPathComponent(UserLibrary.termSourcesFolder, isDirectory: true)
     }
 
     public init(directoryURL: URL? = nil) {
         let dir = directoryURL ?? Self.defaultDirectoryURL
         self.directoryURL = dir
         self.manifestURL = dir.appendingPathComponent("manifest.json")
+        if directoryURL == nil { Self.migrateLegacyDirectory(to: dir) }
         loadManifest()
+        loadCachedCatalog()
+    }
+
+    /// Sources used to live in `Application Support/LocalOCR/term_packs`; move them into the visible library.
+    private static func migrateLegacyDirectory(to dir: URL) {
+        let fm = FileManager.default
+        let legacy = UserLibrary.appSupportURL.appendingPathComponent("term_packs", isDirectory: true)
+        guard fm.fileExists(atPath: legacy.path), !fm.fileExists(atPath: dir.path) else { return }
+        try? fm.createDirectory(at: dir.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? fm.moveItem(at: legacy, to: dir)
+    }
+
+    // MARK: - Catalog
+
+    private var catalogCacheURL: URL { directoryURL.appendingPathComponent("catalog_cache.json") }
+
+    private func loadCachedCatalog() {
+        guard let data = try? Data(contentsOf: catalogCacheURL), let doc = TermPackCatalog.decode(data) else { return }
+        catalog = Self.merged(remote: doc.items)
+        catalogUpdated = doc.updated
+    }
+
+    /// Remote entries win; bundled entries missing online stay available.
+    private static func merged(remote: [TermPackCatalogItem]) -> [TermPackCatalogItem] {
+        var out = remote
+        for item in TermPackCatalog.builtIn where !out.contains(where: { $0.id == item.id }) {
+            out.append(item)
+        }
+        return out
+    }
+
+    public func catalogItem(for id: String) -> TermPackCatalogItem? {
+        catalog.first { $0.id == id }
+    }
+
+    /// Downloads the latest catalog (the same JSON file the app ships with) from GitHub.
+    public func refreshCatalog(useChinaMirror: Bool, lang: AppLanguage) async {
+        guard !isRefreshingCatalog else { return }
+        isRefreshingCatalog = true
+        defer { isRefreshingCatalog = false }
+        var urls: [URL] = []
+        if useChinaMirror, let m = URL(string: "https://ghfast.top/\(TermPackCatalog.remoteURL)") { urls.append(m) }
+        if let u = URL(string: TermPackCatalog.remoteURL) { urls.append(u) }
+        for url in urls {
+            var req = URLRequest(url: url, timeoutInterval: 15)
+            req.setValue("LocalOCR-TermPack", forHTTPHeaderField: "User-Agent")
+            guard let (data, resp) = try? await URLSession.shared.data(for: req),
+                  (resp as? HTTPURLResponse).map({ (200...299).contains($0.statusCode) }) ?? false,
+                  let doc = TermPackCatalog.decode(data) else { continue }
+            catalog = Self.merged(remote: doc.items)
+            catalogUpdated = doc.updated
+            try? FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+            try? data.write(to: catalogCacheURL, options: .atomic)
+            catalogMessage = L10n.t("在线目录已更新：共 \(catalog.count) 个来源", "Catalog refreshed: \(catalog.count) sources", lang)
+            return
+        }
+        catalogMessage = L10n.t("在线目录暂时连不上，显示的是 App 内置的目录（\(catalog.count) 个来源）", "Could not reach the online catalog; showing the built-in one (\(catalog.count) sources)", lang)
+    }
+
+    /// Downloads and parses a source without installing it, to show its first terms.
+    public func previewSource(_ item: TermPackCatalogItem, useChinaMirror: Bool) async {
+        previewingID = item.id
+        defer { previewingID = nil }
+        errorMessage = nil
+        guard let text = await fetchText(urls: Self.candidateURLs(item.downloadURL, mirror: useChinaMirror)) else {
+            errorMessage = "预览 \(item.nameZH) 失败：无法下载"
+            return
+        }
+        let format = item.format
+        let entries = await Task.detached(priority: .userInitiated) {
+            TermPackParser.parse(raw: text.0, formatHint: format)
+        }.value
+        preview = (item.id, entries.count, entries.prefix(120).map(\.term))
+    }
+
+    public func clearPreview() { preview = nil }
+
+    private static func candidateURLs(_ raw: String, mirror: Bool) -> [URL] {
+        var list: [URL] = []
+        if mirror, let m = URL(string: "https://ghfast.top/\(raw)") { list.append(m) }
+        if let u = URL(string: raw) { list.append(u) }
+        return list
+    }
+
+    private func fetchText(urls: [URL]) async -> (String, String?)? {
+        for url in urls {
+            var req = URLRequest(url: url, timeoutInterval: 45)
+            req.setValue("LocalOCR-TermPack", forHTTPHeaderField: "User-Agent")
+            guard let (data, resp) = try? await URLSession.shared.data(for: req),
+                  (resp as? HTTPURLResponse).map({ (200...299).contains($0.statusCode) }) ?? false,
+                  let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .utf16) else { continue }
+            return (text, (resp as? HTTPURLResponse)?.value(forHTTPHeaderField: "ETag"))
+        }
+        return nil
+    }
+
+    /// Installs any term file from a link (GitHub page links are turned into raw links).
+    public func installFromLink(_ link: String, name: String, category: TermPackCategory, useChinaMirror: Bool) async {
+        errorMessage = nil
+        guard let url = TermPackCatalog.rawURL(from: link) else {
+            errorMessage = "链接无效：\(link)"
+            return
+        }
+        let fileName = url.lastPathComponent
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let id = "link-\(Self.safeFileSlug(url.path))"
+        downloadingPackID = id
+        downloadProgress = 0.2
+        defer {
+            downloadingPackID = nil
+            downloadProgress = 0
+        }
+        guard let fetched = await fetchText(urls: Self.candidateURLs(url.absoluteString, mirror: useChinaMirror)) else {
+            errorMessage = "下载失败：\(url.absoluteString)"
+            return
+        }
+        let format = TermPackSourceFormat.guess(fileName: fileName)
+        downloadProgress = 0.7
+        let entries = await Task.detached(priority: .userInitiated) {
+            TermPackParser.parse(raw: fetched.0, formatHint: format)
+        }.value
+        guard !entries.isEmpty else {
+            errorMessage = "没能从 \(fileName) 读出词条"
+            return
+        }
+        let repo = url.host == "raw.githubusercontent.com" ? url.pathComponents.dropFirst().prefix(2).joined(separator: "/") : (url.host ?? "")
+        do {
+            let pack = try savePackPayload(
+                id: id,
+                name: cleanName.isEmpty ? url.deletingPathExtension().lastPathComponent : cleanName,
+                category: category,
+                sourceRepo: repo,
+                sourceURL: url.absoluteString,
+                entries: entries,
+                etag: fetched.1,
+                isCustom: false,
+                format: format,
+                license: nil,
+                language: nil
+            )
+            revision += 1
+            onPackInstalled?(pack.id)
+            statusMessage = "已从链接安装「\(pack.name)」（\(pack.termCount) 条）"
+        } catch {
+            errorMessage = "保存失败：\(error.localizedDescription)"
+        }
     }
 
     public func isInstalled(_ id: String) -> Bool {
@@ -135,12 +286,15 @@ public final class TermPackManager {
                     sourceURL: item.sourceURL,
                     entries: entries,
                     etag: fetchedEtag,
-                    isCustom: false
+                    isCustom: false,
+                    format: item.format,
+                    license: item.license,
+                    language: item.language
                 )
                 self.upgradablePackIDs.remove(item.id)
                 self.revision += 1
                 self.onPackInstalled?(pack.id)
-                self.statusMessage = "已安装「\(item.nameZH)」（共 \(pack.termCount) 条术语，已自动启用）"
+                self.statusMessage = "已安装「\(item.nameZH)」（共 \(pack.termCount) 条）"
             } catch {
                 self.errorMessage = "保存术语包失败：\(error.localizedDescription)"
             }
@@ -163,7 +317,7 @@ public final class TermPackManager {
             var foundUpgrades = Set<String>()
 
             for installed in updatable {
-                guard let catalog = TermPackCatalog.curatedPacks.first(where: { $0.id == installed.id }) else { continue }
+                guard let catalog = self.catalogItem(for: installed.id) else { continue }
                 let targetString = useChinaMirror ? catalog.mirrorDownloadURL : catalog.downloadURL
                 guard let url = URL(string: targetString) else { continue }
                 var req = URLRequest(url: url, timeoutInterval: 10)
@@ -197,13 +351,7 @@ public final class TermPackManager {
         category: TermPackCategory = .custom
     ) throws -> InstalledTermPack {
         let raw = try String(contentsOf: url, encoding: .utf8)
-        let ext = url.pathExtension.lowercased()
-        let hint: TermPackSourceFormat? = switch ext {
-        case "json": .json
-        case "csv": .csv
-        case "md", "textile": .pipeTable
-        default: nil
-        }
+        let hint = TermPackSourceFormat.guess(fileName: url.lastPathComponent)
         let entries = TermPackParser.parse(raw: raw, formatHint: hint)
         guard !entries.isEmpty else {
             throw NSError(domain: "TermPack", code: 10, userInfo: [
@@ -223,7 +371,10 @@ public final class TermPackManager {
             sourceURL: "",
             entries: entries,
             etag: nil,
-            isCustom: true
+            isCustom: true,
+            format: hint,
+            license: nil,
+            language: nil
         )
         revision += 1
         onPackInstalled?(installed.id)
@@ -254,7 +405,10 @@ public final class TermPackManager {
             sourceURL: "",
             entries: entries,
             etag: nil,
-            isCustom: true
+            isCustom: true,
+            format: nil,
+            license: nil,
+            language: nil
         )
         revision += 1
         onPackInstalled?(installed.id)
@@ -262,18 +416,34 @@ public final class TermPackManager {
         return installed
     }
 
-    public func uninstallPack(id: String) {
-        if let existing = installedPacks.first(where: { $0.id == id }) {
-            let file = fileURL(for: existing)
-            try? FileManager.default.removeItem(at: file)
-        }
+    /// Moves the source file to the Trash and forgets it; the returned deletion reinstalls it.
+    @discardableResult
+    public func uninstallPack(id: String) -> UndoableDeletion? {
+        guard let existing = installedPacks.first(where: { $0.id == id }) else { return nil }
+        let file = fileURL(for: existing)
+        let trashed = try? UserLibrary.trash(file)
+        if trashed == nil { try? FileManager.default.removeItem(at: file) }
         installedPacks.removeAll { $0.id == id }
         entriesCache.removeValue(forKey: id)
         upgradablePackIDs.remove(id)
         revision += 1
         onPackRemoved?(id)
         saveManifest()
-        statusMessage = "已卸载术语包"
+        statusMessage = "已把「\(existing.name)」移到废纸篓"
+        return UndoableDeletion(message: "已把词库源「\(existing.name)」移到废纸篓") { [weak self] in
+            guard let self, let trashed else { return false }
+            do {
+                try UserLibrary.restore(from: trashed, to: file)
+            } catch {
+                return false
+            }
+            self.installedPacks.append(existing)
+            self.revision += 1
+            self.saveManifest()
+            self.onPackInstalled?(existing.id)
+            self.statusMessage = "已恢复「\(existing.name)」"
+            return true
+        }
     }
 
     public func revealPackInFinder(id: String) {
@@ -325,7 +495,10 @@ public final class TermPackManager {
         sourceURL: String,
         entries: [TermPackEntry],
         etag: String?,
-        isCustom: Bool
+        isCustom: Bool,
+        format: TermPackSourceFormat?,
+        license: String?,
+        language: String?
     ) throws -> InstalledTermPack {
         let fm = FileManager.default
         try fm.createDirectory(at: directoryURL, withIntermediateDirectories: true)
@@ -354,7 +527,10 @@ public final class TermPackManager {
             installedAt: installedPacks.first(where: { $0.id == id })?.installedAt ?? now,
             updatedAt: now,
             etag: etag,
-            isCustom: isCustom
+            isCustom: isCustom,
+            format: format,
+            license: license,
+            language: language
         )
 
         if let idx = installedPacks.firstIndex(where: { $0.id == id }) {
@@ -368,8 +544,12 @@ public final class TermPackManager {
     }
 
     private func loadManifest() {
+        // The manifest is written with ISO-8601 dates; reading it with the default date format failed
+        // silently, so installed sources vanished after every relaunch.
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
         guard let data = try? Data(contentsOf: manifestURL),
-              let decoded = try? JSONDecoder().decode(ManifestPayload.self, from: data) else {
+              let decoded = try? decoder.decode(ManifestPayload.self, from: data) else {
             installedPacks = []
             return
         }

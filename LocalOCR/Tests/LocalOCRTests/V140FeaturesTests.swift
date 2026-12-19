@@ -38,7 +38,8 @@ struct V140FeaturesTests {
         #expect(AppUpdateManager.extractTagFromRedirectURL(redirectURL) == "v1.4.0")
         #expect(AppUpdateManager.expectedAssetName(tag: "v1.4.0", edition: .full) == "LocalOCR-AppleSilicon-v1.4.0-arm64.zip")
         #expect(AppUpdateManager.expectedAssetName(tag: "v1.4.0", edition: .lite) == "LocalOCR-Lite-v1.4.0-Intel-macOS26.zip")
-        #expect(TermPackCatalog.curatedPacks.first { $0.id == "thuocl-car" }?.category == .industry)
+        #expect(TermPackCatalog.builtIn.first { $0.id == "thuocl-car" }?.category == .industry)
+        #expect(TermPackCatalog.builtIn.filter { $0.category == .medical }.count >= 10)
     }
 
     @Test("SettingsBackupCodec roundtrips settings, excludes secrets, and skips unwritable paths on import")
@@ -56,28 +57,30 @@ struct V140FeaturesTests {
             dstDefaults.removePersistentDomain(forName: dstSuite)
         }
 
-        let tmpGlossaryURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("localocr_test_gloss_\(UUID().uuidString).json")
-        defer { try? FileManager.default.removeItem(at: tmpGlossaryURL) }
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("localocr_test_backup_\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
 
         let srcSettings = AppSettings(defaults: srcDefaults)
         srcSettings.appAppearanceMode = .light
         srcSettings.buttonHoverStyle = .glassHighlight
         srcSettings.autoCheckAppUpdates = false
         srcSettings.subtitleCustomHotwords = "温凯杰, LocalOCR"
-        srcSettings.subtitleTermQuickPresets = [SubtitleTermQuickPreset(name: "产品评审", terms: "温凯杰, LocalOCR")]
         srcSettings.subtitlePhoneticCorrectionEnabled = false
         srcSettings.subtitleLLMProofreadMode = .always
         srcSettings.scrollCaptureOutputDir = "/nonexistent_root_volume/CustomMac/Pictures"
 
-        let srcGlossary = GlossaryStore(storeURL: tmpGlossaryURL)
+        let srcGlossary = GlossaryStore(directoryURL: tmp.appendingPathComponent("src/gloss", isDirectory: true), legacyStoreURL: tmp.appendingPathComponent("src/none.json"))
         let prof = srcGlossary.addProfile(name: "测试专词库")
         srcGlossary.addEntry(profileID: prof.id, source: "MLX", target: "苹果机器学习框架")
+        let srcLexicon = LexiconStore(termPackManager: nil, glossaryStore: srcGlossary, stateURL: tmp.appendingPathComponent("src/lexicon_state.json"))
+        _ = srcLexicon.createScenePreset(name: "产品评审", sessionTerms: "温凯杰, LocalOCR", includeSelection: false)
 
         let data = try srcSettings.exportBackupData(
             edition: "LocalOCR Full",
             appVersion: "1.4.0",
             glossaryStore: srcGlossary,
+            lexiconStore: srcLexicon,
             includeGlossariesAndPresets: true
         )
         let jsonString = String(data: data, encoding: .utf8) ?? ""
@@ -85,11 +88,13 @@ struct V140FeaturesTests {
 
         let dstSettings = AppSettings(defaults: dstDefaults)
         let originalDefaultScrollDir = dstSettings.scrollCaptureOutputDir
-        let dstGlossary = GlossaryStore(storeURL: FileManager.default.temporaryDirectory.appendingPathComponent("localocr_test_gloss_dst_\(UUID().uuidString).json"))
+        let dstGlossary = GlossaryStore(directoryURL: tmp.appendingPathComponent("dst/gloss", isDirectory: true), legacyStoreURL: tmp.appendingPathComponent("dst/none.json"))
+        let dstLexicon = LexiconStore(termPackManager: nil, glossaryStore: dstGlossary, stateURL: tmp.appendingPathComponent("dst/lexicon_state.json"))
 
         let result = try dstSettings.importBackupData(
             data,
             glossaryStore: dstGlossary,
+            lexiconStore: dstLexicon,
             pathValidator: { path in !path.hasPrefix("/nonexistent_root_volume") && SettingsBackupCodec.isPathUsableOnCurrentMac(path) }
         )
 
@@ -101,7 +106,8 @@ struct V140FeaturesTests {
         #expect(dstSettings.subtitleLLMProofreadMode == .always)
         #expect(dstSettings.scrollCaptureOutputDir == originalDefaultScrollDir)
         #expect(result.skippedUnwritablePaths.contains("/nonexistent_root_volume/CustomMac/Pictures"))
-        #expect(dstSettings.subtitleTermQuickPresets.count == 1)
+        #expect(dstLexicon.scenePresets.map(\.name) == ["产品评审"])
+        #expect(result.importedPresetCount == 1)
         #expect(dstGlossary.profiles.contains { $0.name == "测试专词库" })
     }
 

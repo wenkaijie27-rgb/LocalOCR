@@ -79,7 +79,6 @@ public final class AppSettings {
         static let lastAppUpdateCheckTime = "localocr.lastAppUpdateCheckTime"
         static let skippedAppUpdateVersion = "localocr.skippedAppUpdateVersion"
         static let subtitleCustomHotwords = "localocr.subtitleCustomHotwords"
-        static let subtitleTermQuickPresets = "localocr.subtitleTermQuickPresets"
         static let subtitlePhoneticCorrectionEnabled = "localocr.subtitlePhoneticCorrectionEnabled"
         static let subtitleLLMProofreadMode = "localocr.subtitleLLMProofreadMode"
         static let subtitleProofreadProvider = "localocr.subtitleProofreadProvider"
@@ -444,14 +443,6 @@ public final class AppSettings {
 
     public var subtitleCustomHotwords: String {
         didSet { defaults.set(subtitleCustomHotwords, forKey: Keys.subtitleCustomHotwords) }
-    }
-
-    public var subtitleTermQuickPresets: [SubtitleTermQuickPreset] {
-        didSet {
-            if let data = try? JSONEncoder().encode(subtitleTermQuickPresets) {
-                defaults.set(data, forKey: Keys.subtitleTermQuickPresets)
-            }
-        }
     }
 
     public var subtitlePhoneticCorrectionEnabled: Bool {
@@ -869,13 +860,6 @@ public final class AppSettings {
         self.lastAppUpdateCheckTime = defaults.double(forKey: Keys.lastAppUpdateCheckTime)
         self.skippedAppUpdateVersion = defaults.string(forKey: Keys.skippedAppUpdateVersion) ?? ""
         self.subtitleCustomHotwords = defaults.string(forKey: Keys.subtitleCustomHotwords) ?? ""
-
-        if let data = defaults.data(forKey: Keys.subtitleTermQuickPresets),
-           let decoded = try? JSONDecoder().decode([SubtitleTermQuickPreset].self, from: data) {
-            self.subtitleTermQuickPresets = decoded
-        } else {
-            self.subtitleTermQuickPresets = []
-        }
 
         if defaults.object(forKey: Keys.subtitlePhoneticCorrectionEnabled) != nil {
             self.subtitlePhoneticCorrectionEnabled = defaults.bool(forKey: Keys.subtitlePhoneticCorrectionEnabled)

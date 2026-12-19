@@ -44,10 +44,16 @@ public enum SubtitleEditDiff {
             while aHi < a.count, bHi < b.count, isLatinWordChar(a[aHi]) { aHi += 1; bHi += 1 }
         } else if changed.contains(where: isHan) {
             let goal = max(aHi - lo, bHi - lo) >= 2 ? 3 : 2
+            // Grow to a word-sized span, preferring neighbours that are not function characters
+            // (我是文凯杰 → 温开杰 should give 文凯杰, not 是文凯).
             while bHi - lo < goal {
-                if lo > 0, isHan(a[lo - 1]) {
+                let canLeft = lo > 0 && isHan(a[lo - 1])
+                let canRight = aHi < a.count && bHi < b.count && isHan(a[aHi])
+                let leftIsFunction = canLeft && functionChars.contains(a[lo - 1])
+                let rightIsFunction = canRight && functionChars.contains(a[aHi])
+                if canLeft && (!leftIsFunction || !canRight || rightIsFunction) {
                     lo -= 1
-                } else if aHi < a.count, bHi < b.count, isHan(a[aHi]) {
+                } else if canRight {
                     aHi += 1
                     bHi += 1
                 } else {
@@ -61,6 +67,9 @@ public enum SubtitleEditDiff {
         guard !wrong.isEmpty, !right.isEmpty, wrong != right, right.count <= 40 else { return nil }
         return SubtitleEditPair(wrong: wrong, right: right)
     }
+
+    /// Characters that rarely belong to a name or term (particles, pronouns, common verbs).
+    static let functionChars: Set<Character> = Set("的了是在和就也都把被给对从我你他她它们这那说有个不一吗呢吧啊")
 
     static func isHan(_ ch: Character) -> Bool {
         guard ch.unicodeScalars.count == 1, let s = ch.unicodeScalars.first else { return false }

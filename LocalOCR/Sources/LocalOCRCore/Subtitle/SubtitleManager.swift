@@ -628,7 +628,10 @@ public final class SubtitleManager {
 
     /// Re-recognises individual cues of `mediaURL` with `extraTerms` put first in the Whisper prompt.
     /// Returns one text per range (empty when Whisper heard nothing). Used by the proofreading editor
-    /// after the user fixes a term: only the affected few seconds are run again, not the whole file.
+    /// after the user fixes a term. All ranges go through Whisper in one run: the clips are joined with
+    /// 1.5 s of silence between them and the result is split back by timestamps. The prompt holds only
+    /// the corrected word, 本次专属词 and pinned terms, so the scored long tail cannot pull the result
+    /// towards unrelated words.
     public func retranscribe(
         mediaURL: URL,
         ranges: [(start: Double, end: Double)],
@@ -647,9 +650,10 @@ public final class SubtitleManager {
         guard let ffmpegBin = LocalModelScanner.findExecutable("ffmpeg") else {
             throw SubtitleRunnerError.message("未找到 ffmpeg")
         }
+        guard !ranges.isEmpty else { return [] }
         let language = settings.subtitleLanguage
         let hotwords = (extraTerms + [settings.subtitleCustomHotwords]).joined(separator: "\n")
-        let prompt = lexiconStore?.whisperPrompt(sessionHotwords: hotwords, language: language, modelID: settings.subtitleModel)
+        let prompt = lexiconStore?.whisperPrompt(sessionHotwords: hotwords, language: language, modelID: settings.subtitleModel, essentialsOnly: true)
             ?? LexiconAllocator.whisperPrompt(terms: extraTerms, language: language)
         let cpuOnly = settings.computeDeviceMode == .cpuOnly
         let threads = LocalModelScanner.performanceCoreCount()
@@ -660,10 +664,11 @@ public final class SubtitleManager {
         defer { try? FileManager.default.removeItem(at: tmpDir) }
 
         let box = ActiveProcessBox()
-        var texts: [String] = []
+        // 1. Cut each cue (with a little margin) to 16 kHz mono PCM.
+        var clips: [Data] = []
         for (i, range) in ranges.enumerated() {
             try Task.checkCancellation()
-            onProgress?(i, ranges.count)
+            onProgress?(i, ranges.count + 1)
             let wav = tmpDir.appendingPathComponent("seg\(i).wav")
             let start = max(0, range.start - 0.15)
             let duration = max(0.6, range.end - range.start + 0.3)
@@ -674,30 +679,110 @@ public final class SubtitleManager {
                 box: box,
                 segment: (start, duration)
             )
-            let prefix = tmpDir.appendingPathComponent("seg\(i)").path
-            try await Self.runWhisperCLI(
-                whisperBin: whisperBin,
-                modelPath: modelPath,
-                language: language.rawValue,
-                formats: [.txt],
-                forceSRT: false,
-                outPrefix: prefix,
-                prompt: prompt,
-                threads: threads,
-                cpuOnly: cpuOnly,
-                wavPath: wav.path,
-                box: box,
-                onWhisperPercent: { _ in }
-            )
-            let raw = (try? String(contentsOfFile: prefix + ".txt", encoding: .utf8)) ?? ""
-            let lines = raw.split(whereSeparator: \.isNewline)
-                .map { $0.trimmingCharacters(in: .whitespaces) }
-                .filter { !$0.isEmpty }
-            let cjk = lines.contains { $0.contains(where: SubtitleEditDiff.isHan) }
-            texts.append(lines.joined(separator: cjk ? "" : " "))
+            clips.append(Self.pcmSamples(ofWav: wav))
         }
-        onProgress?(ranges.count, ranges.count)
-        return texts
+        // 2. Join them with silence and remember where each clip sits.
+        let joined = Self.joinClips(clips, gapSeconds: 1.5)
+        let combined = tmpDir.appendingPathComponent("joined.wav")
+        try Self.writeWav(pcm: joined.pcm, to: combined)
+
+        // 3. One Whisper run with timestamps, split back by clip.
+        onProgress?(ranges.count, ranges.count + 1)
+        let prefix = tmpDir.appendingPathComponent("joined").path
+        try await Self.runWhisperCLI(
+            whisperBin: whisperBin,
+            modelPath: modelPath,
+            language: language.rawValue,
+            formats: [.srt],
+            forceSRT: true,
+            outPrefix: prefix,
+            prompt: prompt,
+            threads: threads,
+            cpuOnly: cpuOnly,
+            wavPath: combined.path,
+            box: box,
+            onWhisperPercent: { _ in }
+        )
+        var raw = (try? String(contentsOfFile: prefix + ".srt", encoding: .utf8)) ?? ""
+        if language == .zh { raw = Self.simplifiedChinese(raw) }
+        let cues = TranslationService.parseSubtitleCues(raw, fileExtension: "srt")
+        var buckets = Array(repeating: [String](), count: ranges.count)
+        for cue in cues {
+            guard let timing = SubtitleTiming.parse(cue.timing) else { continue }
+            let mid = (timing.start + timing.end) / 2
+            guard let slot = joined.spans.firstIndex(where: { mid >= $0.start - 0.75 && mid <= $0.end + 0.75 }) else { continue }
+            let text = cue.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty { buckets[slot].append(text) }
+        }
+        onProgress?(ranges.count + 1, ranges.count + 1)
+        return buckets.map { parts in
+            let cjk = parts.contains { $0.contains(where: SubtitleEditDiff.isHan) }
+            return parts.joined(separator: cjk ? "" : " ")
+        }
+    }
+
+    /// Whisper often answers Chinese in Traditional characters; the app's Chinese output is Simplified.
+    public nonisolated static func simplifiedChinese(_ text: String) -> String {
+        text.applyingTransform(StringTransform("Hant-Hans"), reverse: false) ?? text
+    }
+
+    /// Converts Whisper's text outputs (`<prefix>.srt/.vtt/.txt/.lrc/.json…`) to Simplified Chinese in place.
+    nonisolated static func simplifyOutputs(prefix: String) {
+        for ext in ["srt", "vtt", "txt", "lrc", "json", "csv", "tsv"] {
+            let path = "\(prefix).\(ext)"
+            guard let raw = try? String(contentsOfFile: path, encoding: .utf8) else { continue }
+            let converted = simplifiedChinese(raw)
+            if converted != raw { try? converted.write(toFile: path, atomically: true, encoding: .utf8) }
+        }
+    }
+
+    /// The 16-bit PCM payload of a WAV file written by `runFFmpeg` (its `data` chunk).
+    nonisolated static func pcmSamples(ofWav url: URL) -> Data {
+        guard let data = try? Data(contentsOf: url), data.count > 12 else { return Data() }
+        var offset = 12
+        while offset + 8 <= data.count {
+            let id = String(decoding: data[offset..<offset + 4], as: UTF8.self)
+            let size = data[offset + 4..<offset + 8].enumerated().reduce(0) { $0 | (Int($1.element) << (8 * $1.offset)) }
+            let body = offset + 8
+            if id == "data" { return data.subdata(in: body..<min(data.count, body + size)) }
+            offset = body + size + (size & 1)
+        }
+        return Data()
+    }
+
+    /// Joins 16 kHz mono clips with `gapSeconds` of silence; spans are each clip's place in seconds.
+    nonisolated static func joinClips(_ clips: [Data], gapSeconds: Double) -> (pcm: Data, spans: [(start: Double, end: Double)]) {
+        let bytesPerSecond = 16_000 * 2
+        let gap = Data(count: Int(gapSeconds * Double(bytesPerSecond)) & ~1)
+        var pcm = Data()
+        var spans: [(start: Double, end: Double)] = []
+        for (i, clip) in clips.enumerated() {
+            if i > 0 { pcm.append(gap) }
+            let start = Double(pcm.count) / Double(bytesPerSecond)
+            pcm.append(clip)
+            spans.append((start, Double(pcm.count) / Double(bytesPerSecond)))
+        }
+        pcm.append(gap)
+        return (pcm, spans)
+    }
+
+    nonisolated static func writeWav(pcm: Data, to url: URL) throws {
+        func le32(_ v: Int) -> Data { withUnsafeBytes(of: UInt32(v).littleEndian) { Data($0) } }
+        func le16(_ v: Int) -> Data { withUnsafeBytes(of: UInt16(v).littleEndian) { Data($0) } }
+        var out = Data("RIFF".utf8)
+        out.append(le32(36 + pcm.count))
+        out.append(Data("WAVEfmt ".utf8))
+        out.append(le32(16))
+        out.append(le16(1))
+        out.append(le16(1))
+        out.append(le32(16_000))
+        out.append(le32(32_000))
+        out.append(le16(2))
+        out.append(le16(16))
+        out.append(Data("data".utf8))
+        out.append(le32(pcm.count))
+        out.append(pcm)
+        try out.write(to: url)
     }
 
     private nonisolated static func processSingleMedia(
@@ -787,6 +872,9 @@ public final class SubtitleManager {
 
         if box.isCancelled || Task.isCancelled {
             throw CancellationError()
+        }
+        if language == SubtitleLanguage.zh.rawValue {
+            simplifyOutputs(prefix: outPrefix)
         }
 
         var written: [BatchOutputFile] = []

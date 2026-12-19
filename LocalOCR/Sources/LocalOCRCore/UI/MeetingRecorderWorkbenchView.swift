@@ -35,6 +35,7 @@ public struct MeetingRecorderWorkbenchView: View {
         .padding(.top, 18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(nsColor: .windowBackgroundColor))
+        .destructiveActionHost(recorder.deletions, lang: lang)
         .task {
             await recorder.refreshDisplays()
             recorder.refreshRecordings(settings: settings)
@@ -323,13 +324,20 @@ public struct MeetingRecorderWorkbenchView: View {
                                 .help(t("在 Finder 中显示", "Reveal in Finder"))
 
                                 Button(role: .destructive) {
-                                    recorder.deleteRecording(item, settings: settings)
+                                    recorder.deletions.confirm(
+                                        title: t("把这段录音移到废纸篓？", "Move this recording to the Trash?"),
+                                        message: t("「\(item.fileName)」（\(item.formattedSize)）和它旁边同名的字幕文件会移到废纸篓，可以撤销，也可以在废纸篓里找回。", "\"\(item.fileName)\" (\(item.formattedSize)) and subtitle files with the same name go to the Trash. You can undo or restore them from the Trash."),
+                                        confirmTitle: t("移到废纸篓", "Move to Trash")
+                                    ) {
+                                        recorder.deletions.offerUndo(recorder.deleteRecording(item, settings: settings))
+                                    }
                                 } label: {
                                     Image(systemName: "trash")
                                         .font(.caption2)
                                 }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
+                                .help(t("移到废纸篓", "Move to Trash"))
                             }
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)

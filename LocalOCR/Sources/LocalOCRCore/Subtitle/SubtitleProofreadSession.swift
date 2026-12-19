@@ -22,13 +22,16 @@ public final class SubtitleProofreadSession {
     public var learnToLexicon = true
 
     public var searchText = ""
-    public private(set) var isDirty = false
+    /// Re-recognition results waiting for the user: shown next to the current text, never applied by themselves.
+    public private(set) var suggestions: [SubtitleRetranscribeSuggestion] = []
     public var statusMessage: String?
     public private(set) var isRetranscribing = false
     public private(set) var retranscribeDone = 0
     public private(set) var retranscribeTotal = 0
     public private(set) var undoDepth = 0
 
+    /// Cue texts as last opened or saved; "dirty" means the document differs from this.
+    private var savedTexts: [String] = []
     @ObservationIgnored private var undoStack: [[SubtitleCue]] = []
     @ObservationIgnored private var editBase: [Int: String] = [:]
     @ObservationIgnored private var debounceTasks: [Int: Task<Void, Never>] = [:]
@@ -37,6 +40,11 @@ public final class SubtitleProofreadSession {
     public init() {}
 
     public var hasDocument: Bool { document != nil }
+    /// Unsaved changes (an undo back to the saved state makes this false again).
+    public var isDirty: Bool {
+        guard let document else { return false }
+        return document.cues.map(\.text) != savedTexts
+    }
     public var canUndo: Bool { undoDepth > 0 }
     public var checkedCount: Int { candidates.filter { checked.contains($0.id) }.count }
 
@@ -57,7 +65,8 @@ public final class SubtitleProofreadSession {
         undoStack = []
         undoDepth = 0
         editBase = [:]
-        isDirty = false
+        savedTexts = doc.cues.map(\.text)
+        suggestions = []
         dismissPair()
         statusMessage = nil
     }
@@ -89,7 +98,6 @@ public final class SubtitleProofreadSession {
         let cue = doc.cues[index]
         doc.cues[index] = SubtitleCue(index: cue.index, timing: cue.timing, text: newText)
         document = doc
-        isDirty = true
 
         let base = editBase[index] ?? current
         if let pair = SubtitleEditDiff.pair(old: base, new: newText) {
@@ -138,7 +146,6 @@ public final class SubtitleProofreadSession {
             doc.cues = SubtitleSimilarFinder.apply(chosen, to: doc.cues)
             document = doc
             drafts = doc.cues.map(\.text)
-            isDirty = true
         }
         var learned = 0
         if learnToLexicon, let learn {
@@ -157,7 +164,8 @@ public final class SubtitleProofreadSession {
     }
 
     /// Re-recognises the cues of the ticked candidates with the corrected term in the prompt.
-    /// `run(mediaURL, ranges, terms)` returns one text per range.
+    /// `run(mediaURL, ranges, terms)` returns one text per range. Results become suggestions the
+    /// user accepts line by line (or all at once); nothing is overwritten automatically.
     public func retranscribeChecked(
         run: @escaping (URL, [(start: Double, end: Double)], [String]) async throws -> [String]
     ) async {
@@ -174,25 +182,64 @@ public final class SubtitleProofreadSession {
         defer { isRetranscribing = false }
         do {
             let texts = try await run(media, ranges, [pair.right])
-            guard var current = document else { return }
-            pushUndo(current.cues)
-            var changed = 0
+            guard let current = document else { return }
+            var fresh: [SubtitleRetranscribeSuggestion] = []
             for (ci, text) in zip(cueIndices, texts) where current.cues.indices.contains(ci) {
-                let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !t.isEmpty, t != current.cues[ci].text else { continue }
-                let cue = current.cues[ci]
-                current.cues[ci] = SubtitleCue(index: cue.index, timing: cue.timing, text: t)
-                changed += 1
+                let proposed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !proposed.isEmpty, proposed != current.cues[ci].text else { continue }
+                fresh.append(SubtitleRetranscribeSuggestion(
+                    cueIndex: ci,
+                    timing: current.cues[ci].timing,
+                    original: current.cues[ci].text,
+                    proposed: proposed,
+                    containsTerm: proposed.localizedCaseInsensitiveContains(pair.right)
+                ))
             }
-            document = current
-            drafts = current.cues.map(\.text)
-            isDirty = isDirty || changed > 0
+            suggestions.removeAll { s in fresh.contains { $0.cueIndex == s.cueIndex } }
+            suggestions.append(contentsOf: fresh)
+            suggestions.sort { $0.cueIndex < $1.cueIndex }
             retranscribeDone = ranges.count
-            rescan()
-            statusMessage = "重新识别了 \(ranges.count) 段，其中 \(changed) 段有变化；剩下 \(candidates.count) 处相似写法"
+            let good = fresh.filter(\.containsTerm).count
+            statusMessage = fresh.isEmpty
+                ? "重新识别了 \(ranges.count) 段，结果和现在一样"
+                : "重新识别了 \(ranges.count) 段：\(fresh.count) 段有新写法（其中 \(good) 段识别出了「\(pair.right)」），请在下面逐条对比后采用"
         } catch {
             statusMessage = "重新识别失败：\(error.localizedDescription)"
         }
+    }
+
+    /// Takes one re-recognition suggestion into the document (undoable).
+    public func acceptSuggestion(_ id: UUID) {
+        guard let suggestion = suggestions.first(where: { $0.id == id }) else { return }
+        acceptSuggestions([suggestion])
+    }
+
+    /// Takes every waiting suggestion (or only those that contain the corrected term).
+    public func acceptAllSuggestions(onlyWithTerm: Bool = false) {
+        acceptSuggestions(onlyWithTerm ? suggestions.filter(\.containsTerm) : suggestions)
+    }
+
+    public func discardSuggestion(_ id: UUID) {
+        suggestions.removeAll { $0.id == id }
+    }
+
+    public func discardAllSuggestions() {
+        suggestions = []
+    }
+
+    private func acceptSuggestions(_ chosen: [SubtitleRetranscribeSuggestion]) {
+        guard var doc = document, !chosen.isEmpty else { return }
+        pushUndo(doc.cues)
+        for suggestion in chosen where doc.cues.indices.contains(suggestion.cueIndex) {
+            let cue = doc.cues[suggestion.cueIndex]
+            doc.cues[suggestion.cueIndex] = SubtitleCue(index: cue.index, timing: cue.timing, text: suggestion.proposed)
+        }
+        document = doc
+        drafts = doc.cues.map(\.text)
+        let ids = Set(chosen.map(\.id))
+        suggestions.removeAll { ids.contains($0.id) }
+        statusMessage = "已采用 \(chosen.count) 段新的识别结果"
+        if pendingPair != nil { rescan() }
     }
 
     public func setRetranscribeProgress(done: Int, total: Int) {
@@ -206,9 +253,18 @@ public final class SubtitleProofreadSession {
         doc.cues = previous
         document = doc
         drafts = previous.map(\.text)
-        isDirty = true
         dismissPair()
         statusMessage = "已撤销"
+    }
+
+    /// Drops every unsaved edit (the window was closed with "Don't Save").
+    public func revertToSaved() {
+        guard var doc = document, savedTexts.count == doc.cues.count else { return }
+        for i in doc.cues.indices {
+            let cue = doc.cues[i]
+            doc.cues[i] = SubtitleCue(index: cue.index, timing: cue.timing, text: savedTexts[i])
+        }
+        open(doc)
     }
 
     @discardableResult
@@ -216,7 +272,7 @@ public final class SubtitleProofreadSession {
         for i in Array(debounceTasks.keys) { commit(i) }
         guard let doc = document else { return [] }
         let written = try doc.save()
-        isDirty = false
+        savedTexts = doc.cues.map(\.text)
         statusMessage = "已保存 \(written.count) 个文件"
         return written
     }
@@ -226,4 +282,15 @@ public final class SubtitleProofreadSession {
         if undoStack.count > 50 { undoStack.removeFirst() }
         undoDepth = undoStack.count
     }
+}
+
+/// One re-recognised cue waiting for the user's decision.
+public struct SubtitleRetranscribeSuggestion: Identifiable, Equatable, Sendable {
+    public let id = UUID()
+    public let cueIndex: Int
+    public let timing: String
+    public let original: String
+    public let proposed: String
+    /// Whether the new text contains the corrected word.
+    public let containsTerm: Bool
 }

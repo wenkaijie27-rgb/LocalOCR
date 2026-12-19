@@ -118,14 +118,3 @@ public enum SubtitleProofreadProvider: String, CaseIterable, Codable, Hashable, 
     }
 }
 
-public struct SubtitleTermQuickPreset: Identifiable, Codable, Hashable, Sendable {
-    public let id: UUID
-    public var name: String
-    public var terms: String
-
-    public init(id: UUID = UUID(), name: String, terms: String) {
-        self.id = id
-        self.name = name
-        self.terms = terms
-    }
-}

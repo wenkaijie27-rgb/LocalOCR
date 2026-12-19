@@ -36,6 +36,12 @@ public struct LexiconEntry: Identifiable, Codable, Hashable, Sendable {
     public var scope: Set<LexiconScope>
     /// Names / brands: keep verbatim during translation.
     public var doNotTranslate: Bool
+    /// How term-like the word is (0 everyday word … 1 domain term); computed when the tree is built.
+    public var termness: Double = 1
+
+    private enum CodingKeys: String, CodingKey {
+        case id, term, variants, targets, path, weight, freq, scope, doNotTranslate
+    }
 
     public init(
         id: String,
@@ -46,7 +52,8 @@ public struct LexiconEntry: Identifiable, Codable, Hashable, Sendable {
         weight: Double = 0.5,
         freq: Int = 0,
         scope: Set<LexiconScope> = LexiconScope.all,
-        doNotTranslate: Bool = false
+        doNotTranslate: Bool = false,
+        termness: Double = 1
     ) {
         self.id = id
         self.term = term
@@ -57,6 +64,7 @@ public struct LexiconEntry: Identifiable, Codable, Hashable, Sendable {
         self.freq = freq
         self.scope = scope
         self.doNotTranslate = doNotTranslate
+        self.termness = termness
     }
 
     /// Lower-cased canonical key used for personal statistics (shared across packs).
@@ -112,6 +120,11 @@ public struct LexiconSelection: Codable, Hashable, Sendable {
 
     public func isSelected(_ entry: LexiconEntry) -> Bool {
         if let explicit = entryRules[entry.id] { return explicit }
+        return inheritedSelection(entry)
+    }
+
+    /// What the folder rules alone say about an entry (its own rule ignored).
+    public func inheritedSelection(_ entry: LexiconEntry) -> Bool {
         var depth = entry.path.count
         while depth > 0 {
             if let rule = nodeRules[Self.nodeKey(Array(entry.path.prefix(depth)))] { return rule }
@@ -144,17 +157,66 @@ public struct LexiconSelection: Codable, Hashable, Sendable {
     }
 }
 
-/// A named selection ("每周例会", "心内科课程", "某漫画系列").
-public struct LexiconPreset: Identifiable, Codable, Hashable, Sendable {
+/// A named scene (「场景预设」, e.g. 每周例会 / 心内科课程 / 某漫画系列): the 本次专属词 typed for it and,
+/// optionally, which lexicon-tree terms take part. One JSON file in `Library/Scene Presets/`.
+public struct ScenePreset: LibraryDocument, Hashable {
     public let id: UUID
     public var name: String
-    public var selection: LexiconSelection
+    /// 本次专属词: names and phrases for this scene, comma/newline separated, `错=>对` allowed.
+    public var sessionTerms: String
+    /// Tree selection to switch to with the scene; nil keeps the current selection.
+    public var selection: LexiconSelection?
+    public var note: String
+    public var updatedAt: Date
 
-    public init(id: UUID = UUID(), name: String, selection: LexiconSelection) {
+    public init(id: UUID = UUID(), name: String, sessionTerms: String = "", selection: LexiconSelection? = nil, note: String = "", updatedAt: Date = Date()) {
         self.id = id
         self.name = name
+        self.sessionTerms = sessionTerms
         self.selection = selection
+        self.note = note
+        self.updatedAt = updatedAt
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, sessionTerms, selection, note, updatedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Untitled"
+        sessionTerms = try c.decodeIfPresent(String.self, forKey: .sessionTerms) ?? ""
+        selection = try c.decodeIfPresent(LexiconSelection.self, forKey: .selection)
+        note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
+        updatedAt = (try? c.decodeIfPresent(Date.self, forKey: .updatedAt)) ?? Date()
+    }
+
+    public func withNewID() -> ScenePreset {
+        ScenePreset(name: name, sessionTerms: sessionTerms, selection: selection, note: note, updatedAt: Date())
+    }
+
+    /// Number of distinct 本次专属词.
+    public var sessionTermCount: Int {
+        SubtitleTermProcessor.parseCustomHotwords(sessionTerms).count
+    }
+}
+
+/// The layers a term can be placed in front of a model by (design 3.1), in priority order.
+public enum LexiconTier: String, CaseIterable, Sendable, Hashable {
+    case session
+    case pinned
+    case contextHit
+    case scored
+}
+
+/// One "this term was hit" event, for the 动态命中词 layer.
+public struct LexiconHitRecord: Identifiable, Hashable, Sendable {
+    public let id = UUID()
+    public let entryID: String
+    public let term: String
+    public let source: String
+    public let date: Date
 }
 
 // MARK: - Per-model front-injection budget

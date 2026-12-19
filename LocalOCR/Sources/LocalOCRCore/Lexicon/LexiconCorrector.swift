@@ -34,6 +34,10 @@ public final class LexiconGlyphCorrector: @unchecked Sendable {
     private var deleteIndex: [String: [Int]] = [:]
     private var windowLengths: Set<Int> = []
     private let exactTerms: Set<String>
+    /// `original→replacement` pairs the user told the app never to apply again.
+    private let blocked: Set<String>
+
+    public static func blockKey(_ original: String, _ replacement: String) -> String { original + "→" + replacement }
 
     /// Multi-character shape confusions, applied before single-character ones.
     private static let multiConfusions: [(String, String)] = [
@@ -47,7 +51,8 @@ public final class LexiconGlyphCorrector: @unchecked Sendable {
         "ー": "一", "－": "-", "—": "-", "，": ",", "。": ".",
     ]
 
-    public init(entries: [LexiconEntry], learnedVariants: [String: [String]] = [:]) {
+    public init(entries: [LexiconEntry], learnedVariants: [String: [String]] = [:], blocked: Set<String> = []) {
+        self.blocked = blocked
         var enriched = entries
         for i in enriched.indices {
             if let extra = learnedVariants[enriched[i].statsKey], !extra.isEmpty {
@@ -92,6 +97,7 @@ public final class LexiconGlyphCorrector: @unchecked Sendable {
             for hit in variantHits.reversed() {
                 let entry = variantMatcher.entries[hit.entryIndex]
                 let original = String(chars[hit.start..<(hit.start + hit.length)])
+                if blocked.contains(Self.blockKey(original, entry.term)) { continue }
                 chars.replaceSubrange(hit.start..<(hit.start + hit.length), with: Array(entry.term))
                 applied.append(LexiconCorrection(original: original, replacement: entry.term, entryID: entry.id, confidence: .high))
             }
@@ -115,6 +121,7 @@ public final class LexiconGlyphCorrector: @unchecked Sendable {
                 if let candidates = skeletonIndex[Self.skeleton(windowStr)], let idx = candidates.first {
                     let entry = entries[idx]
                     guard entry.term.lowercased() != windowStr.lowercased() else { continue }
+                    if blocked.contains(Self.blockKey(windowStr, entry.term)) { continue }
                     let ambiguous = Set(candidates.map { entries[$0].term }).count > 1
                     // Short CJK (2 chars) and ambiguous skeletons are flagged, never auto-replaced.
                     let shortCJK = isCJK && entry.term.count < 3

@@ -44,11 +44,26 @@ public enum TermPackCategory: String, CaseIterable, Codable, Hashable, Sendable,
 }
 
 public enum TermPackSourceFormat: String, Codable, Sendable {
+    /// `term<TAB>frequency` (THUOCL): a frequency list, its head is everyday words.
     case thuoclTSV
     case pipeTable
     case plainText
     case csv
     case json
+    /// Rime input-method dictionary: YAML header, `...`, then `term<TAB>pinyin<TAB>weight`.
+    case rimeDict
+    /// One term per line.
+    case lineList
+
+    /// Guesses the format from a file name (`.dict.yaml`, `.csv`, `.json`, `.md`…).
+    public static func guess(fileName: String) -> TermPackSourceFormat? {
+        let low = fileName.lowercased()
+        if low.hasSuffix(".dict.yaml") || low.hasSuffix(".yaml") { return .rimeDict }
+        if low.hasSuffix(".csv") { return .csv }
+        if low.hasSuffix(".json") { return .json }
+        if low.hasSuffix(".md") || low.hasSuffix(".textile") { return .pipeTable }
+        return nil
+    }
 }
 
 public struct TermPackEntry: Codable, Hashable, Sendable {
@@ -69,7 +84,8 @@ public struct TermPackEntry: Codable, Hashable, Sendable {
     }
 }
 
-public struct TermPackCatalogItem: Identifiable, Hashable, Sendable {
+/// One downloadable term source of the online catalog (`Resources/lexicon/term_sources.json`).
+public struct TermPackCatalogItem: Identifiable, Codable, Hashable, Sendable {
     public let id: String
     public let nameZH: String
     public let nameEN: String
@@ -83,6 +99,65 @@ public struct TermPackCatalogItem: Identifiable, Hashable, Sendable {
     public let estimatedSizeText: String
     public let estimatedTermCount: Int
     public let license: String
+    /// `zh`, `en` or `zh-en`.
+    public let language: String
+    /// `dictionary` (every line is a term) or `frequency` (a frequency-ranked word list).
+    public let kind: String
+
+    public init(
+        id: String, nameZH: String, nameEN: String, category: TermPackCategory,
+        descriptionZH: String, descriptionEN: String, sourceRepo: String, sourceURL: String,
+        downloadURL: String, format: TermPackSourceFormat, estimatedSizeText: String,
+        estimatedTermCount: Int, license: String, language: String = "zh", kind: String = "dictionary"
+    ) {
+        self.id = id
+        self.nameZH = nameZH
+        self.nameEN = nameEN
+        self.category = category
+        self.descriptionZH = descriptionZH
+        self.descriptionEN = descriptionEN
+        self.sourceRepo = sourceRepo
+        self.sourceURL = sourceURL
+        self.downloadURL = downloadURL
+        self.format = format
+        self.estimatedSizeText = estimatedSizeText
+        self.estimatedTermCount = estimatedTermCount
+        self.license = license
+        self.language = language
+        self.kind = kind
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, nameZH, nameEN, category, descriptionZH, descriptionEN, sourceRepo, sourceURL, downloadURL
+        case format, estimatedSizeText, estimatedTermCount, license, language, kind
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        nameZH = try c.decode(String.self, forKey: .nameZH)
+        nameEN = try c.decodeIfPresent(String.self, forKey: .nameEN) ?? nameZH
+        category = (try? c.decode(TermPackCategory.self, forKey: .category)) ?? .custom
+        descriptionZH = try c.decodeIfPresent(String.self, forKey: .descriptionZH) ?? ""
+        descriptionEN = try c.decodeIfPresent(String.self, forKey: .descriptionEN) ?? descriptionZH
+        sourceRepo = try c.decodeIfPresent(String.self, forKey: .sourceRepo) ?? ""
+        sourceURL = try c.decodeIfPresent(String.self, forKey: .sourceURL) ?? ""
+        downloadURL = try c.decode(String.self, forKey: .downloadURL)
+        format = (try? c.decode(TermPackSourceFormat.self, forKey: .format)) ?? .plainText
+        estimatedSizeText = try c.decodeIfPresent(String.self, forKey: .estimatedSizeText) ?? ""
+        estimatedTermCount = try c.decodeIfPresent(Int.self, forKey: .estimatedTermCount) ?? 0
+        license = try c.decodeIfPresent(String.self, forKey: .license) ?? ""
+        language = try c.decodeIfPresent(String.self, forKey: .language) ?? "zh"
+        kind = try c.decodeIfPresent(String.self, forKey: .kind) ?? "dictionary"
+    }
+
+    public var isFrequencyList: Bool { kind == "frequency" || format == .thuoclTSV }
+
+    /// Whether the source states an open licence (shown as a warning otherwise).
+    public var hasDeclaredLicense: Bool {
+        let low = license.lowercased()
+        return !license.isEmpty && !low.contains("未声明") && !low.contains("unknown")
+    }
 
     public var mirrorDownloadURL: String {
         "https://ghfast.top/\(downloadURL)"
@@ -94,6 +169,14 @@ public struct TermPackCatalogItem: Identifiable, Hashable, Sendable {
 
     public func localizedDescription(_ lang: AppLanguage) -> String {
         L10n.t(descriptionZH, descriptionEN, lang)
+    }
+
+    public func localizedLanguage(_ lang: AppLanguage) -> String {
+        switch language {
+        case "en": L10n.t("英文", "English", lang)
+        case "zh-en": L10n.t("中英", "ZH–EN", lang)
+        default: L10n.t("中文", "Chinese", lang)
+        }
     }
 }
 
@@ -110,6 +193,10 @@ public struct InstalledTermPack: Identifiable, Codable, Hashable, Sendable {
     public var updatedAt: Date
     public var etag: String?
     public var isCustom: Bool
+    /// Format it was parsed from; frequency lists get a capped default selection.
+    public var format: TermPackSourceFormat?
+    public var license: String?
+    public var language: String?
 
     public var formattedSize: String {
         if sizeBytes < 1024 {
@@ -136,149 +223,68 @@ public struct StoredTermPackPayload: Codable, Sendable {
 }
 
 public enum TermPackCatalog {
-    public static let curatedPacks: [TermPackCatalogItem] = [
-        TermPackCatalogItem(
-            id: "thuocl-it",
-            nameZH: "清华 THUOCL · 计算机与 IT 词库",
-            nameEN: "THUOCL · Computer Science & IT Lexicon",
-            category: .techAI,
-            descriptionZH: "清华大学自然语言处理实验室开源：涵盖软件工程、网络架构、操作系统、算法与互联网高频专词。",
-            descriptionEN: "Tsinghua NLP open lexicon covering software engineering, networking, OS, algorithms, and IT terminology.",
-            sourceRepo: "thunlp/THUOCL",
-            sourceURL: "https://github.com/thunlp/THUOCL",
-            downloadURL: "https://raw.githubusercontent.com/thunlp/THUOCL/master/data/THUOCL_IT.txt",
-            format: .thuoclTSV,
-            estimatedSizeText: "~301 KB",
-            estimatedTermCount: 25500,
-            license: "MIT / Academic"
-        ),
-        TermPackCatalogItem(
-            id: "ai-glossary-mandarin",
-            nameZH: "AI & 大模型中英双语专业术语表",
-            nameEN: "AI & Deep Learning Bilingual Glossary",
-            category: .techAI,
-            descriptionZH: "源自 PapersWithCode 权威任务映射：包含 NLP、CV、Transformer、RLHF 等中英双语核心术语，极适合 AI 视频讲解与科研转写。",
-            descriptionEN: "Curated English-Mandarin AI & Deep Learning terminology from PapersWithCode tasks and architectures.",
-            sourceRepo: "eugenesiow/ai-glossary-mandarin",
-            sourceURL: "https://github.com/eugenesiow/ai-glossary-mandarin",
-            downloadURL: "https://raw.githubusercontent.com/eugenesiow/ai-glossary-mandarin/master/README.md",
-            format: .pipeTable,
-            estimatedSizeText: "~155 KB",
-            estimatedTermCount: 1600,
-            license: "MIT"
-        ),
-        TermPackCatalogItem(
-            id: "cs-bilingual-glossary",
-            nameZH: "计算机科学与网络安全双语词典",
-            nameEN: "Computer Science & Security Glossary",
-            category: .techAI,
-            descriptionZH: "中英文对照计算机理论、编译原理、函数式编程与网络安全标准词汇表，纠偏中英夹杂技术讲座发音非常有效。",
-            descriptionEN: "Bilingual Computer Science & Cybersecurity lexicon for mixed English-Chinese tech talks.",
-            sourceRepo: "c4pr1c3/Computer-Science-Glossary",
-            sourceURL: "https://github.com/c4pr1c3/Computer-Science-Glossary",
-            downloadURL: "https://raw.githubusercontent.com/c4pr1c3/Computer-Science-Glossary/master/dict.textile",
-            format: .pipeTable,
-            estimatedSizeText: "~100 KB",
-            estimatedTermCount: 2400,
-            license: "GPL-3.0"
-        ),
-        TermPackCatalogItem(
-            id: "thuocl-medical",
-            nameZH: "清华 THUOCL · 医学与临床医药词库",
-            nameEN: "THUOCL · Medical & Clinical Lexicon",
-            category: .medical,
-            descriptionZH: "收录解剖学、药理名称、临床疾病、检验指标与医疗器械专有名词，有效改善医学课程/问诊同音字错误。",
-            descriptionEN: "Clinical medicine, pharmacology, pathology, and medical procedure lexicon.",
-            sourceRepo: "thunlp/THUOCL",
-            sourceURL: "https://github.com/thunlp/THUOCL",
-            downloadURL: "https://raw.githubusercontent.com/thunlp/THUOCL/master/data/THUOCL_medical.txt",
-            format: .thuoclTSV,
-            estimatedSizeText: "~302 KB",
-            estimatedTermCount: 18500,
-            license: "MIT / Academic"
-        ),
-        TermPackCatalogItem(
-            id: "thuocl-law",
-            nameZH: "清华 THUOCL · 法律法学专业词库",
-            nameEN: "THUOCL · Law & Jurisprudence Lexicon",
-            category: .legal,
-            descriptionZH: "涵盖民商法、刑法、诉讼程序、法条专词与司法文书术语，大幅降低庭审与法考课程识别偏差。",
-            descriptionEN: "Comprehensive Chinese legal, litigation, statutory, and compliance terminology.",
-            sourceRepo: "thunlp/THUOCL",
-            sourceURL: "https://github.com/thunlp/THUOCL",
-            downloadURL: "https://raw.githubusercontent.com/thunlp/THUOCL/master/data/THUOCL_law.txt",
-            format: .thuoclTSV,
-            estimatedSizeText: "~271 KB",
-            estimatedTermCount: 16200,
-            license: "MIT / Academic"
-        ),
-        TermPackCatalogItem(
-            id: "thuocl-finance",
-            nameZH: "清华 THUOCL · 财经金融与证券词库",
-            nameEN: "THUOCL · Finance & Markets Lexicon",
-            category: .finance,
-            descriptionZH: "涵盖宏观经济、投行财务、基金证券、财报分析与商业金融术语，适合财报电话会与商业访谈。",
-            descriptionEN: "Macroeconomics, corporate finance, equities, and financial reporting terminology.",
-            sourceRepo: "thunlp/THUOCL",
-            sourceURL: "https://github.com/thunlp/THUOCL",
-            downloadURL: "https://raw.githubusercontent.com/thunlp/THUOCL/master/data/THUOCL_caijing.txt",
-            format: .thuoclTSV,
-            estimatedSizeText: "~61 KB",
-            estimatedTermCount: 4100,
-            license: "MIT / Academic"
-        ),
-        TermPackCatalogItem(
-            id: "thuocl-people",
-            nameZH: "清华 THUOCL · 历史名人与人物专名词库",
-            nameEN: "THUOCL · Historical Figures & Names Lexicon",
-            category: .peoplePlaces,
-            descriptionZH: "覆盖中国历代与近代知名人物姓名，显著改善人文社科与纪录片字幕中的人名错字。",
-            descriptionEN: "Historical & cultural figure names for documentary and humanities transcription.",
-            sourceRepo: "thunlp/THUOCL",
-            sourceURL: "https://github.com/thunlp/THUOCL",
-            downloadURL: "https://raw.githubusercontent.com/thunlp/THUOCL/master/data/THUOCL_lishimingren.txt",
-            format: .thuoclTSV,
-            estimatedSizeText: "~159 KB",
-            estimatedTermCount: 11800,
-            license: "MIT / Academic"
-        ),
-        TermPackCatalogItem(
-            id: "thuocl-places",
-            nameZH: "清华 THUOCL · 行政区划与地理地名词库",
-            nameEN: "THUOCL · Geography & Place Names Lexicon",
-            category: .peoplePlaces,
-            descriptionZH: "覆盖全国省市县乡、自然山川及常见地名，减少新闻/旅游/外景会议中的地名同音误识。",
-            descriptionEN: "Cities, administrative regions, and landmark geographical names.",
-            sourceRepo: "thunlp/THUOCL",
-            sourceURL: "https://github.com/thunlp/THUOCL",
-            downloadURL: "https://raw.githubusercontent.com/thunlp/THUOCL/master/data/THUOCL_diming.txt",
-            format: .thuoclTSV,
-            estimatedSizeText: "~626 KB",
-            estimatedTermCount: 43000,
-            license: "MIT / Academic"
-        ),
-        TermPackCatalogItem(
-            id: "thuocl-car",
-            nameZH: "清华 THUOCL · 汽车工业与制造词库",
-            nameEN: "THUOCL · Automotive & Manufacturing Lexicon",
-            category: .industry,
-            descriptionZH: "涵盖新能源汽车、动力总成、底盘工艺与汽车测评专有名词。",
-            descriptionEN: "Automotive engineering, EV, powertrain, and vehicle review terminology.",
-            sourceRepo: "thunlp/THUOCL",
-            sourceURL: "https://github.com/thunlp/THUOCL",
-            downloadURL: "https://raw.githubusercontent.com/thunlp/THUOCL/master/data/THUOCL_car.txt",
-            format: .thuoclTSV,
-            estimatedSizeText: "~32 KB",
-            estimatedTermCount: 2200,
-            license: "MIT / Academic"
-        ),
-    ]
+    /// Online copy of the catalog (the same file as the bundled one, on the repository's main branch).
+    public static let remoteURL = "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR/main/LocalOCR/Resources/lexicon/term_sources.json"
+
+    private struct Document: Codable {
+        var version: Int?
+        var updated: String?
+        var sources: [TermPackCatalogItem]
+    }
+
+    /// Catalog shipped inside the app.
+    public static let builtIn: [TermPackCatalogItem] = loadBundled()
+
+    public static func decode(_ data: Data) -> (items: [TermPackCatalogItem], updated: String?)? {
+        guard let doc = try? JSONDecoder().decode(Document.self, from: data), !doc.sources.isEmpty else { return nil }
+        return (doc.sources, doc.updated)
+    }
+
+    private static func loadBundled() -> [TermPackCatalogItem] {
+        var urls: [URL] = []
+        if let url = Bundle.main.url(forResource: "term_sources", withExtension: "json", subdirectory: "lexicon") { urls.append(url) }
+        var dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        for _ in 0..<5 {
+            urls.append(dir.appendingPathComponent("Resources/lexicon/term_sources.json"))
+            dir = dir.deletingLastPathComponent()
+        }
+        for url in urls {
+            if let data = try? Data(contentsOf: url), let doc = decode(data) { return doc.items }
+        }
+        return []
+    }
+
+    /// Turns a GitHub page link (`github.com/o/r/blob/branch/path`) into its raw file link.
+    public static func rawURL(from input: String) -> URL? {
+        var text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        if !text.lowercased().hasPrefix("http") { text = "https://" + text }
+        guard var comps = URLComponents(string: text), let host = comps.host?.lowercased() else { return nil }
+        if host == "github.com" {
+            var parts = comps.path.split(separator: "/").map(String.init)
+            if parts.count >= 5, parts[2] == "blob" || parts[2] == "raw" {
+                parts.remove(at: 2)
+                comps.host = "raw.githubusercontent.com"
+                comps.path = "/" + parts.joined(separator: "/")
+                comps.query = nil
+            }
+        }
+        return comps.url
+    }
 }
 
 public enum TermPackParser {
     public static func parse(raw: String, formatHint: TermPackSourceFormat? = nil) -> [TermPackEntry] {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
+
+        if formatHint == .rimeDict || (formatHint == nil && trimmed.contains("\n...\n") && trimmed.contains("name:")) {
+            return deduplicate(parseRimeDict(trimmed))
+        }
+
+        if formatHint == .lineList {
+            return deduplicate(parseLineList(trimmed))
+        }
 
         if formatHint == .json || trimmed.hasPrefix("{") || trimmed.hasPrefix("[") {
             if let jsonEntries = parseJSON(trimmed), !jsonEntries.isEmpty {
@@ -329,6 +335,33 @@ public enum TermPackParser {
             return dict.map { TermPackEntry(term: $0.value, aliases: [$0.key], weight: 200) }
         }
         return nil
+    }
+
+    private static func parseRimeDict(_ raw: String) -> [TermPackEntry] {
+        var entries: [TermPackEntry] = []
+        var inBody = !raw.contains("\n...")
+        for line in raw.components(separatedBy: .newlines) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if !inBody {
+                if trimmed == "..." { inBody = true }
+                continue
+            }
+            guard !trimmed.isEmpty, !trimmed.hasPrefix("#") else { continue }
+            let cols = line.components(separatedBy: "\t")
+            let term = cols[0].trimmingCharacters(in: .whitespaces)
+            guard !term.isEmpty else { continue }
+            let weight = cols.count >= 3 ? (Int(cols[2].trimmingCharacters(in: .whitespaces)) ?? 100) : 100
+            entries.append(TermPackEntry(term: term, aliases: [], weight: max(1, weight)))
+        }
+        return entries
+    }
+
+    private static func parseLineList(_ raw: String) -> [TermPackEntry] {
+        raw.components(separatedBy: .newlines).compactMap { line in
+            let term = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !term.isEmpty, !term.hasPrefix("#"), term.count <= 80 else { return nil }
+            return TermPackEntry(term: term, aliases: [], weight: 100)
+        }
     }
 
     private static func parseTHUOCLTSV(_ raw: String) -> [TermPackEntry] {

@@ -120,8 +120,7 @@ struct Phase3TranslationAndJapaneseTests {
         try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmpDir) }
 
-        let jsonURL = tmpDir.appendingPathComponent("glossaries.json")
-        let store = GlossaryStore(storeURL: jsonURL)
+        let store = GlossaryStore(directoryURL: tmpDir.appendingPathComponent("My Lexicons", isDirectory: true), legacyStoreURL: tmpDir.appendingPathComponent("glossaries.json"))
         let profile = store.addProfile(name: "测试漫画")
         store.addEntry(profileID: profile.id, source: "先輩", target: "学长")
         store.addEntry(profileID: profile.id, source: "AI", target: "")
