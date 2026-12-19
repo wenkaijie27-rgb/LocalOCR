@@ -527,8 +527,11 @@ public final class SubtitleManager {
                         }
                     }
 
-                    if !wantSRT, let internalSRT {
-                        try? FileManager.default.removeItem(at: internalSRT)
+                    if let internalSRT {
+                        let editable = wantSRT ? internalSRT : Self.stashForProofreading(internalSRT)
+                        if let idx = items.firstIndex(where: { $0.id == itemID }) {
+                            items[idx].editableSubtitlePath = editable?.path
+                        }
                     }
                 }
 
@@ -602,6 +605,99 @@ public final class SubtitleManager {
         let sampleRate = UInt32(data[24]) | (UInt32(data[25]) << 8) | (UInt32(data[26]) << 16) | (UInt32(data[27]) << 24)
         let bitsPerSample = UInt16(data[34]) | (UInt16(data[35]) << 8)
         return audioFmt == 1 && channels == 1 && sampleRate == 16000 && bitsPerSample == 16
+    }
+
+    /// Moves an internal-only transcript into Application Support so it can still be proofread later.
+    nonisolated static func stashForProofreading(_ srt: URL) -> URL? {
+        let fm = FileManager.default
+        guard let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+            try? fm.removeItem(at: srt)
+            return nil
+        }
+        let dir = base.appendingPathComponent("LocalOCR/SubtitleProofread/\(UUID().uuidString.prefix(8))", isDirectory: true)
+        do {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            let dest = dir.appendingPathComponent(srt.lastPathComponent)
+            try fm.moveItem(at: srt, to: dest)
+            return dest
+        } catch {
+            try? fm.removeItem(at: srt)
+            return nil
+        }
+    }
+
+    /// Re-recognises individual cues of `mediaURL` with `extraTerms` put first in the Whisper prompt.
+    /// Returns one text per range (empty when Whisper heard nothing). Used by the proofreading editor
+    /// after the user fixes a term: only the affected few seconds are run again, not the whole file.
+    public func retranscribe(
+        mediaURL: URL,
+        ranges: [(start: Double, end: Double)],
+        extraTerms: [String],
+        onProgress: ((Int, Int) -> Void)? = nil
+    ) async throws -> [String] {
+        let basePath = (settings.transcribeBasePath as NSString).expandingTildeInPath
+        let modelPath = URL(fileURLWithPath: basePath, isDirectory: true)
+            .appendingPathComponent("models").appendingPathComponent(settings.subtitleModel).path
+        guard let whisperBin = LocalModelScanner.findWhisperCLI(transcribeBasePath: basePath) else {
+            throw SubtitleRunnerError.message("未找到 whisper-cli")
+        }
+        guard FileManager.default.fileExists(atPath: modelPath) else {
+            throw SubtitleRunnerError.message("未找到 Whisper 模型: \(modelPath)")
+        }
+        guard let ffmpegBin = LocalModelScanner.findExecutable("ffmpeg") else {
+            throw SubtitleRunnerError.message("未找到 ffmpeg")
+        }
+        let language = settings.subtitleLanguage
+        let hotwords = (extraTerms + [settings.subtitleCustomHotwords]).joined(separator: "\n")
+        let prompt = lexiconStore?.whisperPrompt(sessionHotwords: hotwords, language: language, modelID: settings.subtitleModel)
+            ?? LexiconAllocator.whisperPrompt(terms: extraTerms, language: language)
+        let cpuOnly = settings.computeDeviceMode == .cpuOnly
+        let threads = LocalModelScanner.performanceCoreCount()
+
+        let tmpDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("localocr_resub_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        let box = ActiveProcessBox()
+        var texts: [String] = []
+        for (i, range) in ranges.enumerated() {
+            try Task.checkCancellation()
+            onProgress?(i, ranges.count)
+            let wav = tmpDir.appendingPathComponent("seg\(i).wav")
+            let start = max(0, range.start - 0.15)
+            let duration = max(0.6, range.end - range.start + 0.3)
+            try await Self.runFFmpeg(
+                ffmpegBin: ffmpegBin,
+                inputPath: mediaURL.path,
+                outputWavPath: wav.path,
+                box: box,
+                segment: (start, duration)
+            )
+            let prefix = tmpDir.appendingPathComponent("seg\(i)").path
+            try await Self.runWhisperCLI(
+                whisperBin: whisperBin,
+                modelPath: modelPath,
+                language: language.rawValue,
+                formats: [.txt],
+                forceSRT: false,
+                outPrefix: prefix,
+                prompt: prompt,
+                threads: threads,
+                cpuOnly: cpuOnly,
+                wavPath: wav.path,
+                box: box,
+                onWhisperPercent: { _ in }
+            )
+            let raw = (try? String(contentsOfFile: prefix + ".txt", encoding: .utf8)) ?? ""
+            let lines = raw.split(whereSeparator: \.isNewline)
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+            let cjk = lines.contains { $0.contains(where: SubtitleEditDiff.isHan) }
+            texts.append(lines.joined(separator: cjk ? "" : " "))
+        }
+        onProgress?(ranges.count, ranges.count)
+        return texts
     }
 
     private nonisolated static func processSingleMedia(
@@ -727,16 +823,22 @@ public final class SubtitleManager {
         ffmpegBin: String,
         inputPath: String,
         outputWavPath: String,
-        box: ActiveProcessBox
+        box: ActiveProcessBox,
+        segment: (start: Double, duration: Double)? = nil
     ) async throws {
         try await Task.detached(priority: .utility) {
             let proc = Process()
             proc.executableURL = URL(fileURLWithPath: ffmpegBin)
-            proc.arguments = [
-                "-y", "-threads", "0", "-i", inputPath,
+            var args = ["-y", "-threads", "0"]
+            if let segment {
+                args += ["-ss", String(format: "%.3f", segment.start), "-t", String(format: "%.3f", segment.duration)]
+            }
+            args += [
+                "-i", inputPath,
                 "-map", "0:a:0?", "-vn", "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le",
                 outputWavPath, "-loglevel", "error",
             ]
+            proc.arguments = args
             let errPipe = Pipe()
             proc.standardOutput = FileHandle.nullDevice
             proc.standardError = errPipe

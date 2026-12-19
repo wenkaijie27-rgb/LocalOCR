@@ -160,6 +160,7 @@ final class UIInteractionState {
     var newGlossaryName: String = ""
     var editingGlossaryID: String = ""
     let lexiconBrowser = LexiconBrowserState()
+    let subtitleProofread = SubtitleProofreadSession()
     var newTermSource: String = ""
     var newTermTarget: String = ""
     var glossaryStatusMessage: String?

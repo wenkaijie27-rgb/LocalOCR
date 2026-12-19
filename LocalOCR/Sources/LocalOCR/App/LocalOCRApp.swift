@@ -49,6 +49,20 @@ struct LocalOCRApp: App {
         .defaultSize(width: 650, height: 640)
         .windowResizability(.contentMinSize)
 
+        Window("字幕校对 / Subtitle Proofreading", id: "subtitleEditor") {
+            SubtitleEditorView(
+                settings: lifecycle.settings,
+                session: lifecycle.uiState.subtitleProofread,
+                subtitleManager: lifecycle.subtitleManager,
+                lexiconStore: lifecycle.lexiconStore,
+                uiState: lifecycle.uiState
+            )
+            .frame(minWidth: 720, minHeight: 520)
+        }
+        .defaultLaunchBehavior(.suppressed)
+        .defaultSize(width: 820, height: 680)
+        .windowResizability(.contentMinSize)
+
         Window("欢迎使用 LocalOCR / Welcome", id: "onboarding") {
             OnboardingView(
                 settings: lifecycle.settings,

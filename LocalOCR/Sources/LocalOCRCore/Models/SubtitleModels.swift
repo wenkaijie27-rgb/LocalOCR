@@ -111,6 +111,9 @@ public struct SubtitleQueueItem: Identifiable, Equatable, Sendable {
     public var status: SubtitleFileStatus
     public let isAudioOnly: Bool
     public let isSubtitleFile: Bool
+    /// Untranslated transcript (.srt) the proofreading editor opens; kept in Application Support
+    /// when the user did not ask for an .srt export.
+    public var editableSubtitlePath: String?
 
     public var fileName: String { sourceURL.lastPathComponent }
 

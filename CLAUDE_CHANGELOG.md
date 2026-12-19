@@ -6,6 +6,33 @@
 
 ---
 
+## 2026-12-19 · 会话 6：计划第 1 步——字幕校对「改一个词，全片一起改，并记进词库」（分支 `claude/project-thread-97htsx`）
+
+**动机**：用户要求加强语音转文字的后期编辑：改一个词后，把全片读音/字形相近的错写法一次替换，并记入领域词库；也能用新词重新识别受影响的片段。计划文档：https://claude.ai/artifact/R1mHD4gKicANSwAXzomV7z
+
+### 改动
+| 文件 | 改动 |
+|---|---|
+| `LocalOCRCore/Subtitle/SubtitleCorrection.swift`（新） | `SubtitleEditDiff.pair(old:new:)`：求一次编辑的最小差异，拉丁文扩到整词，中文按改动长度扩到 2 字（单字修改）或 3 字（名字大小的修改），优先借左边未改的字（ASR 通常姓对、名错）。`SubtitleSimilarFinder.find/apply`：中文按同长度窗口比较模糊拼音（zh/z、ch/c、sh/s、n/l、-ng 合并），完全同音 = `.phonetic`（默认勾选），3 字以上只差一个相近音节 = `.similar`（默认不勾）；原错写法 = `.exact`；拉丁文编辑距离 1 默认勾、2 只提示。`SubtitleTiming`（SRT/VTT 时间解析）、`SubtitleEditDocument`（打开/保存，同名未翻译的 .srt/.vtt/.txt/.ass 一起重写，带 `_bilingual`/`_en` 等后缀的翻译文件不动）。 |
+| `LocalOCRCore/Subtitle/SubtitleProofreadSession.swift`（新） | `@Observable` 校对会话：输入停顿 0.9 秒或回车即提交；从「开始编辑前的原文」求差异得到 错→对；列出候选与勾选；`applyChecked(learn:)` 替换并把每种错写法用 `LexiconStore.learnCorrection` 记进词库；`retranscribeChecked` 只重跑勾选句子；50 步撤销；`save()`。 |
+| `LocalOCRCore/Subtitle/SubtitleManager.swift` | 新增 `retranscribe(mediaURL:ranges:extraTerms:onProgress:)`：ffmpeg `-ss/-t` 截取每句音频（前后各留 0.15 秒），whisper-cli `-otxt`，提示词 = 新词 + 本次热词 + 词库分配；`runFFmpeg` 加可选 `segment` 参数。未勾选导出 .srt 时，内部 .srt 不再删除，改存到 `Application Support/LocalOCR/SubtitleProofread/<8位>/`（`stashForProofreading`），保证始终能校对。 |
+| `LocalOCRCore/Models/SubtitleModels.swift` | `SubtitleQueueItem.editableSubtitlePath`。 |
+| `LocalOCR/UI/Subtitle/SubtitleEditorView.swift`（新）+ `LocalOCRApp.swift`（新窗口 `subtitleEditor`）+ `UIInteractionState.subtitleProofread` | 「字幕校对」窗口：逐句可编辑列表（含搜索）、顶部修正面板（可手改「把 X 统一改成 Y」再查找、候选列表带删除线/绿色高亮和「同一错法/读音相同/读音相近」标签、「同时记进领域词库」、「用新词重新识别选中的 N 段」、「替换选中的 N 处」）、撤销 ⌘Z、保存 ⌘S、「打开字幕文件…」（同名音视频自动关联，可重新识别）。 |
+| `LocalOCR/UI/Subtitle/SubtitleWindowView.swift` | 完成的任务行新增「校对」按钮。 |
+| `Tests/LocalOCRTests/SubtitleProofreadTests.swift`（新） | 5 个测试：差异扩展、同音查找与替换、拉丁文候选、时间解析、会话闭环（编辑→候选→替换→学习→撤销→保存镜像文件）。 |
+
+### 验证
+- `swift test` 81/81 通过；Python 32/32 通过；`build.sh` 打包安装到 `~/Applications/LocalOCR.app`。
+- 分段重识别命令链实测（say 合成中文语音 → ffmpeg 截 4 秒 → whisper large-v3-turbo + 提示「温开杰」）：输出「谢谢温开杰的分享」。
+- 示例文件：`~/Downloads/LocalOCR-字幕校对示例/分享会.srt`（故意写错 温凯街/文凯杰/闻开届）+ `分享会.m4a`。
+- 未做界面截图检查。
+
+### 遗留
+- 修正面板目前只在字幕校对里；计划第 7 步推广到 OCR、批量文档、漫画、译文。
+- 已翻译的字幕文件不会随校对自动重译（后续可加「按新原文重译」）。
+
+---
+
 ## 2026-12-18 · 会话 5：合并分支 + 清理历史包袱 + 领域词库 2.0 + 剩余 M 芯片优化（分支 `claude/project-thread-97htsx`）
 
 **动机**：把会话 3/4 的工作并入 main；App 尚未发布，删掉所有兼容/迁移代码；实现设计稿《领域词库树与双层架构 2.0》和剩余性能项。

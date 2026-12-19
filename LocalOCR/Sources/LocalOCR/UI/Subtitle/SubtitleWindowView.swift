@@ -4,6 +4,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct SubtitleWindowView: View {
+    @Environment(\.openWindow) private var openWindow
     @Bindable var settings: AppSettings
     let subtitleManager: SubtitleManager
     let lexiconStore: LexiconStore?
@@ -444,6 +445,24 @@ struct SubtitleWindowView: View {
                 Text(String(format: "%.1fs", sec))
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(.green)
+                if let editable = item.editableSubtitlePath {
+                    HoverGlassPillButton(
+                        id: "sub-proofread-\(item.id)",
+                        title: t("校对", "Proofread"),
+                        copiedTitle: nil,
+                        uiState: uiState,
+                        compact: true
+                    ) {
+                        SubtitleEditorView.open(
+                            url: URL(fileURLWithPath: editable),
+                            outputs: outputs.map { URL(fileURLWithPath: $0.path) },
+                            mediaURL: item.isSubtitleFile ? nil : item.sourceURL,
+                            session: uiState.subtitleProofread
+                        )
+                        openWindow(id: "subtitleEditor")
+                        NSApp.activate(ignoringOtherApps: true)
+                    }
+                }
                 if let first = outputs.first {
                     HoverGlassPillButton(
                         id: "sub-copy-\(item.id)",
