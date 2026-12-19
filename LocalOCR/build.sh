@@ -75,7 +75,7 @@ stage_runtime_bundle() {
     local target_bin="$target_runtime/bin"
     mkdir -p "$target_runtime" "$target_bin"
 
-    for f in ocr_server.py ocr_mlx.py translator.py comic_translator.py pdf_translator.py subtitle_worker.py download_model.py web_ui.html requirements.txt requirements.lock; do
+    for f in ocr_server.py ocr_mlx.py translator.py lexicon.py comic_translator.py pdf_translator.py subtitle_worker.py download_model.py web_ui.html requirements.txt requirements.lock; do
         cp -X "$ROOT_DIR/$f" "$target_runtime/$f"
     done
     for tool in vision-ocr searchable-pdf translated-pdf; do

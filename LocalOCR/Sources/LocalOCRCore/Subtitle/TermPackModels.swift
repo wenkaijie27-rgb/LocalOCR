@@ -55,11 +55,17 @@ public struct TermPackEntry: Codable, Hashable, Sendable {
     public var term: String
     public var aliases: [String]
     public var weight: Int
+    /// Optional sub-folders inside the pack for the lexicon tree (e.g. ["内科学", "心血管", "电生理"]).
+    public var path: [String]?
+    /// Optional per-language translations (`{"en": "AF ablation"}`) used by the translation lexicon.
+    public var targets: [String: String]?
 
-    public init(term: String, aliases: [String] = [], weight: Int = 100) {
+    public init(term: String, aliases: [String] = [], weight: Int = 100, path: [String]? = nil, targets: [String: String]? = nil) {
         self.term = term
         self.aliases = aliases
         self.weight = weight
+        self.path = path
+        self.targets = targets
     }
 }
 

@@ -77,13 +77,13 @@ public final class BatchOCRManager {
 
     private let settings: AppSettings
     private let mlxManager: MLXServerManager
-    private let glossaryStore: GlossaryStore?
+    private let lexiconStore: LexiconStore?
     private var pollTask: Task<Void, Never>?
 
-    public init(settings: AppSettings, mlxManager: MLXServerManager, glossaryStore: GlossaryStore? = nil) {
+    public init(settings: AppSettings, mlxManager: MLXServerManager, lexiconStore: LexiconStore? = nil) {
         self.settings = settings
         self.mlxManager = mlxManager
-        self.glossaryStore = glossaryStore
+        self.lexiconStore = lexiconStore
     }
 
     public static func collectSupportedFiles(from urls: [URL]) -> [URL] {
@@ -201,8 +201,7 @@ public final class BatchOCRManager {
                 .filter { settings.batchFormats.contains($0) }
                 .map(\.rawValue)
 
-            let activeGlossary = glossaryStore?.formattedPrompt(
-                forIDString: settings.activeGlossaryID) ?? ""
+            let activeGlossary = lexiconStore?.translationGlossaryPayload() ?? ""
 
             let payload = BatchStartPayload(
                 inputs: items.map { $0.sourceURL.path },

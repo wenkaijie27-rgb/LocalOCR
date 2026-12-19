@@ -125,6 +125,7 @@ public final class EnvironmentSetupManager {
                 "ocr_server.py",
                 "ocr_mlx.py",
                 "translator.py",
+                "lexicon.py",
                 "comic_translator.py",
                 "pdf_translator.py",
                 "subtitle_worker.py",

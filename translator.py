@@ -21,6 +21,15 @@ from urllib.parse import urlparse
 
 import httpx
 
+from lexicon import (
+    hymt_target_name,
+    missing_terms,
+    parse_lexicon,
+    presubstitute,
+    render_hymt_terms,
+    render_llm_glossary,
+)
+
 BASE_DIR = Path(__file__).resolve().parent  # used by _resolve_local_hf_snapshot (was undefined → NameError)
 
 DEFAULT_TRANSLATION_MODEL = "mlx-community/HY-MT1.5-1.8B-4bit"
@@ -619,8 +628,12 @@ def _build_llm_messages(
         lines.append("Output one line per target item keeping the exact [N] numbered marker prefix 1-to-1.")
     if has_context_window:
         lines.append("Use [PREV_CONTEXT] and [NEXT_CONTEXT] strictly as read-only plot/dialogue reference; do NOT translate or output lines from context blocks.")
-    if glossary and glossary.strip():
-        lines.append(f"Preferred terminology / glossary (follow strictly): {glossary.strip()[:1200]}")
+    # Domain lexicon stage A: only the terms this text actually mentions (per-segment retrieval).
+    lex = parse_lexicon(glossary)
+    if lex is not None:
+        block = render_llm_glossary(lex.match(text), target_lang)
+        if block:
+            lines.append(block)
     lines.append("")
     lines.append(text)
     return sys_prompt, "\n".join(lines)
@@ -650,7 +663,8 @@ def _is_prompt_leakage(src: str, out: str) -> bool:
         "输出结果仅为",
         "不要额外解释",
         "推荐使用的术语",
-        "fongcyte",
+        "terminology for this text",
+        "参考下面的翻译",
     )
     for marker in leak_markers:
         if marker in out_low and marker not in src_low:
@@ -661,16 +675,22 @@ def _is_prompt_leakage(src: str, out: str) -> bool:
 
 
 def _build_specialist_mt_prompt(text: str, target_lang: str, glossary: Optional[str] = None) -> str:
-    """Official concise single-turn prompt for HY-MT1.5 / TranslateGemma (no system prompt)."""
-    glossary_prefix = ""
-    if glossary and glossary.strip():
-        glossary_prefix = f"参考术语对照：{glossary.strip()[:400]}\n\n"
+    """Official single-turn prompts for HY-MT / TranslateGemma (no system prompt).
+
+    When the segment mentions lexicon terms, the official terminology-intervention template is used:
+    "参考下面的翻译：\n{src} 翻译成 {tgt}\n\n将以下文本翻译为{lang}，注意只需要输出翻译后的结果，不要额外解释：\n{text}"
+    with at most 12 hit terms of this segment.
+    """
+    lex = parse_lexicon(glossary)
+    terms_block = render_hymt_terms(lex.match(text), target_lang) if lex is not None else ""
+    if terms_block:
+        return f"{terms_block}将以下文本翻译为{hymt_target_name(target_lang)}，注意只需要输出翻译后的结果，不要额外解释：\n{text}"
     if target_lang == "zh-Hans":
-        return f"{glossary_prefix}将以下文本翻译为简体中文，注意只需要输出翻译后的结果，不要额外解释：\n\n{text}"
+        return f"将以下文本翻译为简体中文，注意只需要输出翻译后的结果，不要额外解释：\n\n{text}"
     if target_lang == "zh-Hant":
-        return f"{glossary_prefix}將以下文本翻譯為繁體中文，注意只需要輸出翻譯後的結果，不要額外解釋：\n\n{text}"
+        return f"將以下文本翻譯為繁體中文，注意只需要輸出翻譯後的結果，不要額外解釋：\n\n{text}"
     tgt_name = _display_lang_name(target_lang)
-    return f"{glossary_prefix}Translate the following segment into {tgt_name}, without additional explanation.\n\n{text}"
+    return f"Translate the following segment into {tgt_name}, without additional explanation.\n\n{text}"
 
 
 def _translate_mlx_single(
@@ -810,7 +830,7 @@ def _call_openai_compat(
     raise RuntimeError(f"云端 AI 请求失败: {last_err}")
 
 
-def translate_text(
+def _translate_text_core(
     text: str,
     target_lang: str = "zh-Hans",
     source_lang: str = "auto",
@@ -971,7 +991,7 @@ def _format_sliding_window_batch(
     return "\n\n".join(sections), has_ctx
 
 
-def translate_batch(
+def _translate_batch_core(
     texts: List[str],
     target_lang: str = "zh-Hans",
     source_lang: str = "auto",
@@ -1366,6 +1386,146 @@ def translate_batch(
             out[pos] = val
 
     return out, used_label
+
+
+_PRESUB_ENGINES = {"google", "microsoft"}
+_MAX_TERM_RETRIES_PER_BATCH = 64
+
+
+def _engine_key(engine: Optional[str]) -> str:
+    eng = (engine or "google").strip().lower()
+    return "openai_compat" if eng == "custom_api" else eng
+
+
+def translate_text(
+    text: str,
+    target_lang: str = "zh-Hans",
+    source_lang: str = "auto",
+    engine: str = "google",
+    model_id: Optional[str] = None,
+    glossary: Optional[str] = None,
+    persona: str = "general",
+    custom_persona_prompt: Optional[str] = None,
+    api_base_url: Optional[str] = None,
+    api_key: Optional[str] = None,
+    api_model: Optional[str] = None,
+    use_tm: bool = True,
+) -> dict:
+    """Translate one text; domain-lexicon terms are enforced (stage B: compliance + pre-substitution)."""
+    kwargs = dict(
+        target_lang=target_lang,
+        source_lang=source_lang,
+        engine=engine,
+        model_id=model_id,
+        glossary=glossary,
+        persona=persona,
+        custom_persona_prompt=custom_persona_prompt,
+        api_base_url=api_base_url,
+        api_key=api_key,
+        api_model=api_model,
+        use_tm=use_tm,
+    )
+    lex = parse_lexicon(glossary)
+    if lex is None or not text.strip():
+        return _translate_text_core(text, **kwargs)
+    eng = _engine_key(engine)
+    if eng in _PRESUB_ENGINES:
+        # Prompt-less engines: write the required targets into the source up front.
+        return _translate_text_core(presubstitute(text, lex, target_lang), **kwargs)
+
+    res = _translate_text_core(text, **kwargs)
+    missing = missing_terms(text, res.get("translated_text", ""), lex, target_lang)
+    if not missing:
+        return res
+    substituted = presubstitute(text, lex, target_lang)
+    if substituted == text:
+        return res
+    retry = _translate_text_core(substituted, **kwargs)
+    if len(missing_terms(text, retry.get("translated_text", ""), lex, target_lang)) < len(missing):
+        retry["term_retry"] = True
+        return retry
+    return res
+
+
+def translate_batch(
+    texts: List[str],
+    target_lang: str = "zh-Hans",
+    source_lang: str = "auto",
+    engine: str = "google",
+    model_id: Optional[str] = None,
+    glossary: Optional[str] = None,
+    persona: str = "general",
+    custom_persona_prompt: Optional[str] = None,
+    api_base_url: Optional[str] = None,
+    api_key: Optional[str] = None,
+    api_model: Optional[str] = None,
+    use_tm: bool = True,
+    context_window: bool = False,
+    progress_cb: Optional[Callable[[int, int], None]] = None,
+    cancel_check: Optional[Callable[[], bool]] = None,
+) -> Tuple[List[str], str]:
+    """Translate a list of strings 1-to-1; lexicon terms are retrieved per segment and enforced."""
+    lex = parse_lexicon(glossary)
+    eng = _engine_key(engine)
+    inputs = list(texts)
+    if lex is not None and eng in _PRESUB_ENGINES:
+        inputs = [presubstitute(t, lex, target_lang) if t.strip() else t for t in texts]
+
+    out, label = _translate_batch_core(
+        inputs,
+        target_lang=target_lang,
+        source_lang=source_lang,
+        engine=engine,
+        model_id=model_id,
+        glossary=glossary,
+        persona=persona,
+        custom_persona_prompt=custom_persona_prompt,
+        api_base_url=api_base_url,
+        api_key=api_key,
+        api_model=api_model,
+        use_tm=use_tm,
+        context_window=context_window,
+        progress_cb=progress_cb,
+        cancel_check=cancel_check,
+    )
+    if lex is None or eng in _PRESUB_ENGINES:
+        return out, label
+
+    retries = 0
+    for i, src in enumerate(texts):
+        if retries >= _MAX_TERM_RETRIES_PER_BATCH:
+            break
+        if not src.strip() or i >= len(out):
+            continue
+        missing = missing_terms(src, out[i], lex, target_lang)
+        if not missing:
+            continue
+        substituted = presubstitute(src.strip(), lex, target_lang)
+        if substituted == src.strip():
+            continue
+        if cancel_check and cancel_check():
+            raise RuntimeError("任务已停止")
+        retries += 1
+        try:
+            retry = _translate_text_core(
+                substituted,
+                target_lang=target_lang,
+                source_lang=source_lang,
+                engine=engine,
+                model_id=model_id,
+                glossary=glossary,
+                persona=persona,
+                custom_persona_prompt=custom_persona_prompt,
+                api_base_url=api_base_url,
+                api_key=api_key,
+                api_model=api_model,
+                use_tm=use_tm,
+            )["translated_text"]
+        except Exception:
+            continue
+        if len(missing_terms(src, retry, lex, target_lang)) < len(missing):
+            out[i] = retry
+    return out, label
 
 
 @dataclass

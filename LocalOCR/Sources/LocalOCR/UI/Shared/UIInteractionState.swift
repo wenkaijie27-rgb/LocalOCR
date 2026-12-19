@@ -154,6 +154,7 @@ final class UIInteractionState {
     var byokAPIKeyDraft: String = ""
     var byokKeySavedHint: String?
     var newGlossaryName: String = ""
+    var editingGlossaryID: String = ""
     var newTermSource: String = ""
     var newTermTarget: String = ""
     var glossaryStatusMessage: String?

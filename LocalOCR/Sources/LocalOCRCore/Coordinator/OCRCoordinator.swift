@@ -10,7 +10,7 @@ public final class OCRCoordinator {
 
     public let settings: AppSettings
     public let mlxManager: MLXServerManager
-    private let glossaryStore: GlossaryStore?
+    private let lexiconStore: LexiconStore?
     public var onStatusChanged: ((OCRStatus) -> Void)?
     public var onRequestHideMainWindow: (() -> Bool)?
     public var onClipboardTranslationUpdated: ((_ itemID: UUID, _ translatedText: String) -> Void)?
@@ -34,12 +34,12 @@ public final class OCRCoordinator {
     public init(
         settings: AppSettings,
         mlxManager: MLXServerManager,
-        glossaryStore: GlossaryStore? = nil,
+        lexiconStore: LexiconStore? = nil,
         captureProvider: any ScreenCaptureProviding = SystemScreenCaptureProvider()
     ) {
         self.settings = settings
         self.mlxManager = mlxManager
-        self.glossaryStore = glossaryStore
+        self.lexiconStore = lexiconStore
         self.captureProvider = captureProvider
     }
 
@@ -181,7 +181,7 @@ public final class OCRCoordinator {
         let targetLang = settings.translationTargetLang
         let mlxManager = self.mlxManager
         let service = self.translationService
-        let glossary = glossaryStore?.formattedPrompt(forIDString: settings.activeGlossaryID) ?? ""
+        let glossary = lexiconStore?.translationGlossaryPayload() ?? ""
         let options = TranslationRequestOptions(
             persona: settings.translationPersona,
             customPersonaPrompt: settings.customPersonaPrompt,
@@ -250,14 +250,59 @@ public final class OCRCoordinator {
         history.removeAll()
     }
 
+    // MARK: - Domain lexicon (two-layer 2.0)
+
+    /// Stage A for Apple Vision. When more OCR terms are selected than `customWords` holds, a `.fast`
+    /// pass (tens of ms) first finds which subtree the capture belongs to, so the accurate pass gets
+    /// the terms of that domain instead of a static top-N.
+    private func domainCustomWords(for fileURL: URL) async -> [String] {
+        guard let lexiconStore else { return [] }
+        let selectedCount = lexiconStore.selectedEntries(scope: .ocr).count
+        guard selectedCount > 0 else { return [] }
+        var context: String?
+        if selectedCount > TermInjectionSpec.appleVision.capacity, settings.computeDeviceMode != .cpuOnly {
+            context = try? await visionEngine.recognizeFast(imageURL: fileURL)
+        }
+        return lexiconStore.visionCustomWords(contextText: context)
+    }
+
+    /// Stage B for OCR text: glyph-confusion "candidate + gate" correction to lexicon spellings.
+    private func lexiconCorrected(_ text: String) -> String {
+        guard !text.isEmpty, let lexiconStore, let corrector = lexiconStore.ocrCorrector() else { return text }
+        let result = corrector.correct(text)
+        lexiconStore.recordHits(entryIDs: result.applied.map(\.entryID))
+        return result.text
+    }
+
+    /// Stage B for VLM output: glyph correction plus Vision/VLM dual-engine reconciliation.
+    private func lexiconReconciled(_ result: MLXOCRResult, visionText: String) -> MLXOCRResult {
+        guard let lexiconStore, let corrector = lexiconStore.ocrCorrector() else { return result }
+        var copy = result
+        var used: [String] = []
+        if !result.plainText.isEmpty {
+            let r = corrector.reconcile(primary: result.plainText, reference: visionText)
+            copy.plainText = r.text
+            used += r.applied.map(\.entryID)
+        }
+        if !result.markdown.isEmpty {
+            let r = corrector.reconcile(primary: result.markdown, reference: visionText)
+            copy.markdown = r.text
+            used += r.applied.map(\.entryID)
+        }
+        lexiconStore.recordHits(entryIDs: used)
+        return copy
+    }
+
     private func runImagePipeline(fileURL: URL, pixelWidth: Int, pixelHeight: Int) async {
         setStatus(.analyzingVision)
 
         let visionResult: VisionAnalysisResult
         do {
+            let customWords = await domainCustomWords(for: fileURL)
             visionResult = try await visionEngine.recognize(
                 imageURL: fileURL,
-                cpuOnly: settings.computeDeviceMode == .cpuOnly
+                cpuOnly: settings.computeDeviceMode == .cpuOnly,
+                customWords: customWords
             )
         } catch {
             setStatus(.error(error.localizedDescription))
@@ -267,7 +312,7 @@ public final class OCRCoordinator {
 
         guard !Task.isCancelled else { return }
 
-        let visionText = visionResult.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let visionText = lexiconCorrected(visionResult.text.trimmingCharacters(in: .whitespacesAndNewlines))
         let geometry = ImageGeometry(pixelWidth: pixelWidth, pixelHeight: pixelHeight)
         let decision = OCRRouter.decide(geometry: geometry, vision: visionResult, mode: settings.routingMode)
 
@@ -389,14 +434,17 @@ public final class OCRCoordinator {
         do {
             let baseURL = try await mlxManager.ensureRunning()
             try Task.checkCancellation()
-            let result = try await mlxClient.recognize(
+            let hints = lexiconStore?.vlmPromptHints(modelID: settings.selectedVLMModel, contextText: visionText) ?? []
+            let rawResult = try await mlxClient.recognize(
                 fileURL: fileURL,
                 serverBaseURL: baseURL,
                 vlmModel: settings.selectedVLMModel,
-                layoutModel: settings.selectedLayoutModel
+                layoutModel: settings.selectedLayoutModel,
+                termHints: hints
             )
             mlxManager.touchActivity()
             try Task.checkCancellation()
+            let result = lexiconReconciled(rawResult, visionText: visionText)
 
             let isMarkdown = result.hasComplexLayout || preferMarkdown
             let chosenText: String

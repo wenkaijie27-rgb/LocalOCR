@@ -1,8 +1,8 @@
 import Foundation
 
 public struct MLXOCRResult: Sendable, Equatable {
-    public let markdown: String
-    public let plainText: String
+    public var markdown: String
+    public var plainText: String
     public let hasComplexLayout: Bool
     public let elapsedSec: Double
     public let regionCount: Int
@@ -59,8 +59,10 @@ public struct MLXOCRClient: Sendable {
         fileURL: URL,
         serverBaseURL: URL,
         vlmModel: String = AppSettings.defaultVLMModel,
-        layoutModel: String? = AppSettings.defaultLayoutModel
+        layoutModel: String? = AppSettings.defaultLayoutModel,
+        termHints: [String] = []
     ) async throws -> MLXOCRResult {
+        let hintsParam = termHints.prefix(40).joined(separator: "\n")
         let effectiveLayout = layoutModel?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let mode = effectiveLayout.isEmpty ? "fullpage" : "layout"
 
@@ -77,6 +79,9 @@ public struct MLXOCRClient: Sendable {
                 URLQueryItem(name: "model", value: vlmModel),
                 URLQueryItem(name: "layout_model", value: effectiveLayout),
             ]
+            if !hintsParam.isEmpty {
+                components.queryItems?.append(URLQueryItem(name: "hints", value: hintsParam))
+            }
             var req = URLRequest(url: components.url!)
             BackendAuth.authorize(&req)
             req.httpMethod = "POST"
@@ -95,6 +100,9 @@ public struct MLXOCRClient: Sendable {
                 URLQueryItem(name: "model", value: vlmModel),
                 URLQueryItem(name: "layout_model", value: effectiveLayout),
             ]
+            if !hintsParam.isEmpty {
+                components.queryItems?.append(URLQueryItem(name: "hints", value: hintsParam))
+            }
 
             let boundary = "Boundary-\(UUID().uuidString)"
             var req = URLRequest(url: components.url!)

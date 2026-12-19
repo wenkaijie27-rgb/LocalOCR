@@ -64,8 +64,7 @@ public final class SubtitleManager {
 
     private let settings: AppSettings
     private let mlxManager: MLXServerManager?
-    private let glossaryStore: GlossaryStore?
-    private let termPackManager: TermPackManager?
+    private let lexiconStore: LexiconStore?
     private let translationService = TranslationService()
     private var runTask: Task<Void, Never>?
     private var processBox: ActiveProcessBox?
@@ -74,13 +73,11 @@ public final class SubtitleManager {
     public init(
         settings: AppSettings,
         mlxManager: MLXServerManager? = nil,
-        glossaryStore: GlossaryStore? = nil,
-        termPackManager: TermPackManager? = nil
+        lexiconStore: LexiconStore? = nil
     ) {
         self.settings = settings
         self.mlxManager = mlxManager
-        self.glossaryStore = glossaryStore
-        self.termPackManager = termPackManager
+        self.lexiconStore = lexiconStore
     }
 
     public static func collectSupportedMedia(from urls: [URL]) -> [URL] {
@@ -234,13 +231,17 @@ public final class SubtitleManager {
         let wantSRT = effectiveFormats.contains(.srt)
         let wantASS = effectiveFormats.contains(.ass)
         let language = settings.subtitleLanguage
-        let glossaryPrompt = glossaryStore?.formattedPrompt(forIDString: settings.activeGlossaryID) ?? ""
-        let enabledPackEntries = termPackManager?.loadEntries(forPackIDs: settings.enabledTermPackIDs) ?? []
+        // Domain lexicon 2.0: one selection feeds the Whisper prompt (front, ≤180 tokens) and the
+        // phonetic corrector (every selected term, including those that did not fit in front).
+        let glossaryPrompt = lexiconStore?.translationGlossaryPayload() ?? ""
+        let enabledPackEntries = lexiconStore?.subtitleCorrectionEntries() ?? []
         let customHotwords = settings.subtitleCustomHotwords
-        let prompt = SubtitleTermProcessor.buildWhisperPrompt(
-            customHotwords: customHotwords,
-            glossaryPrompt: glossaryPrompt,
-            enabledPackEntries: enabledPackEntries,
+        let prompt = lexiconStore?.whisperPrompt(
+            sessionHotwords: customHotwords,
+            language: language,
+            modelID: settings.subtitleModel
+        ) ?? LexiconAllocator.whisperPrompt(
+            terms: SubtitleTermProcessor.parseCustomHotwords(customHotwords).map(\.canonical),
             language: language
         )
         let phoneticEnabled = settings.subtitlePhoneticCorrectionEnabled

@@ -40,6 +40,18 @@ LAYOUT_PROMPT_MAP = {
     "seal": "Seal Recognition:",
 }
 HEADER_FOOTER_LABELS = {"header", "footer", "number"}
+_FIXED_TASK_VLM_TOKENS = ("paddleocr", "deepseek-ocr", "deepseek_ocr", "dots.ocr", "dots-ocr", "olmocr", "got-ocr", "nanonets-ocr")
+_FREE_PROMPT_VLM_TOKENS = ("qwen", "glm", "gemma", "internvl", "minicpm", "llava", "smolvlm", "pixtral")
+
+
+def vlm_accepts_prompt_hints(model_id: str) -> bool:
+    """Mirror of Swift `TermInjectionSpec.vlmAcceptsPromptHints`."""
+    low = (model_id or "").lower()
+    if any(tok in low for tok in _FIXED_TASK_VLM_TOKENS):
+        return False
+    return any(tok in low for tok in _FREE_PROMPT_VLM_TOKENS)
+
+
 SKIP_VLM_LABELS = {"image"}
 
 
@@ -666,6 +678,7 @@ class OcrEngine:
         self._prompt_cache: dict[str, str] = {}
         self._page_counter = 0
         self._batch_supported = "paddleocr" not in self.model_id.lower()
+        self.accepts_prompt_hints = vlm_accepts_prompt_hints(self.model_id)
 
     def ensure_loaded(self) -> None:
         configure_mlx_runtime()
@@ -779,6 +792,19 @@ class OcrEngine:
             print(f"[MLX-OCR] batch_generate 回退并禁用批处理 ({self.model_id}): {exc}", file=sys.stderr)
         return [self._run_vlm(im, p) for im, p in zip(images, prompts)]
 
+    def _with_term_hints(self, prompt: str, term_hints: Optional[List[str]], label: str = "text") -> str:
+        """Domain lexicon stage A for free-prompt VLMs (Qwen-VL / GLM-OCR …).
+
+        Fixed-task-prompt models (PaddleOCR-VL, DeepSeek-OCR) are never touched: they were trained on
+        exact task prompts and extra text lowers their accuracy. Tables / formulas keep their prompt too.
+        """
+        if not term_hints or not self.accepts_prompt_hints or label in {"table", "formula", "display_formula"}:
+            return prompt
+        hints = [h.strip() for h in term_hints if h and h.strip()][:40]
+        if not hints:
+            return prompt
+        return f"{prompt}\nPossible proper nouns and terms (use these exact spellings if they appear): {', '.join(hints)}"
+
     def _default_fullpage_prompt(self, custom_prompt: Optional[str]) -> str:
         if custom_prompt:
             return custom_prompt
@@ -801,6 +827,7 @@ class OcrEngine:
         page_num: int = 1,
         custom_prompt: Optional[str] = None,
         skip_headers_footers: bool = False,
+        term_hints: Optional[List[str]] = None,
     ) -> PageResult:
         self.ensure_loaded()
         rgb_image = image if image.mode == "RGB" else image.convert("RGB")
@@ -839,7 +866,7 @@ class OcrEngine:
                     if label in SKIP_VLM_LABELS:
                         results_by_idx[idx] = ("", "<!-- image -->")
                     else:
-                        prompt = custom_prompt or LAYOUT_PROMPT_MAP.get(label, "OCR:")
+                        prompt = self._with_term_hints(custom_prompt or LAYOUT_PROMPT_MAP.get(label, "OCR:"), term_hints, label)
                         vlm_indices.append(idx)
                         vlm_images.append(crop_img)
                         vlm_prompts.append(prompt)
@@ -870,7 +897,7 @@ class OcrEngine:
                         md_blocks.append(formatted)
 
         if not regions_out:
-            prompt = self._default_fullpage_prompt(custom_prompt)
+            prompt = self._with_term_hints(self._default_fullpage_prompt(custom_prompt), term_hints)
             text = self._run_vlm(rgb_image, prompt)
             regions_out.append(
                 RegionResult(
@@ -907,6 +934,7 @@ class OcrEngine:
         dpi: int = 200,
         custom_prompt: Optional[str] = None,
         skip_headers_footers: bool = False,
+        term_hints: Optional[List[str]] = None,
     ) -> DocumentResult:
         t0 = time.perf_counter()
         pages_out: List[PageResult] = []
@@ -923,6 +951,7 @@ class OcrEngine:
                                 page_num=idx,
                                 custom_prompt=custom_prompt,
                                 skip_headers_footers=skip_headers_footers,
+                                term_hints=term_hints,
                             )
                         )
         elif ext in SUPPORTED_IMAGE_EXTS:
@@ -933,6 +962,7 @@ class OcrEngine:
                         page_num=1,
                         custom_prompt=custom_prompt,
                         skip_headers_footers=skip_headers_footers,
+                        term_hints=term_hints,
                     )
                 )
         else:

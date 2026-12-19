@@ -12,14 +12,14 @@ public final class LANProxyServer {
 
     private let settings: AppSettings
     private let mlxManager: MLXServerManager
-    private let glossaryStore: GlossaryStore?
+    private let lexiconStore: LexiconStore?
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "localocr.lan.proxy", qos: .userInitiated)
 
-    public init(settings: AppSettings, mlxManager: MLXServerManager, glossaryStore: GlossaryStore? = nil) {
+    public init(settings: AppSettings, mlxManager: MLXServerManager, lexiconStore: LexiconStore? = nil) {
         self.settings = settings
         self.mlxManager = mlxManager
-        self.glossaryStore = glossaryStore
+        self.lexiconStore = lexiconStore
     }
 
     public func start(port: Int) async {
@@ -95,13 +95,12 @@ public final class LANProxyServer {
         req.httpMethod = "POST"
         req.timeoutInterval = 3
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let activeGlossary = glossaryStore?.formattedPrompt(forIDString: settings.activeGlossaryID) ?? ""
-        let termsPrompt = SubtitleTermProcessor.buildWhisperPrompt(
-            customHotwords: settings.subtitleCustomHotwords,
-            glossaryPrompt: activeGlossary,
-            enabledPackEntries: [],
-            language: settings.subtitleLanguage
-        )
+        let activeGlossary = lexiconStore?.translationGlossaryPayload() ?? ""
+        let termsPrompt = lexiconStore?.whisperPrompt(
+            sessionHotwords: settings.subtitleCustomHotwords,
+            language: settings.subtitleLanguage,
+            modelID: settings.subtitleModel
+        ) ?? ""
         let body: [String: Any] = [
             "web_save_dir": settings.lanWebOutputDir,
             "transcribe_base_dir": settings.transcribeBasePath,

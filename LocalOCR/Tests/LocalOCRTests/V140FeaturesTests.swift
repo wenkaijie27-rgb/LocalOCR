@@ -174,15 +174,17 @@ struct V140FeaturesTests {
             TermPackEntry(term: "自然语言处理", weight: 5000),
         ]
 
-        let prompt = SubtitleTermProcessor.buildWhisperPrompt(
-            customHotwords: "温凯杰, 张玮, 温开杰=>温凯杰, LocalOCR",
-            glossaryPrompt: "",
-            enabledPackEntries: largePack,
-            language: .zh,
-            maxChars: 240
-        )
+        let lexiconEntries = largePack.map {
+            LexiconEntry(id: "pack#\($0.term)", term: $0.term, path: ["cat:custom", "pack:test"], freq: $0.weight)
+        }
+        let session = SubtitleTermProcessor.parseCustomHotwords("温凯杰, 张玮, 温开杰=>温凯杰, LocalOCR").map(\.canonical)
+        let alloc = LexiconAllocator.allocate(spec: .whisper(modelID: "ggml-large-v3-turbo.bin"), selected: lexiconEntries, sessionTerms: session)
+        let prompt = LexiconAllocator.whisperPrompt(terms: alloc.frontTerms, language: .zh, budget: alloc.capacity)
 
-        #expect(prompt.count <= 240)
+        #expect(LexiconTokenEstimator.tokens(prompt) <= 224)
+        #expect(Array(alloc.frontTerms.prefix(3)) == ["温凯杰", "张玮", "LocalOCR"])
+        #expect(alloc.frontTerms.contains("自然语言处理"))
+        #expect(!alloc.rearEntries.isEmpty)
         #expect(prompt.contains("温凯杰"))
         #expect(prompt.contains("张玮"))
         #expect(prompt.contains("LocalOCR"))

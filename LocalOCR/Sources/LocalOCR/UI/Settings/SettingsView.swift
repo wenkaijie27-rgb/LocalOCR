@@ -12,6 +12,7 @@ struct SettingsView: View {
     let subtitleManager: SubtitleManager
     let glossaryStore: GlossaryStore
     let termPackManager: TermPackManager
+    let lexiconStore: LexiconStore
     let hotKeyManager: HotKeyManager
     let colorPickerService: ScreenColorPickerService
     let lanProxy: LANProxyServer
@@ -161,7 +162,7 @@ struct SettingsView: View {
                 uiState.pendingUninstallTermPack = nil
             }
             Button(t("确认删除", "Delete"), role: .destructive) {
-                termPackManager.uninstallPack(id: pack.id, settings: settings)
+                termPackManager.uninstallPack(id: pack.id)
                 uiState.pendingUninstallTermPack = nil
             }
         } message: { pack in
@@ -1672,28 +1673,38 @@ struct SettingsView: View {
     }
 
     private var glossaryManagerCard: some View {
-        let activeProfile = glossaryStore.activeProfile(idString: settings.activeGlossaryID)
+        let activeProfile = glossaryStore.activeProfile(idString: uiState.editingGlossaryID)
+            ?? glossaryStore.profiles.first
 
-        return settingsCard(title: t("多套专业术语库 (Glossary Manager)", "Terminology Profiles (Glossary Manager)")) {
+        return settingsCard(title: t("我的词库 · 自建术语与译法（领域词库的一部分）", "My Lexicon · Own Terms & Translations")) {
             VStack(alignment: .leading, spacing: 9) {
                 HStack(spacing: 8) {
-                    Text(t("当前生效词库", "Active Profile")).font(.callout)
-                    Picker("", selection: $settings.activeGlossaryID) {
-                        Text(t("不使用术语库", "None")).tag("")
+                    Text(t("编辑", "Edit")).font(.callout)
+                    Picker("", selection: Binding(
+                        get: { activeProfile?.id.uuidString ?? "" },
+                        set: { uiState.editingGlossaryID = $0 }
+                    )) {
                         ForEach(glossaryStore.profiles) { profile in
                             Text("\(profile.name) (\(profile.entries.count))").tag(profile.id.uuidString)
                         }
                     }
                     .labelsHidden()
-                    .frame(width: 220)
-                    .onChange(of: settings.activeGlossaryID) { _, _ in
-                        Task { await lanProxy.syncArchiveDirectoryIfRunning() }
-                    }
+                    .frame(width: 200)
 
                     if let profile = activeProfile {
+                        Toggle(t("参与领域词库", "In lexicon"), isOn: Binding(
+                            get: { lexiconStore.isGlossarySelected(profile.id) },
+                            set: { on in
+                                lexiconStore.setGlossary(profile.id, selected: on)
+                                Task { await lanProxy.syncArchiveDirectoryIfRunning() }
+                            }
+                        ))
+                        .toggleStyle(.checkbox)
+                        .help(t("勾选后该词库同时作用于字幕、截图 OCR、翻译与漫画（也可在「领域词库」树中逐词勾选）", "When checked, these terms feed subtitles, OCR, translation and comics (fine-tune per term in the Lexicon tree)"))
+
                         Button(role: .destructive) {
                             glossaryStore.deleteProfile(id: profile.id)
-                            settings.activeGlossaryID = glossaryStore.profiles.first?.id.uuidString ?? ""
+                            uiState.editingGlossaryID = glossaryStore.profiles.first?.id.uuidString ?? ""
                             Task { await lanProxy.syncArchiveDirectoryIfRunning() }
                         } label: {
                             Image(systemName: "trash")
@@ -1713,7 +1724,8 @@ struct SettingsView: View {
 
                     Button(t("新建", "New")) {
                         let created = glossaryStore.addProfile(name: uiState.newGlossaryName)
-                        settings.activeGlossaryID = created.id.uuidString
+                        uiState.editingGlossaryID = created.id.uuidString
+                        lexiconStore.setGlossary(created.id, selected: true)
                         uiState.newGlossaryName = ""
                         uiState.glossaryStatusMessage = t("已创建「\(created.name)」", "Created \"\(created.name)\"")
                         Task { await lanProxy.syncArchiveDirectoryIfRunning() }
@@ -1795,7 +1807,7 @@ struct SettingsView: View {
                         }
                     }
                 } else {
-                    Text(t("未选择术语库时，翻译不注入术语。", "When unselected, no glossary is injected into translation."))
+                    Text(t("还没有自建词库，在右侧输入名称新建。", "No profile yet; create one on the right."))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -2254,7 +2266,7 @@ struct SettingsView: View {
 
                     Spacer()
 
-                    Text(t("已安装 \(termPackManager.installedPacks.count) 包 · 已启用 \(settings.enabledTermPackIDs.count) 包", "Installed \(termPackManager.installedPacks.count) · Enabled \(settings.enabledTermPackIDs.count)"))
+                    Text(t("已安装 \(termPackManager.installedPacks.count) 包 · 已启用 \(termPackManager.installedPacks.filter { lexiconStore.isPackSelected($0.id) }.count) 包", "Installed \(termPackManager.installedPacks.count) · Enabled \(termPackManager.installedPacks.filter { lexiconStore.isPackSelected($0.id) }.count)"))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -2276,8 +2288,7 @@ struct SettingsView: View {
                                     _ = try termPackManager.importFromPastedText(
                                         uiState.pasteTermPackContent,
                                         customName: uiState.pasteTermPackName,
-                                        category: .custom,
-                                        settings: settings
+                                        category: .custom
                                     )
                                     uiState.pasteTermPackName = ""
                                     uiState.pasteTermPackContent = ""
@@ -2349,15 +2360,11 @@ struct SettingsView: View {
     }
 
     private func installedOnlyPackRow(_ pack: InstalledTermPack) -> some View {
-        let isEnabled = settings.enabledTermPackIDs.contains(pack.id)
+        let isEnabled = lexiconStore.isPackSelected(pack.id)
         return HStack(spacing: 10) {
             Toggle("", isOn: Binding(
                 get: { isEnabled },
-                set: { on in
-                    var next = settings.enabledTermPackIDs
-                    if on { next.insert(pack.id) } else { next.remove(pack.id) }
-                    settings.enabledTermPackIDs = next
-                }
+                set: { on in lexiconStore.setPack(pack.id, selected: on) }
             ))
             .toggleStyle(.checkbox)
             .labelsHidden()
@@ -2397,7 +2404,7 @@ struct SettingsView: View {
 
     private func catalogTermPackRow(_ item: TermPackCatalogItem) -> some View {
         let installed = termPackManager.installedPack(for: item.id)
-        let isEnabled = settings.enabledTermPackIDs.contains(item.id)
+        let isEnabled = lexiconStore.isPackSelected(item.id)
         let isDownloading = termPackManager.downloadingPackID == item.id
         let hasUpgrade = termPackManager.upgradablePackIDs.contains(item.id)
 
@@ -2406,11 +2413,7 @@ struct SettingsView: View {
                 if installed != nil {
                     Toggle("", isOn: Binding(
                         get: { isEnabled },
-                        set: { on in
-                            var next = settings.enabledTermPackIDs
-                            if on { next.insert(item.id) } else { next.remove(item.id) }
-                            settings.enabledTermPackIDs = next
-                        }
+                        set: { on in lexiconStore.setPack(item.id, selected: on) }
                     ))
                     .toggleStyle(.checkbox)
                     .labelsHidden()
@@ -2459,7 +2462,7 @@ struct SettingsView: View {
                         HStack(spacing: 6) {
                             if hasUpgrade {
                                 Button(t("更新", "Update")) {
-                                    termPackManager.downloadPack(item, useChinaMirror: settings.useHFMirror, settings: settings)
+                                    termPackManager.downloadPack(item, useChinaMirror: settings.useHFMirror)
                                 }
                                 .buttonStyle(.borderedProminent)
                                 .controlSize(.mini)
@@ -2476,7 +2479,7 @@ struct SettingsView: View {
                         }
                     } else {
                         Button(isDownloading ? t("下载中…", "Downloading…") : t("一键下载", "Download")) {
-                            termPackManager.downloadPack(item, useChinaMirror: settings.useHFMirror, settings: settings)
+                            termPackManager.downloadPack(item, useChinaMirror: settings.useHFMirror)
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
@@ -3535,8 +3538,7 @@ struct SettingsView: View {
         let targetLang = settings.translationTargetLang
         let model = settings.selectedTranslationModel
         let mgr = coordinator.mlxManager
-        let glossary = glossaryStore.formattedPrompt(
-            forIDString: settings.activeGlossaryID)
+        let glossary = lexiconStore.translationGlossaryPayload()
         let apiKey = uiState.byokAPIKeyDraft.isEmpty ? (KeychainStore.loadAPIKey() ?? "") : uiState.byokAPIKeyDraft
         let options = TranslationRequestOptions(
             persona: settings.translationPersona,
@@ -3680,6 +3682,7 @@ struct SettingsView: View {
                 edition: "LocalOCR Full",
                 appVersion: appUpdater.currentVersion.formatted,
                 glossaryStore: glossaryStore,
+                lexiconStore: lexiconStore,
                 includeGlossariesAndPresets: uiState.backupIncludeGlossaries
             )
             try data.write(to: url, options: .atomic)
@@ -3700,7 +3703,7 @@ struct SettingsView: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             let data = try Data(contentsOf: url)
-            let result = try settings.importBackupData(data, glossaryStore: glossaryStore)
+            let result = try settings.importBackupData(data, glossaryStore: glossaryStore, lexiconStore: lexiconStore)
             uiState.backupStatusMessage = result.summaryText(lang: lang) + " ✓"
             onSettingsImported()
         } catch {
@@ -3716,7 +3719,7 @@ struct SettingsView: View {
         panel.allowedContentTypes = [.plainText, .commaSeparatedText, .json]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
-            _ = try termPackManager.importFromFile(url: url, settings: settings)
+            _ = try termPackManager.importFromFile(url: url)
         } catch {
             // Surface feedback gracefully
         }

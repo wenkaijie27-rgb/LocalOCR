@@ -52,7 +52,6 @@ public struct AppSettingsSnapshot: Codable, Equatable, Sendable {
     public var subtitleUseCustomOutputDir: Bool
     public var subtitleCustomOutputDir: String
 
-    public var enabledTermPackIDs: [String]
     public var subtitleCustomHotwords: String
     public var subtitlePhoneticCorrectionEnabled: Bool
     public var subtitleLLMProofreadMode: SubtitleLLMProofreadMode
@@ -68,7 +67,6 @@ public struct AppSettingsSnapshot: Codable, Equatable, Sendable {
     public var subtitleTranslateMode: SubtitleTranslateMode
     public var translationPersona: TranslationPersona
     public var customPersonaPrompt: String
-    public var activeGlossaryID: String
     public var customAPIBaseURL: String
     public var customAPIModel: String
     public var translationMemoryEnabled: Bool
@@ -100,6 +98,9 @@ public struct SettingsBackupEnvelope: Codable, Equatable, Sendable {
     public var snapshot: AppSettingsSnapshot
     public var glossaries: [GlossaryProfile]?
     public var termQuickPresets: [SubtitleTermQuickPreset]?
+    /// Domain-lexicon tree selection and named scene presets.
+    public var lexiconSelection: LexiconSelection?
+    public var lexiconPresets: [LexiconPreset]?
 
     public init(
         schemaVersion: Int = Self.currentSchemaVersion,
@@ -108,7 +109,9 @@ public struct SettingsBackupEnvelope: Codable, Equatable, Sendable {
         exportedAt: Date = Date(),
         snapshot: AppSettingsSnapshot,
         glossaries: [GlossaryProfile]? = nil,
-        termQuickPresets: [SubtitleTermQuickPreset]? = nil
+        termQuickPresets: [SubtitleTermQuickPreset]? = nil,
+        lexiconSelection: LexiconSelection? = nil,
+        lexiconPresets: [LexiconPreset]? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.appEdition = appEdition
@@ -117,6 +120,8 @@ public struct SettingsBackupEnvelope: Codable, Equatable, Sendable {
         self.snapshot = snapshot
         self.glossaries = glossaries
         self.termQuickPresets = termQuickPresets
+        self.lexiconSelection = lexiconSelection
+        self.lexiconPresets = lexiconPresets
     }
 }
 
@@ -254,7 +259,6 @@ extension AppSettings {
             subtitleAutoStartOnDrop: subtitleAutoStartOnDrop,
             subtitleUseCustomOutputDir: subtitleUseCustomOutputDir,
             subtitleCustomOutputDir: subtitleCustomOutputDir,
-            enabledTermPackIDs: Array(enabledTermPackIDs).sorted(),
             subtitleCustomHotwords: subtitleCustomHotwords,
             subtitlePhoneticCorrectionEnabled: subtitlePhoneticCorrectionEnabled,
             subtitleLLMProofreadMode: subtitleLLMProofreadMode,
@@ -269,7 +273,6 @@ extension AppSettings {
             subtitleTranslateMode: subtitleTranslateMode,
             translationPersona: translationPersona,
             customPersonaPrompt: customPersonaPrompt,
-            activeGlossaryID: activeGlossaryID,
             customAPIBaseURL: customAPIBaseURL,
             customAPIModel: customAPIModel,
             translationMemoryEnabled: translationMemoryEnabled,
@@ -292,6 +295,7 @@ extension AppSettings {
         edition: String,
         appVersion: String,
         glossaryStore: GlossaryStore? = nil,
+        lexiconStore: LexiconStore? = nil,
         includeGlossariesAndPresets: Bool = true
     ) throws -> Data {
         let envelope = SettingsBackupEnvelope(
@@ -299,7 +303,9 @@ extension AppSettings {
             appVersion: appVersion,
             snapshot: makeSnapshot(),
             glossaries: includeGlossariesAndPresets ? glossaryStore?.profiles : nil,
-            termQuickPresets: includeGlossariesAndPresets ? subtitleTermQuickPresets : nil
+            termQuickPresets: includeGlossariesAndPresets ? subtitleTermQuickPresets : nil,
+            lexiconSelection: includeGlossariesAndPresets ? lexiconStore?.selection : nil,
+            lexiconPresets: includeGlossariesAndPresets ? lexiconStore?.presets : nil
         )
         return try SettingsBackupCodec.encodeBackup(envelope: envelope)
     }
@@ -307,6 +313,7 @@ extension AppSettings {
     public func importBackupData(
         _ data: Data,
         glossaryStore: GlossaryStore? = nil,
+        lexiconStore: LexiconStore? = nil,
         pathValidator: (String) -> Bool = SettingsBackupCodec.isPathUsableOnCurrentMac
     ) throws -> SettingsBackupImportResult {
         let envelope = try SettingsBackupCodec.decodeBackup(from: data)
@@ -368,7 +375,6 @@ extension AppSettings {
         subtitleAutoStartOnDrop = s.subtitleAutoStartOnDrop
         subtitleUseCustomOutputDir = s.subtitleUseCustomOutputDir
 
-        enabledTermPackIDs = Set(s.enabledTermPackIDs)
         subtitleCustomHotwords = s.subtitleCustomHotwords
         subtitlePhoneticCorrectionEnabled = s.subtitlePhoneticCorrectionEnabled
         subtitleLLMProofreadMode = s.subtitleLLMProofreadMode
@@ -386,7 +392,6 @@ extension AppSettings {
         subtitleTranslateMode = s.subtitleTranslateMode
         translationPersona = s.translationPersona
         customPersonaPrompt = s.customPersonaPrompt
-        activeGlossaryID = s.activeGlossaryID
         if !s.customAPIBaseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             customAPIBaseURL = s.customAPIBaseURL
         }
@@ -428,6 +433,9 @@ extension AppSettings {
         var glossaryCount = 0
         if let importedGlossaries = envelope.glossaries, let glossaryStore {
             glossaryCount = glossaryStore.mergeImportedProfiles(importedGlossaries)
+        }
+        if let lexiconStore {
+            lexiconStore.importBackup(selection: envelope.lexiconSelection, presets: envelope.lexiconPresets)
         }
 
         var presetCount = 0

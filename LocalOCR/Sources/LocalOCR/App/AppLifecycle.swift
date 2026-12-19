@@ -6,6 +6,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     let settings: AppSettings
     let mlxManager: MLXServerManager
     let glossaryStore: GlossaryStore
+    let lexiconStore: LexiconStore
     let coordinator: OCRCoordinator
     let batchManager: BatchOCRManager
     let subtitleManager: SubtitleManager
@@ -35,19 +36,24 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         let settings = AppSettings()
         let mlxManager = MLXServerManager(settings: settings)
         let glossaryStore = GlossaryStore()
-        let coordinator = OCRCoordinator(settings: settings, mlxManager: mlxManager, glossaryStore: glossaryStore)
-        let batchManager = BatchOCRManager(settings: settings, mlxManager: mlxManager, glossaryStore: glossaryStore)
         let termPackManager = self.termPackManager
+        let lexiconStore = LexiconStore(
+            termPackManager: termPackManager,
+            glossaryStore: glossaryStore,
+            language: { settings.appLanguage }
+        )
+        let coordinator = OCRCoordinator(settings: settings, mlxManager: mlxManager, lexiconStore: lexiconStore)
+        let batchManager = BatchOCRManager(settings: settings, mlxManager: mlxManager, lexiconStore: lexiconStore)
         let subtitleManager = SubtitleManager(
             settings: settings,
             mlxManager: mlxManager,
-            glossaryStore: glossaryStore,
-            termPackManager: termPackManager
+            lexiconStore: lexiconStore
         )
-        let lanProxy = LANProxyServer(settings: settings, mlxManager: mlxManager, glossaryStore: glossaryStore)
+        let lanProxy = LANProxyServer(settings: settings, mlxManager: mlxManager, lexiconStore: lexiconStore)
         self.settings = settings
         self.mlxManager = mlxManager
         self.glossaryStore = glossaryStore
+        self.lexiconStore = lexiconStore
         self.coordinator = coordinator
         self.batchManager = batchManager
         self.subtitleManager = subtitleManager

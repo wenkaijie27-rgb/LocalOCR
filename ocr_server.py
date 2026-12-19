@@ -271,6 +271,7 @@ def _run_mlx_sync(
     dpi: int,
     prompt: Optional[str],
     skip_headers_footers: bool,
+    term_hints: Optional[List[str]] = None,
 ):
     with _engine_lock:
         mlx_engine = get_mlx_engine(model_id=model_id, layout_model_id=layout_model_id, mode=mode)
@@ -279,7 +280,15 @@ def _run_mlx_sync(
             dpi=dpi,
             custom_prompt=prompt,
             skip_headers_footers=skip_headers_footers,
+            term_hints=term_hints,
         )
+
+
+def _parse_term_hints(raw: Optional[str]) -> Optional[List[str]]:
+    if not raw or not raw.strip():
+        return None
+    parts = [p.strip() for p in re.split(r"[\n,，;；]", raw) if p.strip()]
+    return parts[:40] or None
 
 
 @app.post("/unload")
@@ -533,6 +542,7 @@ async def run_ocr_local(
     model: str = Query(DEFAULT_VLM_MODEL),
     layout_model: Optional[str] = Query(DEFAULT_LAYOUT_MODEL),
     prompt: Optional[str] = Query(None),
+    hints: Optional[str] = Query(None, max_length=4000),
 ) -> dict:
     target = Path(file_path).expanduser()
     if not target.is_file():
@@ -547,6 +557,7 @@ async def run_ocr_local(
         dpi,
         prompt,
         skip_headers_footers,
+        _parse_term_hints(hints),
     )
     return _build_mlx_response(doc_res, target.name, format)
 
@@ -562,6 +573,7 @@ async def run_ocr(
     model: str = Query(DEFAULT_VLM_MODEL),
     layout_model: Optional[str] = Query(DEFAULT_LAYOUT_MODEL),
     prompt: Optional[str] = Query(None),
+    hints: Optional[str] = Query(None, max_length=4000),
 ) -> dict:
     filename = file.filename or "upload.png"
     suffix = Path(filename).suffix or ".png"
@@ -616,6 +628,7 @@ async def run_ocr(
             dpi,
             prompt,
             skip_headers_footers,
+            _parse_term_hints(hints),
         )
         return _build_mlx_response(doc_res, filename, format)
 

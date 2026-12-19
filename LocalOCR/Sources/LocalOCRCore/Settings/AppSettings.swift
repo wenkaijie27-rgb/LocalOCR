@@ -39,7 +39,6 @@ public final class AppSettings {
         static let subtitleTranslateMode = "localocr.subtitleTranslateMode"
         static let translationPersona = "localocr.translationPersona"
         static let customPersonaPrompt = "localocr.customPersonaPrompt"
-        static let activeGlossaryID = "localocr.activeGlossaryID"
         static let customAPIBaseURL = "localocr.customAPIBaseURL"
         static let customAPIModel = "localocr.customAPIModel"
         static let translationMemoryEnabled = "localocr.translationMemoryEnabled"
@@ -78,7 +77,6 @@ public final class AppSettings {
         static let autoDownloadAppUpdates = "localocr.autoDownloadAppUpdates"
         static let lastAppUpdateCheckTime = "localocr.lastAppUpdateCheckTime"
         static let skippedAppUpdateVersion = "localocr.skippedAppUpdateVersion"
-        static let enabledTermPackIDs = "localocr.enabledTermPackIDs"
         static let subtitleCustomHotwords = "localocr.subtitleCustomHotwords"
         static let subtitleTermQuickPresets = "localocr.subtitleTermQuickPresets"
         static let subtitlePhoneticCorrectionEnabled = "localocr.subtitlePhoneticCorrectionEnabled"
@@ -236,10 +234,6 @@ public final class AppSettings {
 
     public var customPersonaPrompt: String {
         didSet { defaults.set(customPersonaPrompt, forKey: Keys.customPersonaPrompt) }
-    }
-
-    public var activeGlossaryID: String {
-        didSet { defaults.set(activeGlossaryID, forKey: Keys.activeGlossaryID) }
     }
 
     public var customAPIBaseURL: String {
@@ -440,10 +434,6 @@ public final class AppSettings {
 
     public var skippedAppUpdateVersion: String {
         didSet { defaults.set(skippedAppUpdateVersion, forKey: Keys.skippedAppUpdateVersion) }
-    }
-
-    public var enabledTermPackIDs: Set<String> {
-        didSet { defaults.set(Array(enabledTermPackIDs).sorted(), forKey: Keys.enabledTermPackIDs) }
     }
 
     public var subtitleCustomHotwords: String {
@@ -670,7 +660,6 @@ public final class AppSettings {
             self.translationPersona = .general
         }
         self.customPersonaPrompt = defaults.string(forKey: Keys.customPersonaPrompt) ?? ""
-        self.activeGlossaryID = defaults.string(forKey: Keys.activeGlossaryID) ?? ""
         self.customAPIBaseURL = defaults.string(forKey: Keys.customAPIBaseURL) ?? BYOKProviderPreset.deepseek.defaultBaseURL
         self.customAPIModel = defaults.string(forKey: Keys.customAPIModel) ?? BYOKProviderPreset.deepseek.defaultModel
         if defaults.object(forKey: Keys.translationMemoryEnabled) != nil {
@@ -863,7 +852,6 @@ public final class AppSettings {
         self.autoDownloadAppUpdates = defaults.bool(forKey: Keys.autoDownloadAppUpdates)
         self.lastAppUpdateCheckTime = defaults.double(forKey: Keys.lastAppUpdateCheckTime)
         self.skippedAppUpdateVersion = defaults.string(forKey: Keys.skippedAppUpdateVersion) ?? ""
-        self.enabledTermPackIDs = Set(defaults.stringArray(forKey: Keys.enabledTermPackIDs) ?? [])
         self.subtitleCustomHotwords = defaults.string(forKey: Keys.subtitleCustomHotwords) ?? ""
 
         if let data = defaults.data(forKey: Keys.subtitleTermQuickPresets),

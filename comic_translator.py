@@ -22,7 +22,9 @@ from translator import (
     _call_openai_compat,
     _display_lang_name,
     translate_batch,
+    translate_text,
 )
+from lexicon import missing_terms, parse_lexicon, presubstitute, render_llm_glossary
 
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_MODELS_DIR = Path(os.environ.get("HF_HOME", str(BASE_DIR / "models"))).expanduser()
@@ -776,8 +778,12 @@ def _translate_page_llm_structured(
         "Return ONLY a JSON array of objects matching each id: "
         '[{"id": 1, "t": "translated text", "tone": "normal|shout|whisper|narration|sfx"}].'
     )
-    if glossary:
-        sys_prompt += f"\nMandatory character names & glossary terms:\n{glossary}"
+    # Domain lexicon / 作品档案: only the names & terms this page mentions.
+    lex = parse_lexicon(glossary)
+    if lex is not None:
+        block = render_llm_glossary(lex.match("\n".join(b["text"] for b in blocks)), target_lang)
+        if block:
+            sys_prompt += "\n" + block
     user_parts = []
     if prev_summary:
         user_parts.append(f"[PREVIOUS_PAGES_CONTEXT]\n{prev_summary}\n")
@@ -797,6 +803,24 @@ def _translate_page_llm_structured(
         if idx in parsed:
             tr_txt, tone_val = parsed[idx]
             eff_tone = tone_val if tone_val in {"normal", "shout", "whisper", "narration", "sfx"} else infer_tone(b["text"], tr_txt, b["region_type"])
+            # Stage B: cross-page consistency — a name translated differently from the lexicon is retried
+            # with the canonical rendering pre-substituted.
+            if lex is not None and missing_terms(b["text"], tr_txt, lex, target_lang):
+                try:
+                    fixed = translate_text(
+                        presubstitute(b["text"], lex, target_lang),
+                        target_lang=target_lang,
+                        engine="openai_compat",
+                        glossary=glossary,
+                        persona="comic",
+                        api_base_url=api_base_url,
+                        api_key=api_key,
+                        api_model=api_model,
+                    )["translated_text"]
+                    if len(missing_terms(b["text"], fixed, lex, target_lang)) < len(missing_terms(b["text"], tr_txt, lex, target_lang)):
+                        tr_txt = fixed
+                except Exception:
+                    pass
             out.append((tr_txt, eff_tone))
         else:
             return None

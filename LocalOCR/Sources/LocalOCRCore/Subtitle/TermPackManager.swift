@@ -18,6 +18,11 @@ public final class TermPackManager {
     public private(set) var errorMessage: String? = nil
 
     public let directoryURL: URL
+    /// Bumped on every install / update / removal so the domain lexicon can rebuild.
+    public private(set) var revision: Int = 0
+    /// Lexicon hooks: a freshly installed pack is selected in the lexicon tree, a removed one is dropped.
+    public var onPackInstalled: ((String) -> Void)?
+    public var onPackRemoved: ((String) -> Void)?
     private let manifestURL: URL
     private var entriesCache: [String: [TermPackEntry]] = [:]
 
@@ -48,7 +53,7 @@ public final class TermPackManager {
         directoryURL.appendingPathComponent(pack.fileName)
     }
 
-    public func downloadPack(_ item: TermPackCatalogItem, useChinaMirror: Bool, settings: AppSettings? = nil) {
+    public func downloadPack(_ item: TermPackCatalogItem, useChinaMirror: Bool) {
         guard downloadingPackID == nil else { return }
         downloadingPackID = item.id
         downloadProgress = 0.05
@@ -133,11 +138,8 @@ public final class TermPackManager {
                     isCustom: false
                 )
                 self.upgradablePackIDs.remove(item.id)
-                if let settings {
-                    var enabled = settings.enabledTermPackIDs
-                    enabled.insert(pack.id)
-                    settings.enabledTermPackIDs = enabled
-                }
+                self.revision += 1
+                self.onPackInstalled?(pack.id)
                 self.statusMessage = "已安装「\(item.nameZH)」（共 \(pack.termCount) 条术语，已自动启用）"
             } catch {
                 self.errorMessage = "保存术语包失败：\(error.localizedDescription)"
@@ -192,8 +194,7 @@ public final class TermPackManager {
     public func importFromFile(
         url: URL,
         customName: String? = nil,
-        category: TermPackCategory = .custom,
-        settings: AppSettings? = nil
+        category: TermPackCategory = .custom
     ) throws -> InstalledTermPack {
         let raw = try String(contentsOf: url, encoding: .utf8)
         let ext = url.pathExtension.lowercased()
@@ -224,11 +225,8 @@ public final class TermPackManager {
             etag: nil,
             isCustom: true
         )
-        if let settings {
-            var enabled = settings.enabledTermPackIDs
-            enabled.insert(installed.id)
-            settings.enabledTermPackIDs = enabled
-        }
+        revision += 1
+        onPackInstalled?(installed.id)
         statusMessage = "已导入自定义术语包「\(installed.name)」（\(installed.termCount) 条）"
         return installed
     }
@@ -237,8 +235,7 @@ public final class TermPackManager {
     public func importFromPastedText(
         _ rawText: String,
         customName: String,
-        category: TermPackCategory = .custom,
-        settings: AppSettings? = nil
+        category: TermPackCategory = .custom
     ) throws -> InstalledTermPack {
         let entries = TermPackParser.parse(raw: rawText, formatHint: nil)
         guard !entries.isEmpty else {
@@ -259,16 +256,13 @@ public final class TermPackManager {
             etag: nil,
             isCustom: true
         )
-        if let settings {
-            var enabled = settings.enabledTermPackIDs
-            enabled.insert(installed.id)
-            settings.enabledTermPackIDs = enabled
-        }
+        revision += 1
+        onPackInstalled?(installed.id)
         statusMessage = "已创建术语包「\(installed.name)」（\(installed.termCount) 条）"
         return installed
     }
 
-    public func uninstallPack(id: String, settings: AppSettings? = nil) {
+    public func uninstallPack(id: String) {
         if let existing = installedPacks.first(where: { $0.id == id }) {
             let file = fileURL(for: existing)
             try? FileManager.default.removeItem(at: file)
@@ -276,11 +270,8 @@ public final class TermPackManager {
         installedPacks.removeAll { $0.id == id }
         entriesCache.removeValue(forKey: id)
         upgradablePackIDs.remove(id)
-        if let settings, settings.enabledTermPackIDs.contains(id) {
-            var next = settings.enabledTermPackIDs
-            next.remove(id)
-            settings.enabledTermPackIDs = next
-        }
+        revision += 1
+        onPackRemoved?(id)
         saveManifest()
         statusMessage = "已卸载术语包"
     }

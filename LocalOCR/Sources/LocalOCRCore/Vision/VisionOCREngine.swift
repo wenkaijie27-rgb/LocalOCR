@@ -119,20 +119,37 @@ public struct VisionOCREngine: Sendable {
         _ = try? await docRequest.perform(on: cgImage)
     }
 
-    public func recognize(imageURL: URL, cpuOnly: Bool = false) async throws -> VisionAnalysisResult {
+    public func recognize(imageURL: URL, cpuOnly: Bool = false, customWords: [String] = []) async throws -> VisionAnalysisResult {
+        try await recognize(cgImage: Self.loadImage(imageURL), cpuOnly: cpuOnly, customWords: customWords)
+    }
+
+    /// Fast first pass (`.fast`, no language correction): tens of milliseconds. Used to detect the
+    /// domain of a capture so the accurate pass can get domain-adaptive `customWords`.
+    public func recognizeFast(imageURL: URL) async throws -> String {
+        let cgImage = try Self.loadImage(imageURL)
+        var request = RecognizeTextRequest()
+        request.recognitionLevel = .fast
+        request.usesLanguageCorrection = false
+        request.recognitionLanguages = Self.defaultLanguages
+        let observations = try await request.perform(on: cgImage)
+        return observations.map(\.transcript).joined(separator: "\n")
+    }
+
+    private static func loadImage(_ imageURL: URL) throws -> CGImage {
         guard let source = CGImageSourceCreateWithURL(imageURL as CFURL, nil),
               let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
             throw VisionOCRError.imageLoadFailed(imageURL.path)
         }
-        return try await recognize(cgImage: cgImage, cpuOnly: cpuOnly)
+        return cgImage
     }
 
-    public func recognize(cgImage: CGImage, cpuOnly: Bool = false) async throws -> VisionAnalysisResult {
+    /// - Parameter customWords: domain-lexicon terms (Vision `customWords`, effective with language correction).
+    public func recognize(cgImage: CGImage, cpuOnly: Bool = false, customWords: [String] = []) async throws -> VisionAnalysisResult {
         let clock = ContinuousClock()
         let start = clock.now
 
         if cpuOnly {
-            let lines = try await recognizeWithLegacyVNRequest(cgImage: cgImage, cpuOnly: true)
+            let lines = try await recognizeWithLegacyVNRequest(cgImage: cgImage, cpuOnly: true, customWords: customWords)
             let (assembled, isVerticalJP) = VerticalTextLayout.assembleReadingOrder(lines)
             let elapsed = Self.elapsedMilliseconds(since: start, clock: clock)
             return VisionAnalysisResult(
@@ -151,6 +168,7 @@ public struct VisionOCREngine: Sendable {
         docRequest.textRecognitionOptions.recognitionLanguages = Self.defaultLanguages
         docRequest.textRecognitionOptions.automaticallyDetectLanguage = true
         docRequest.textRecognitionOptions.useLanguageCorrection = true
+        docRequest.textRecognitionOptions.customWords = customWords
         docRequest.barcodeDetectionOptions.enabled = false
 
         let docObservations = try await docRequest.perform(on: cgImage)
@@ -179,6 +197,7 @@ public struct VisionOCREngine: Sendable {
         textRequest.recognitionLevel = .accurate
         textRequest.usesLanguageCorrection = true
         textRequest.recognitionLanguages = Self.defaultLanguages
+        textRequest.customWords = customWords
 
         let textObservations = try await textRequest.perform(on: cgImage)
         let lines = textObservations.map(Self.mapObservation)
@@ -197,7 +216,7 @@ public struct VisionOCREngine: Sendable {
         )
     }
 
-    private func recognizeWithLegacyVNRequest(cgImage: CGImage, cpuOnly: Bool) async throws -> [VisionLine] {
+    private func recognizeWithLegacyVNRequest(cgImage: CGImage, cpuOnly: Bool, customWords: [String] = []) async throws -> [VisionLine] {
         try await Task.detached(priority: .userInitiated) {
             var capturedLines: [VisionLine] = []
             var capturedError: Error?
@@ -228,6 +247,7 @@ public struct VisionOCREngine: Sendable {
             request.usesLanguageCorrection = true
             request.automaticallyDetectsLanguage = true
             request.usesCPUOnly = cpuOnly
+            request.customWords = customWords
             request.recognitionLanguages = ["zh-Hans", "zh-Hant", "ja-JP", "en-US", "ko-KR"]
 
             let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])

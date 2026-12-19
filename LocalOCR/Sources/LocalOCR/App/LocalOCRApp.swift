@@ -36,7 +36,7 @@ struct LocalOCRApp: App {
             SubtitleWindowView(
                 settings: lifecycle.settings,
                 subtitleManager: lifecycle.subtitleManager,
-                termPackManager: lifecycle.termPackManager,
+                lexiconStore: lifecycle.lexiconStore,
                 uiState: lifecycle.uiState,
                 openSubtitleSettings: {
                     lifecycle.showSettingsWindow(tab: .subtitle)
@@ -77,6 +77,7 @@ struct LocalOCRApp: App {
                 subtitleManager: lifecycle.subtitleManager,
                 glossaryStore: lifecycle.glossaryStore,
                 termPackManager: lifecycle.termPackManager,
+                lexiconStore: lifecycle.lexiconStore,
                 hotKeyManager: lifecycle.hotKeyManager,
                 colorPickerService: lifecycle.colorPickerService,
                 lanProxy: lifecycle.lanProxy,

@@ -6,20 +6,20 @@ import UniformTypeIdentifiers
 struct SubtitleWindowView: View {
     @Bindable var settings: AppSettings
     let subtitleManager: SubtitleManager
-    let termPackManager: TermPackManager?
+    let lexiconStore: LexiconStore?
     let uiState: UIInteractionState
     let openSubtitleSettings: (() -> Void)?
 
     init(
         settings: AppSettings,
         subtitleManager: SubtitleManager,
-        termPackManager: TermPackManager? = nil,
+        lexiconStore: LexiconStore? = nil,
         uiState: UIInteractionState,
         openSubtitleSettings: (() -> Void)? = nil
     ) {
         self.settings = settings
         self.subtitleManager = subtitleManager
-        self.termPackManager = termPackManager
+        self.lexiconStore = lexiconStore
         self.uiState = uiState
         self.openSubtitleSettings = openSubtitleSettings
     }
@@ -265,7 +265,7 @@ struct SubtitleWindowView: View {
                 .frame(minWidth: 160)
                 .disabled(subtitleManager.jobState.isRunning)
 
-                let activePackCount = termPackManager?.installedPacks.filter { settings.enabledTermPackIDs.contains($0.id) }.count ?? settings.enabledTermPackIDs.count
+                let activeTermCount = lexiconStore?.selectedCount(scope: .subtitle) ?? 0
                 Button {
                     if let openSubtitleSettings {
                         openSubtitleSettings()
@@ -274,7 +274,7 @@ struct SubtitleWindowView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "text.book.closed.fill")
                             .font(.caption2)
-                        Text(t("词库:\(activePackCount) · \(settings.subtitleLLMProofreadMode.localizedTitle(lang))", "Packs:\(activePackCount) · \(settings.subtitleLLMProofreadMode.localizedTitle(lang))"))
+                        Text(t("词库:\(activeTermCount) 词 · \(settings.subtitleLLMProofreadMode.localizedTitle(lang))", "Lexicon:\(activeTermCount) · \(settings.subtitleLLMProofreadMode.localizedTitle(lang))"))
                             .font(.caption2.weight(.semibold))
                             .lineLimit(1)
                     }
