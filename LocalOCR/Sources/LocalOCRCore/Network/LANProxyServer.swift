@@ -36,6 +36,7 @@ public final class LANProxyServer {
                 return
             }
 
+            let accessCode: String? = settings.lanRequireAccessCode ? settings.lanAccessCode : nil
             let newListener = try NWListener(using: .tcp, on: nwPort)
             newListener.stateUpdateHandler = { [weak self] state in
                 Task { @MainActor in
@@ -64,7 +65,7 @@ public final class LANProxyServer {
                 Task { @MainActor in
                     self?.mlxManager.touchActivity()
                 }
-                Self.bridgeConnection(incoming, queue: DispatchQueue(label: "localocr.lan.conn.\(UUID().uuidString)"))
+                Self.bridgeConnection(incoming, accessCode: accessCode, queue: DispatchQueue(label: "localocr.lan.conn.\(UUID().uuidString)"))
             }
 
             newListener.start(queue: queue)
@@ -119,7 +120,13 @@ public final class LANProxyServer {
         _ = try? await URLSession.shared.data(for: req)
     }
 
-    private nonisolated static func bridgeConnection(_ client: NWConnection, queue: DispatchQueue) {
+    /// Shares the address with the code in it, so a scanned QR code opens the page without typing.
+    public var shareURL: String? {
+        guard let listenURL else { return nil }
+        return settings.lanRequireAccessCode ? "\(listenURL)/?code=\(settings.lanAccessCode)" : listenURL
+    }
+
+    private nonisolated static func bridgeConnection(_ client: NWConnection, accessCode: String?, queue: DispatchQueue) {
         let upstream = NWConnection(host: .ipv4(.loopback), port: 8765, using: .tcp)
 
         final class RelayState: @unchecked Sendable {
@@ -182,11 +189,24 @@ public final class LANProxyServer {
             }
         }
 
+        /// Head of the first request, held back until the access code is checked.
+        final class HeadBuffer: @unchecked Sendable { var data = Data() }
+        let head = HeadBuffer()
+
         upstream.stateUpdateHandler = { upState in
             switch upState {
             case .ready:
-                pump(from: client, to: upstream, isClientToUpstream: true)
-                pump(from: upstream, to: client, isClientToUpstream: false)
+                let startPumps = {
+                    pump(from: client, to: upstream, isClientToUpstream: true)
+                    pump(from: upstream, to: client, isClientToUpstream: false)
+                }
+                if head.data.isEmpty {
+                    startPumps()
+                } else {
+                    upstream.send(content: head.data, completion: .contentProcessed { err in
+                        if err != nil { state.closeBoth(client, upstream) } else { startPumps() }
+                    })
+                }
             case .failed:
                 state.closeBoth(client, upstream)
             default:
@@ -201,7 +221,32 @@ public final class LANProxyServer {
         }
 
         client.start(queue: queue)
-        upstream.start(queue: queue)
+        guard let accessCode else {
+            upstream.start(queue: queue)
+            return
+        }
+
+        @Sendable func readHead() {
+            client.receive(minimumIncompleteLength: 1, maximumLength: 16384) { data, _, isComplete, error in
+                if let data { head.data.append(data) }
+                if LANAccessGate.isComplete(head.data) {
+                    let text = String(decoding: head.data.prefix(16384), as: UTF8.self)
+                    let decision = LANAccessGate.decide(head: text, code: accessCode)
+                    if decision == .allow {
+                        upstream.start(queue: queue)
+                    } else {
+                        client.send(content: LANAccessGate.response(for: decision, code: accessCode), contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in
+                            client.cancel()
+                        })
+                    }
+                } else if error != nil || isComplete || head.data.count > 32768 {
+                    client.cancel()
+                } else {
+                    readHead()
+                }
+            }
+        }
+        readHead()
     }
 
     public nonisolated static func primaryLANIPv4() -> String? {

@@ -18,6 +18,8 @@ public final class AppSettings {
         static let lanWebPort = "localocr.lanWebPort"
         static let lanWebOutputDir = "localocr.lanWebOutputDir"
         static let lanShowQRCode = "localocr.lanShowQRCode"
+        static let lanAccessCode = "localocr.lanAccessCode"
+        static let lanRequireAccessCode = "localocr.lanRequireAccessCode"
         static let useHFMirror = "localocr.useHFMirror"
         static let hasCompletedOnboarding = "localocr.hasCompletedOnboarding"
         static let batchFormats = "localocr.batchFormats"
@@ -145,6 +147,16 @@ public final class AppSettings {
 
     public var lanShowQRCode: Bool {
         didSet { defaults.set(lanShowQRCode, forKey: Keys.lanShowQRCode) }
+    }
+
+    /// Six digits a browser must enter before it can use the LAN page (see `LANAccessGate`).
+    public var lanAccessCode: String {
+        didSet { defaults.set(lanAccessCode, forKey: Keys.lanAccessCode) }
+    }
+
+    /// On by default; off lets anyone on the same Wi-Fi in, as before.
+    public var lanRequireAccessCode: Bool {
+        didSet { defaults.set(lanRequireAccessCode, forKey: Keys.lanRequireAccessCode) }
     }
 
     public var useHFMirror: Bool {
@@ -587,6 +599,14 @@ public final class AppSettings {
         self.lanWebOutputDir = defaults.string(forKey: Keys.lanWebOutputDir)
             ?? ("~/Downloads/LocalOCR-Web" as NSString).expandingTildeInPath
         self.lanShowQRCode = defaults.bool(forKey: Keys.lanShowQRCode)
+        if let code = defaults.string(forKey: Keys.lanAccessCode), code.count == 6, code.allSatisfy(\.isNumber) {
+            self.lanAccessCode = code
+        } else {
+            let code = LANAccessGate.newCode()
+            self.lanAccessCode = code
+            defaults.set(code, forKey: Keys.lanAccessCode)
+        }
+        self.lanRequireAccessCode = defaults.object(forKey: Keys.lanRequireAccessCode) as? Bool ?? true
         self.useHFMirror = defaults.bool(forKey: Keys.useHFMirror)
         self.hasCompletedOnboarding = defaults.bool(forKey: Keys.hasCompletedOnboarding)
         if let rawFormats = defaults.stringArray(forKey: Keys.batchFormats) {

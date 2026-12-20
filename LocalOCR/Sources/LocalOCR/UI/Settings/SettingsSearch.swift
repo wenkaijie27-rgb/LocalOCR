@@ -56,7 +56,7 @@ enum SettingsSearch {
         .init(.lexicon, "我的词库", "My lexicons", section: .mine, ["术语表", "glossary", "新建", "导入", "导出", "Finder"]),
         .init(.models, "正在使用的模型", "Models in use", ["精识别", "版面", "layout", "翻译模型", "模型"]),
         .init(.models, "模型管理", "Models", ["下载", "download", "Hugging Face", "镜像", "mirror", "删除", "卸载", "Whisper", "Qwen", "Hy-MT", "PaddleOCR"]),
-        .init(.lan, "局域网服务", "LAN service", ["Wi-Fi", "手机", "iPad", "浏览器", "browser", "二维码", "QR", "地址", "端口"]),
+        .init(.lan, "局域网服务", "LAN service", ["Wi-Fi", "手机", "iPad", "浏览器", "browser", "二维码", "QR", "地址", "端口", "访问码", "access code", "密码"]),
         .init(.lan, "上传结果保存位置", "Where uploads are saved", ["上传", "upload", "保存", "folder"]),
     ]
 

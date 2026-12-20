@@ -3043,13 +3043,30 @@ struct SettingsView: View {
                                 HelpText(t("没开启。开启后在手机、iPad 或其他电脑的浏览器里打开地址", "Off. When on, open the address in a browser on another device"))
                             }
 
+                            HStack(spacing: DS.Space.s) {
+                                Toggle(t("需要访问码", "Require access code"), isOn: Binding(
+                                    get: { settings.lanRequireAccessCode },
+                                    set: { settings.lanRequireAccessCode = $0; restartLANIfRunning() }
+                                ))
+                                InfoButton(t("开启后，别的设备第一次打开网页要输入这 6 位数字，之后浏览器会记住 30 天。扫二维码或用「复制地址」打开时会自动带上。换一个访问码后，已经记住的设备要重新输入。", "Other devices enter these six digits the first time; the browser remembers them for 30 days. The QR code and copied address include it. A new code signs out devices that remembered the old one."))
+                                if settings.lanRequireAccessCode {
+                                    Text(settings.lanAccessCode)
+                                        .font(.body.monospacedDigit().weight(.semibold))
+                                        .textSelection(.enabled)
+                                    Button(t("换一个", "New code")) {
+                                        settings.lanAccessCode = LANAccessGate.newCode()
+                                        restartLANIfRunning()
+                                    }
+                                    .controlSize(.small)
+                                }
+                            }
                             Toggle(t("显示二维码", "Show QR code"), isOn: $settings.lanShowQRCode)
                         }
 
                         Spacer()
 
                         if lanProxy.isRunning, let url = lanProxy.listenURL, settings.lanShowQRCode,
-                           let qrImage = Self.makeQRImage(from: url) {
+                           let qrImage = Self.makeQRImage(from: lanProxy.shareURL ?? url) {
                             Image(nsImage: qrImage)
                                 .interpolation(.none)
                                 .resizable()
@@ -3080,6 +3097,11 @@ struct SettingsView: View {
     }
 
     // MARK: - Actions & Helpers
+
+    private func restartLANIfRunning() {
+        guard lanProxy.isRunning else { return }
+        Task { await lanProxy.start(port: settings.lanWebPort) }
+    }
 
     private func settingRow<Control: View>(title: String, help: String? = nil, info: String? = nil, @ViewBuilder control: () -> Control) -> some View {
         SettingsRow(title, help: help, info: info, control: control)
