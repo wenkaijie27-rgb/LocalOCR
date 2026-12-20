@@ -33,6 +33,51 @@ public enum DS {
     public static let helpMaxCharactersEN = 90
 }
 
+// MARK: - Layout probe
+
+/// Records where the parts of the shared components end up, so tests can check gaps, overlaps and overflow
+/// at several widths, both color schemes and both languages. Pages never set it; it costs nothing when absent.
+@MainActor
+public final class LayoutProbe {
+    public struct Entry: Sendable { public let name: String; public let frame: CGRect }
+    public private(set) var entries: [Entry] = []
+    public static let space = "layout-probe-root"
+    public init() {}
+    func record(_ name: String, _ frame: CGRect) {
+        entries.removeAll { $0.name == name && $0.frame.origin == frame.origin }
+        entries.append(Entry(name: name, frame: frame))
+    }
+    public func frames(_ name: String) -> [CGRect] { entries.filter { $0.name == name }.map(\.frame) }
+}
+
+private struct LayoutProbeKey: EnvironmentKey {
+    static let defaultValue: LayoutProbe? = nil
+}
+
+public extension EnvironmentValues {
+    var layoutProbe: LayoutProbe? {
+        get { self[LayoutProbeKey.self] }
+        set { self[LayoutProbeKey.self] = newValue }
+    }
+}
+
+struct ProbeModifier: ViewModifier {
+    let name: String
+    @Environment(\.layoutProbe) private var probe
+
+    func body(content: Content) -> some View {
+        if let probe {
+            content.onGeometryChange(for: CGRect.self) { $0.frame(in: .named(LayoutProbe.space)) } action: { probe.record(name, $0) }
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    func probe(_ name: String) -> some View { modifier(ProbeModifier(name: name)) }
+}
+
 // MARK: - ⓘ
 
 /// Which ⓘ is open. One at a time, app-wide: hovering opens it after a short delay, clicking keeps it open.
@@ -127,6 +172,7 @@ public struct HelpText: View {
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .probe("help")
     }
 }
 
@@ -205,12 +251,13 @@ public struct SettingsCard<Content: View, Accessory: View>: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
             HStack(spacing: DS.Space.xs) {
-                Text(title).font(.headline)
+                Text(title).font(.headline).probe("card.title")
                 if let info { InfoButton(info) }
                 Spacer(minLength: DS.Space.s)
                 accessory
             }
-            content
+            .probe("card.header")
+            content.probe("card.content")
         }
         .padding(DS.Space.l)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -247,8 +294,9 @@ public struct SettingsRow<Control: View>: View {
                 }
                 if let help { HelpText(help) }
             }
+            .probe("row.label")
             Spacer(minLength: DS.Space.m)
-            control
+            control.probe("row.control")
         }
     }
 }
@@ -313,11 +361,12 @@ public struct QuotaBar: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: DS.captionGap) {
             HStack(alignment: .firstTextBaseline) {
-                if let title { Text(title).font(.callout) }
+                if let title { Text(title).font(.callout).probe("quota.title") }
                 Spacer(minLength: DS.Space.s)
                 Text(valueText)
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
+                    .probe("quota.value")
             }
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
@@ -332,7 +381,8 @@ public struct QuotaBar: View {
                 }
             }
             .frame(height: 8)
-            if let caption { HelpText(caption) }
+            .probe("quota.bar")
+            if let caption { HelpText(caption).probe("quota.caption") }
         }
     }
 }
