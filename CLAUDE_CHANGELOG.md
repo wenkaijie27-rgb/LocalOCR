@@ -6,6 +6,13 @@
 
 ---
 
+## 2026-12-20 · 会话 10（续 2）：用户确认的医学纠错写入词库
+
+- 用户确认会议字幕里的错字，通过 `LexiconStore.learnCorrection` 写入「学到的纠错」（资料库 `Learned Corrections.json`）：造膜→造模、超生→超声、传戴→传代、心试→心室、HU→HE、小米→小鼠、大米→大鼠。写入时 App 已退出，避免状态被覆盖；写入前备份了资料库和 `lexicon_state.json`（本机临时目录）。验证：截图识别纠错器把测试句全部改对；字幕纠错条目里都带上了错写。
+- 那份 72 分钟会议字幕按这 7 条规则替换了 16 处（替换前的版本另有备份）。
+- `LexiconStore.subtitleCorrectionEntries`：别名去重（学到的错写会同时出现在条目和统计里，之前会重复）。
+- 说话人分离：用户认为线上会议普遍是混成一路的声音，要求把单声道说话人分离作为重点。候选 FluidAudio（Swift/CoreML，Apache 2.0）、pyannote community-1（CC BY 4.0，需同意条款）、sherpa-onnx + 3D-Speaker。实测需要编译运行下载的第三方代码，等用户同意。
+
 ## 2026-12-20 · 会话 10（续）：用 72 分钟真实会议录音实测，整理字幕输出（分支 `claude/project-thread-97htsx`，已合入 main）
 
 **动机**：用户给了一段多人会议录音（`~/Documents/LocalOCR Meetings/Meeting-2026-12-16_02-29-06.m4a`，72 分 36 秒）让我实测。

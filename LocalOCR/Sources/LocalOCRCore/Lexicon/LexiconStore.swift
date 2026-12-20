@@ -722,7 +722,9 @@ public final class LexiconStore {
     public func subtitleCorrectionEntries() -> [TermPackEntry] {
         selectedEntries(scope: .subtitle).map { entry in
             let learnedVariants = stats[entry.statsKey]?.learnedVariants ?? []
-            return TermPackEntry(term: entry.term, aliases: entry.variants + learnedVariants, weight: max(1, entry.freq))
+            var seen = Set<String>()
+            let aliases = (entry.variants + learnedVariants).filter { seen.insert($0).inserted }
+            return TermPackEntry(term: entry.term, aliases: aliases, weight: max(1, entry.freq))
         }
     }
 
