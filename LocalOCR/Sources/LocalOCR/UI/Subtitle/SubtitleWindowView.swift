@@ -262,10 +262,10 @@ struct SubtitleWindowView: View {
             }
 
             HStack(spacing: 8) {
-                Text(t("本次专属词", "Session terms"))
+                Text(t("这次用的词", "Terms for this job"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
-                    .help(t("这次视频特有的人名、产品名；在「设置 › 领域词库 › ① 本次专属词」里可以存成场景预设", "Names specific to this video; save as a scene preset in Settings › Lexicon"))
+                    .help(t("这次视频特有的人名、产品名；在「设置 › 领域词库」里可以存成场景预设", "Names specific to this video; save as a scene preset in Settings › Lexicon"))
                 if let lexiconStore, !lexiconStore.scenePresets.isEmpty {
                     Menu {
                         ForEach(lexiconStore.scenePresets) { preset in
@@ -284,14 +284,15 @@ struct SubtitleWindowView: View {
                     .disabled(subtitleManager.jobState.isRunning)
                     .help(t("切换场景预设", "Switch scene preset"))
                 }
-                TextField(
-                    t("本次人名、代号或纠错（如：温凯杰, LocalOCR, 温开杰=>温凯杰）", "Ad-hoc names/terms (e.g. Jane Doe, LocalOCR, wrong=>right)"),
-                    text: $settings.subtitleCustomHotwords
+                SessionTermsEditor(
+                    text: $settings.subtitleCustomHotwords,
+                    state: uiState.subtitleTermsEditor,
+                    settings: settings,
+                    lexiconStore: lexiconStore,
+                    style: .compact,
+                    disabled: subtitleManager.jobState.isRunning
                 )
-                .textFieldStyle(.roundedBorder)
-                .font(.system(size: 11.5))
-                .frame(minWidth: 160)
-                .disabled(subtitleManager.jobState.isRunning)
+                .frame(minWidth: 200)
 
                 let activeTermCount = lexiconStore?.selectedCount(scope: .subtitle) ?? 0
                 Button {

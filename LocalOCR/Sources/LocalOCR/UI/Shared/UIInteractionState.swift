@@ -102,6 +102,8 @@ public enum MainWindowTab: String, CaseIterable, Identifiable, Sendable {
 @MainActor
 @Observable
 final class UIInteractionState {
+    /// 「这次用的词」 editor in the subtitle window.
+    let subtitleTermsEditor = SessionTermsEditorState()
     var hoveredID: String?
     var copiedID: String?
     var mainDropTargeted = false

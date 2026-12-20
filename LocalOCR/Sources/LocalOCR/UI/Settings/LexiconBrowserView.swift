@@ -98,6 +98,9 @@ final class LexiconBrowserState {
     var section: LexiconSection = .session
     /// Which model's front budget the bar shows: "whisper" | "vision" | "vlm" | "translation".
     var budgetTarget: String = "whisper"
+    /// Tier under the pointer in the budget bar (shows its details).
+    var hoveredTier: LexiconTier?
+    let termsEditor = SessionTermsEditorState()
 
     // ④ tree
     var columnPath: [String] = []
@@ -236,19 +239,12 @@ struct LexiconBrowserView: View {
         ]
     }
 
-    static func tierColor(_ tier: LexiconTier) -> Color {
-        switch tier {
-        case .session: .blue
-        case .pinned: .orange
-        case .contextHit: .green
-        case .scored: .purple
-        }
-    }
+    static func tierColor(_ tier: LexiconTier) -> Color { LexiconPalette.tier(tier) }
 
     private var budgetCard: some View {
         let current = budgetSpecs.first { $0.id == state.budgetTarget } ?? budgetSpecs[0]
         let scope = LexiconStore.scope(for: current.spec)
-        let session = SubtitleTermProcessor.parseCustomHotwords(settings.subtitleCustomHotwords).map(\.canonical)
+        let session = SessionTermsCodec.canonicalTerms(settings.subtitleCustomHotwords)
         let alloc = lexiconStore.previewAllocation(for: current.spec, scope: scope, sessionTerms: session)
         let showBar = current.spec.capacity > 0 && !current.spec.isPerSegment
 
@@ -278,23 +274,62 @@ struct LexiconBrowserView: View {
     private func budgetBar(_ alloc: LexiconAllocation) -> some View {
         let usage = alloc.usageByTier
         let capacity = max(1, alloc.capacity)
-        return GeometryReader { geo in
-            HStack(spacing: 1) {
-                ForEach(LexiconTier.allCases, id: \.self) { tier in
-                    let used = usage[tier] ?? 0
-                    if used > 0 {
-                        Rectangle()
-                            .fill(Self.tierColor(tier))
-                            .frame(width: max(3, geo.size.width * CGFloat(min(1, Double(used) / Double(capacity)))))
-                            .help("\(LexiconSection.forTier(tier).title(lang)) · \(used) \(unitLabel(alloc.spec.unit))：\(alloc.terms(in: tier).prefix(30).joined(separator: "、"))")
-                            .onTapGesture { state.section = LexiconSection.forTier(tier) }
+        let unit = unitLabel(alloc.spec.unit)
+        let tiers = LexiconTier.allCases.filter { (usage[$0] ?? 0) > 0 }
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 8) {
+                GeometryReader { geo in
+                    HStack(spacing: 2) {
+                        ForEach(tiers, id: \.self) { tier in
+                            let used = usage[tier] ?? 0
+                            let hovered = state.hoveredTier == tier
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .fill(Self.tierColor(tier).opacity(state.hoveredTier == nil || hovered ? 1 : 0.45))
+                                .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous).stroke(Color.primary.opacity(hovered ? 0.55 : 0), lineWidth: 1))
+                                .frame(width: max(4, (geo.size.width - CGFloat(tiers.count) * 2) * CGFloat(min(1, Double(used) / Double(capacity)))))
+                                .onHover { inside in
+                                    if inside { state.hoveredTier = tier } else if state.hoveredTier == tier { state.hoveredTier = nil }
+                                }
+                                .onTapGesture { state.section = LexiconSection.forTier(tier) }
+                        }
+                        RoundedRectangle(cornerRadius: 3, style: .continuous).fill(LexiconPalette.track)
                     }
                 }
-                Rectangle().fill(Color.primary.opacity(0.08))
+                .frame(height: 12)
+                Text(t("已用 \(alloc.used) / \(alloc.capacity) \(unit)", "\(alloc.used) / \(alloc.capacity) \(unit) used"))
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+            }
+            budgetHoverDetail(alloc, unit: unit)
+        }
+    }
+
+    /// The line under the bar: details of the segment under the pointer, or a hint.
+    private func budgetHoverDetail(_ alloc: LexiconAllocation, unit: String) -> some View {
+        let capacity = max(1, alloc.capacity)
+        return Group {
+            if let tier = state.hoveredTier, let used = alloc.usageByTier[tier] {
+                let terms = alloc.terms(in: tier)
+                let pct = Int((Double(used) / Double(capacity) * 100).rounded())
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Circle().fill(Self.tierColor(tier)).frame(width: 8, height: 8)
+                    Text(LexiconPalette.plainTitle(tier, lang)).font(.caption.weight(.semibold))
+                    Text(t("\(terms.count) 个词 · 约 \(used) \(unit) · 占 \(pct)%", "\(terms.count) terms · ≈\(used) \(unit) · \(pct)%"))
+                        .font(.caption.monospacedDigit())
+                    Text(terms.prefix(6).joined(separator: "、") + (terms.count > 6 ? t(" 等", " …") : ""))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+            } else {
+                Text(t("把鼠标移到色块上查看这一段是哪些词；点色块打开对应的设置。", "Hover a segment to see its terms; click to open it."))
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
             }
         }
-        .frame(height: 14)
-        .clipShape(RoundedRectangle(cornerRadius: 4))
+        .frame(height: 16, alignment: .leading)
     }
 
     private func budgetLegend(_ alloc: LexiconAllocation) -> some View {
@@ -388,7 +423,7 @@ struct LexiconBrowserView: View {
 
     private func sectionCount(_ section: LexiconSection) -> String {
         switch section {
-        case .session: "\(SubtitleTermProcessor.parseCustomHotwords(settings.subtitleCustomHotwords).count)"
+        case .session: "\(SessionTermsCodec.canonicalTerms(settings.subtitleCustomHotwords).count)"
         case .pinned: "\(lexiconStore.selection.pinned.count)"
         case .hits: "\(Set(lexiconStore.recentHits.map(\.entryID)).count)"
         case .tree, .pool: compactCount(lexiconStore.selectedCount())
@@ -436,10 +471,9 @@ struct LexiconBrowserView: View {
     }
 
     private var sessionEditorCard: some View {
-        let parsed = SubtitleTermProcessor.parseCustomHotwords(settings.subtitleCustomHotwords)
         let active = lexiconStore.activeScenePreset
 
-        return card(title: t("① 本次专属词：这次会议 / 视频 / 文档特有的人名、产品名、代号", "① Session terms: names and phrases specific to this job")) {
+        return card(title: t("这次用的词：这次会议、视频或文档里特有的人名和名称", "Terms for this job: names specific to this meeting, video or document")) {
             VStack(alignment: .leading, spacing: 9) {
                 HStack(spacing: 8) {
                     Text(t("当前场景", "Scene")).font(.callout)
@@ -457,28 +491,12 @@ struct LexiconBrowserView: View {
                         .controlSize(.small)
                 }
 
-                TextEditor(text: $settings.subtitleCustomHotwords)
-                    .font(.system(size: 12.5))
-                    .frame(height: 96)
-                    .padding(6)
-                    .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
-
-                Text(t("用逗号或换行分隔；写成「错=>对」（如 温凯街=>温开杰）会同时记进 ⑥ 学到的纠错。字幕、会议转写、截图 OCR 和翻译都会先用这里的词。", "Separate with commas or new lines; \"wrong=>right\" is also saved to ⑥ Learned. Subtitles, meetings, OCR and translation all use these first."))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                if !parsed.isEmpty {
-                    WrappingFlowLayout(horizontalSpacing: 5, verticalSpacing: 5) {
-                        ForEach(Array(parsed.prefix(80).enumerated()), id: \.offset) { _, rule in
-                            Text(rule.aliases.isEmpty ? rule.canonical : "\(rule.aliases.joined(separator: "/")) → \(rule.canonical)")
-                                .font(.caption2)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
-                                .background(Color.blue.opacity(0.14), in: Capsule())
-                        }
-                    }
-                }
+                SessionTermsEditor(
+                    text: $settings.subtitleCustomHotwords,
+                    state: state.termsEditor,
+                    settings: settings,
+                    lexiconStore: lexiconStore
+                )
 
                 HStack(spacing: 8) {
                     TextField(t("新场景名称（如 产品周会）", "New scene name"), text: Binding(get: { state.newPresetName }, set: { state.newPresetName = $0 }))

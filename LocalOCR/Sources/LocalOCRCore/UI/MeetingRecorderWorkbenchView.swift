@@ -5,14 +5,17 @@ public struct MeetingRecorderWorkbenchView: View {
     public let recorder: MeetingRecorderService
     @Bindable public var settings: AppSettings
     public let onSendToSubtitles: ((URL) -> Void)?
+    public let lexiconStore: LexiconStore?
 
     public init(
         recorder: MeetingRecorderService,
         settings: AppSettings,
+        lexiconStore: LexiconStore? = nil,
         onSendToSubtitles: ((URL) -> Void)? = nil
     ) {
         self.recorder = recorder
         self.settings = settings
+        self.lexiconStore = lexiconStore
         self.onSendToSubtitles = onSendToSubtitles
     }
 
@@ -178,6 +181,24 @@ public struct MeetingRecorderWorkbenchView: View {
                     .toggleStyle(.checkbox)
                     .font(.caption)
                     .disabled(recorder.state.isBusy)
+            }
+
+            if onSendToSubtitles != nil {
+                HStack(spacing: 10) {
+                    Text(t("这次用的词", "Terms for this job"))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .help(t("会上会出现的人名、产品名。转成字幕时先用这些词；和视频字幕共用同一份。", "Names that will come up; used when the recording is transcribed (shared with subtitles)."))
+                    SessionTermsEditor(
+                        text: $settings.subtitleCustomHotwords,
+                        state: recorder.termsEditor,
+                        settings: settings,
+                        lexiconStore: lexiconStore,
+                        style: .compact
+                    )
+                    .frame(maxWidth: 420)
+                    Spacer(minLength: 0)
+                }
             }
 
             if settings.meetingRecordingMode == .audioAndVideo && !recorder.availableDisplays.isEmpty {

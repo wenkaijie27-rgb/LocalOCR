@@ -464,6 +464,8 @@ public final class MeetingRecorderService {
     public private(set) var statusMessage: String?
     /// Delete confirmation + undo toast for the recordings list.
     public let deletions = DestructiveActionCenter()
+    /// 「这次用的词」 editor shown in the workbench (used when the recording is transcribed).
+    public let termsEditor = SessionTermsEditorState()
 
     @ObservationIgnored private var stream: SCStream?
     @ObservationIgnored private var recordingOutput: SCRecordingOutput?

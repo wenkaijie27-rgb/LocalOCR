@@ -200,6 +200,7 @@ struct MainWindowView: View {
             MeetingRecorderWorkbenchView(
                 recorder: meetingRecorder,
                 settings: settings,
+                lexiconStore: lexiconStore,
                 onSendToSubtitles: { url in
                     subtitleManager.addInputs([url], autoStart: false)
                     uiState.selectedMainTab = .subtitle

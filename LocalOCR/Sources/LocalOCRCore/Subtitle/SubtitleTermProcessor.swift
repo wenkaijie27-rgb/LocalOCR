@@ -22,31 +22,24 @@ public struct PhoneticCorrectionReport: Equatable, Sendable {
 public enum SubtitleTermProcessor {
     // MARK: - Custom Hotwords Parsing
 
+    /// Session terms as rules: plain terms, and corrections grouped by the right spelling.
+    /// Parsing rules (separators, arrows) live in `SessionTermsCodec`.
     public static func parseCustomHotwords(_ raw: String) -> [CustomHotwordRule] {
-        let separators = CharacterSet(charactersIn: "\n\r,，;；\t")
-        let tokens = raw.components(separatedBy: separators)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-
-        var rules: [CustomHotwordRule] = []
-        var seen = Set<String>()
-
-        for token in tokens {
-            if let arrow = token.range(of: "=>") ?? token.range(of: "->") {
-                let wrong = String(token[..<arrow.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
-                let right = String(token[arrow.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !right.isEmpty else { continue }
-                let aliases = wrong.isEmpty ? [] : [wrong]
-                rules.append(CustomHotwordRule(canonical: right, aliases: aliases, isUserDefined: true))
-                seen.insert(right.lowercased())
-            } else {
-                let key = token.lowercased()
-                if seen.insert(key).inserted {
-                    rules.append(CustomHotwordRule(canonical: token, aliases: [], isUserDefined: true))
-                }
+        var order: [String] = []
+        var aliases: [String: [String]] = [:]
+        var display: [String: String] = [:]
+        for item in SessionTermsCodec.parse(raw) {
+            let key = item.canonical.lowercased()
+            if display[key] == nil {
+                display[key] = item.canonical
+                order.append(key)
+                aliases[key] = []
+            }
+            if case .correction(let wrong, _) = item, !(aliases[key] ?? []).contains(wrong) {
+                aliases[key, default: []].append(wrong)
             }
         }
-        return rules
+        return order.map { CustomHotwordRule(canonical: display[$0] ?? $0, aliases: aliases[$0] ?? [], isUserDefined: true) }
     }
 
     // MARK: - Stage B: Zero-Latency Local Phonetic & Alias Correction

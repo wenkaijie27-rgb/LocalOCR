@@ -6,6 +6,31 @@
 
 ---
 
+## 2026-12-20 · 会话 8：B2「这次用的词」输入和用量（分支 `claude/project-thread-97htsx`）
+
+**动机**：用户反馈本次专属词的写法让人困惑（用什么分隔、中文还是英文标点、「错=>对」怎么敲），写多了也不知道超没超；顶部预算条颜色太艳。方案文档 https://claude.ai/artifact/YRB1qZ3ZzNwEfwf792wjkz ，用户决定从 B2 开始（之后 B1 → B3 → B4）。
+
+### 改动
+| 文件 | 改动 |
+|---|---|
+| `LocalOCRCore/Lexicon/SessionTermsCodec.swift`（新） | 读写 `subtitleCustomHotwords`：分隔符认 换行 , ， ; ； 、 | ｜ tab 和 / ／；空格只在挨着中日韩文字时才分（Apple Intelligence、iPhone 16 Pro 不拆）；纠错箭头认 => ＝＞ -> → ⇒ = 等；箭头前只取紧挨着的那个词作错写法（「小温/温开杰/温凯街=>温开杰」= 两个词 + 一条纠错）；旧说明里的示例「错=>对」被原样写进去时忽略。写出时一行一项，纠错写成 `错=>对`。 |
+| `Subtitle/SubtitleTermProcessor.swift` | `parseCustomHotwords` 改用上面的解析，纠错按正确写法归组。所有用到本次专属词的地方（字幕、会议、OCR、翻译、局域网）一起生效。 |
+| `LocalOCRCore/UI/SessionTermsEditor.swift`（新） | 共用的「这次用的词」组件：一个词一块（点一下改、× 删、拖动排序、空输入时按删除键删最后一块），输入时遇到分隔符自动成块、粘贴自动拆；未提交时显示「按回车添加 N 个」预览；纠错单独一栏（听错成 / 识别成 → 改成，左边可写多个）；每个模型的提示名额条（约 X / 180 token，竖线标出这次用的词的份额，超份额变赭黄、放不下变赤陶色并列出放不下的词，放不下的块显示为虚线框）；可切换看全部模型（文档精识别若是 PaddleOCR-VL 显示「不用提示词」，翻译显示「按段落带入」）。`.compact` 样式是一行摘要 + 弹出完整编辑器。`LexiconPalette`：按用户网站强调色定的淡雅配色（石板蓝 #6b7c93、赭黄 #b3873f、灰紫、沙色、赤陶，带深色模式对应色）和每层的大白话名字。 |
+| `UI/Settings/LexiconBrowserView.swift` | 本次专属词卡片换成新组件，标题改「这次用的词」；预算条换新配色，段间留缝，悬停高亮该段并在条下显示「层名 · N 个词 · 约 X token · 占 Y% · 前 6 个词」，右侧显示「已用 X / 180 token」。 |
+| `UI/Subtitle/SubtitleWindowView.swift`、`UIInteractionState` | 字幕窗口的单行输入框换成新组件的紧凑样式。 |
+| `UI/MeetingRecorderWorkbenchView.swift`、`MeetingRecorderService.swift`、`MainWindowView.swift` | 会议录制工作台加「这次用的词」（与字幕共用同一份；Lite 不显示，因为 Lite 不转字幕）。 |
+| `Tests/LocalOCRTests/SessionTermsTests.swift`（新） | 6 个测试：各种分隔符、空格规则、各种箭头、示例「错=>对」被忽略、往返序列化与别名归组、放不下的词是列表末尾。 |
+
+### 验证
+- `swift test` 95/95 通过（视觉冒烟测试的 2 秒计时在满负载下偶发失败一次，单独重跑通过）；Python 32/32 通过；`build.sh` 安装。
+- 实机点检：用户「会议」场景里照旧说明写的「…/宋俊鹏/错=>对」此前被误解析成 7 条「X → 对」的纠错，修正解析后显示为 6 个词块；输入「房颤，Apple Intelligence；PPI 电生理」得到 4 块；添加「温凯街、文凯杰 → 温开杰」得到两条纠错；超过 25% 份额时条变赭黄并提示借用；字幕窗口紧凑样式显示「60/180」。测试后已把用户的原文恢复。
+
+### 遗留
+- 预算条悬停用条下方的说明行显示（没有浮动气泡），后台点检工具无法模拟悬停，未截图确认。
+- 左侧仍是六层列表和 ①–⑥ 编号，按计划在 B1/B3 改成默认三件事。
+
+---
+
 ## 2026-12-19 · 会话 7：全面修复 A1–A7（交互审查报告里的问题）（分支 `claude/project-thread-97htsx`）
 
 **动机**：用户看过 App 后指出：词库层级对用户不可见、预设只能删不能改且看不到文件、删除无确认、1.8 万词无法全选、医学只有一个来源等。先做一轮全面修复（审查报告 https://claude.ai/artifact/GsGse4FMVvJ34uW21thBpy ，计划 A1–A7），用户验收后再回到原计划第 2 步起。
