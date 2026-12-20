@@ -6,6 +6,43 @@
 
 ---
 
+## 2026-12-20 · 会话 8（续）：B1 分层词库源（分支 `claude/project-thread-97htsx`）
+
+**动机**：用户反馈词库源全是中文、没有「大包裹包小包裹」、要像模型管理那样按厂家和筛选来管。用户决定：新建公开仓库 LocalOCR-Lexicons 放整理好的词库（更新不跟 App 发版）；医学之后先做计算机、法律、金融；MeSH、IATE 这类不能转发的来源由用户点击后从官方地址下载到本机整理。
+
+### 新仓库 `wenkaijie27-rgb/LocalOCR-Lexicons`（公开，本地克隆在 `~/OCR/LocalOCR-Lexicons`，已加入 .gitignore）
+- `scripts/build.py` + `domains.py` + `wikidata.py` + `zh_names.py`：从 Human Disease Ontology（CC0）和 Wikidata（CC0）生成分层词库，每个领域按 10 种语言（zh en ja ko fr de es pt it ru，四个模型共同支持的语言）各出一个包 `packs/<domain>/<lang>.json`，格式就是 App 已有的 `StoredTermPackPayload`（entry 带 `path` 文件夹和 `targets` 其他语言译名，`weight` = Wikipedia 语言版本数，用于排序）。
+  - 医学：疾病（DO 树，去掉「解剖部位疾病」一层，3 级）、药物（ATC 两级，中文组名手工对照）、症状与体征 / 检查与治疗 / 解剖（Wikidata 上的 MeSH 树号 P672）、专科。中文 7,687 词。
+  - 计算机：编程与软件、系统与网络、算法与数据结构、人工智能、硬件。中文 3,642 词。
+  - 法律：罪名、法律部门与原则、合同与程序、机构与职业、中国法律（用简称，如「民法典」）和行政法规。中文 1,269 词。
+  - 金融：金融工具、市场与指数、机构、会计与经济、货币、税与保险。中文 1,332 词。
+  - 中文标签：繁体转简体（含台湾/香港用词），去掉维基百科式消歧义后缀「K (编程语言)」；某语言没有文件夹名时，词放到上一级文件夹。
+  - 查询分两步（先取 id 和语言版本数，再分批取标签），结果缓存在 `build_cache/`；大类用 `P279/P279?` 两级，避免「医疗操作」混进音乐流派、「合同」混进硬币这类深层子类污染。
+- `catalog.json`：40 个分层包 + `third_party.json`（原来 App 内置目录里的 24 个第三方词表）。
+
+### App
+| 文件 | 改动 |
+|---|---|
+| `Subtitle/TermPackModels.swift` | 目录项加 `provider` / `domain` / `folders`（文件夹词数预览），`kind == "tree"` 为分层包；`remoteURL` 改为新仓库的 `catalog.json`；`languageName`、`preferredLanguages`（界面语言 + 字幕语言 + 翻译目标语言 + 英文）。已装包记录 `kind`。 |
+| `Subtitle/TermSourceImporters.swift`（新） | 搜狗 `.scel` 解析；MeSH 描述符 XML 流式解析（按树号建文件夹，同义词作纠错别名，只取解剖/疾病/药物/技术/精神/现象/卫生保健）；TBX 流式解析（IATE 导出，按领域分文件夹、每种语言一个包）；GitHub 仓库扫描（一次 API 调用列出所有词典类文件）。 |
+| `Subtitle/TermPackManager.swift` | 链接安装和文件导入改为按字节读（支持 .scel）；`downloadMeSH()` 从 nlmpubs.nlm.nih.gov 下载 `descYYYY.xml`（依次试明年、今年、去年）后在本机整理成 `mesh-en`；`importTBX`；`installRepoFiles`。 |
+| `Lexicon/LexiconStore.swift` | 分层包安装后**不勾选任何词**，提示去词库树勾文件夹；专业程度对分层包恒为 1；`selectedCount(inPack:)`。 |
+| `UI/Settings/LexiconSourcesSection.swift` | 词库源页重排：筛选卡（搜索、10 种语言多选，默认只显示用户用到的语言，分类）→「LocalOCR 整理的分层词库」（每个领域一张卡：说明、许可、顶层文件夹词数、展开看全部二级文件夹、按语言一行安装/去勾选文件夹/更新）→「从官方网站下载到本机整理」（MeSH 一键下载整理，IATE 打开官网 + 导入 TBX）→「其他开源词表」→「从 GitHub 仓库、链接或文件安装」（填仓库地址找出全部词典文件，勾选后批量安装）。 |
+| `UI/Settings/LexiconTreeSection.swift` | 词库树只显示最深两列，上方加可点击的路径（全部 › 医学医药 › 医学 · 中文 › 疾病），深层文件夹不再被挤出视野；词条右侧的译名改为显示翻译目标语言（没有则英文）。 |
+| `Resources/lexicon/term_sources.json` | 换成新仓库的 `catalog.json`。 |
+| `Tests/TermSourceImporterTests.swift`（新） | MeSH 树、TBX 多语言、.scel、GitHub 地址解析、新目录字段与语言偏好，5 个测试。 |
+
+### 验证
+- `swift test` 100/100，Python 测试通过，`build.sh` 安装。
+- 实机：词库源页按领域显示，默认只列中文和英文；安装「医学 · 中文」得到 7,642 词、未勾选；「去勾选文件夹」打开 医学 · 中文 › 解剖 / 疾病 / 检查与治疗 / 药物（ATC 分类）/ 症状与体征 / 专科，进入疾病后看到 传染病、肿瘤与细胞增殖疾病、心血管疾病 等。
+
+### 遗留
+- MeSH 一键下载（约 300 MB）和 IATE 导入没有在实机上跑完整流程，只有单元测试覆盖解析。
+- 词库质量：法律「罪名」、计算机「计算机硬件」仍有少量不相干的词（Wikidata 分类本身的问题），可在 `domains.py` 里继续加 `drop` 规则。
+- B3 引导和默认隐藏「六层」还没做。
+
+---
+
 ## 2026-12-20 · 会话 8：B2「这次用的词」输入和用量（分支 `claude/project-thread-97htsx`）
 
 **动机**：用户反馈本次专属词的写法让人困惑（用什么分隔、中文还是英文标点、「错=>对」怎么敲），写多了也不知道超没超；顶部预算条颜色太艳。方案文档 https://claude.ai/artifact/YRB1qZ3ZzNwEfwf792wjkz ，用户决定从 B2 开始（之后 B1 → B3 → B4）。

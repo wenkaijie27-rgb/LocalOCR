@@ -27,17 +27,20 @@ extension LexiconBrowserView {
                                 .controlSize(.small)
                         }
                     }
+                    if !state.columnPath.isEmpty {
+                        treeBreadcrumb(tree)
+                    }
                     HStack(alignment: .top, spacing: 0) {
-                        ScrollView(.horizontal) {
-                            HStack(alignment: .top, spacing: 0) {
-                                ForEach(Array(columns.enumerated()), id: \.offset) { depth, column in
-                                    nodeColumn(column.nodes, depth: depth)
-                                    Divider()
-                                }
+                        // Only the two deepest columns are shown, so deep trees (医学 › 疾病 › 心血管疾病 › …)
+                        // never push the folder you just opened out of sight; the path above leads back.
+                        let firstShown = max(0, columns.count - 2)
+                        HStack(alignment: .top, spacing: 0) {
+                            ForEach(Array(columns.enumerated()).filter { $0.offset >= firstShown }, id: \.offset) { depth, column in
+                                nodeColumn(column.nodes, depth: depth)
+                                Divider()
                             }
                         }
-                        .macOSInnerTextScrollGutter(trailing: 0)
-                        .frame(maxWidth: CGFloat(columns.count) * 211)
+                        .frame(width: CGFloat(min(columns.count, 2)) * 211, alignment: .leading)
                         entryColumn(nodeKey: leafKey)
                             .frame(minWidth: 380, maxWidth: .infinity)
                     }
@@ -53,6 +56,24 @@ extension LexiconBrowserView {
             }
             termnessCard
         }
+    }
+
+    private func treeBreadcrumb(_ tree: LexiconTree) -> some View {
+        HStack(spacing: 4) {
+            Button(t("全部", "All")) { state.columnPath = []; state.page = 0 }
+                .buttonStyle(.link)
+            ForEach(Array(state.columnPath.enumerated()), id: \.offset) { index, key in
+                Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
+                Button(tree.node(key)?.name ?? key) {
+                    state.columnPath = Array(state.columnPath.prefix(index + 1))
+                    state.page = 0
+                }
+                .buttonStyle(.link)
+                .lineLimit(1)
+            }
+            Spacer()
+        }
+        .font(.caption)
     }
 
     private var termnessCard: some View {
@@ -335,7 +356,7 @@ extension LexiconBrowserView {
                 .lineLimit(1)
                 .foregroundStyle(common ? Color.secondary : Color.primary)
                 .onTapGesture { toggleEntry(entry, visible: visible) }
-            if let target = entry.targets["*"] ?? entry.targets.values.first {
+            if let target = entry.target(for: settings.translationTargetLang.rawValue) ?? entry.targets["en"] ?? entry.targets.values.first {
                 Text("→ \(target)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             if common {

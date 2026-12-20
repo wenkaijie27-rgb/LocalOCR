@@ -42,3 +42,4 @@ LocalOCR/.swiftpm/
 .idea/
 .env
 .env.*
+LocalOCR-Lexicons/

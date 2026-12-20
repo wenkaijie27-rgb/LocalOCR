@@ -131,8 +131,21 @@ public final class LexiconStore {
         termPackManager?.onPackInstalled = { [weak self] id in
             guard let self, let pack = self.termPackManager?.installedPack(for: id) else { return }
             self.ensureFresh()
-            let excluded = self.applyTermDefaults(packPath: Self.packPath(pack), cap: Self.selectionCap(for: pack))
             self.termDefaultsApplied.insert(id)
+            if pack.kind == "tree" {
+                // Curated trees hold thousands of terms in folders: nothing is checked until the user
+                // picks the folders they need (医学 › 疾病 › 心血管疾病).
+                self.selection.setNode(Self.packPath(pack), selected: false)
+                self.selectionChanged()
+                self.lastNotice = L10n.t(
+                    "「\(pack.name)」已安装（\(pack.termCount.formatted()) 个词），还没有勾选：在词库树里只勾你需要的文件夹。",
+                    "\"\(pack.name)\" installed (\(pack.termCount.formatted()) terms), nothing checked yet: check only the folders you need in the tree.",
+                    self.language()
+                )
+                self.scheduleSave()
+                return
+            }
+            let excluded = self.applyTermDefaults(packPath: Self.packPath(pack), cap: Self.selectionCap(for: pack))
             if excluded > 0 {
                 self.lastNotice = L10n.t(
                     "「\(pack.name)」已启用；按专业程度只勾选了最像术语的词，\(excluded) 个通用词或排名靠后的词未勾选（可在词库树里一键全选找回）。",
@@ -203,7 +216,7 @@ public final class LexiconStore {
                         path: path,
                         weight: pack.isCustom ? 0.7 : 0.5,
                         freq: item.weight,
-                        termness: pack.isCustom ? 1 : LexiconTermness.score(term)
+                        termness: (pack.isCustom || pack.kind == "tree") ? 1 : LexiconTermness.score(term)
                     ))
                 }
             }
@@ -363,6 +376,15 @@ public final class LexiconStore {
         return tree.entries.filter { ids.contains($0.id) }
     }
 
+    /// How many terms of one installed source are checked.
+    public func selectedCount(inPack packID: String) -> Int {
+        guard let pack = termPackManager?.installedPack(for: packID) else { return 0 }
+        let key = LexiconSelection.nodeKey(Self.packPath(pack))
+        return cached("packCount.\(packID)") {
+            Box(self.tree.entries(in: key, recursive: true).filter { self.selection.isSelected($0) }.count)
+        }.value
+    }
+
     public func isPackSelected(_ packID: String) -> Bool {
         guard let pack = termPackManager?.installedPack(for: packID) else { return false }
         return state(ofNode: LexiconSelection.nodeKey(Self.packPath(pack))) != .none
@@ -430,7 +452,7 @@ public final class LexiconStore {
     private func migrateWholePackSelectionsIfNeeded() {
         guard let manager = termPackManager, LexiconTermness.isAvailable else { return }
         var notices: [String] = []
-        for pack in manager.installedPacks where !pack.isCustom && !termDefaultsApplied.contains(pack.id) {
+        for pack in manager.installedPacks where !pack.isCustom && pack.kind != "tree" && !termDefaultsApplied.contains(pack.id) {
             let path = Self.packPath(pack)
             let key = LexiconSelection.nodeKey(path)
             let untouched = selection.nodeRules[key] == true

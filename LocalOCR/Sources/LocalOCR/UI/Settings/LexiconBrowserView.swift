@@ -130,7 +130,14 @@ final class LexiconBrowserState {
     // sources
     var sourceCategory: TermPackCategory = .all
     var sourceSearch: String = ""
-    var sourceLanguage: String = "all"
+    /// Languages shown on the source page; nil = the languages the user works in (from settings).
+    var sourceLanguages: Set<String>?
+    var expandedDomain: String?
+    var repoURL: String = ""
+    var repoFiles: [GitHubRepoFile] = []
+    var repoSelected: Set<String> = []
+    var repoScanning = false
+    var repoError: String?
     var sourceOnlyInstalled: Bool = false
     var sourceOnlyLicensed: Bool = false
     var linkURL: String = ""

@@ -101,14 +101,22 @@ public struct TermPackCatalogItem: Identifiable, Codable, Hashable, Sendable {
     public let license: String
     /// `zh`, `en` or `zh-en`.
     public let language: String
-    /// `dictionary` (every line is a term) or `frequency` (a frequency-ranked word list).
+    /// `dictionary` (every line is a term), `frequency` (a frequency-ranked word list) or `tree`
+    /// (a curated pack whose terms sit in folders, from LocalOCR-Lexicons).
     public let kind: String
+    /// Who curates it: `LocalOCR-Lexicons` for the app's own trees, empty for third-party lists.
+    public let provider: String
+    /// Domain id shared by the language variants of one tree (`medicine`, `computing`…).
+    public let domain: String?
+    /// Top folders and how many terms each holds, shown before installing.
+    public let folders: [TermPackFolderCount]
 
     public init(
         id: String, nameZH: String, nameEN: String, category: TermPackCategory,
         descriptionZH: String, descriptionEN: String, sourceRepo: String, sourceURL: String,
         downloadURL: String, format: TermPackSourceFormat, estimatedSizeText: String,
-        estimatedTermCount: Int, license: String, language: String = "zh", kind: String = "dictionary"
+        estimatedTermCount: Int, license: String, language: String = "zh", kind: String = "dictionary",
+        provider: String = "", domain: String? = nil, folders: [TermPackFolderCount] = []
     ) {
         self.id = id
         self.nameZH = nameZH
@@ -125,11 +133,14 @@ public struct TermPackCatalogItem: Identifiable, Codable, Hashable, Sendable {
         self.license = license
         self.language = language
         self.kind = kind
+        self.provider = provider
+        self.domain = domain
+        self.folders = folders
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, nameZH, nameEN, category, descriptionZH, descriptionEN, sourceRepo, sourceURL, downloadURL
-        case format, estimatedSizeText, estimatedTermCount, license, language, kind
+        case format, estimatedSizeText, estimatedTermCount, license, language, kind, provider, domain, folders
     }
 
     public init(from decoder: Decoder) throws {
@@ -149,9 +160,15 @@ public struct TermPackCatalogItem: Identifiable, Codable, Hashable, Sendable {
         license = try c.decodeIfPresent(String.self, forKey: .license) ?? ""
         language = try c.decodeIfPresent(String.self, forKey: .language) ?? "zh"
         kind = try c.decodeIfPresent(String.self, forKey: .kind) ?? "dictionary"
+        provider = try c.decodeIfPresent(String.self, forKey: .provider) ?? ""
+        domain = try c.decodeIfPresent(String.self, forKey: .domain)
+        folders = (try? c.decodeIfPresent([TermPackFolderCount].self, forKey: .folders)) ?? []
     }
 
     public var isFrequencyList: Bool { kind == "frequency" || format == .thuoclTSV }
+    /// A curated tree: installed with nothing checked, the user picks folders.
+    public var isTree: Bool { kind == "tree" }
+    public var isCurated: Bool { provider == TermPackCatalog.curatedProvider }
 
     /// Whether the source states an open licence (shown as a warning otherwise).
     public var hasDeclaredLicense: Bool {
@@ -172,11 +189,18 @@ public struct TermPackCatalogItem: Identifiable, Codable, Hashable, Sendable {
     }
 
     public func localizedLanguage(_ lang: AppLanguage) -> String {
-        switch language {
-        case "en": L10n.t("英文", "English", lang)
-        case "zh-en": L10n.t("中英", "ZH–EN", lang)
-        default: L10n.t("中文", "Chinese", lang)
-        }
+        TermPackCatalog.languageName(language, lang)
+    }
+}
+
+/// One folder of a curated tree with its term count (`疾病 › 心血管系统疾病`, 412).
+public struct TermPackFolderCount: Codable, Hashable, Sendable {
+    public var path: String
+    public var count: Int
+
+    public init(path: String, count: Int) {
+        self.path = path
+        self.count = count
     }
 }
 
@@ -197,6 +221,8 @@ public struct InstalledTermPack: Identifiable, Codable, Hashable, Sendable {
     public var format: TermPackSourceFormat?
     public var license: String?
     public var language: String?
+    /// `tree` for curated folder packs (installed with nothing checked).
+    public var kind: String?
 
     public var formattedSize: String {
         if sizeBytes < 1024 {
@@ -223,8 +249,47 @@ public struct StoredTermPackPayload: Codable, Sendable {
 }
 
 public enum TermPackCatalog {
-    /// Online copy of the catalog (the same file as the bundled one, on the repository's main branch).
-    public static let remoteURL = "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR/main/LocalOCR/Resources/lexicon/term_sources.json"
+    /// Online catalog: lives in its own repository so lexicons update without an app release.
+    /// The app bundles a copy of the same file (`Resources/lexicon/term_sources.json`).
+    public static let remoteURL = "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/catalog.json"
+    public static let curatedProvider = "LocalOCR-Lexicons"
+    public static let curatedRepoURL = "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons"
+
+    /// Languages a lexicon can be in, in the order the source page lists them: the ten every model
+    /// of the app handles (Whisper, Apple Vision, Hy-MT, PaddleOCR-VL).
+    public static let languageOrder = ["zh", "en", "ja", "ko", "fr", "de", "es", "pt", "it", "ru"]
+
+    public static func languageName(_ code: String, _ lang: AppLanguage) -> String {
+        switch code {
+        case "zh": L10n.t("中文", "Chinese", lang)
+        case "en": L10n.t("英文", "English", lang)
+        case "ja": L10n.t("日文", "Japanese", lang)
+        case "ko": L10n.t("韩文", "Korean", lang)
+        case "fr": L10n.t("法文", "French", lang)
+        case "de": L10n.t("德文", "German", lang)
+        case "es": L10n.t("西班牙文", "Spanish", lang)
+        case "pt": L10n.t("葡萄牙文", "Portuguese", lang)
+        case "it": L10n.t("意大利文", "Italian", lang)
+        case "ru": L10n.t("俄文", "Russian", lang)
+        case "zh-en": L10n.t("中英对照", "Chinese–English", lang)
+        default: code
+        }
+    }
+
+    /// Languages the user works in, from their settings: the app language, the subtitle language and
+    /// the translation target, plus English (names and abbreviations show up in every language).
+    public static func preferredLanguages(appLanguage: AppLanguage, subtitle: String, translationTarget: String) -> [String] {
+        var out: [String] = []
+        func add(_ raw: String) {
+            let code = raw.lowercased().hasPrefix("zh") ? "zh" : String(raw.lowercased().prefix(2))
+            if languageOrder.contains(code), !out.contains(code) { out.append(code) }
+        }
+        add(appLanguage == .en ? "en" : "zh")
+        if subtitle != "auto" { add(subtitle) }
+        add(translationTarget)
+        add("en")
+        return languageOrder.filter { out.contains($0) }
+    }
 
     private struct Document: Codable {
         var version: Int?

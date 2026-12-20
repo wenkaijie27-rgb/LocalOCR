@@ -1,414 +1,5418 @@
 {
-  "version": 2,
-  "updated": "2026-12-19",
-  "sources": [
+ "version": 3,
+ "updated": "2026-12-19",
+ "sources": [
+  {
+   "id": "lx-medicine-zh",
+   "nameZH": "医学 · 中文",
+   "nameEN": "Medicine · Chinese",
+   "category": "medical",
+   "descriptionZH": "疾病按 Disease Ontology 分到器官系统，药物按 ATC 分类，症状、检查与治疗、解剖按 MeSH 树号分类，另有专科。可以只勾某个文件夹，比如「心血管系统疾病」。",
+   "descriptionEN": "Diseases by organ system (Disease Ontology), drugs by ATC class, plus symptoms, procedures and specialties. Check just the folder you need.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/medicine",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/medicine/zh.json",
+   "format": "json",
+   "estimatedSizeText": "~2.3 MB",
+   "estimatedTermCount": 7687,
+   "license": "CC0 1.0（Disease Ontology、Wikidata）",
+   "language": "zh",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "medicine",
+   "folders": [
     {
-      "id": "thuocl-it",
-      "nameZH": "清华 THUOCL · 计算机与 IT",
-      "nameEN": "THUOCL · IT",
-      "category": "techAI",
-      "descriptionZH": "按新闻与网页语料词频排序的 IT 领域词表，头部含较多通用词；安装后只勾选最像术语的部分。",
-      "descriptionEN": "Frequency-ranked IT words from news/web text; only the most term-like are checked on install.",
-      "sourceRepo": "thunlp/THUOCL",
-      "sourceURL": "https://github.com/thunlp/THUOCL",
-      "downloadURL": "https://raw.githubusercontent.com/thunlp/THUOCL/master/data/THUOCL_IT.txt",
-      "format": "thuoclTSV",
-      "estimatedSizeText": "~301 KB",
-      "estimatedTermCount": 16000,
-      "license": "MIT",
-      "language": "zh",
-      "kind": "frequency"
+     "path": "疾病 › 传染病",
+     "count": 255
     },
     {
-      "id": "ai-glossary-mandarin",
-      "nameZH": "AI 与深度学习中英术语表",
-      "nameEN": "AI & Deep Learning Glossary (EN–ZH)",
-      "category": "techAI",
-      "descriptionZH": "源自 PapersWithCode 的任务与模型名，中英对照。",
-      "descriptionEN": "PapersWithCode tasks and architectures, English–Mandarin.",
-      "sourceRepo": "eugenesiow/ai-glossary-mandarin",
-      "sourceURL": "https://github.com/eugenesiow/ai-glossary-mandarin",
-      "downloadURL": "https://raw.githubusercontent.com/eugenesiow/ai-glossary-mandarin/master/README.md",
-      "format": "pipeTable",
-      "estimatedSizeText": "~155 KB",
-      "estimatedTermCount": 1600,
-      "license": "MIT",
-      "language": "zh-en",
-      "kind": "dictionary"
+     "path": "疾病 › 肿瘤与细胞增殖疾病",
+     "count": 285
     },
     {
-      "id": "cs-bilingual-glossary",
-      "nameZH": "计算机科学与安全中英词典",
-      "nameEN": "Computer Science Glossary (EN–ZH)",
-      "category": "techAI",
-      "descriptionZH": "计算机理论、编译、函数式编程与网络安全的中英对照词汇。",
-      "descriptionEN": "Bilingual computer science and security terms.",
-      "sourceRepo": "c4pr1c3/Computer-Science-Glossary",
-      "sourceURL": "https://github.com/c4pr1c3/Computer-Science-Glossary",
-      "downloadURL": "https://raw.githubusercontent.com/c4pr1c3/Computer-Science-Glossary/master/dict.textile",
-      "format": "pipeTable",
-      "estimatedSizeText": "~100 KB",
-      "estimatedTermCount": 2400,
-      "license": "GPL-3.0",
-      "language": "zh-en",
-      "kind": "dictionary"
+     "path": "疾病 › 代谢疾病",
+     "count": 132
     },
     {
-      "id": "thuocl-medical",
-      "nameZH": "清华 THUOCL · 医学（新闻语料词频）",
-      "nameEN": "THUOCL · Medical (news frequency)",
-      "category": "medical",
-      "descriptionZH": "按新闻语料里的出现频率排序，偏公共卫生与医疗新闻用语（如 人民医院、公共卫生），临床术语较少；建议搭配下面的临床词库。",
-      "descriptionEN": "News-frequency medical words (public health wording); pair it with the clinical sources below.",
-      "sourceRepo": "thunlp/THUOCL",
-      "sourceURL": "https://github.com/thunlp/THUOCL",
-      "downloadURL": "https://raw.githubusercontent.com/thunlp/THUOCL/master/data/THUOCL_medical.txt",
-      "format": "thuoclTSV",
-      "estimatedSizeText": "~302 KB",
-      "estimatedTermCount": 18749,
-      "license": "MIT",
-      "language": "zh",
-      "kind": "frequency"
+     "path": "疾病 › 呼吸系统疾病",
+     "count": 66
     },
     {
-      "id": "rime-cn-clinic",
-      "nameZH": "临床医学词库 · 病名与医学词汇",
-      "nameEN": "Clinical Terms (diseases)",
-      "category": "medical",
-      "descriptionZH": "约 9 万条中文医学词汇，以病名为主，源自搜狗医学词库。",
-      "descriptionEN": "~90k Chinese clinical terms, mostly disease names (from the Sogou medical dictionary).",
-      "sourceRepo": "Chengxcy/rime_clinic",
-      "sourceURL": "https://github.com/Chengxcy/rime_clinic",
-      "downloadURL": "https://raw.githubusercontent.com/Chengxcy/rime_clinic/master/cn_clinic.dict.yaml",
-      "format": "rimeDict",
-      "estimatedSizeText": "~4.0 MB",
-      "estimatedTermCount": 90000,
-      "license": "未声明（仅供个人使用）",
-      "language": "zh",
-      "kind": "dictionary"
+     "path": "疾病 › 皮肤及附属器疾病",
+     "count": 98
     },
     {
-      "id": "rime-cn-medicine",
-      "nameZH": "药品名库",
-      "nameEN": "Drug Names",
-      "category": "medical",
-      "descriptionZH": "约 5 万条中文药品与化学药名。",
-      "descriptionEN": "~50k Chinese drug and compound names.",
-      "sourceRepo": "Chengxcy/rime_clinic",
-      "sourceURL": "https://github.com/Chengxcy/rime_clinic",
-      "downloadURL": "https://raw.githubusercontent.com/Chengxcy/rime_clinic/master/cn_medicine_list.dict.yaml",
-      "format": "rimeDict",
-      "estimatedSizeText": "~1.9 MB",
-      "estimatedTermCount": 49900,
-      "license": "未声明（仅供个人使用）",
-      "language": "zh",
-      "kind": "dictionary"
+     "path": "疾病 › 神经功能障碍",
+     "count": 269
     },
     {
-      "id": "rime-cn-anatomy",
-      "nameZH": "解剖学词库",
-      "nameEN": "Anatomy",
-      "category": "medical",
-      "descriptionZH": "约 6 千条解剖学名词。",
-      "descriptionEN": "~6k anatomy terms.",
-      "sourceRepo": "Chengxcy/rime_clinic",
-      "sourceURL": "https://github.com/Chengxcy/rime_clinic",
-      "downloadURL": "https://raw.githubusercontent.com/Chengxcy/rime_clinic/master/cn_anatomy.dict.yaml",
-      "format": "rimeDict",
-      "estimatedSizeText": "~199 KB",
-      "estimatedTermCount": 6200,
-      "license": "未声明（仅供个人使用）",
-      "language": "zh",
-      "kind": "dictionary"
+     "path": "疾病 › 心血管疾病",
+     "count": 86
     },
     {
-      "id": "rime-cn-tcm",
-      "nameZH": "中医词库",
-      "nameEN": "Traditional Chinese Medicine",
-      "category": "medical",
-      "descriptionZH": "约 1.1 万条中医诊断、方剂与中药词汇。",
-      "descriptionEN": "~11k TCM diagnosis, formula and herb terms.",
-      "sourceRepo": "Chengxcy/rime_clinic",
-      "sourceURL": "https://github.com/Chengxcy/rime_clinic",
-      "downloadURL": "https://raw.githubusercontent.com/Chengxcy/rime_clinic/master/cn_tcm.dict.yaml",
-      "format": "rimeDict",
-      "estimatedSizeText": "~330 KB",
-      "estimatedTermCount": 11400,
-      "license": "未声明（仅供个人使用）",
-      "language": "zh",
-      "kind": "dictionary"
+     "path": "疾病 › 消化系统疾病",
+     "count": 165
     },
     {
-      "id": "rime-cn-acupuncture",
-      "nameZH": "针灸穴位词库",
-      "nameEN": "Acupuncture Points",
-      "category": "medical",
-      "descriptionZH": "约 1 千条穴位名称。",
-      "descriptionEN": "~1k acupuncture point names.",
-      "sourceRepo": "Chengxcy/rime_clinic",
-      "sourceURL": "https://github.com/Chengxcy/rime_clinic",
-      "downloadURL": "https://raw.githubusercontent.com/Chengxcy/rime_clinic/master/cn_acupuncture.dict.yaml",
-      "format": "rimeDict",
-      "estimatedSizeText": "~24 KB",
-      "estimatedTermCount": 1100,
-      "license": "未声明（仅供个人使用）",
-      "language": "zh",
-      "kind": "dictionary"
+     "path": "疾病",
+     "count": 21
     },
     {
-      "id": "xtea-medicine",
-      "nameZH": "中文药品名大全",
-      "nameEN": "Chinese Drug Names (xtea)",
-      "category": "medical",
-      "descriptionZH": "约 6.5 万条药品通用名与商品名。",
-      "descriptionEN": "~65k generic and brand drug names.",
-      "sourceRepo": "xtea/chinese_medical_words",
-      "sourceURL": "https://github.com/xtea/chinese_medical_words",
-      "downloadURL": "https://raw.githubusercontent.com/xtea/chinese_medical_words/master/medicine.txt",
-      "format": "lineList",
-      "estimatedSizeText": "~1.0 MB",
-      "estimatedTermCount": 65000,
-      "license": "未声明（仅供个人使用）",
-      "language": "zh",
-      "kind": "dictionary"
+     "path": "疾病 › 精神障碍",
+     "count": 176
     },
     {
-      "id": "xtea-stomatology",
-      "nameZH": "口腔科词库",
-      "nameEN": "Stomatology",
-      "category": "medical",
-      "descriptionZH": "约 1.1 万条口腔医学术语。",
-      "descriptionEN": "~11k dental terms.",
-      "sourceRepo": "xtea/chinese_medical_words",
-      "sourceURL": "https://github.com/xtea/chinese_medical_words",
-      "downloadURL": "https://raw.githubusercontent.com/xtea/chinese_medical_words/master/stomatology.txt",
-      "format": "lineList",
-      "estimatedSizeText": "~158 KB",
-      "estimatedTermCount": 11000,
-      "license": "未声明（仅供个人使用）",
-      "language": "zh",
-      "kind": "dictionary"
+     "path": "疾病 › 血行疾病",
+     "count": 54
     },
     {
-      "id": "xtea-emr",
-      "nameZH": "电子病历常用词",
-      "nameEN": "EMR Common Terms",
-      "category": "medical",
-      "descriptionZH": "约 2 千条病历书写常用医学词。",
-      "descriptionEN": "~2k common medical-record terms.",
-      "sourceRepo": "xtea/chinese_medical_words",
-      "sourceURL": "https://github.com/xtea/chinese_medical_words",
-      "downloadURL": "https://raw.githubusercontent.com/xtea/chinese_medical_words/master/emr.txt",
-      "format": "lineList",
-      "estimatedSizeText": "~24 KB",
-      "estimatedTermCount": 1985,
-      "license": "未声明（仅供个人使用）",
-      "language": "zh",
-      "kind": "dictionary"
+     "path": "疾病 › 遗传性疾病",
+     "count": 210
     },
     {
-      "id": "kg-disease",
-      "nameZH": "医疗知识图谱 · 疾病",
-      "nameEN": "Medical KG · Diseases",
-      "category": "medical",
-      "descriptionZH": "约 8,800 个疾病名称。",
-      "descriptionEN": "~8.8k disease names from a medical knowledge graph.",
-      "sourceRepo": "baiyang2464/chatbot-base-on-Knowledge-Graph",
-      "sourceURL": "https://github.com/baiyang2464/chatbot-base-on-Knowledge-Graph",
-      "downloadURL": "https://raw.githubusercontent.com/baiyang2464/chatbot-base-on-Knowledge-Graph/master/dict/disease.txt",
-      "format": "lineList",
-      "estimatedSizeText": "~178 KB",
-      "estimatedTermCount": 8807,
-      "license": "未声明（仅供个人使用）",
-      "language": "zh",
-      "kind": "dictionary"
+     "path": "疾病 › 肌肉骨骼伤病",
+     "count": 158
     },
     {
-      "id": "kg-drug",
-      "nameZH": "医疗知识图谱 · 药品",
-      "nameEN": "Medical KG · Drugs",
-      "category": "medical",
-      "descriptionZH": "约 3,800 个常用药品名称。",
-      "descriptionEN": "~3.8k common drugs.",
-      "sourceRepo": "baiyang2464/chatbot-base-on-Knowledge-Graph",
-      "sourceURL": "https://github.com/baiyang2464/chatbot-base-on-Knowledge-Graph",
-      "downloadURL": "https://raw.githubusercontent.com/baiyang2464/chatbot-base-on-Knowledge-Graph/master/dict/drug.txt",
-      "format": "lineList",
-      "estimatedSizeText": "~75 KB",
-      "estimatedTermCount": 3827,
-      "license": "未声明（仅供个人使用）",
-      "language": "zh",
-      "kind": "dictionary"
+     "path": "疾病 › 生殖系统疾病",
+     "count": 65
     },
     {
-      "id": "kg-symptom",
-      "nameZH": "医疗知识图谱 · 症状",
-      "nameEN": "Medical KG · Symptoms",
-      "category": "medical",
-      "descriptionZH": "约 6 千个症状描述。",
-      "descriptionEN": "~6k symptoms.",
-      "sourceRepo": "baiyang2464/chatbot-base-on-Knowledge-Graph",
-      "sourceURL": "https://github.com/baiyang2464/chatbot-base-on-Knowledge-Graph",
-      "downloadURL": "https://raw.githubusercontent.com/baiyang2464/chatbot-base-on-Knowledge-Graph/master/dict/symptom.txt",
-      "format": "lineList",
-      "estimatedSizeText": "~100 KB",
-      "estimatedTermCount": 5997,
-      "license": "未声明（仅供个人使用）",
-      "language": "zh",
-      "kind": "dictionary"
+     "path": "疾病 › 内分泌疾病",
+     "count": 85
     },
     {
-      "id": "kg-check",
-      "nameZH": "医疗知识图谱 · 检查项目",
-      "nameEN": "Medical KG · Examinations",
-      "category": "medical",
-      "descriptionZH": "约 3,300 个检查与化验项目。",
-      "descriptionEN": "~3.3k exams and lab tests.",
-      "sourceRepo": "baiyang2464/chatbot-base-on-Knowledge-Graph",
-      "sourceURL": "https://github.com/baiyang2464/chatbot-base-on-Knowledge-Graph",
-      "downloadURL": "https://raw.githubusercontent.com/baiyang2464/chatbot-base-on-Knowledge-Graph/master/dict/check.txt",
-      "format": "lineList",
-      "estimatedSizeText": "~72 KB",
-      "estimatedTermCount": 3352,
-      "license": "未声明（仅供个人使用）",
-      "language": "zh",
-      "kind": "dictionary"
+     "path": "疾病 › 免疫介导性疾病",
+     "count": 97
     },
     {
-      "id": "rime-en-disease",
-      "nameZH": "英文疾病名",
-      "nameEN": "English Disease Names",
-      "category": "medical",
-      "descriptionZH": "约 1.7 万个英文疾病名称。",
-      "descriptionEN": "~17k English disease names.",
-      "sourceRepo": "Chengxcy/rime_clinic",
-      "sourceURL": "https://github.com/Chengxcy/rime_clinic",
-      "downloadURL": "https://raw.githubusercontent.com/Chengxcy/rime_clinic/master/en_disease.dict.yaml",
-      "format": "rimeDict",
-      "estimatedSizeText": "~1.1 MB",
-      "estimatedTermCount": 16800,
-      "license": "未声明（仅供个人使用）",
-      "language": "en",
-      "kind": "dictionary"
+     "path": "疾病 › 胸部疾病",
+     "count": 57
     },
     {
-      "id": "rime-en-medication",
-      "nameZH": "英文药物名",
-      "nameEN": "English Medication Names",
-      "category": "medical",
-      "descriptionZH": "约 3 千个英文药物名称。",
-      "descriptionEN": "~3k English drug names.",
-      "sourceRepo": "Chengxcy/rime_clinic",
-      "sourceURL": "https://github.com/Chengxcy/rime_clinic",
-      "downloadURL": "https://raw.githubusercontent.com/Chengxcy/rime_clinic/master/en_medication.dict.yaml",
-      "format": "rimeDict",
-      "estimatedSizeText": "~106 KB",
-      "estimatedTermCount": 3300,
-      "license": "未声明（仅供个人使用）",
-      "language": "en",
-      "kind": "dictionary"
+     "path": "疾病 › 泌尿系统疾病",
+     "count": 71
     },
     {
-      "id": "glutanimate-en-medical",
-      "nameZH": "英文医学拼写词表",
-      "nameEN": "English Medical Wordlist",
-      "category": "medical",
-      "descriptionZH": "约 9.8 万个英文医学词，常用于拼写检查。",
-      "descriptionEN": "~98k English medical words used for spell-checking.",
-      "sourceRepo": "glutanimate/wordlist-medicalterms-en",
-      "sourceURL": "https://github.com/glutanimate/wordlist-medicalterms-en",
-      "downloadURL": "https://raw.githubusercontent.com/glutanimate/wordlist-medicalterms-en/master/wordlist.txt",
-      "format": "lineList",
-      "estimatedSizeText": "~1.1 MB",
-      "estimatedTermCount": 98119,
-      "license": "GPL-3.0",
-      "language": "en",
-      "kind": "dictionary"
+     "path": "疾病 › 综合征",
+     "count": 32
     },
     {
-      "id": "thuocl-law",
-      "nameZH": "清华 THUOCL · 法律",
-      "nameEN": "THUOCL · Law",
-      "category": "legal",
-      "descriptionZH": "按新闻语料词频排序的法律词表；安装后只勾选最像术语的部分。",
-      "descriptionEN": "Frequency-ranked legal words; only term-like ones are checked on install.",
-      "sourceRepo": "thunlp/THUOCL",
-      "sourceURL": "https://github.com/thunlp/THUOCL",
-      "downloadURL": "https://raw.githubusercontent.com/thunlp/THUOCL/master/data/THUOCL_law.txt",
-      "format": "thuoclTSV",
-      "estimatedSizeText": "~271 KB",
-      "estimatedTermCount": 9800,
-      "license": "MIT",
-      "language": "zh",
-      "kind": "frequency"
+     "path": "疾病 › 乳房疾病",
+     "count": 6
     },
     {
-      "id": "thuocl-finance",
-      "nameZH": "清华 THUOCL · 财经",
-      "nameEN": "THUOCL · Finance",
-      "category": "finance",
-      "descriptionZH": "按新闻语料词频排序的财经词表。",
-      "descriptionEN": "Frequency-ranked finance words.",
-      "sourceRepo": "thunlp/THUOCL",
-      "sourceURL": "https://github.com/thunlp/THUOCL",
-      "downloadURL": "https://raw.githubusercontent.com/thunlp/THUOCL/master/data/THUOCL_caijing.txt",
-      "format": "thuoclTSV",
-      "estimatedSizeText": "~61 KB",
-      "estimatedTermCount": 3800,
-      "license": "MIT",
-      "language": "zh",
-      "kind": "frequency"
+     "path": "疾病 › 躯体障碍",
+     "count": 49
     },
     {
-      "id": "thuocl-people",
-      "nameZH": "清华 THUOCL · 历史名人",
-      "nameEN": "THUOCL · Historical Figures",
-      "category": "peoplePlaces",
-      "descriptionZH": "历代与近代知名人物姓名。",
-      "descriptionEN": "Historical and modern well-known names.",
-      "sourceRepo": "thunlp/THUOCL",
-      "sourceURL": "https://github.com/thunlp/THUOCL",
-      "downloadURL": "https://raw.githubusercontent.com/thunlp/THUOCL/master/data/THUOCL_lishimingren.txt",
-      "format": "thuoclTSV",
-      "estimatedSizeText": "~159 KB",
-      "estimatedTermCount": 13600,
-      "license": "MIT",
-      "language": "zh",
-      "kind": "frequency"
+     "path": "药物（ATC 分类） › 其他",
+     "count": 83
     },
     {
-      "id": "thuocl-places",
-      "nameZH": "清华 THUOCL · 地名",
-      "nameEN": "THUOCL · Place Names",
-      "category": "peoplePlaces",
-      "descriptionZH": "省市县乡与常见地名。",
-      "descriptionEN": "Administrative regions and place names.",
-      "sourceRepo": "thunlp/THUOCL",
-      "sourceURL": "https://github.com/thunlp/THUOCL",
-      "downloadURL": "https://raw.githubusercontent.com/thunlp/THUOCL/master/data/THUOCL_diming.txt",
-      "format": "thuoclTSV",
-      "estimatedSizeText": "~626 KB",
-      "estimatedTermCount": 44800,
-      "license": "MIT",
-      "language": "zh",
-      "kind": "frequency"
+     "path": "药物（ATC 分类） › 神经系统",
+     "count": 362
     },
     {
-      "id": "thuocl-car",
-      "nameZH": "清华 THUOCL · 汽车",
-      "nameEN": "THUOCL · Automotive",
-      "category": "industry",
-      "descriptionZH": "汽车品牌、车型与汽车工程词汇。",
-      "descriptionEN": "Automotive brands, models and engineering terms.",
-      "sourceRepo": "thunlp/THUOCL",
-      "sourceURL": "https://github.com/thunlp/THUOCL",
-      "downloadURL": "https://raw.githubusercontent.com/thunlp/THUOCL/master/data/THUOCL_car.txt",
-      "format": "thuoclTSV",
-      "estimatedSizeText": "~32 KB",
-      "estimatedTermCount": 1750,
-      "license": "MIT",
-      "language": "zh",
-      "kind": "frequency"
+     "path": "药物（ATC 分类） › 皮肤病用药",
+     "count": 149
+    },
+    {
+     "path": "药物（ATC 分类） › 血液和造血器官",
+     "count": 126
+    },
+    {
+     "path": "药物（ATC 分类） › 消化道及代谢",
+     "count": 297
+    },
+    {
+     "path": "药物（ATC 分类） › 泌尿生殖系统和性激素",
+     "count": 103
+    },
+    {
+     "path": "药物（ATC 分类） › 心血管系统",
+     "count": 252
+    },
+    {
+     "path": "药物（ATC 分类） › 全身用激素",
+     "count": 32
+    },
+    {
+     "path": "药物（ATC 分类） › 全身用抗感染药",
+     "count": 299
+    },
+    {
+     "path": "药物（ATC 分类） › 感觉器官",
+     "count": 43
+    },
+    {
+     "path": "药物（ATC 分类） › 抗寄生虫药、杀虫剂和驱虫剂",
+     "count": 63
+    },
+    {
+     "path": "药物（ATC 分类） › 呼吸系统",
+     "count": 130
+    },
+    {
+     "path": "药物（ATC 分类） › 肌肉骨骼系统",
+     "count": 81
+    },
+    {
+     "path": "药物（ATC 分类） › 抗肿瘤药和免疫调节剂",
+     "count": 242
+    },
+    {
+     "path": "症状与体征 › 神经系统症状",
+     "count": 124
+    },
+    {
+     "path": "症状与体征 › 人体温度",
+     "count": 5
+    },
+    {
+     "path": "症状与体征 › 呼吸道症状和体征",
+     "count": 24
+    },
+    {
+     "path": "症状与体征",
+     "count": 57
+    },
+    {
+     "path": "症状与体征 › 泌尿系统症状",
+     "count": 10
+    },
+    {
+     "path": "症状与体征 › 体重",
+     "count": 10
+    },
+    {
+     "path": "症状与体征 › 疲倦",
+     "count": 4
+    },
+    {
+     "path": "症状与体征 › 多饮",
+     "count": 1
+    },
+    {
+     "path": "检查与治疗 › 研究与检测技术",
+     "count": 518
+    },
+    {
+     "path": "检查与治疗 › 外科手术",
+     "count": 197
+    },
+    {
+     "path": "检查与治疗 › 治疗",
+     "count": 314
+    },
+    {
+     "path": "检查与治疗 › 设备与用品",
+     "count": 150
+    },
+    {
+     "path": "检查与治疗",
+     "count": 5
+    },
+    {
+     "path": "检查与治疗 › 诊断",
+     "count": 170
+    },
+    {
+     "path": "检查与治疗 › 麻醉与镇痛",
+     "count": 6
+    },
+    {
+     "path": "检查与治疗 › 口腔科",
+     "count": 28
+    },
+    {
+     "path": "解剖 › 心血管系统",
+     "count": 102
+    },
+    {
+     "path": "解剖 › 体液与分泌物",
+     "count": 41
+    },
+    {
+     "path": "解剖 › 血液与免疫系统",
+     "count": 11
+    },
+    {
+     "path": "解剖 › 感觉器官",
+     "count": 58
+    },
+    {
+     "path": "解剖 › 神经系统",
+     "count": 249
+    },
+    {
+     "path": "解剖 › 呼吸系统",
+     "count": 29
+    },
+    {
+     "path": "解剖",
+     "count": 11
+    },
+    {
+     "path": "解剖 › 身体部位",
+     "count": 55
+    },
+    {
+     "path": "解剖 › 消化系统",
+     "count": 36
+    },
+    {
+     "path": "解剖 › 肌肉骨骼系统",
+     "count": 129
+    },
+    {
+     "path": "解剖 › 皮肤系统",
+     "count": 7
+    },
+    {
+     "path": "解剖 › 口腔颌面系统",
+     "count": 39
+    },
+    {
+     "path": "解剖 › 泌尿生殖系统",
+     "count": 38
+    },
+    {
+     "path": "解剖 › 内分泌系统",
+     "count": 24
+    },
+    {
+     "path": "解剖 › 细胞",
+     "count": 268
+    },
+    {
+     "path": "解剖 › 组织",
+     "count": 66
+    },
+    {
+     "path": "解剖 › 胚胎结构",
+     "count": 36
+    },
+    {
+     "path": "专科 › 医学专科",
+     "count": 166
     }
-  ]
+   ]
+  },
+  {
+   "id": "lx-medicine-en",
+   "nameZH": "医学 · 英文",
+   "nameEN": "Medicine · English",
+   "category": "medical",
+   "descriptionZH": "疾病按 Disease Ontology 分到器官系统，药物按 ATC 分类，症状、检查与治疗、解剖按 MeSH 树号分类，另有专科。可以只勾某个文件夹，比如「心血管系统疾病」。",
+   "descriptionEN": "Diseases by organ system (Disease Ontology), drugs by ATC class, plus symptoms, procedures and specialties. Check just the folder you need.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/medicine",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/medicine/en.json",
+   "format": "json",
+   "estimatedSizeText": "~4.3 MB",
+   "estimatedTermCount": 18595,
+   "license": "CC0 1.0（Disease Ontology、Wikidata）",
+   "language": "en",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "medicine",
+   "folders": [
+    {
+     "path": "Diseases › infectious disease",
+     "count": 442
+    },
+    {
+     "path": "Diseases › disease of cellular proliferation",
+     "count": 2289
+    },
+    {
+     "path": "Diseases › metabolic disease",
+     "count": 331
+    },
+    {
+     "path": "Diseases › respiratory disease",
+     "count": 132
+    },
+    {
+     "path": "Diseases › integumentary system disease",
+     "count": 273
+    },
+    {
+     "path": "Diseases › neurological disorder",
+     "count": 1221
+    },
+    {
+     "path": "Diseases › cardiovascular disease",
+     "count": 232
+    },
+    {
+     "path": "Diseases › gastrointestinal system disease",
+     "count": 358
+    },
+    {
+     "path": "Diseases",
+     "count": 21
+    },
+    {
+     "path": "Diseases › mental disorder",
+     "count": 230
+    },
+    {
+     "path": "Diseases › hematopoietic system disease",
+     "count": 108
+    },
+    {
+     "path": "Diseases › genetic disease",
+     "count": 3609
+    },
+    {
+     "path": "Diseases › musculoskeletal disorder",
+     "count": 504
+    },
+    {
+     "path": "Diseases › reproductive system disease",
+     "count": 174
+    },
+    {
+     "path": "Diseases › endocrine system disease",
+     "count": 252
+    },
+    {
+     "path": "Diseases › immune disorder",
+     "count": 349
+    },
+    {
+     "path": "Diseases › thoracic disease",
+     "count": 162
+    },
+    {
+     "path": "Diseases › urinary system disease",
+     "count": 197
+    },
+    {
+     "path": "Diseases › syndrome",
+     "count": 135
+    },
+    {
+     "path": "Diseases › breast disease",
+     "count": 14
+    },
+    {
+     "path": "Diseases › physical disorder",
+     "count": 272
+    },
+    {
+     "path": "Drugs (ATC) › Various",
+     "count": 170
+    },
+    {
+     "path": "Drugs (ATC) › Nervous system",
+     "count": 493
+    },
+    {
+     "path": "Drugs (ATC) › Dermatologicals",
+     "count": 228
+    },
+    {
+     "path": "Drugs (ATC) › Blood and blood forming organs",
+     "count": 181
+    },
+    {
+     "path": "Drugs (ATC) › Alimentary tract and metabolism",
+     "count": 468
+    },
+    {
+     "path": "Drugs (ATC) › Genito-urinary system and sex hormones",
+     "count": 153
+    },
+    {
+     "path": "Drugs (ATC) › Cardiovascular system",
+     "count": 398
+    },
+    {
+     "path": "Drugs (ATC) › Systemic hormonal preparations",
+     "count": 60
+    },
+    {
+     "path": "Drugs (ATC) › Anti-infectives for systemic use",
+     "count": 386
+    },
+    {
+     "path": "Drugs (ATC) › Sensory organs",
+     "count": 73
+    },
+    {
+     "path": "Drugs (ATC) › Antiparasitic products, insecticides and repellents",
+     "count": 90
+    },
+    {
+     "path": "Drugs (ATC) › Respiratory system",
+     "count": 213
+    },
+    {
+     "path": "Drugs (ATC) › Musculo-skeletal system",
+     "count": 150
+    },
+    {
+     "path": "Drugs (ATC) › Antineoplastic and immunomodulating agents",
+     "count": 328
+    },
+    {
+     "path": "Signs & symptoms › neurological symptom",
+     "count": 156
+    },
+    {
+     "path": "Signs & symptoms › human body temperature",
+     "count": 6
+    },
+    {
+     "path": "Signs & symptoms › respiratory signs and symptoms",
+     "count": 26
+    },
+    {
+     "path": "Signs & symptoms › digestive sign",
+     "count": 23
+    },
+    {
+     "path": "Signs & symptoms › skin manifestation",
+     "count": 13
+    },
+    {
+     "path": "Signs & symptoms",
+     "count": 28
+    },
+    {
+     "path": "Signs & symptoms › travel-related illness",
+     "count": 1
+    },
+    {
+     "path": "Signs & symptoms › urological symptom",
+     "count": 13
+    },
+    {
+     "path": "Signs & symptoms › human body weight",
+     "count": 13
+    },
+    {
+     "path": "Signs & symptoms › virilism",
+     "count": 1
+    },
+    {
+     "path": "Signs & symptoms › edema",
+     "count": 2
+    },
+    {
+     "path": "Signs & symptoms › fatigue",
+     "count": 5
+    },
+    {
+     "path": "Signs & symptoms › ocular changes",
+     "count": 3
+    },
+    {
+     "path": "Signs & symptoms › polydipsia",
+     "count": 1
+    },
+    {
+     "path": "Signs & symptoms › cyanosis",
+     "count": 1
+    },
+    {
+     "path": "Signs & symptoms › heart murmur",
+     "count": 1
+    },
+    {
+     "path": "Diagnosis & therapy › Investigative techniques",
+     "count": 687
+    },
+    {
+     "path": "Diagnosis & therapy › Surgical procedures",
+     "count": 314
+    },
+    {
+     "path": "Diagnosis & therapy › Therapeutics",
+     "count": 434
+    },
+    {
+     "path": "Diagnosis & therapy › Equipment and supplies",
+     "count": 198
+    },
+    {
+     "path": "Diagnosis & therapy",
+     "count": 5
+    },
+    {
+     "path": "Diagnosis & therapy › Diagnosis",
+     "count": 259
+    },
+    {
+     "path": "Diagnosis & therapy › Anesthesia and analgesia",
+     "count": 16
+    },
+    {
+     "path": "Diagnosis & therapy › Dentistry",
+     "count": 67
+    },
+    {
+     "path": "Anatomy › Cardiovascular system",
+     "count": 112
+    },
+    {
+     "path": "Anatomy › Fluids and secretions",
+     "count": 48
+    },
+    {
+     "path": "Anatomy › Hemic and immune systems",
+     "count": 13
+    },
+    {
+     "path": "Anatomy › Sense organs",
+     "count": 66
+    },
+    {
+     "path": "Anatomy › Nervous system",
+     "count": 278
+    },
+    {
+     "path": "Anatomy › Respiratory system",
+     "count": 38
+    },
+    {
+     "path": "Anatomy",
+     "count": 12
+    },
+    {
+     "path": "Anatomy › Body regions",
+     "count": 67
+    },
+    {
+     "path": "Anatomy › Digestive system",
+     "count": 39
+    },
+    {
+     "path": "Anatomy › Musculoskeletal system",
+     "count": 160
+    },
+    {
+     "path": "Anatomy › Integumentary system",
+     "count": 8
+    },
+    {
+     "path": "Anatomy › Stomatognathic system",
+     "count": 46
+    },
+    {
+     "path": "Anatomy › Urogenital system",
+     "count": 40
+    },
+    {
+     "path": "Anatomy › Endocrine system",
+     "count": 28
+    },
+    {
+     "path": "Anatomy › Cells",
+     "count": 316
+    },
+    {
+     "path": "Anatomy › Tissues",
+     "count": 84
+    },
+    {
+     "path": "Anatomy › Embryonic structures",
+     "count": 41
+    },
+    {
+     "path": "Specialties › Medical specialties",
+     "count": 230
+    }
+   ]
+  },
+  {
+   "id": "lx-medicine-ja",
+   "nameZH": "医学 · 日文",
+   "nameEN": "Medicine · Japanese",
+   "category": "medical",
+   "descriptionZH": "疾病按 Disease Ontology 分到器官系统，药物按 ATC 分类，症状、检查与治疗、解剖按 MeSH 树号分类，另有专科。可以只勾某个文件夹，比如「心血管系统疾病」。",
+   "descriptionEN": "Diseases by organ system (Disease Ontology), drugs by ATC class, plus symptoms, procedures and specialties. Check just the folder you need.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/medicine",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/medicine/ja.json",
+   "format": "json",
+   "estimatedSizeText": "~2.1 MB",
+   "estimatedTermCount": 7543,
+   "license": "CC0 1.0（Disease Ontology、Wikidata）",
+   "language": "ja",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "medicine",
+   "folders": [
+    {
+     "path": "Diseases › 感染症",
+     "count": 224
+    },
+    {
+     "path": "Diseases › 細胞増殖の病気",
+     "count": 276
+    },
+    {
+     "path": "Diseases › 代謝異常症",
+     "count": 129
+    },
+    {
+     "path": "Diseases › 呼吸器疾患",
+     "count": 60
+    },
+    {
+     "path": "Diseases › 外皮系疾患",
+     "count": 81
+    },
+    {
+     "path": "Diseases › 神経疾患",
+     "count": 259
+    },
+    {
+     "path": "Diseases › 心血管疾患",
+     "count": 86
+    },
+    {
+     "path": "Diseases › 消化器系疾患",
+     "count": 138
+    },
+    {
+     "path": "Diseases",
+     "count": 74
+    },
+    {
+     "path": "Diseases › 精神疾患",
+     "count": 153
+    },
+    {
+     "path": "Diseases › 造血系疾患",
+     "count": 55
+    },
+    {
+     "path": "Diseases › 遺伝子疾患",
+     "count": 215
+    },
+    {
+     "path": "Diseases › 筋骨格系疾患",
+     "count": 143
+    },
+    {
+     "path": "Diseases › 生殖器系疾患",
+     "count": 60
+    },
+    {
+     "path": "Diseases › 臨床内分泌病理学",
+     "count": 71
+    },
+    {
+     "path": "Diseases › 免疫系疾患",
+     "count": 95
+    },
+    {
+     "path": "Diseases › 胸部疾患",
+     "count": 61
+    },
+    {
+     "path": "Diseases › 泌尿器系疾患",
+     "count": 59
+    },
+    {
+     "path": "Diseases › 症候群",
+     "count": 37
+    },
+    {
+     "path": "Diseases › 乳房の疾病",
+     "count": 3
+    },
+    {
+     "path": "Drugs (ATC)",
+     "count": 1706
+    },
+    {
+     "path": "Drugs (ATC) › 皮膚薬",
+     "count": 156
+    },
+    {
+     "path": "Drugs (ATC) › 血液製剤",
+     "count": 102
+    },
+    {
+     "path": "Drugs (ATC) › 心血管薬",
+     "count": 249
+    },
+    {
+     "path": "Drugs (ATC) › 抗寄生虫薬",
+     "count": 70
+    },
+    {
+     "path": "Signs & symptoms › 神経学的症状",
+     "count": 122
+    },
+    {
+     "path": "Signs & symptoms › 人間の体温",
+     "count": 5
+    },
+    {
+     "path": "Signs & symptoms › 呼吸器の兆候と症状",
+     "count": 21
+    },
+    {
+     "path": "Signs & symptoms › 消化器系の兆候",
+     "count": 19
+    },
+    {
+     "path": "Signs & symptoms",
+     "count": 42
+    },
+    {
+     "path": "Signs & symptoms › 体重",
+     "count": 10
+    },
+    {
+     "path": "Signs & symptoms › 浮腫",
+     "count": 1
+    },
+    {
+     "path": "Signs & symptoms › 疲労",
+     "count": 3
+    },
+    {
+     "path": "Signs & symptoms › 多飲症",
+     "count": 1
+    },
+    {
+     "path": "Signs & symptoms › 心雑音",
+     "count": 1
+    },
+    {
+     "path": "Diagnosis & therapy",
+     "count": 536
+    },
+    {
+     "path": "Diagnosis & therapy › 外科的処置",
+     "count": 173
+    },
+    {
+     "path": "Diagnosis & therapy › 治療",
+     "count": 301
+    },
+    {
+     "path": "Diagnosis & therapy › 医療設備",
+     "count": 150
+    },
+    {
+     "path": "Diagnosis & therapy › 診断",
+     "count": 160
+    },
+    {
+     "path": "Diagnosis & therapy › 歯学",
+     "count": 36
+    },
+    {
+     "path": "Anatomy › 循環器系",
+     "count": 98
+    },
+    {
+     "path": "Anatomy",
+     "count": 68
+    },
+    {
+     "path": "Anatomy › 感覚器",
+     "count": 62
+    },
+    {
+     "path": "Anatomy › 神経系",
+     "count": 244
+    },
+    {
+     "path": "Anatomy › 呼吸器系",
+     "count": 34
+    },
+    {
+     "path": "Anatomy › 人体の体部",
+     "count": 60
+    },
+    {
+     "path": "Anatomy › ヒトの消化器系",
+     "count": 40
+    },
+    {
+     "path": "Anatomy › ヒトの筋骨格系",
+     "count": 143
+    },
+    {
+     "path": "Anatomy › 外皮系",
+     "count": 7
+    },
+    {
+     "path": "Anatomy › 顎口腔系",
+     "count": 42
+    },
+    {
+     "path": "Anatomy › 泌尿生殖器系",
+     "count": 40
+    },
+    {
+     "path": "Anatomy › 内分泌系",
+     "count": 27
+    },
+    {
+     "path": "Anatomy › 細胞",
+     "count": 264
+    },
+    {
+     "path": "Anatomy › 組織",
+     "count": 72
+    },
+    {
+     "path": "Anatomy › 胚構造",
+     "count": 34
+    },
+    {
+     "path": "Specialties › Medical specialties",
+     "count": 165
+    }
+   ]
+  },
+  {
+   "id": "lx-medicine-ko",
+   "nameZH": "医学 · 韩文",
+   "nameEN": "Medicine · Korean",
+   "category": "medical",
+   "descriptionZH": "疾病按 Disease Ontology 分到器官系统，药物按 ATC 分类，症状、检查与治疗、解剖按 MeSH 树号分类，另有专科。可以只勾某个文件夹，比如「心血管系统疾病」。",
+   "descriptionEN": "Diseases by organ system (Disease Ontology), drugs by ATC class, plus symptoms, procedures and specialties. Check just the folder you need.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/medicine",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/medicine/ko.json",
+   "format": "json",
+   "estimatedSizeText": "~1.2 MB",
+   "estimatedTermCount": 4018,
+   "license": "CC0 1.0（Disease Ontology、Wikidata）",
+   "language": "ko",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "medicine",
+   "folders": [
+    {
+     "path": "Diseases › 감염병",
+     "count": 144
+    },
+    {
+     "path": "Diseases",
+     "count": 314
+    },
+    {
+     "path": "Diseases › 대사 이상",
+     "count": 44
+    },
+    {
+     "path": "Diseases › 호흡기 질환",
+     "count": 36
+    },
+    {
+     "path": "Diseases › 외피 계통 질환",
+     "count": 51
+    },
+    {
+     "path": "Diseases › 신경 질환",
+     "count": 113
+    },
+    {
+     "path": "Diseases › 심혈관계 질환",
+     "count": 54
+    },
+    {
+     "path": "Diseases › 소화기 질환",
+     "count": 90
+    },
+    {
+     "path": "Diseases › 정신 질환",
+     "count": 112
+    },
+    {
+     "path": "Diseases › 유전성 질환",
+     "count": 65
+    },
+    {
+     "path": "Diseases › 근골격계 질환",
+     "count": 59
+    },
+    {
+     "path": "Diseases › 내분비계 질환",
+     "count": 42
+    },
+    {
+     "path": "Diseases › 비뇨기계 질환",
+     "count": 37
+    },
+    {
+     "path": "Diseases › 증후군",
+     "count": 15
+    },
+    {
+     "path": "Drugs (ATC)",
+     "count": 913
+    },
+    {
+     "path": "Drugs (ATC) › 항기생충제",
+     "count": 39
+    },
+    {
+     "path": "Signs & symptoms",
+     "count": 128
+    },
+    {
+     "path": "Signs & symptoms › 인간의 체온",
+     "count": 3
+    },
+    {
+     "path": "Signs & symptoms › 몸무게",
+     "count": 10
+    },
+    {
+     "path": "Signs & symptoms › 부종",
+     "count": 1
+    },
+    {
+     "path": "Signs & symptoms › 피로",
+     "count": 3
+    },
+    {
+     "path": "Diagnosis & therapy",
+     "count": 501
+    },
+    {
+     "path": "Diagnosis & therapy › 수술 절차",
+     "count": 77
+    },
+    {
+     "path": "Diagnosis & therapy › 치료",
+     "count": 163
+    },
+    {
+     "path": "Diagnosis & therapy › 치과",
+     "count": 21
+    },
+    {
+     "path": "Anatomy › 순환계통",
+     "count": 76
+    },
+    {
+     "path": "Anatomy",
+     "count": 161
+    },
+    {
+     "path": "Anatomy › 감각 기관",
+     "count": 43
+    },
+    {
+     "path": "Anatomy › 신경계통",
+     "count": 177
+    },
+    {
+     "path": "Anatomy › 호흡 계통",
+     "count": 22
+    },
+    {
+     "path": "Anatomy › 소화계통",
+     "count": 30
+    },
+    {
+     "path": "Anatomy › 근골격계",
+     "count": 88
+    },
+    {
+     "path": "Anatomy › 피부계",
+     "count": 6
+    },
+    {
+     "path": "Anatomy › 비뇨생식계",
+     "count": 36
+    },
+    {
+     "path": "Anatomy › 내분비계",
+     "count": 16
+    },
+    {
+     "path": "Anatomy › 세포",
+     "count": 160
+    },
+    {
+     "path": "Anatomy › 조직",
+     "count": 55
+    },
+    {
+     "path": "Specialties › Medical specialties",
+     "count": 113
+    }
+   ]
+  },
+  {
+   "id": "lx-medicine-fr",
+   "nameZH": "医学 · 法文",
+   "nameEN": "Medicine · French",
+   "category": "medical",
+   "descriptionZH": "疾病按 Disease Ontology 分到器官系统，药物按 ATC 分类，症状、检查与治疗、解剖按 MeSH 树号分类，另有专科。可以只勾某个文件夹，比如「心血管系统疾病」。",
+   "descriptionEN": "Diseases by organ system (Disease Ontology), drugs by ATC class, plus symptoms, procedures and specialties. Check just the folder you need.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/medicine",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/medicine/fr.json",
+   "format": "json",
+   "estimatedSizeText": "~3.2 MB",
+   "estimatedTermCount": 11901,
+   "license": "CC0 1.0（Disease Ontology、Wikidata）",
+   "language": "fr",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "medicine",
+   "folders": [
+    {
+     "path": "Diseases › maladie infectieuse",
+     "count": 417
+    },
+    {
+     "path": "Diseases › prolifération cellulaire pathologique",
+     "count": 1075
+    },
+    {
+     "path": "Diseases › maladie métabolique",
+     "count": 255
+    },
+    {
+     "path": "Diseases › maladie respiratoire",
+     "count": 119
+    },
+    {
+     "path": "Diseases › maladie du système tégumentaire",
+     "count": 227
+    },
+    {
+     "path": "Diseases › trouble neurologique",
+     "count": 832
+    },
+    {
+     "path": "Diseases › maladie cardio-vasculaire",
+     "count": 190
+    },
+    {
+     "path": "Diseases › maladie de l'appareil digestif",
+     "count": 315
+    },
+    {
+     "path": "Diseases",
+     "count": 21
+    },
+    {
+     "path": "Diseases › trouble mental",
+     "count": 208
+    },
+    {
+     "path": "Diseases › hémopathie",
+     "count": 91
+    },
+    {
+     "path": "Diseases › maladie génétique",
+     "count": 878
+    },
+    {
+     "path": "Diseases › trouble musculosquelettique",
+     "count": 347
+    },
+    {
+     "path": "Diseases › maladies de l'appareil génital",
+     "count": 148
+    },
+    {
+     "path": "Diseases › maladie endocrinienne",
+     "count": 159
+    },
+    {
+     "path": "Diseases › maladie immunitaire",
+     "count": 213
+    },
+    {
+     "path": "Diseases › maladie du thorax",
+     "count": 101
+    },
+    {
+     "path": "Diseases › maladie de l'appareil urinaire",
+     "count": 157
+    },
+    {
+     "path": "Diseases › syndrome",
+     "count": 96
+    },
+    {
+     "path": "Diseases › mastopathie",
+     "count": 11
+    },
+    {
+     "path": "Diseases › trouble physique",
+     "count": 112
+    },
+    {
+     "path": "Drugs (ATC)",
+     "count": 875
+    },
+    {
+     "path": "Drugs (ATC) › médicament agissant sur le système nerveux",
+     "count": 389
+    },
+    {
+     "path": "Drugs (ATC) › produit dermatologique",
+     "count": 169
+    },
+    {
+     "path": "Drugs (ATC) › médicament hématologique",
+     "count": 142
+    },
+    {
+     "path": "Drugs (ATC) › agent gastro-intestinal",
+     "count": 330
+    },
+    {
+     "path": "Drugs (ATC) › médicament agissant sur le système cardio-vasculaire",
+     "count": 277
+    },
+    {
+     "path": "Drugs (ATC) › parasiticide",
+     "count": 71
+    },
+    {
+     "path": "Drugs (ATC) › médicament agissant sur le système respiratoire",
+     "count": 130
+    },
+    {
+     "path": "Drugs (ATC) › médicament de l'appareil locomoteur",
+     "count": 102
+    },
+    {
+     "path": "Signs & symptoms › symptôme neurologique",
+     "count": 156
+    },
+    {
+     "path": "Signs & symptoms › température corporelle humaine",
+     "count": 6
+    },
+    {
+     "path": "Signs & symptoms › signes et symptômes respiratoires",
+     "count": 26
+    },
+    {
+     "path": "Signs & symptoms › signes et symptômes digestifs",
+     "count": 22
+    },
+    {
+     "path": "Signs & symptoms › manifestation cutanée",
+     "count": 12
+    },
+    {
+     "path": "Signs & symptoms",
+     "count": 30
+    },
+    {
+     "path": "Signs & symptoms › symptôme en urologie",
+     "count": 13
+    },
+    {
+     "path": "Signs & symptoms › masse corporelle humaine",
+     "count": 12
+    },
+    {
+     "path": "Signs & symptoms › virilisme",
+     "count": 1
+    },
+    {
+     "path": "Signs & symptoms › œdème",
+     "count": 2
+    },
+    {
+     "path": "Signs & symptoms › fatigue",
+     "count": 5
+    },
+    {
+     "path": "Signs & symptoms › atteinte occulaire",
+     "count": 3
+    },
+    {
+     "path": "Signs & symptoms › polydipsie",
+     "count": 1
+    },
+    {
+     "path": "Signs & symptoms › cyanose",
+     "count": 1
+    },
+    {
+     "path": "Signs & symptoms › souffle cardiaque",
+     "count": 1
+    },
+    {
+     "path": "Diagnosis & therapy",
+     "count": 568
+    },
+    {
+     "path": "Diagnosis & therapy › procédure chirurgicale",
+     "count": 277
+    },
+    {
+     "path": "Diagnosis & therapy › thérapie",
+     "count": 383
+    },
+    {
+     "path": "Diagnosis & therapy › équipement médical",
+     "count": 186
+    },
+    {
+     "path": "Diagnosis & therapy › diagnostic",
+     "count": 222
+    },
+    {
+     "path": "Diagnosis & therapy › odontologie",
+     "count": 51
+    },
+    {
+     "path": "Anatomy › appareil cardiovasculaire",
+     "count": 106
+    },
+    {
+     "path": "Anatomy",
+     "count": 135
+    },
+    {
+     "path": "Anatomy › organe sensoriel",
+     "count": 61
+    },
+    {
+     "path": "Anatomy › système nerveux",
+     "count": 229
+    },
+    {
+     "path": "Anatomy › appareil respiratoire",
+     "count": 37
+    },
+    {
+     "path": "Anatomy › appareil digestif humain",
+     "count": 39
+    },
+    {
+     "path": "Anatomy › appareil locomoteur humain",
+     "count": 153
+    },
+    {
+     "path": "Anatomy › système tégumentaire",
+     "count": 8
+    },
+    {
+     "path": "Anatomy › système stomatognathique",
+     "count": 47
+    },
+    {
+     "path": "Anatomy › appareil uro-génital",
+     "count": 38
+    },
+    {
+     "path": "Anatomy › système endocrinien",
+     "count": 23
+    },
+    {
+     "path": "Anatomy › cellule",
+     "count": 274
+    },
+    {
+     "path": "Anatomy › tissu biologique",
+     "count": 76
+    },
+    {
+     "path": "Anatomy › structure embryonnaire",
+     "count": 39
+    },
+    {
+     "path": "Specialties › Medical specialties",
+     "count": 201
+    }
+   ]
+  },
+  {
+   "id": "lx-medicine-de",
+   "nameZH": "医学 · 德文",
+   "nameEN": "Medicine · German",
+   "category": "medical",
+   "descriptionZH": "疾病按 Disease Ontology 分到器官系统，药物按 ATC 分类，症状、检查与治疗、解剖按 MeSH 树号分类，另有专科。可以只勾某个文件夹，比如「心血管系统疾病」。",
+   "descriptionEN": "Diseases by organ system (Disease Ontology), drugs by ATC class, plus symptoms, procedures and specialties. Check just the folder you need.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/medicine",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/medicine/de.json",
+   "format": "json",
+   "estimatedSizeText": "~2.1 MB",
+   "estimatedTermCount": 7788,
+   "license": "CC0 1.0（Disease Ontology、Wikidata）",
+   "language": "de",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "medicine",
+   "folders": [
+    {
+     "path": "Diseases › Infektionskrankheit",
+     "count": 228
+    },
+    {
+     "path": "Diseases",
+     "count": 735
+    },
+    {
+     "path": "Diseases › Stoffwechselstörung",
+     "count": 149
+    },
+    {
+     "path": "Diseases › Atemwegserkrankung",
+     "count": 55
+    },
+    {
+     "path": "Diseases › neurologische Störung",
+     "count": 284
+    },
+    {
+     "path": "Diseases › Herz-Kreislauferkrankung",
+     "count": 85
+    },
+    {
+     "path": "Diseases › Magendarmerkrankung",
+     "count": 138
+    },
+    {
+     "path": "Diseases › psychische Störung",
+     "count": 159
+    },
+    {
+     "path": "Diseases › Blutkrankheit",
+     "count": 44
+    },
+    {
+     "path": "Diseases › Erbkrankheit",
+     "count": 509
+    },
+    {
+     "path": "Diseases › Genitalerkrankung",
+     "count": 67
+    },
+    {
+     "path": "Diseases › Hormonstörung",
+     "count": 70
+    },
+    {
+     "path": "Diseases › Immunerkrankung",
+     "count": 82
+    },
+    {
+     "path": "Diseases › Syndrom",
+     "count": 74
+    },
+    {
+     "path": "Diseases › Brusterkrankung",
+     "count": 5
+    },
+    {
+     "path": "Drugs (ATC)",
+     "count": 1658
+    },
+    {
+     "path": "Drugs (ATC) › Wirkstoff für das zentrale Nervensystem",
+     "count": 400
+    },
+    {
+     "path": "Drugs (ATC) › Antiparasitikum",
+     "count": 64
+    },
+    {
+     "path": "Drugs (ATC) › Wirkstoff für die Atemwege",
+     "count": 115
+    },
+    {
+     "path": "Signs & symptoms",
+     "count": 206
+    },
+    {
+     "path": "Signs & symptoms › Körpertemperatur des Menschen",
+     "count": 6
+    },
+    {
+     "path": "Signs & symptoms › Körpergewicht",
+     "count": 9
+    },
+    {
+     "path": "Signs & symptoms › Virilismus",
+     "count": 1
+    },
+    {
+     "path": "Signs & symptoms › Ödem",
+     "count": 1
+    },
+    {
+     "path": "Signs & symptoms › Fatigue",
+     "count": 1
+    },
+    {
+     "path": "Signs & symptoms › Zyanose",
+     "count": 1
+    },
+    {
+     "path": "Diagnosis & therapy",
+     "count": 519
+    },
+    {
+     "path": "Diagnosis & therapy › chirurgischer Eingriff",
+     "count": 187
+    },
+    {
+     "path": "Diagnosis & therapy › Therapie",
+     "count": 308
+    },
+    {
+     "path": "Diagnosis & therapy › medizinische Ausrüstung",
+     "count": 151
+    },
+    {
+     "path": "Diagnosis & therapy › Diagnose",
+     "count": 173
+    },
+    {
+     "path": "Diagnosis & therapy › Zahnmedizin",
+     "count": 36
+    },
+    {
+     "path": "Anatomy › Kreislaufsystem",
+     "count": 94
+    },
+    {
+     "path": "Anatomy",
+     "count": 195
+    },
+    {
+     "path": "Anatomy › Wahrnehmungsorgan",
+     "count": 52
+    },
+    {
+     "path": "Anatomy › Nervensystem",
+     "count": 198
+    },
+    {
+     "path": "Anatomy › Atemwege",
+     "count": 30
+    },
+    {
+     "path": "Anatomy › Verdauungstrakt",
+     "count": 32
+    },
+    {
+     "path": "Anatomy › Stütz- und Bewegungsapparat",
+     "count": 123
+    },
+    {
+     "path": "Anatomy › Integument",
+     "count": 7
+    },
+    {
+     "path": "Anatomy › Harn- und Geschlechtsapparat",
+     "count": 37
+    },
+    {
+     "path": "Anatomy › Hormonsystem",
+     "count": 20
+    },
+    {
+     "path": "Anatomy › Zelle",
+     "count": 247
+    },
+    {
+     "path": "Anatomy › Gewebe",
+     "count": 63
+    },
+    {
+     "path": "Specialties › Medical specialties",
+     "count": 170
+    }
+   ]
+  },
+  {
+   "id": "lx-medicine-es",
+   "nameZH": "医学 · 西班牙文",
+   "nameEN": "Medicine · Spanish",
+   "category": "medical",
+   "descriptionZH": "疾病按 Disease Ontology 分到器官系统，药物按 ATC 分类，症状、检查与治疗、解剖按 MeSH 树号分类，另有专科。可以只勾某个文件夹，比如「心血管系统疾病」。",
+   "descriptionEN": "Diseases by organ system (Disease Ontology), drugs by ATC class, plus symptoms, procedures and specialties. Check just the folder you need.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/medicine",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/medicine/es.json",
+   "format": "json",
+   "estimatedSizeText": "~2.4 MB",
+   "estimatedTermCount": 8153,
+   "license": "CC0 1.0（Disease Ontology、Wikidata）",
+   "language": "es",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "medicine",
+   "folders": [
+    {
+     "path": "Diseases › enfermedad infecciosa",
+     "count": 300
+    },
+    {
+     "path": "Diseases › enfermedad de proliferación celular",
+     "count": 439
+    },
+    {
+     "path": "Diseases › trastorno metabólico",
+     "count": 140
+    },
+    {
+     "path": "Diseases › enfermedad respiratoria",
+     "count": 98
+    },
+    {
+     "path": "Diseases › enfermedad del sistema tegumentario",
+     "count": 109
+    },
+    {
+     "path": "Diseases › enfermedad neurológica",
+     "count": 382
+    },
+    {
+     "path": "Diseases › enfermedad cardiovascular",
+     "count": 121
+    },
+    {
+     "path": "Diseases › enfermedad gastrointestinal",
+     "count": 186
+    },
+    {
+     "path": "Diseases",
+     "count": 85
+    },
+    {
+     "path": "Diseases › trastorno mental",
+     "count": 188
+    },
+    {
+     "path": "Diseases › enfermedad hematológica",
+     "count": 53
+    },
+    {
+     "path": "Diseases › enfermedad genética",
+     "count": 313
+    },
+    {
+     "path": "Diseases › enfermedad musculoesquelética",
+     "count": 221
+    },
+    {
+     "path": "Diseases › enfermedad del sistema reproductor",
+     "count": 84
+    },
+    {
+     "path": "Diseases › enfermedad endocrina",
+     "count": 83
+    },
+    {
+     "path": "Diseases › enfermedad inmunológica",
+     "count": 132
+    },
+    {
+     "path": "Diseases › enfermedad torácica",
+     "count": 63
+    },
+    {
+     "path": "Diseases › enfermedad urológica",
+     "count": 83
+    },
+    {
+     "path": "Diseases › síndrome",
+     "count": 49
+    },
+    {
+     "path": "Diseases › enfermedad de la mama",
+     "count": 4
+    },
+    {
+     "path": "Drugs (ATC)",
+     "count": 797
+    },
+    {
+     "path": "Drugs (ATC) › agente del sistema nervioso central",
+     "count": 334
+    },
+    {
+     "path": "Drugs (ATC) › medicamento dermatológico",
+     "count": 131
+    },
+    {
+     "path": "Drugs (ATC) › agente hematológico",
+     "count": 103
+    },
+    {
+     "path": "Drugs (ATC) › agente gastrointestinal",
+     "count": 288
+    },
+    {
+     "path": "Drugs (ATC) › agente cardiovascular",
+     "count": 230
+    },
+    {
+     "path": "Drugs (ATC) › antiparasitario",
+     "count": 63
+    },
+    {
+     "path": "Drugs (ATC) › fármacos del aparato respiratorio",
+     "count": 88
+    },
+    {
+     "path": "Signs & symptoms › manifestación neurológica",
+     "count": 133
+    },
+    {
+     "path": "Signs & symptoms › Temperatura del cuerpo humano",
+     "count": 5
+    },
+    {
+     "path": "Signs & symptoms › signos y síntomas respiratorios",
+     "count": 23
+    },
+    {
+     "path": "Signs & symptoms › signo digestivo",
+     "count": 22
+    },
+    {
+     "path": "Signs & symptoms",
+     "count": 39
+    },
+    {
+     "path": "Signs & symptoms › síntoma urológico",
+     "count": 11
+    },
+    {
+     "path": "Signs & symptoms › peso del cuerpo humano",
+     "count": 11
+    },
+    {
+     "path": "Signs & symptoms › edema",
+     "count": 1
+    },
+    {
+     "path": "Signs & symptoms › cansancio",
+     "count": 1
+    },
+    {
+     "path": "Signs & symptoms › polidipsia",
+     "count": 1
+    },
+    {
+     "path": "Signs & symptoms › cianosis",
+     "count": 1
+    },
+    {
+     "path": "Signs & symptoms › soplo cardíaco",
+     "count": 1
+    },
+    {
+     "path": "Diagnosis & therapy › técnica de investigación biomédica",
+     "count": 469
+    },
+    {
+     "path": "Diagnosis & therapy › procedimiento quirúrgico",
+     "count": 190
+    },
+    {
+     "path": "Diagnosis & therapy › terapia",
+     "count": 315
+    },
+    {
+     "path": "Diagnosis & therapy › equipamiento médico",
+     "count": 142
+    },
+    {
+     "path": "Diagnosis & therapy",
+     "count": 10
+    },
+    {
+     "path": "Diagnosis & therapy › diagnóstico",
+     "count": 168
+    },
+    {
+     "path": "Diagnosis & therapy › odontología",
+     "count": 32
+    },
+    {
+     "path": "Anatomy › aparato circulatorio",
+     "count": 104
+    },
+    {
+     "path": "Anatomy",
+     "count": 127
+    },
+    {
+     "path": "Anatomy › órgano sensorial",
+     "count": 61
+    },
+    {
+     "path": "Anatomy › sistema nervioso",
+     "count": 231
+    },
+    {
+     "path": "Anatomy › aparato respiratorio",
+     "count": 33
+    },
+    {
+     "path": "Anatomy › aparato digestivo",
+     "count": 35
+    },
+    {
+     "path": "Anatomy › aparato locomotor humano",
+     "count": 141
+    },
+    {
+     "path": "Anatomy › sistema integumentario",
+     "count": 7
+    },
+    {
+     "path": "Anatomy › Aparato estomatognático",
+     "count": 39
+    },
+    {
+     "path": "Anatomy › sistema genitourinario",
+     "count": 39
+    },
+    {
+     "path": "Anatomy › sistema endocrino",
+     "count": 25
+    },
+    {
+     "path": "Anatomy › célula",
+     "count": 256
+    },
+    {
+     "path": "Anatomy › tejido",
+     "count": 74
+    },
+    {
+     "path": "Anatomy › estructura embrionaria",
+     "count": 37
+    },
+    {
+     "path": "Specialties › Medical specialties",
+     "count": 202
+    }
+   ]
+  },
+  {
+   "id": "lx-medicine-pt",
+   "nameZH": "医学 · 葡萄牙文",
+   "nameEN": "Medicine · Portuguese",
+   "category": "medical",
+   "descriptionZH": "疾病按 Disease Ontology 分到器官系统，药物按 ATC 分类，症状、检查与治疗、解剖按 MeSH 树号分类，另有专科。可以只勾某个文件夹，比如「心血管系统疾病」。",
+   "descriptionEN": "Diseases by organ system (Disease Ontology), drugs by ATC class, plus symptoms, procedures and specialties. Check just the folder you need.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/medicine",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/medicine/pt.json",
+   "format": "json",
+   "estimatedSizeText": "~2.3 MB",
+   "estimatedTermCount": 8696,
+   "license": "CC0 1.0（Disease Ontology、Wikidata）",
+   "language": "pt",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "medicine",
+   "folders": [
+    {
+     "path": "Diseases › doença infeciosa",
+     "count": 234
+    },
+    {
+     "path": "Diseases › doença de proliferação celular",
+     "count": 371
+    },
+    {
+     "path": "Diseases › doença metabólica",
+     "count": 198
+    },
+    {
+     "path": "Diseases › doença respiratória",
+     "count": 58
+    },
+    {
+     "path": "Diseases",
+     "count": 369
+    },
+    {
+     "path": "Diseases › distúrbio neurológico",
+     "count": 305
+    },
+    {
+     "path": "Diseases › doença cardiovascular",
+     "count": 79
+    },
+    {
+     "path": "Diseases › doença gastrointestinal",
+     "count": 142
+    },
+    {
+     "path": "Diseases › perturbação mental",
+     "count": 145
+    },
+    {
+     "path": "Diseases › doença sanguínea",
+     "count": 60
+    },
+    {
+     "path": "Diseases › doença genética",
+     "count": 867
+    },
+    {
+     "path": "Diseases › doença musculoesquelética",
+     "count": 258
+    },
+    {
+     "path": "Diseases › doença endócrina",
+     "count": 77
+    },
+    {
+     "path": "Diseases › doença do sistema imunológico",
+     "count": 92
+    },
+    {
+     "path": "Diseases › doença urológica",
+     "count": 56
+    },
+    {
+     "path": "Diseases › síndrome",
+     "count": 78
+    },
+    {
+     "path": "Diseases › doença da mama",
+     "count": 5
+    },
+    {
+     "path": "Drugs (ATC)",
+     "count": 2737
+    },
+    {
+     "path": "Drugs (ATC) › antiparasitário",
+     "count": 76
+    },
+    {
+     "path": "Signs & symptoms › sintoma neurológico",
+     "count": 118
+    },
+    {
+     "path": "Signs & symptoms",
+     "count": 76
+    },
+    {
+     "path": "Signs & symptoms › Doença sistêmica com envolvimento da pele",
+     "count": 10
+    },
+    {
+     "path": "Signs & symptoms › massa corporal",
+     "count": 6
+    },
+    {
+     "path": "Signs & symptoms › edema",
+     "count": 1
+    },
+    {
+     "path": "Signs & symptoms › fadiga",
+     "count": 3
+    },
+    {
+     "path": "Signs & symptoms › polidipsia",
+     "count": 1
+    },
+    {
+     "path": "Signs & symptoms › cianose",
+     "count": 1
+    },
+    {
+     "path": "Signs & symptoms › sopro cardíaco",
+     "count": 1
+    },
+    {
+     "path": "Diagnosis & therapy",
+     "count": 370
+    },
+    {
+     "path": "Diagnosis & therapy › cirurgia",
+     "count": 149
+    },
+    {
+     "path": "Diagnosis & therapy › terapia",
+     "count": 248
+    },
+    {
+     "path": "Diagnosis & therapy › equipamento médico",
+     "count": 122
+    },
+    {
+     "path": "Diagnosis & therapy › diagnóstico",
+     "count": 122
+    },
+    {
+     "path": "Diagnosis & therapy › odontologia",
+     "count": 25
+    },
+    {
+     "path": "Anatomy › sistema circulatório",
+     "count": 93
+    },
+    {
+     "path": "Anatomy",
+     "count": 148
+    },
+    {
+     "path": "Anatomy › órgão sensorial",
+     "count": 45
+    },
+    {
+     "path": "Anatomy › sistema nervoso",
+     "count": 189
+    },
+    {
+     "path": "Anatomy › sistema respiratório",
+     "count": 28
+    },
+    {
+     "path": "Anatomy › aparelho digestivo",
+     "count": 37
+    },
+    {
+     "path": "Anatomy › sistema locomotor",
+     "count": 119
+    },
+    {
+     "path": "Anatomy › sistema tegumentar",
+     "count": 7
+    },
+    {
+     "path": "Anatomy › Sistema estomatognático",
+     "count": 39
+    },
+    {
+     "path": "Anatomy › Sistema geniturinário",
+     "count": 38
+    },
+    {
+     "path": "Anatomy › sistema endócrino",
+     "count": 22
+    },
+    {
+     "path": "Anatomy › célula",
+     "count": 256
+    },
+    {
+     "path": "Anatomy › tecido",
+     "count": 67
+    },
+    {
+     "path": "Specialties › Medical specialties",
+     "count": 148
+    }
+   ]
+  },
+  {
+   "id": "lx-medicine-it",
+   "nameZH": "医学 · 意大利文",
+   "nameEN": "Medicine · Italian",
+   "category": "medical",
+   "descriptionZH": "疾病按 Disease Ontology 分到器官系统，药物按 ATC 分类，症状、检查与治疗、解剖按 MeSH 树号分类，另有专科。可以只勾某个文件夹，比如「心血管系统疾病」。",
+   "descriptionEN": "Diseases by organ system (Disease Ontology), drugs by ATC class, plus symptoms, procedures and specialties. Check just the folder you need.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/medicine",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/medicine/it.json",
+   "format": "json",
+   "estimatedSizeText": "~1.9 MB",
+   "estimatedTermCount": 6669,
+   "license": "CC0 1.0（Disease Ontology、Wikidata）",
+   "language": "it",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "medicine",
+   "folders": [
+    {
+     "path": "Diseases › malattia infettiva",
+     "count": 215
+    },
+    {
+     "path": "Diseases",
+     "count": 350
+    },
+    {
+     "path": "Diseases › malattia metabolica",
+     "count": 111
+    },
+    {
+     "path": "Diseases › malattie dell'apparato respiratorio",
+     "count": 57
+    },
+    {
+     "path": "Diseases › malattia del sistema tegumentario",
+     "count": 107
+    },
+    {
+     "path": "Diseases › malattia neurologica",
+     "count": 263
+    },
+    {
+     "path": "Diseases › malattia cardiovascolare",
+     "count": 79
+    },
+    {
+     "path": "Diseases › disturbo gastrointestinale",
+     "count": 126
+    },
+    {
+     "path": "Diseases › disturbo mentale",
+     "count": 155
+    },
+    {
+     "path": "Diseases › malattia dell'apparato ematopoietico e del sangue",
+     "count": 51
+    },
+    {
+     "path": "Diseases › malattia genetica",
+     "count": 229
+    },
+    {
+     "path": "Diseases › malattia dell'apparato locomotore",
+     "count": 150
+    },
+    {
+     "path": "Diseases › malattia dell'apparato riproduttivo",
+     "count": 55
+    },
+    {
+     "path": "Diseases › malattia del sistema endocrino",
+     "count": 60
+    },
+    {
+     "path": "Diseases › malattia del sistema immunitario",
+     "count": 72
+    },
+    {
+     "path": "Diseases › patologia toracica",
+     "count": 44
+    },
+    {
+     "path": "Diseases › sindrome",
+     "count": 48
+    },
+    {
+     "path": "Diseases › malattia della mammella",
+     "count": 5
+    },
+    {
+     "path": "Drugs (ATC)",
+     "count": 1440
+    },
+    {
+     "path": "Drugs (ATC) › agente del sistema nervoso centrale",
+     "count": 337
+    },
+    {
+     "path": "Drugs (ATC) › farmaco dermatologico",
+     "count": 140
+    },
+    {
+     "path": "Drugs (ATC) › antiparassitario",
+     "count": 45
+    },
+    {
+     "path": "Signs & symptoms › sintomo neurologico",
+     "count": 122
+    },
+    {
+     "path": "Signs & symptoms › temperatura corporea umana",
+     "count": 5
+    },
+    {
+     "path": "Signs & symptoms",
+     "count": 75
+    },
+    {
+     "path": "Signs & symptoms › sintomo urologico",
+     "count": 10
+    },
+    {
+     "path": "Signs & symptoms › peso corporeo umano",
+     "count": 8
+    },
+    {
+     "path": "Signs & symptoms › edema",
+     "count": 1
+    },
+    {
+     "path": "Signs & symptoms › fatica",
+     "count": 1
+    },
+    {
+     "path": "Signs & symptoms › polidipsia",
+     "count": 1
+    },
+    {
+     "path": "Signs & symptoms › cianosi",
+     "count": 1
+    },
+    {
+     "path": "Diagnosis & therapy",
+     "count": 395
+    },
+    {
+     "path": "Diagnosis & therapy › procedura chirurgica",
+     "count": 163
+    },
+    {
+     "path": "Diagnosis & therapy › terapia",
+     "count": 244
+    },
+    {
+     "path": "Diagnosis & therapy › equipaggiamento medico",
+     "count": 128
+    },
+    {
+     "path": "Diagnosis & therapy › diagnosi",
+     "count": 155
+    },
+    {
+     "path": "Diagnosis & therapy › odontoiatria",
+     "count": 29
+    },
+    {
+     "path": "Anatomy › apparato circolatorio",
+     "count": 99
+    },
+    {
+     "path": "Anatomy",
+     "count": 151
+    },
+    {
+     "path": "Anatomy › organo sensoriale",
+     "count": 51
+    },
+    {
+     "path": "Anatomy › sistema nervoso",
+     "count": 187
+    },
+    {
+     "path": "Anatomy › apparato respiratorio",
+     "count": 31
+    },
+    {
+     "path": "Anatomy › apparato digerente umano",
+     "count": 35
+    },
+    {
+     "path": "Anatomy › apparato locomotore",
+     "count": 125
+    },
+    {
+     "path": "Anatomy › apparato tegumentario",
+     "count": 7
+    },
+    {
+     "path": "Anatomy › apparato uro-genitale",
+     "count": 39
+    },
+    {
+     "path": "Anatomy › sistema endocrino",
+     "count": 18
+    },
+    {
+     "path": "Anatomy › cellula",
+     "count": 197
+    },
+    {
+     "path": "Anatomy › tessuto",
+     "count": 62
+    },
+    {
+     "path": "Anatomy › struttura embrionale",
+     "count": 33
+    },
+    {
+     "path": "Specialties › Medical specialties",
+     "count": 157
+    }
+   ]
+  },
+  {
+   "id": "lx-medicine-ru",
+   "nameZH": "医学 · 俄文",
+   "nameEN": "Medicine · Russian",
+   "category": "medical",
+   "descriptionZH": "疾病按 Disease Ontology 分到器官系统，药物按 ATC 分类，症状、检查与治疗、解剖按 MeSH 树号分类，另有专科。可以只勾某个文件夹，比如「心血管系统疾病」。",
+   "descriptionEN": "Diseases by organ system (Disease Ontology), drugs by ATC class, plus symptoms, procedures and specialties. Check just the folder you need.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/medicine",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/medicine/ru.json",
+   "format": "json",
+   "estimatedSizeText": "~2.1 MB",
+   "estimatedTermCount": 6184,
+   "license": "CC0 1.0（Disease Ontology、Wikidata）",
+   "language": "ru",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "medicine",
+   "folders": [
+    {
+     "path": "Diseases › инфекционное заболевание",
+     "count": 210
+    },
+    {
+     "path": "Diseases › болезнь клеточной пролиферации",
+     "count": 200
+    },
+    {
+     "path": "Diseases › метаболическое заболевание",
+     "count": 98
+    },
+    {
+     "path": "Diseases › респираторное заболевание",
+     "count": 58
+    },
+    {
+     "path": "Diseases › заболевание системы покровов тела",
+     "count": 75
+    },
+    {
+     "path": "Diseases › неврологическое заболевание",
+     "count": 243
+    },
+    {
+     "path": "Diseases › сердечно-сосудистые заболевания",
+     "count": 83
+    },
+    {
+     "path": "Diseases › заболевание пищеварительного тракта",
+     "count": 126
+    },
+    {
+     "path": "Diseases",
+     "count": 59
+    },
+    {
+     "path": "Diseases › психическое расстройство",
+     "count": 164
+    },
+    {
+     "path": "Diseases › заболевание крови",
+     "count": 29
+    },
+    {
+     "path": "Diseases › генетические заболевания",
+     "count": 174
+    },
+    {
+     "path": "Diseases › заболевание опорно-двигательной системы",
+     "count": 116
+    },
+    {
+     "path": "Diseases › заболевание репродуктивной системы",
+     "count": 57
+    },
+    {
+     "path": "Diseases › эндокринные заболевания",
+     "count": 65
+    },
+    {
+     "path": "Diseases › иммунное расстройство",
+     "count": 59
+    },
+    {
+     "path": "Diseases › торакальная болезнь",
+     "count": 39
+    },
+    {
+     "path": "Diseases › урологическая болезнь",
+     "count": 49
+    },
+    {
+     "path": "Diseases › синдром",
+     "count": 27
+    },
+    {
+     "path": "Diseases › болезнь груди",
+     "count": 3
+    },
+    {
+     "path": "Drugs (ATC)",
+     "count": 1216
+    },
+    {
+     "path": "Drugs (ATC) › дерматотропное средство",
+     "count": 101
+    },
+    {
+     "path": "Drugs (ATC) › Желудочно-кишечные средства",
+     "count": 233
+    },
+    {
+     "path": "Drugs (ATC) › противомикробные, противопаразитарные и противоглистные средства",
+     "count": 37
+    },
+    {
+     "path": "Signs & symptoms › неврологический симптом",
+     "count": 106
+    },
+    {
+     "path": "Signs & symptoms › температура тела человека",
+     "count": 5
+    },
+    {
+     "path": "Signs & symptoms › респираторные признаки и симптомы",
+     "count": 18
+    },
+    {
+     "path": "Signs & symptoms › пищеварительный симптом",
+     "count": 18
+    },
+    {
+     "path": "Signs & symptoms",
+     "count": 32
+    },
+    {
+     "path": "Signs & symptoms › урологический симптом",
+     "count": 7
+    },
+    {
+     "path": "Signs & symptoms › масса человека",
+     "count": 8
+    },
+    {
+     "path": "Signs & symptoms › Вирилизм",
+     "count": 1
+    },
+    {
+     "path": "Signs & symptoms › переутомление",
+     "count": 4
+    },
+    {
+     "path": "Signs & symptoms › полидипсия",
+     "count": 1
+    },
+    {
+     "path": "Diagnosis & therapy › биомедицинская методика исследования",
+     "count": 425
+    },
+    {
+     "path": "Diagnosis & therapy › хирургическая процедура",
+     "count": 182
+    },
+    {
+     "path": "Diagnosis & therapy › терапия",
+     "count": 285
+    },
+    {
+     "path": "Diagnosis & therapy › медицинское оборудование",
+     "count": 151
+    },
+    {
+     "path": "Diagnosis & therapy",
+     "count": 13
+    },
+    {
+     "path": "Diagnosis & therapy › диагноз",
+     "count": 140
+    },
+    {
+     "path": "Diagnosis & therapy › стоматология",
+     "count": 43
+    },
+    {
+     "path": "Anatomy › циркуляторная система",
+     "count": 86
+    },
+    {
+     "path": "Anatomy",
+     "count": 106
+    },
+    {
+     "path": "Anatomy › орган чувств",
+     "count": 48
+    },
+    {
+     "path": "Anatomy › нервная система",
+     "count": 200
+    },
+    {
+     "path": "Anatomy › дыхательная система",
+     "count": 30
+    },
+    {
+     "path": "Anatomy › область тела",
+     "count": 56
+    },
+    {
+     "path": "Anatomy › пищеварительная система человека",
+     "count": 33
+    },
+    {
+     "path": "Anatomy › опорно-двигательная система",
+     "count": 110
+    },
+    {
+     "path": "Anatomy › покровная система",
+     "count": 7
+    },
+    {
+     "path": "Anatomy › мочеполовая система",
+     "count": 36
+    },
+    {
+     "path": "Anatomy › эндокринная система",
+     "count": 20
+    },
+    {
+     "path": "Anatomy › клетка",
+     "count": 224
+    },
+    {
+     "path": "Anatomy › ткань",
+     "count": 63
+    },
+    {
+     "path": "Anatomy › эмбриональная структура",
+     "count": 35
+    },
+    {
+     "path": "Specialties › Medical specialties",
+     "count": 170
+    }
+   ]
+  },
+  {
+   "id": "lx-computing-zh",
+   "nameZH": "计算机 · 中文",
+   "nameEN": "Computing · Chinese",
+   "category": "techAI",
+   "descriptionZH": "编程语言、框架、操作系统、数据库、网络协议、算法、人工智能模型和硬件，按 Wikidata 分好类。",
+   "descriptionEN": "Languages, frameworks, systems, databases, protocols, algorithms, AI models and hardware from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/computing",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/computing/zh.json",
+   "format": "json",
+   "estimatedSizeText": "~977 KB",
+   "estimatedTermCount": 3642,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "zh",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "computing",
+   "folders": [
+    {
+     "path": "编程与软件 › 编程语言",
+     "count": 313
+    },
+    {
+     "path": "编程与软件 › 编程范式",
+     "count": 65
+    },
+    {
+     "path": "编程与软件 › 软件框架与库",
+     "count": 322
+    },
+    {
+     "path": "编程与软件 › Web 框架",
+     "count": 4
+    },
+    {
+     "path": "编程与软件 › 开发工具",
+     "count": 55
+    },
+    {
+     "path": "编程与软件 › 版本控制",
+     "count": 14
+    },
+    {
+     "path": "编程与软件 › 设计模式",
+     "count": 78
+    },
+    {
+     "path": "系统与网络 › 操作系统",
+     "count": 349
+    },
+    {
+     "path": "系统与网络 › 数据库",
+     "count": 50
+    },
+    {
+     "path": "系统与网络 › 网络协议",
+     "count": 272
+    },
+    {
+     "path": "系统与网络 › 文件格式",
+     "count": 280
+    },
+    {
+     "path": "算法与数据结构 › 算法",
+     "count": 577
+    },
+    {
+     "path": "算法与数据结构 › 数据结构",
+     "count": 299
+    },
+    {
+     "path": "算法与数据结构 › 加密算法",
+     "count": 25
+    },
+    {
+     "path": "人工智能 › 机器学习模型",
+     "count": 6
+    },
+    {
+     "path": "人工智能 › 神经网络",
+     "count": 75
+    },
+    {
+     "path": "人工智能 › 大语言模型",
+     "count": 21
+    },
+    {
+     "path": "硬件 › 指令集",
+     "count": 48
+    },
+    {
+     "path": "硬件 › 总线与接口",
+     "count": 51
+    },
+    {
+     "path": "硬件 › 计算机硬件",
+     "count": 738
+    }
+   ]
+  },
+  {
+   "id": "lx-computing-en",
+   "nameZH": "计算机 · 英文",
+   "nameEN": "Computing · English",
+   "category": "techAI",
+   "descriptionZH": "编程语言、框架、操作系统、数据库、网络协议、算法、人工智能模型和硬件，按 Wikidata 分好类。",
+   "descriptionEN": "Languages, frameworks, systems, databases, protocols, algorithms, AI models and hardware from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/computing",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/computing/en.json",
+   "format": "json",
+   "estimatedSizeText": "~1.2 MB",
+   "estimatedTermCount": 4737,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "en",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "computing",
+   "folders": [
+    {
+     "path": "Programming & software › Programming languages",
+     "count": 488
+    },
+    {
+     "path": "Programming & software › Programming paradigms",
+     "count": 75
+    },
+    {
+     "path": "Programming & software › Frameworks & libraries",
+     "count": 433
+    },
+    {
+     "path": "Programming & software › Web frameworks",
+     "count": 37
+    },
+    {
+     "path": "Programming & software › IDEs",
+     "count": 76
+    },
+    {
+     "path": "Programming & software › Version control",
+     "count": 29
+    },
+    {
+     "path": "Programming & software › Design patterns",
+     "count": 95
+    },
+    {
+     "path": "Systems & networks › Operating systems",
+     "count": 397
+    },
+    {
+     "path": "Systems & networks › Databases",
+     "count": 72
+    },
+    {
+     "path": "Systems & networks › Network protocols",
+     "count": 323
+    },
+    {
+     "path": "Systems & networks › File formats",
+     "count": 316
+    },
+    {
+     "path": "Algorithms & data structures › Algorithms",
+     "count": 709
+    },
+    {
+     "path": "Algorithms & data structures › Data structures",
+     "count": 421
+    },
+    {
+     "path": "Algorithms & data structures › Ciphers",
+     "count": 63
+    },
+    {
+     "path": "Artificial intelligence › Machine learning models",
+     "count": 11
+    },
+    {
+     "path": "Artificial intelligence › Neural networks",
+     "count": 131
+    },
+    {
+     "path": "Artificial intelligence › Large language models",
+     "count": 34
+    },
+    {
+     "path": "Hardware › Instruction sets",
+     "count": 68
+    },
+    {
+     "path": "Hardware › Buses & interfaces",
+     "count": 68
+    },
+    {
+     "path": "Hardware › Computer hardware",
+     "count": 891
+    }
+   ]
+  },
+  {
+   "id": "lx-computing-ja",
+   "nameZH": "计算机 · 日文",
+   "nameEN": "Computing · Japanese",
+   "category": "techAI",
+   "descriptionZH": "编程语言、框架、操作系统、数据库、网络协议、算法、人工智能模型和硬件，按 Wikidata 分好类。",
+   "descriptionEN": "Languages, frameworks, systems, databases, protocols, algorithms, AI models and hardware from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/computing",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/computing/ja.json",
+   "format": "json",
+   "estimatedSizeText": "~969 KB",
+   "estimatedTermCount": 3530,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "ja",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "computing",
+   "folders": [
+    {
+     "path": "Programming & software › Programming languages",
+     "count": 340
+    },
+    {
+     "path": "Programming & software › Programming paradigms",
+     "count": 58
+    },
+    {
+     "path": "Programming & software › Frameworks & libraries",
+     "count": 279
+    },
+    {
+     "path": "Programming & software › Web frameworks",
+     "count": 6
+    },
+    {
+     "path": "Programming & software › IDEs",
+     "count": 46
+    },
+    {
+     "path": "Programming & software › Version control",
+     "count": 11
+    },
+    {
+     "path": "Programming & software › Design patterns",
+     "count": 68
+    },
+    {
+     "path": "Systems & networks › Operating systems",
+     "count": 338
+    },
+    {
+     "path": "Systems & networks › Databases",
+     "count": 48
+    },
+    {
+     "path": "Systems & networks › Network protocols",
+     "count": 244
+    },
+    {
+     "path": "Systems & networks › File formats",
+     "count": 292
+    },
+    {
+     "path": "Algorithms & data structures › Algorithms",
+     "count": 525
+    },
+    {
+     "path": "Algorithms & data structures › Data structures",
+     "count": 306
+    },
+    {
+     "path": "Algorithms & data structures › Ciphers",
+     "count": 21
+    },
+    {
+     "path": "Artificial intelligence › Machine learning models",
+     "count": 4
+    },
+    {
+     "path": "Artificial intelligence › Neural networks",
+     "count": 67
+    },
+    {
+     "path": "Artificial intelligence › Large language models",
+     "count": 12
+    },
+    {
+     "path": "Hardware › Instruction sets",
+     "count": 44
+    },
+    {
+     "path": "Hardware › Buses & interfaces",
+     "count": 57
+    },
+    {
+     "path": "Hardware › Computer hardware",
+     "count": 764
+    }
+   ]
+  },
+  {
+   "id": "lx-computing-ko",
+   "nameZH": "计算机 · 韩文",
+   "nameEN": "Computing · Korean",
+   "category": "techAI",
+   "descriptionZH": "编程语言、框架、操作系统、数据库、网络协议、算法、人工智能模型和硬件，按 Wikidata 分好类。",
+   "descriptionEN": "Languages, frameworks, systems, databases, protocols, algorithms, AI models and hardware from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/computing",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/computing/ko.json",
+   "format": "json",
+   "estimatedSizeText": "~907 KB",
+   "estimatedTermCount": 3371,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "ko",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "computing",
+   "folders": [
+    {
+     "path": "Programming & software › Programming languages",
+     "count": 310
+    },
+    {
+     "path": "Programming & software › Programming paradigms",
+     "count": 47
+    },
+    {
+     "path": "Programming & software › Frameworks & libraries",
+     "count": 305
+    },
+    {
+     "path": "Programming & software › Web frameworks",
+     "count": 4
+    },
+    {
+     "path": "Programming & software › IDEs",
+     "count": 50
+    },
+    {
+     "path": "Programming & software › Version control",
+     "count": 14
+    },
+    {
+     "path": "Programming & software › Design patterns",
+     "count": 58
+    },
+    {
+     "path": "Systems & networks › Operating systems",
+     "count": 419
+    },
+    {
+     "path": "Systems & networks › Databases",
+     "count": 53
+    },
+    {
+     "path": "Systems & networks › Network protocols",
+     "count": 228
+    },
+    {
+     "path": "Systems & networks › File formats",
+     "count": 284
+    },
+    {
+     "path": "Algorithms & data structures › Algorithms",
+     "count": 400
+    },
+    {
+     "path": "Algorithms & data structures › Data structures",
+     "count": 239
+    },
+    {
+     "path": "Algorithms & data structures › Ciphers",
+     "count": 11
+    },
+    {
+     "path": "Artificial intelligence › Machine learning models",
+     "count": 4
+    },
+    {
+     "path": "Artificial intelligence › Neural networks",
+     "count": 66
+    },
+    {
+     "path": "Artificial intelligence › Large language models",
+     "count": 21
+    },
+    {
+     "path": "Hardware › Instruction sets",
+     "count": 54
+    },
+    {
+     "path": "Hardware › Buses & interfaces",
+     "count": 57
+    },
+    {
+     "path": "Hardware › Computer hardware",
+     "count": 747
+    }
+   ]
+  },
+  {
+   "id": "lx-computing-fr",
+   "nameZH": "计算机 · 法文",
+   "nameEN": "Computing · French",
+   "category": "techAI",
+   "descriptionZH": "编程语言、框架、操作系统、数据库、网络协议、算法、人工智能模型和硬件，按 Wikidata 分好类。",
+   "descriptionEN": "Languages, frameworks, systems, databases, protocols, algorithms, AI models and hardware from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/computing",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/computing/fr.json",
+   "format": "json",
+   "estimatedSizeText": "~1.1 MB",
+   "estimatedTermCount": 4082,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "fr",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "computing",
+   "folders": [
+    {
+     "path": "Programming & software › Programming languages",
+     "count": 458
+    },
+    {
+     "path": "Programming & software › Programming paradigms",
+     "count": 48
+    },
+    {
+     "path": "Programming & software › Frameworks & libraries",
+     "count": 425
+    },
+    {
+     "path": "Programming & software › Web frameworks",
+     "count": 35
+    },
+    {
+     "path": "Programming & software › IDEs",
+     "count": 72
+    },
+    {
+     "path": "Programming & software › Version control",
+     "count": 25
+    },
+    {
+     "path": "Programming & software › Design patterns",
+     "count": 61
+    },
+    {
+     "path": "Systems & networks › Operating systems",
+     "count": 376
+    },
+    {
+     "path": "Systems & networks › Databases",
+     "count": 72
+    },
+    {
+     "path": "Systems & networks › Network protocols",
+     "count": 290
+    },
+    {
+     "path": "Systems & networks › File formats",
+     "count": 299
+    },
+    {
+     "path": "Algorithms & data structures › Algorithms",
+     "count": 585
+    },
+    {
+     "path": "Algorithms & data structures › Data structures",
+     "count": 291
+    },
+    {
+     "path": "Algorithms & data structures › Ciphers",
+     "count": 50
+    },
+    {
+     "path": "Artificial intelligence › Machine learning models",
+     "count": 6
+    },
+    {
+     "path": "Artificial intelligence › Neural networks",
+     "count": 71
+    },
+    {
+     "path": "Artificial intelligence › Large language models",
+     "count": 12
+    },
+    {
+     "path": "Hardware › Instruction sets",
+     "count": 47
+    },
+    {
+     "path": "Hardware › Buses & interfaces",
+     "count": 53
+    },
+    {
+     "path": "Hardware › Computer hardware",
+     "count": 806
+    }
+   ]
+  },
+  {
+   "id": "lx-computing-de",
+   "nameZH": "计算机 · 德文",
+   "nameEN": "Computing · German",
+   "category": "techAI",
+   "descriptionZH": "编程语言、框架、操作系统、数据库、网络协议、算法、人工智能模型和硬件，按 Wikidata 分好类。",
+   "descriptionEN": "Languages, frameworks, systems, databases, protocols, algorithms, AI models and hardware from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/computing",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/computing/de.json",
+   "format": "json",
+   "estimatedSizeText": "~1.0 MB",
+   "estimatedTermCount": 3928,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "de",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "computing",
+   "folders": [
+    {
+     "path": "Programming & software › Programming languages",
+     "count": 449
+    },
+    {
+     "path": "Programming & software › Programming paradigms",
+     "count": 49
+    },
+    {
+     "path": "Programming & software › Frameworks & libraries",
+     "count": 378
+    },
+    {
+     "path": "Programming & software › Web frameworks",
+     "count": 25
+    },
+    {
+     "path": "Programming & software › IDEs",
+     "count": 63
+    },
+    {
+     "path": "Programming & software › Version control",
+     "count": 22
+    },
+    {
+     "path": "Programming & software › Design patterns",
+     "count": 69
+    },
+    {
+     "path": "Systems & networks › Operating systems",
+     "count": 387
+    },
+    {
+     "path": "Systems & networks › Databases",
+     "count": 66
+    },
+    {
+     "path": "Systems & networks › Network protocols",
+     "count": 296
+    },
+    {
+     "path": "Systems & networks › File formats",
+     "count": 281
+    },
+    {
+     "path": "Algorithms & data structures › Algorithms",
+     "count": 521
+    },
+    {
+     "path": "Algorithms & data structures › Data structures",
+     "count": 309
+    },
+    {
+     "path": "Algorithms & data structures › Ciphers",
+     "count": 34
+    },
+    {
+     "path": "Artificial intelligence › Machine learning models",
+     "count": 3
+    },
+    {
+     "path": "Artificial intelligence › Neural networks",
+     "count": 64
+    },
+    {
+     "path": "Artificial intelligence › Large language models",
+     "count": 15
+    },
+    {
+     "path": "Hardware › Instruction sets",
+     "count": 52
+    },
+    {
+     "path": "Hardware › Buses & interfaces",
+     "count": 57
+    },
+    {
+     "path": "Hardware › Computer hardware",
+     "count": 788
+    }
+   ]
+  },
+  {
+   "id": "lx-computing-es",
+   "nameZH": "计算机 · 西班牙文",
+   "nameEN": "Computing · Spanish",
+   "category": "techAI",
+   "descriptionZH": "编程语言、框架、操作系统、数据库、网络协议、算法、人工智能模型和硬件，按 Wikidata 分好类。",
+   "descriptionEN": "Languages, frameworks, systems, databases, protocols, algorithms, AI models and hardware from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/computing",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/computing/es.json",
+   "format": "json",
+   "estimatedSizeText": "~993 KB",
+   "estimatedTermCount": 3670,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "es",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "computing",
+   "folders": [
+    {
+     "path": "Programming & software › Programming languages",
+     "count": 425
+    },
+    {
+     "path": "Programming & software › Programming paradigms",
+     "count": 53
+    },
+    {
+     "path": "Programming & software › Frameworks & libraries",
+     "count": 349
+    },
+    {
+     "path": "Programming & software › Web frameworks",
+     "count": 26
+    },
+    {
+     "path": "Programming & software › IDEs",
+     "count": 62
+    },
+    {
+     "path": "Programming & software › Version control",
+     "count": 17
+    },
+    {
+     "path": "Programming & software › Design patterns",
+     "count": 52
+    },
+    {
+     "path": "Systems & networks › Operating systems",
+     "count": 374
+    },
+    {
+     "path": "Systems & networks › Databases",
+     "count": 65
+    },
+    {
+     "path": "Systems & networks › Network protocols",
+     "count": 270
+    },
+    {
+     "path": "Systems & networks › File formats",
+     "count": 286
+    },
+    {
+     "path": "Algorithms & data structures › Algorithms",
+     "count": 489
+    },
+    {
+     "path": "Algorithms & data structures › Data structures",
+     "count": 241
+    },
+    {
+     "path": "Algorithms & data structures › Ciphers",
+     "count": 35
+    },
+    {
+     "path": "Artificial intelligence › Machine learning models",
+     "count": 6
+    },
+    {
+     "path": "Artificial intelligence › Neural networks",
+     "count": 62
+    },
+    {
+     "path": "Artificial intelligence › Large language models",
+     "count": 13
+    },
+    {
+     "path": "Hardware › Instruction sets",
+     "count": 40
+    },
+    {
+     "path": "Hardware › Buses & interfaces",
+     "count": 51
+    },
+    {
+     "path": "Hardware › Computer hardware",
+     "count": 754
+    }
+   ]
+  },
+  {
+   "id": "lx-computing-pt",
+   "nameZH": "计算机 · 葡萄牙文",
+   "nameEN": "Computing · Portuguese",
+   "category": "techAI",
+   "descriptionZH": "编程语言、框架、操作系统、数据库、网络协议、算法、人工智能模型和硬件，按 Wikidata 分好类。",
+   "descriptionEN": "Languages, frameworks, systems, databases, protocols, algorithms, AI models and hardware from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/computing",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/computing/pt.json",
+   "format": "json",
+   "estimatedSizeText": "~850 KB",
+   "estimatedTermCount": 3125,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "pt",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "computing",
+   "folders": [
+    {
+     "path": "Programming & software › Programming languages",
+     "count": 433
+    },
+    {
+     "path": "Programming & software › Programming paradigms",
+     "count": 48
+    },
+    {
+     "path": "Programming & software › Frameworks & libraries",
+     "count": 306
+    },
+    {
+     "path": "Programming & software › Web frameworks",
+     "count": 22
+    },
+    {
+     "path": "Programming & software › IDEs",
+     "count": 62
+    },
+    {
+     "path": "Programming & software › Version control",
+     "count": 17
+    },
+    {
+     "path": "Programming & software › Design patterns",
+     "count": 48
+    },
+    {
+     "path": "Systems & networks › Operating systems",
+     "count": 352
+    },
+    {
+     "path": "Systems & networks › Databases",
+     "count": 58
+    },
+    {
+     "path": "Systems & networks › Network protocols",
+     "count": 196
+    },
+    {
+     "path": "Systems & networks › File formats",
+     "count": 228
+    },
+    {
+     "path": "Algorithms & data structures › Algorithms",
+     "count": 373
+    },
+    {
+     "path": "Algorithms & data structures › Data structures",
+     "count": 240
+    },
+    {
+     "path": "Algorithms & data structures › Ciphers",
+     "count": 24
+    },
+    {
+     "path": "Artificial intelligence › Machine learning models",
+     "count": 4
+    },
+    {
+     "path": "Artificial intelligence › Neural networks",
+     "count": 63
+    },
+    {
+     "path": "Artificial intelligence › Large language models",
+     "count": 21
+    },
+    {
+     "path": "Hardware › Instruction sets",
+     "count": 33
+    },
+    {
+     "path": "Hardware › Buses & interfaces",
+     "count": 36
+    },
+    {
+     "path": "Hardware › Computer hardware",
+     "count": 561
+    }
+   ]
+  },
+  {
+   "id": "lx-computing-it",
+   "nameZH": "计算机 · 意大利文",
+   "nameEN": "Computing · Italian",
+   "category": "techAI",
+   "descriptionZH": "编程语言、框架、操作系统、数据库、网络协议、算法、人工智能模型和硬件，按 Wikidata 分好类。",
+   "descriptionEN": "Languages, frameworks, systems, databases, protocols, algorithms, AI models and hardware from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/computing",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/computing/it.json",
+   "format": "json",
+   "estimatedSizeText": "~900 KB",
+   "estimatedTermCount": 3312,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "it",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "computing",
+   "folders": [
+    {
+     "path": "Programming & software › Programming languages",
+     "count": 398
+    },
+    {
+     "path": "Programming & software › Programming paradigms",
+     "count": 41
+    },
+    {
+     "path": "Programming & software › Frameworks & libraries",
+     "count": 320
+    },
+    {
+     "path": "Programming & software › Web frameworks",
+     "count": 21
+    },
+    {
+     "path": "Programming & software › IDEs",
+     "count": 56
+    },
+    {
+     "path": "Programming & software › Version control",
+     "count": 20
+    },
+    {
+     "path": "Programming & software › Design patterns",
+     "count": 50
+    },
+    {
+     "path": "Systems & networks › Operating systems",
+     "count": 376
+    },
+    {
+     "path": "Systems & networks › Databases",
+     "count": 60
+    },
+    {
+     "path": "Systems & networks › Network protocols",
+     "count": 229
+    },
+    {
+     "path": "Systems & networks › File formats",
+     "count": 267
+    },
+    {
+     "path": "Algorithms & data structures › Algorithms",
+     "count": 445
+    },
+    {
+     "path": "Algorithms & data structures › Data structures",
+     "count": 210
+    },
+    {
+     "path": "Algorithms & data structures › Ciphers",
+     "count": 41
+    },
+    {
+     "path": "Artificial intelligence › Machine learning models",
+     "count": 2
+    },
+    {
+     "path": "Artificial intelligence › Neural networks",
+     "count": 42
+    },
+    {
+     "path": "Artificial intelligence › Large language models",
+     "count": 3
+    },
+    {
+     "path": "Hardware › Instruction sets",
+     "count": 40
+    },
+    {
+     "path": "Hardware › Buses & interfaces",
+     "count": 35
+    },
+    {
+     "path": "Hardware › Computer hardware",
+     "count": 656
+    }
+   ]
+  },
+  {
+   "id": "lx-computing-ru",
+   "nameZH": "计算机 · 俄文",
+   "nameEN": "Computing · Russian",
+   "category": "techAI",
+   "descriptionZH": "编程语言、框架、操作系统、数据库、网络协议、算法、人工智能模型和硬件，按 Wikidata 分好类。",
+   "descriptionEN": "Languages, frameworks, systems, databases, protocols, algorithms, AI models and hardware from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/computing",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/computing/ru.json",
+   "format": "json",
+   "estimatedSizeText": "~1.0 MB",
+   "estimatedTermCount": 3808,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "ru",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "computing",
+   "folders": [
+    {
+     "path": "Programming & software › Programming languages",
+     "count": 404
+    },
+    {
+     "path": "Programming & software › Programming paradigms",
+     "count": 54
+    },
+    {
+     "path": "Programming & software › Frameworks & libraries",
+     "count": 337
+    },
+    {
+     "path": "Programming & software › Web frameworks",
+     "count": 9
+    },
+    {
+     "path": "Programming & software › IDEs",
+     "count": 71
+    },
+    {
+     "path": "Programming & software › Version control",
+     "count": 19
+    },
+    {
+     "path": "Programming & software › Design patterns",
+     "count": 63
+    },
+    {
+     "path": "Systems & networks › Operating systems",
+     "count": 374
+    },
+    {
+     "path": "Systems & networks › Databases",
+     "count": 60
+    },
+    {
+     "path": "Systems & networks › Network protocols",
+     "count": 267
+    },
+    {
+     "path": "Systems & networks › File formats",
+     "count": 295
+    },
+    {
+     "path": "Algorithms & data structures › Algorithms",
+     "count": 586
+    },
+    {
+     "path": "Algorithms & data structures › Data structures",
+     "count": 289
+    },
+    {
+     "path": "Algorithms & data structures › Ciphers",
+     "count": 44
+    },
+    {
+     "path": "Artificial intelligence › Machine learning models",
+     "count": 3
+    },
+    {
+     "path": "Artificial intelligence › Neural networks",
+     "count": 71
+    },
+    {
+     "path": "Artificial intelligence › Large language models",
+     "count": 14
+    },
+    {
+     "path": "Hardware › Instruction sets",
+     "count": 49
+    },
+    {
+     "path": "Hardware › Buses & interfaces",
+     "count": 54
+    },
+    {
+     "path": "Hardware › Computer hardware",
+     "count": 745
+    }
+   ]
+  },
+  {
+   "id": "lx-law-zh",
+   "nameZH": "法律 · 中文",
+   "nameEN": "Law · Chinese",
+   "category": "legal",
+   "descriptionZH": "罪名、法律部门、法律原则与学说、合同、诉讼程序、法律职业，以及中国的法律和行政法规名称（用简称，如「民法典」），取自 Wikidata。",
+   "descriptionEN": "Offences, areas of law, legal concepts and principles, contracts, procedure, professions and Chinese statutes from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/law",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/law/zh.json",
+   "format": "json",
+   "estimatedSizeText": "~309 KB",
+   "estimatedTermCount": 1269,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "zh",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "law",
+   "folders": [
+    {
+     "path": "罪名 › 罪名",
+     "count": 491
+    },
+    {
+     "path": "法律部门与概念 › 法律部门",
+     "count": 80
+    },
+    {
+     "path": "法律部门与概念 › 法律原则",
+     "count": 66
+    },
+    {
+     "path": "法律部门与概念 › 法律学说",
+     "count": 44
+    },
+    {
+     "path": "合同与程序 › 合同",
+     "count": 114
+    },
+    {
+     "path": "合同与程序 › 诉讼程序",
+     "count": 10
+    },
+    {
+     "path": "合同与程序 › 审判",
+     "count": 16
+    },
+    {
+     "path": "机构与职业 › 法律职业",
+     "count": 67
+    },
+    {
+     "path": "机构与职业 › 法院",
+     "count": 60
+    },
+    {
+     "path": "中国法律法规 › 法律",
+     "count": 295
+    },
+    {
+     "path": "中国法律法规 › 行政法规",
+     "count": 26
+    }
+   ]
+  },
+  {
+   "id": "lx-law-en",
+   "nameZH": "法律 · 英文",
+   "nameEN": "Law · English",
+   "category": "legal",
+   "descriptionZH": "罪名、法律部门、法律原则与学说、合同、诉讼程序、法律职业，以及中国的法律和行政法规名称（用简称，如「民法典」），取自 Wikidata。",
+   "descriptionEN": "Offences, areas of law, legal concepts and principles, contracts, procedure, professions and Chinese statutes from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/law",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/law/en.json",
+   "format": "json",
+   "estimatedSizeText": "~347 KB",
+   "estimatedTermCount": 1503,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "en",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "law",
+   "folders": [
+    {
+     "path": "Offences › Crimes",
+     "count": 811
+    },
+    {
+     "path": "Areas & concepts › Areas of law",
+     "count": 109
+    },
+    {
+     "path": "Areas & concepts › Legal principles",
+     "count": 124
+    },
+    {
+     "path": "Areas & concepts › Legal doctrines",
+     "count": 61
+    },
+    {
+     "path": "Contracts & procedure › Contracts",
+     "count": 186
+    },
+    {
+     "path": "Contracts & procedure › Procedure",
+     "count": 15
+    },
+    {
+     "path": "Contracts & procedure › Trials",
+     "count": 29
+    },
+    {
+     "path": "Institutions & professions › Legal professions",
+     "count": 109
+    },
+    {
+     "path": "Institutions & professions › Courts",
+     "count": 59
+    }
+   ]
+  },
+  {
+   "id": "lx-law-ja",
+   "nameZH": "法律 · 日文",
+   "nameEN": "Law · Japanese",
+   "category": "legal",
+   "descriptionZH": "罪名、法律部门、法律原则与学说、合同、诉讼程序、法律职业，以及中国的法律和行政法规名称（用简称，如「民法典」），取自 Wikidata。",
+   "descriptionEN": "Offences, areas of law, legal concepts and principles, contracts, procedure, professions and Chinese statutes from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/law",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/law/ja.json",
+   "format": "json",
+   "estimatedSizeText": "~245 KB",
+   "estimatedTermCount": 904,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "ja",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "law",
+   "folders": [
+    {
+     "path": "Offences › Crimes",
+     "count": 478
+    },
+    {
+     "path": "Areas & concepts › Areas of law",
+     "count": 82
+    },
+    {
+     "path": "Areas & concepts › Legal principles",
+     "count": 54
+    },
+    {
+     "path": "Areas & concepts › Legal doctrines",
+     "count": 31
+    },
+    {
+     "path": "Contracts & procedure › Contracts",
+     "count": 114
+    },
+    {
+     "path": "Contracts & procedure › Procedure",
+     "count": 7
+    },
+    {
+     "path": "Contracts & procedure › Trials",
+     "count": 18
+    },
+    {
+     "path": "Institutions & professions › Legal professions",
+     "count": 63
+    },
+    {
+     "path": "Institutions & professions › Courts",
+     "count": 57
+    }
+   ]
+  },
+  {
+   "id": "lx-law-ko",
+   "nameZH": "法律 · 韩文",
+   "nameEN": "Law · Korean",
+   "category": "legal",
+   "descriptionZH": "罪名、法律部门、法律原则与学说、合同、诉讼程序、法律职业，以及中国的法律和行政法规名称（用简称，如「民法典」），取自 Wikidata。",
+   "descriptionEN": "Offences, areas of law, legal concepts and principles, contracts, procedure, professions and Chinese statutes from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/law",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/law/ko.json",
+   "format": "json",
+   "estimatedSizeText": "~175 KB",
+   "estimatedTermCount": 607,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "ko",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "law",
+   "folders": [
+    {
+     "path": "Offences › Crimes",
+     "count": 318
+    },
+    {
+     "path": "Areas & concepts › Areas of law",
+     "count": 54
+    },
+    {
+     "path": "Areas & concepts › Legal principles",
+     "count": 47
+    },
+    {
+     "path": "Areas & concepts › Legal doctrines",
+     "count": 29
+    },
+    {
+     "path": "Contracts & procedure › Contracts",
+     "count": 67
+    },
+    {
+     "path": "Contracts & procedure › Procedure",
+     "count": 6
+    },
+    {
+     "path": "Contracts & procedure › Trials",
+     "count": 11
+    },
+    {
+     "path": "Institutions & professions › Legal professions",
+     "count": 27
+    },
+    {
+     "path": "Institutions & professions › Courts",
+     "count": 48
+    }
+   ]
+  },
+  {
+   "id": "lx-law-fr",
+   "nameZH": "法律 · 法文",
+   "nameEN": "Law · French",
+   "category": "legal",
+   "descriptionZH": "罪名、法律部门、法律原则与学说、合同、诉讼程序、法律职业，以及中国的法律和行政法规名称（用简称，如「民法典」），取自 Wikidata。",
+   "descriptionEN": "Offences, areas of law, legal concepts and principles, contracts, procedure, professions and Chinese statutes from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/law",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/law/fr.json",
+   "format": "json",
+   "estimatedSizeText": "~250 KB",
+   "estimatedTermCount": 918,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "fr",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "law",
+   "folders": [
+    {
+     "path": "Offences › Crimes",
+     "count": 442
+    },
+    {
+     "path": "Areas & concepts › Areas of law",
+     "count": 89
+    },
+    {
+     "path": "Areas & concepts › Legal principles",
+     "count": 70
+    },
+    {
+     "path": "Areas & concepts › Legal doctrines",
+     "count": 26
+    },
+    {
+     "path": "Contracts & procedure › Contracts",
+     "count": 122
+    },
+    {
+     "path": "Contracts & procedure › Procedure",
+     "count": 10
+    },
+    {
+     "path": "Contracts & procedure › Trials",
+     "count": 24
+    },
+    {
+     "path": "Institutions & professions › Legal professions",
+     "count": 79
+    },
+    {
+     "path": "Institutions & professions › Courts",
+     "count": 56
+    }
+   ]
+  },
+  {
+   "id": "lx-law-de",
+   "nameZH": "法律 · 德文",
+   "nameEN": "Law · German",
+   "category": "legal",
+   "descriptionZH": "罪名、法律部门、法律原则与学说、合同、诉讼程序、法律职业，以及中国的法律和行政法规名称（用简称，如「民法典」），取自 Wikidata。",
+   "descriptionEN": "Offences, areas of law, legal concepts and principles, contracts, procedure, professions and Chinese statutes from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/law",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/law/de.json",
+   "format": "json",
+   "estimatedSizeText": "~234 KB",
+   "estimatedTermCount": 863,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "de",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "law",
+   "folders": [
+    {
+     "path": "Offences › Crimes",
+     "count": 379
+    },
+    {
+     "path": "Areas & concepts › Areas of law",
+     "count": 87
+    },
+    {
+     "path": "Areas & concepts › Legal principles",
+     "count": 68
+    },
+    {
+     "path": "Areas & concepts › Legal doctrines",
+     "count": 32
+    },
+    {
+     "path": "Contracts & procedure › Contracts",
+     "count": 132
+    },
+    {
+     "path": "Contracts & procedure › Procedure",
+     "count": 10
+    },
+    {
+     "path": "Contracts & procedure › Trials",
+     "count": 19
+    },
+    {
+     "path": "Institutions & professions › Legal professions",
+     "count": 81
+    },
+    {
+     "path": "Institutions & professions › Courts",
+     "count": 55
+    }
+   ]
+  },
+  {
+   "id": "lx-law-es",
+   "nameZH": "法律 · 西班牙文",
+   "nameEN": "Law · Spanish",
+   "category": "legal",
+   "descriptionZH": "罪名、法律部门、法律原则与学说、合同、诉讼程序、法律职业，以及中国的法律和行政法规名称（用简称，如「民法典」），取自 Wikidata。",
+   "descriptionEN": "Offences, areas of law, legal concepts and principles, contracts, procedure, professions and Chinese statutes from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/law",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/law/es.json",
+   "format": "json",
+   "estimatedSizeText": "~249 KB",
+   "estimatedTermCount": 915,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "es",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "law",
+   "folders": [
+    {
+     "path": "Offences › Crimes",
+     "count": 460
+    },
+    {
+     "path": "Areas & concepts › Areas of law",
+     "count": 83
+    },
+    {
+     "path": "Areas & concepts › Legal principles",
+     "count": 82
+    },
+    {
+     "path": "Areas & concepts › Legal doctrines",
+     "count": 18
+    },
+    {
+     "path": "Contracts & procedure › Contracts",
+     "count": 109
+    },
+    {
+     "path": "Contracts & procedure › Procedure",
+     "count": 9
+    },
+    {
+     "path": "Contracts & procedure › Trials",
+     "count": 22
+    },
+    {
+     "path": "Institutions & professions › Legal professions",
+     "count": 76
+    },
+    {
+     "path": "Institutions & professions › Courts",
+     "count": 56
+    }
+   ]
+  },
+  {
+   "id": "lx-law-pt",
+   "nameZH": "法律 · 葡萄牙文",
+   "nameEN": "Law · Portuguese",
+   "category": "legal",
+   "descriptionZH": "罪名、法律部门、法律原则与学说、合同、诉讼程序、法律职业，以及中国的法律和行政法规名称（用简称，如「民法典」），取自 Wikidata。",
+   "descriptionEN": "Offences, areas of law, legal concepts and principles, contracts, procedure, professions and Chinese statutes from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/law",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/law/pt.json",
+   "format": "json",
+   "estimatedSizeText": "~180 KB",
+   "estimatedTermCount": 617,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "pt",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "law",
+   "folders": [
+    {
+     "path": "Offences › Crimes",
+     "count": 314
+    },
+    {
+     "path": "Areas & concepts › Areas of law",
+     "count": 59
+    },
+    {
+     "path": "Areas & concepts › Legal principles",
+     "count": 45
+    },
+    {
+     "path": "Areas & concepts › Legal doctrines",
+     "count": 13
+    },
+    {
+     "path": "Contracts & procedure › Contracts",
+     "count": 76
+    },
+    {
+     "path": "Contracts & procedure › Procedure",
+     "count": 9
+    },
+    {
+     "path": "Contracts & procedure › Trials",
+     "count": 9
+    },
+    {
+     "path": "Institutions & professions › Legal professions",
+     "count": 43
+    },
+    {
+     "path": "Institutions & professions › Courts",
+     "count": 49
+    }
+   ]
+  },
+  {
+   "id": "lx-law-it",
+   "nameZH": "法律 · 意大利文",
+   "nameEN": "Law · Italian",
+   "category": "legal",
+   "descriptionZH": "罪名、法律部门、法律原则与学说、合同、诉讼程序、法律职业，以及中国的法律和行政法规名称（用简称，如「民法典」），取自 Wikidata。",
+   "descriptionEN": "Offences, areas of law, legal concepts and principles, contracts, procedure, professions and Chinese statutes from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/law",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/law/it.json",
+   "format": "json",
+   "estimatedSizeText": "~192 KB",
+   "estimatedTermCount": 672,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "it",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "law",
+   "folders": [
+    {
+     "path": "Offences › Crimes",
+     "count": 294
+    },
+    {
+     "path": "Areas & concepts › Areas of law",
+     "count": 55
+    },
+    {
+     "path": "Areas & concepts › Legal principles",
+     "count": 75
+    },
+    {
+     "path": "Areas & concepts › Legal doctrines",
+     "count": 16
+    },
+    {
+     "path": "Contracts & procedure › Contracts",
+     "count": 95
+    },
+    {
+     "path": "Contracts & procedure › Procedure",
+     "count": 9
+    },
+    {
+     "path": "Contracts & procedure › Trials",
+     "count": 15
+    },
+    {
+     "path": "Institutions & professions › Legal professions",
+     "count": 61
+    },
+    {
+     "path": "Institutions & professions › Courts",
+     "count": 52
+    }
+   ]
+  },
+  {
+   "id": "lx-law-ru",
+   "nameZH": "法律 · 俄文",
+   "nameEN": "Law · Russian",
+   "category": "legal",
+   "descriptionZH": "罪名、法律部门、法律原则与学说、合同、诉讼程序、法律职业，以及中国的法律和行政法规名称（用简称，如「民法典」），取自 Wikidata。",
+   "descriptionEN": "Offences, areas of law, legal concepts and principles, contracts, procedure, professions and Chinese statutes from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/law",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/law/ru.json",
+   "format": "json",
+   "estimatedSizeText": "~228 KB",
+   "estimatedTermCount": 813,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "ru",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "law",
+   "folders": [
+    {
+     "path": "Offences › Crimes",
+     "count": 417
+    },
+    {
+     "path": "Areas & concepts › Areas of law",
+     "count": 80
+    },
+    {
+     "path": "Areas & concepts › Legal principles",
+     "count": 45
+    },
+    {
+     "path": "Areas & concepts › Legal doctrines",
+     "count": 24
+    },
+    {
+     "path": "Contracts & procedure › Contracts",
+     "count": 105
+    },
+    {
+     "path": "Contracts & procedure › Procedure",
+     "count": 9
+    },
+    {
+     "path": "Contracts & procedure › Trials",
+     "count": 15
+    },
+    {
+     "path": "Institutions & professions › Legal professions",
+     "count": 58
+    },
+    {
+     "path": "Institutions & professions › Courts",
+     "count": 60
+    }
+   ]
+  },
+  {
+   "id": "lx-finance-zh",
+   "nameZH": "金融 · 中文",
+   "nameEN": "Finance · Chinese",
+   "category": "finance",
+   "descriptionZH": "金融工具、衍生品、交易所、股票指数、央行与监管机构、财务比率、经济指标、货币、税和保险，取自 Wikidata。",
+   "descriptionEN": "Instruments, derivatives, exchanges, indices, central banks, regulators, ratios, indicators, currencies, tax and insurance from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/finance",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/finance/zh.json",
+   "format": "json",
+   "estimatedSizeText": "~396 KB",
+   "estimatedTermCount": 1332,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "zh",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "finance",
+   "folders": [
+    {
+     "path": "金融工具 › 金融工具",
+     "count": 53
+    },
+    {
+     "path": "金融工具 › 证券",
+     "count": 40
+    },
+    {
+     "path": "金融工具 › 衍生品",
+     "count": 28
+    },
+    {
+     "path": "市场与指数 › 金融市场",
+     "count": 20
+    },
+    {
+     "path": "市场与指数 › 证券交易所",
+     "count": 93
+    },
+    {
+     "path": "市场与指数 › 股票指数",
+     "count": 52
+    },
+    {
+     "path": "机构 › 中央银行",
+     "count": 187
+    },
+    {
+     "path": "机构 › 金融监管机构",
+     "count": 21
+    },
+    {
+     "path": "机构 › 银行",
+     "count": 47
+    },
+    {
+     "path": "会计与经济 › 财务比率",
+     "count": 65
+    },
+    {
+     "path": "会计与经济 › 经济指标",
+     "count": 115
+    },
+    {
+     "path": "会计与经济 › 经济学概念",
+     "count": 150
+    },
+    {
+     "path": "会计与经济 › 货币政策",
+     "count": 10
+    },
+    {
+     "path": "会计与经济 › 利率",
+     "count": 16
+    },
+    {
+     "path": "货币 › 法定货币",
+     "count": 259
+    },
+    {
+     "path": "货币 › 加密货币",
+     "count": 36
+    },
+    {
+     "path": "税与保险 › 税种",
+     "count": 84
+    },
+    {
+     "path": "税与保险 › 保险",
+     "count": 56
+    }
+   ]
+  },
+  {
+   "id": "lx-finance-en",
+   "nameZH": "金融 · 英文",
+   "nameEN": "Finance · English",
+   "category": "finance",
+   "descriptionZH": "金融工具、衍生品、交易所、股票指数、央行与监管机构、财务比率、经济指标、货币、税和保险，取自 Wikidata。",
+   "descriptionEN": "Instruments, derivatives, exchanges, indices, central banks, regulators, ratios, indicators, currencies, tax and insurance from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/finance",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/finance/en.json",
+   "format": "json",
+   "estimatedSizeText": "~474 KB",
+   "estimatedTermCount": 1768,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "en",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "finance",
+   "folders": [
+    {
+     "path": "Instruments › Financial instruments",
+     "count": 66
+    },
+    {
+     "path": "Instruments › Securities",
+     "count": 60
+    },
+    {
+     "path": "Instruments › Derivatives",
+     "count": 51
+    },
+    {
+     "path": "Markets & indices › Financial markets",
+     "count": 28
+    },
+    {
+     "path": "Markets & indices › Stock exchanges",
+     "count": 108
+    },
+    {
+     "path": "Markets & indices › Stock indices",
+     "count": 76
+    },
+    {
+     "path": "Institutions › Central banks",
+     "count": 189
+    },
+    {
+     "path": "Institutions › Regulators",
+     "count": 20
+    },
+    {
+     "path": "Institutions › Banks",
+     "count": 48
+    },
+    {
+     "path": "Accounting & economics › Financial ratios",
+     "count": 136
+    },
+    {
+     "path": "Accounting & economics › Economic indicators",
+     "count": 247
+    },
+    {
+     "path": "Accounting & economics › Economic concepts",
+     "count": 155
+    },
+    {
+     "path": "Accounting & economics › Monetary policy",
+     "count": 22
+    },
+    {
+     "path": "Accounting & economics › Interest rates",
+     "count": 32
+    },
+    {
+     "path": "Currencies › Currencies",
+     "count": 261
+    },
+    {
+     "path": "Currencies › Cryptocurrencies",
+     "count": 49
+    },
+    {
+     "path": "Tax & insurance › Taxes",
+     "count": 128
+    },
+    {
+     "path": "Tax & insurance › Insurance",
+     "count": 92
+    }
+   ]
+  },
+  {
+   "id": "lx-finance-ja",
+   "nameZH": "金融 · 日文",
+   "nameEN": "Finance · Japanese",
+   "category": "finance",
+   "descriptionZH": "金融工具、衍生品、交易所、股票指数、央行与监管机构、财务比率、经济指标、货币、税和保险，取自 Wikidata。",
+   "descriptionEN": "Instruments, derivatives, exchanges, indices, central banks, regulators, ratios, indicators, currencies, tax and insurance from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/finance",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/finance/ja.json",
+   "format": "json",
+   "estimatedSizeText": "~374 KB",
+   "estimatedTermCount": 1250,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "ja",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "finance",
+   "folders": [
+    {
+     "path": "Instruments › Financial instruments",
+     "count": 45
+    },
+    {
+     "path": "Instruments › Securities",
+     "count": 44
+    },
+    {
+     "path": "Instruments › Derivatives",
+     "count": 27
+    },
+    {
+     "path": "Markets & indices › Financial markets",
+     "count": 16
+    },
+    {
+     "path": "Markets & indices › Stock exchanges",
+     "count": 92
+    },
+    {
+     "path": "Markets & indices › Stock indices",
+     "count": 59
+    },
+    {
+     "path": "Institutions › Central banks",
+     "count": 138
+    },
+    {
+     "path": "Institutions › Regulators",
+     "count": 14
+    },
+    {
+     "path": "Institutions › Banks",
+     "count": 48
+    },
+    {
+     "path": "Accounting & economics › Financial ratios",
+     "count": 54
+    },
+    {
+     "path": "Accounting & economics › Economic indicators",
+     "count": 116
+    },
+    {
+     "path": "Accounting & economics › Economic concepts",
+     "count": 144
+    },
+    {
+     "path": "Accounting & economics › Monetary policy",
+     "count": 12
+    },
+    {
+     "path": "Accounting & economics › Interest rates",
+     "count": 17
+    },
+    {
+     "path": "Currencies › Currencies",
+     "count": 260
+    },
+    {
+     "path": "Currencies › Cryptocurrencies",
+     "count": 29
+    },
+    {
+     "path": "Tax & insurance › Taxes",
+     "count": 81
+    },
+    {
+     "path": "Tax & insurance › Insurance",
+     "count": 54
+    }
+   ]
+  },
+  {
+   "id": "lx-finance-ko",
+   "nameZH": "金融 · 韩文",
+   "nameEN": "Finance · Korean",
+   "category": "finance",
+   "descriptionZH": "金融工具、衍生品、交易所、股票指数、央行与监管机构、财务比率、经济指标、货币、税和保险，取自 Wikidata。",
+   "descriptionEN": "Instruments, derivatives, exchanges, indices, central banks, regulators, ratios, indicators, currencies, tax and insurance from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/finance",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/finance/ko.json",
+   "format": "json",
+   "estimatedSizeText": "~297 KB",
+   "estimatedTermCount": 943,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "ko",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "finance",
+   "folders": [
+    {
+     "path": "Instruments › Financial instruments",
+     "count": 29
+    },
+    {
+     "path": "Instruments › Securities",
+     "count": 29
+    },
+    {
+     "path": "Instruments › Derivatives",
+     "count": 8
+    },
+    {
+     "path": "Markets & indices › Financial markets",
+     "count": 10
+    },
+    {
+     "path": "Markets & indices › Stock exchanges",
+     "count": 91
+    },
+    {
+     "path": "Markets & indices › Stock indices",
+     "count": 34
+    },
+    {
+     "path": "Institutions › Central banks",
+     "count": 103
+    },
+    {
+     "path": "Institutions › Regulators",
+     "count": 7
+    },
+    {
+     "path": "Institutions › Banks",
+     "count": 46
+    },
+    {
+     "path": "Accounting & economics › Financial ratios",
+     "count": 33
+    },
+    {
+     "path": "Accounting & economics › Economic indicators",
+     "count": 66
+    },
+    {
+     "path": "Accounting & economics › Economic concepts",
+     "count": 129
+    },
+    {
+     "path": "Accounting & economics › Monetary policy",
+     "count": 6
+    },
+    {
+     "path": "Accounting & economics › Interest rates",
+     "count": 8
+    },
+    {
+     "path": "Currencies › Currencies",
+     "count": 242
+    },
+    {
+     "path": "Currencies › Cryptocurrencies",
+     "count": 21
+    },
+    {
+     "path": "Tax & insurance › Taxes",
+     "count": 48
+    },
+    {
+     "path": "Tax & insurance › Insurance",
+     "count": 33
+    }
+   ]
+  },
+  {
+   "id": "lx-finance-fr",
+   "nameZH": "金融 · 法文",
+   "nameEN": "Finance · French",
+   "category": "finance",
+   "descriptionZH": "金融工具、衍生品、交易所、股票指数、央行与监管机构、财务比率、经济指标、货币、税和保险，取自 Wikidata。",
+   "descriptionEN": "Instruments, derivatives, exchanges, indices, central banks, regulators, ratios, indicators, currencies, tax and insurance from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/finance",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/finance/fr.json",
+   "format": "json",
+   "estimatedSizeText": "~395 KB",
+   "estimatedTermCount": 1327,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "fr",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "finance",
+   "folders": [
+    {
+     "path": "Instruments › Financial instruments",
+     "count": 49
+    },
+    {
+     "path": "Instruments › Securities",
+     "count": 40
+    },
+    {
+     "path": "Instruments › Derivatives",
+     "count": 20
+    },
+    {
+     "path": "Markets & indices › Financial markets",
+     "count": 19
+    },
+    {
+     "path": "Markets & indices › Stock exchanges",
+     "count": 96
+    },
+    {
+     "path": "Markets & indices › Stock indices",
+     "count": 70
+    },
+    {
+     "path": "Institutions › Central banks",
+     "count": 183
+    },
+    {
+     "path": "Institutions › Regulators",
+     "count": 16
+    },
+    {
+     "path": "Institutions › Banks",
+     "count": 46
+    },
+    {
+     "path": "Accounting & economics › Financial ratios",
+     "count": 38
+    },
+    {
+     "path": "Accounting & economics › Economic indicators",
+     "count": 136
+    },
+    {
+     "path": "Accounting & economics › Economic concepts",
+     "count": 149
+    },
+    {
+     "path": "Accounting & economics › Monetary policy",
+     "count": 13
+    },
+    {
+     "path": "Accounting & economics › Interest rates",
+     "count": 18
+    },
+    {
+     "path": "Currencies › Currencies",
+     "count": 255
+    },
+    {
+     "path": "Currencies › Cryptocurrencies",
+     "count": 46
+    },
+    {
+     "path": "Tax & insurance › Taxes",
+     "count": 70
+    },
+    {
+     "path": "Tax & insurance › Insurance",
+     "count": 63
+    }
+   ]
+  },
+  {
+   "id": "lx-finance-de",
+   "nameZH": "金融 · 德文",
+   "nameEN": "Finance · German",
+   "category": "finance",
+   "descriptionZH": "金融工具、衍生品、交易所、股票指数、央行与监管机构、财务比率、经济指标、货币、税和保险，取自 Wikidata。",
+   "descriptionEN": "Instruments, derivatives, exchanges, indices, central banks, regulators, ratios, indicators, currencies, tax and insurance from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/finance",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/finance/de.json",
+   "format": "json",
+   "estimatedSizeText": "~423 KB",
+   "estimatedTermCount": 1463,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "de",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "finance",
+   "folders": [
+    {
+     "path": "Instruments › Financial instruments",
+     "count": 51
+    },
+    {
+     "path": "Instruments › Securities",
+     "count": 44
+    },
+    {
+     "path": "Instruments › Derivatives",
+     "count": 29
+    },
+    {
+     "path": "Markets & indices › Financial markets",
+     "count": 23
+    },
+    {
+     "path": "Markets & indices › Stock exchanges",
+     "count": 108
+    },
+    {
+     "path": "Markets & indices › Stock indices",
+     "count": 72
+    },
+    {
+     "path": "Institutions › Central banks",
+     "count": 188
+    },
+    {
+     "path": "Institutions › Regulators",
+     "count": 20
+    },
+    {
+     "path": "Institutions › Banks",
+     "count": 46
+    },
+    {
+     "path": "Accounting & economics › Financial ratios",
+     "count": 79
+    },
+    {
+     "path": "Accounting & economics › Economic indicators",
+     "count": 176
+    },
+    {
+     "path": "Accounting & economics › Economic concepts",
+     "count": 153
+    },
+    {
+     "path": "Accounting & economics › Monetary policy",
+     "count": 11
+    },
+    {
+     "path": "Accounting & economics › Interest rates",
+     "count": 16
+    },
+    {
+     "path": "Currencies › Currencies",
+     "count": 256
+    },
+    {
+     "path": "Currencies › Cryptocurrencies",
+     "count": 44
+    },
+    {
+     "path": "Tax & insurance › Taxes",
+     "count": 83
+    },
+    {
+     "path": "Tax & insurance › Insurance",
+     "count": 64
+    }
+   ]
+  },
+  {
+   "id": "lx-finance-es",
+   "nameZH": "金融 · 西班牙文",
+   "nameEN": "Finance · Spanish",
+   "category": "finance",
+   "descriptionZH": "金融工具、衍生品、交易所、股票指数、央行与监管机构、财务比率、经济指标、货币、税和保险，取自 Wikidata。",
+   "descriptionEN": "Instruments, derivatives, exchanges, indices, central banks, regulators, ratios, indicators, currencies, tax and insurance from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/finance",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/finance/es.json",
+   "format": "json",
+   "estimatedSizeText": "~370 KB",
+   "estimatedTermCount": 1206,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "es",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "finance",
+   "folders": [
+    {
+     "path": "Instruments › Financial instruments",
+     "count": 38
+    },
+    {
+     "path": "Instruments › Securities",
+     "count": 24
+    },
+    {
+     "path": "Instruments › Derivatives",
+     "count": 9
+    },
+    {
+     "path": "Markets & indices › Financial markets",
+     "count": 16
+    },
+    {
+     "path": "Markets & indices › Stock exchanges",
+     "count": 90
+    },
+    {
+     "path": "Markets & indices › Stock indices",
+     "count": 63
+    },
+    {
+     "path": "Institutions › Central banks",
+     "count": 185
+    },
+    {
+     "path": "Institutions › Regulators",
+     "count": 14
+    },
+    {
+     "path": "Institutions › Banks",
+     "count": 47
+    },
+    {
+     "path": "Accounting & economics › Financial ratios",
+     "count": 41
+    },
+    {
+     "path": "Accounting & economics › Economic indicators",
+     "count": 109
+    },
+    {
+     "path": "Accounting & economics › Economic concepts",
+     "count": 146
+    },
+    {
+     "path": "Accounting & economics › Monetary policy",
+     "count": 13
+    },
+    {
+     "path": "Accounting & economics › Interest rates",
+     "count": 14
+    },
+    {
+     "path": "Currencies › Currencies",
+     "count": 254
+    },
+    {
+     "path": "Currencies › Cryptocurrencies",
+     "count": 37
+    },
+    {
+     "path": "Tax & insurance › Taxes",
+     "count": 60
+    },
+    {
+     "path": "Tax & insurance › Insurance",
+     "count": 46
+    }
+   ]
+  },
+  {
+   "id": "lx-finance-pt",
+   "nameZH": "金融 · 葡萄牙文",
+   "nameEN": "Finance · Portuguese",
+   "category": "finance",
+   "descriptionZH": "金融工具、衍生品、交易所、股票指数、央行与监管机构、财务比率、经济指标、货币、税和保险，取自 Wikidata。",
+   "descriptionEN": "Instruments, derivatives, exchanges, indices, central banks, regulators, ratios, indicators, currencies, tax and insurance from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/finance",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/finance/pt.json",
+   "format": "json",
+   "estimatedSizeText": "~282 KB",
+   "estimatedTermCount": 901,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "pt",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "finance",
+   "folders": [
+    {
+     "path": "Instruments › Financial instruments",
+     "count": 39
+    },
+    {
+     "path": "Instruments › Securities",
+     "count": 17
+    },
+    {
+     "path": "Instruments › Derivatives",
+     "count": 7
+    },
+    {
+     "path": "Markets & indices › Financial markets",
+     "count": 15
+    },
+    {
+     "path": "Markets & indices › Stock exchanges",
+     "count": 59
+    },
+    {
+     "path": "Markets & indices › Stock indices",
+     "count": 38
+    },
+    {
+     "path": "Institutions › Central banks",
+     "count": 94
+    },
+    {
+     "path": "Institutions › Regulators",
+     "count": 7
+    },
+    {
+     "path": "Institutions › Banks",
+     "count": 44
+    },
+    {
+     "path": "Accounting & economics › Financial ratios",
+     "count": 20
+    },
+    {
+     "path": "Accounting & economics › Economic indicators",
+     "count": 59
+    },
+    {
+     "path": "Accounting & economics › Economic concepts",
+     "count": 138
+    },
+    {
+     "path": "Accounting & economics › Monetary policy",
+     "count": 8
+    },
+    {
+     "path": "Accounting & economics › Interest rates",
+     "count": 8
+    },
+    {
+     "path": "Currencies › Currencies",
+     "count": 251
+    },
+    {
+     "path": "Currencies › Cryptocurrencies",
+     "count": 35
+    },
+    {
+     "path": "Tax & insurance › Taxes",
+     "count": 44
+    },
+    {
+     "path": "Tax & insurance › Insurance",
+     "count": 18
+    }
+   ]
+  },
+  {
+   "id": "lx-finance-it",
+   "nameZH": "金融 · 意大利文",
+   "nameEN": "Finance · Italian",
+   "category": "finance",
+   "descriptionZH": "金融工具、衍生品、交易所、股票指数、央行与监管机构、财务比率、经济指标、货币、税和保险，取自 Wikidata。",
+   "descriptionEN": "Instruments, derivatives, exchanges, indices, central banks, regulators, ratios, indicators, currencies, tax and insurance from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/finance",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/finance/it.json",
+   "format": "json",
+   "estimatedSizeText": "~335 KB",
+   "estimatedTermCount": 1068,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "it",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "finance",
+   "folders": [
+    {
+     "path": "Instruments › Financial instruments",
+     "count": 39
+    },
+    {
+     "path": "Instruments › Securities",
+     "count": 20
+    },
+    {
+     "path": "Instruments › Derivatives",
+     "count": 13
+    },
+    {
+     "path": "Markets & indices › Financial markets",
+     "count": 17
+    },
+    {
+     "path": "Markets & indices › Stock exchanges",
+     "count": 77
+    },
+    {
+     "path": "Markets & indices › Stock indices",
+     "count": 38
+    },
+    {
+     "path": "Institutions › Central banks",
+     "count": 180
+    },
+    {
+     "path": "Institutions › Regulators",
+     "count": 8
+    },
+    {
+     "path": "Institutions › Banks",
+     "count": 44
+    },
+    {
+     "path": "Accounting & economics › Financial ratios",
+     "count": 35
+    },
+    {
+     "path": "Accounting & economics › Economic indicators",
+     "count": 74
+    },
+    {
+     "path": "Accounting & economics › Economic concepts",
+     "count": 132
+    },
+    {
+     "path": "Accounting & economics › Monetary policy",
+     "count": 8
+    },
+    {
+     "path": "Accounting & economics › Interest rates",
+     "count": 10
+    },
+    {
+     "path": "Currencies › Currencies",
+     "count": 258
+    },
+    {
+     "path": "Currencies › Cryptocurrencies",
+     "count": 27
+    },
+    {
+     "path": "Tax & insurance › Taxes",
+     "count": 55
+    },
+    {
+     "path": "Tax & insurance › Insurance",
+     "count": 33
+    }
+   ]
+  },
+  {
+   "id": "lx-finance-ru",
+   "nameZH": "金融 · 俄文",
+   "nameEN": "Finance · Russian",
+   "category": "finance",
+   "descriptionZH": "金融工具、衍生品、交易所、股票指数、央行与监管机构、财务比率、经济指标、货币、税和保险，取自 Wikidata。",
+   "descriptionEN": "Instruments, derivatives, exchanges, indices, central banks, regulators, ratios, indicators, currencies, tax and insurance from Wikidata.",
+   "sourceRepo": "wenkaijie27-rgb/LocalOCR-Lexicons",
+   "sourceURL": "https://github.com/wenkaijie27-rgb/LocalOCR-Lexicons/tree/main/packs/finance",
+   "downloadURL": "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR-Lexicons/main/packs/finance/ru.json",
+   "format": "json",
+   "estimatedSizeText": "~373 KB",
+   "estimatedTermCount": 1218,
+   "license": "CC0 1.0（Wikidata）",
+   "language": "ru",
+   "kind": "tree",
+   "provider": "LocalOCR-Lexicons",
+   "domain": "finance",
+   "folders": [
+    {
+     "path": "Instruments › Financial instruments",
+     "count": 42
+    },
+    {
+     "path": "Instruments › Securities",
+     "count": 30
+    },
+    {
+     "path": "Instruments › Derivatives",
+     "count": 20
+    },
+    {
+     "path": "Markets & indices › Financial markets",
+     "count": 17
+    },
+    {
+     "path": "Markets & indices › Stock exchanges",
+     "count": 97
+    },
+    {
+     "path": "Markets & indices › Stock indices",
+     "count": 50
+    },
+    {
+     "path": "Institutions › Central banks",
+     "count": 186
+    },
+    {
+     "path": "Institutions › Regulators",
+     "count": 9
+    },
+    {
+     "path": "Institutions › Banks",
+     "count": 48
+    },
+    {
+     "path": "Accounting & economics › Financial ratios",
+     "count": 60
+    },
+    {
+     "path": "Accounting & economics › Economic indicators",
+     "count": 83
+    },
+    {
+     "path": "Accounting & economics › Economic concepts",
+     "count": 142
+    },
+    {
+     "path": "Accounting & economics › Monetary policy",
+     "count": 9
+    },
+    {
+     "path": "Accounting & economics › Interest rates",
+     "count": 16
+    },
+    {
+     "path": "Currencies › Currencies",
+     "count": 258
+    },
+    {
+     "path": "Currencies › Cryptocurrencies",
+     "count": 29
+    },
+    {
+     "path": "Tax & insurance › Taxes",
+     "count": 63
+    },
+    {
+     "path": "Tax & insurance › Insurance",
+     "count": 59
+    }
+   ]
+  },
+  {
+   "id": "thuocl-it",
+   "nameZH": "清华 THUOCL · 计算机与 IT",
+   "nameEN": "THUOCL · IT",
+   "category": "techAI",
+   "descriptionZH": "按新闻与网页语料词频排序的 IT 领域词表，头部含较多通用词；安装后只勾选最像术语的部分。",
+   "descriptionEN": "Frequency-ranked IT words from news/web text; only the most term-like are checked on install.",
+   "sourceRepo": "thunlp/THUOCL",
+   "sourceURL": "https://github.com/thunlp/THUOCL",
+   "downloadURL": "https://raw.githubusercontent.com/thunlp/THUOCL/master/data/THUOCL_IT.txt",
+   "format": "thuoclTSV",
+   "estimatedSizeText": "~301 KB",
+   "estimatedTermCount": 16000,
+   "license": "MIT",
+   "language": "zh",
+   "kind": "frequency"
+  },
+  {
+   "id": "ai-glossary-mandarin",
+   "nameZH": "AI 与深度学习中英术语表",
+   "nameEN": "AI & Deep Learning Glossary (EN–ZH)",
+   "category": "techAI",
+   "descriptionZH": "源自 PapersWithCode 的任务与模型名，中英对照。",
+   "descriptionEN": "PapersWithCode tasks and architectures, English–Mandarin.",
+   "sourceRepo": "eugenesiow/ai-glossary-mandarin",
+   "sourceURL": "https://github.com/eugenesiow/ai-glossary-mandarin",
+   "downloadURL": "https://raw.githubusercontent.com/eugenesiow/ai-glossary-mandarin/master/README.md",
+   "format": "pipeTable",
+   "estimatedSizeText": "~155 KB",
+   "estimatedTermCount": 1600,
+   "license": "MIT",
+   "language": "zh-en",
+   "kind": "dictionary"
+  },
+  {
+   "id": "cs-bilingual-glossary",
+   "nameZH": "计算机科学与安全中英词典",
+   "nameEN": "Computer Science Glossary (EN–ZH)",
+   "category": "techAI",
+   "descriptionZH": "计算机理论、编译、函数式编程与网络安全的中英对照词汇。",
+   "descriptionEN": "Bilingual computer science and security terms.",
+   "sourceRepo": "c4pr1c3/Computer-Science-Glossary",
+   "sourceURL": "https://github.com/c4pr1c3/Computer-Science-Glossary",
+   "downloadURL": "https://raw.githubusercontent.com/c4pr1c3/Computer-Science-Glossary/master/dict.textile",
+   "format": "pipeTable",
+   "estimatedSizeText": "~100 KB",
+   "estimatedTermCount": 2400,
+   "license": "GPL-3.0",
+   "language": "zh-en",
+   "kind": "dictionary"
+  },
+  {
+   "id": "thuocl-medical",
+   "nameZH": "清华 THUOCL · 医学（新闻语料词频）",
+   "nameEN": "THUOCL · Medical (news frequency)",
+   "category": "medical",
+   "descriptionZH": "按新闻语料里的出现频率排序，偏公共卫生与医疗新闻用语（如 人民医院、公共卫生），临床术语较少；建议搭配下面的临床词库。",
+   "descriptionEN": "News-frequency medical words (public health wording); pair it with the clinical sources below.",
+   "sourceRepo": "thunlp/THUOCL",
+   "sourceURL": "https://github.com/thunlp/THUOCL",
+   "downloadURL": "https://raw.githubusercontent.com/thunlp/THUOCL/master/data/THUOCL_medical.txt",
+   "format": "thuoclTSV",
+   "estimatedSizeText": "~302 KB",
+   "estimatedTermCount": 18749,
+   "license": "MIT",
+   "language": "zh",
+   "kind": "frequency"
+  },
+  {
+   "id": "rime-cn-clinic",
+   "nameZH": "临床医学词库 · 病名与医学词汇",
+   "nameEN": "Clinical Terms (diseases)",
+   "category": "medical",
+   "descriptionZH": "约 9 万条中文医学词汇，以病名为主，源自搜狗医学词库。",
+   "descriptionEN": "~90k Chinese clinical terms, mostly disease names (from the Sogou medical dictionary).",
+   "sourceRepo": "Chengxcy/rime_clinic",
+   "sourceURL": "https://github.com/Chengxcy/rime_clinic",
+   "downloadURL": "https://raw.githubusercontent.com/Chengxcy/rime_clinic/master/cn_clinic.dict.yaml",
+   "format": "rimeDict",
+   "estimatedSizeText": "~4.0 MB",
+   "estimatedTermCount": 90000,
+   "license": "未声明（仅供个人使用）",
+   "language": "zh",
+   "kind": "dictionary"
+  },
+  {
+   "id": "rime-cn-medicine",
+   "nameZH": "药品名库",
+   "nameEN": "Drug Names",
+   "category": "medical",
+   "descriptionZH": "约 5 万条中文药品与化学药名。",
+   "descriptionEN": "~50k Chinese drug and compound names.",
+   "sourceRepo": "Chengxcy/rime_clinic",
+   "sourceURL": "https://github.com/Chengxcy/rime_clinic",
+   "downloadURL": "https://raw.githubusercontent.com/Chengxcy/rime_clinic/master/cn_medicine_list.dict.yaml",
+   "format": "rimeDict",
+   "estimatedSizeText": "~1.9 MB",
+   "estimatedTermCount": 49900,
+   "license": "未声明（仅供个人使用）",
+   "language": "zh",
+   "kind": "dictionary"
+  },
+  {
+   "id": "rime-cn-anatomy",
+   "nameZH": "解剖学词库",
+   "nameEN": "Anatomy",
+   "category": "medical",
+   "descriptionZH": "约 6 千条解剖学名词。",
+   "descriptionEN": "~6k anatomy terms.",
+   "sourceRepo": "Chengxcy/rime_clinic",
+   "sourceURL": "https://github.com/Chengxcy/rime_clinic",
+   "downloadURL": "https://raw.githubusercontent.com/Chengxcy/rime_clinic/master/cn_anatomy.dict.yaml",
+   "format": "rimeDict",
+   "estimatedSizeText": "~199 KB",
+   "estimatedTermCount": 6200,
+   "license": "未声明（仅供个人使用）",
+   "language": "zh",
+   "kind": "dictionary"
+  },
+  {
+   "id": "rime-cn-tcm",
+   "nameZH": "中医词库",
+   "nameEN": "Traditional Chinese Medicine",
+   "category": "medical",
+   "descriptionZH": "约 1.1 万条中医诊断、方剂与中药词汇。",
+   "descriptionEN": "~11k TCM diagnosis, formula and herb terms.",
+   "sourceRepo": "Chengxcy/rime_clinic",
+   "sourceURL": "https://github.com/Chengxcy/rime_clinic",
+   "downloadURL": "https://raw.githubusercontent.com/Chengxcy/rime_clinic/master/cn_tcm.dict.yaml",
+   "format": "rimeDict",
+   "estimatedSizeText": "~330 KB",
+   "estimatedTermCount": 11400,
+   "license": "未声明（仅供个人使用）",
+   "language": "zh",
+   "kind": "dictionary"
+  },
+  {
+   "id": "rime-cn-acupuncture",
+   "nameZH": "针灸穴位词库",
+   "nameEN": "Acupuncture Points",
+   "category": "medical",
+   "descriptionZH": "约 1 千条穴位名称。",
+   "descriptionEN": "~1k acupuncture point names.",
+   "sourceRepo": "Chengxcy/rime_clinic",
+   "sourceURL": "https://github.com/Chengxcy/rime_clinic",
+   "downloadURL": "https://raw.githubusercontent.com/Chengxcy/rime_clinic/master/cn_acupuncture.dict.yaml",
+   "format": "rimeDict",
+   "estimatedSizeText": "~24 KB",
+   "estimatedTermCount": 1100,
+   "license": "未声明（仅供个人使用）",
+   "language": "zh",
+   "kind": "dictionary"
+  },
+  {
+   "id": "xtea-medicine",
+   "nameZH": "中文药品名大全",
+   "nameEN": "Chinese Drug Names (xtea)",
+   "category": "medical",
+   "descriptionZH": "约 6.5 万条药品通用名与商品名。",
+   "descriptionEN": "~65k generic and brand drug names.",
+   "sourceRepo": "xtea/chinese_medical_words",
+   "sourceURL": "https://github.com/xtea/chinese_medical_words",
+   "downloadURL": "https://raw.githubusercontent.com/xtea/chinese_medical_words/master/medicine.txt",
+   "format": "lineList",
+   "estimatedSizeText": "~1.0 MB",
+   "estimatedTermCount": 65000,
+   "license": "未声明（仅供个人使用）",
+   "language": "zh",
+   "kind": "dictionary"
+  },
+  {
+   "id": "xtea-stomatology",
+   "nameZH": "口腔科词库",
+   "nameEN": "Stomatology",
+   "category": "medical",
+   "descriptionZH": "约 1.1 万条口腔医学术语。",
+   "descriptionEN": "~11k dental terms.",
+   "sourceRepo": "xtea/chinese_medical_words",
+   "sourceURL": "https://github.com/xtea/chinese_medical_words",
+   "downloadURL": "https://raw.githubusercontent.com/xtea/chinese_medical_words/master/stomatology.txt",
+   "format": "lineList",
+   "estimatedSizeText": "~158 KB",
+   "estimatedTermCount": 11000,
+   "license": "未声明（仅供个人使用）",
+   "language": "zh",
+   "kind": "dictionary"
+  },
+  {
+   "id": "xtea-emr",
+   "nameZH": "电子病历常用词",
+   "nameEN": "EMR Common Terms",
+   "category": "medical",
+   "descriptionZH": "约 2 千条病历书写常用医学词。",
+   "descriptionEN": "~2k common medical-record terms.",
+   "sourceRepo": "xtea/chinese_medical_words",
+   "sourceURL": "https://github.com/xtea/chinese_medical_words",
+   "downloadURL": "https://raw.githubusercontent.com/xtea/chinese_medical_words/master/emr.txt",
+   "format": "lineList",
+   "estimatedSizeText": "~24 KB",
+   "estimatedTermCount": 1985,
+   "license": "未声明（仅供个人使用）",
+   "language": "zh",
+   "kind": "dictionary"
+  },
+  {
+   "id": "kg-disease",
+   "nameZH": "医疗知识图谱 · 疾病",
+   "nameEN": "Medical KG · Diseases",
+   "category": "medical",
+   "descriptionZH": "约 8,800 个疾病名称。",
+   "descriptionEN": "~8.8k disease names from a medical knowledge graph.",
+   "sourceRepo": "baiyang2464/chatbot-base-on-Knowledge-Graph",
+   "sourceURL": "https://github.com/baiyang2464/chatbot-base-on-Knowledge-Graph",
+   "downloadURL": "https://raw.githubusercontent.com/baiyang2464/chatbot-base-on-Knowledge-Graph/master/dict/disease.txt",
+   "format": "lineList",
+   "estimatedSizeText": "~178 KB",
+   "estimatedTermCount": 8807,
+   "license": "未声明（仅供个人使用）",
+   "language": "zh",
+   "kind": "dictionary"
+  },
+  {
+   "id": "kg-drug",
+   "nameZH": "医疗知识图谱 · 药品",
+   "nameEN": "Medical KG · Drugs",
+   "category": "medical",
+   "descriptionZH": "约 3,800 个常用药品名称。",
+   "descriptionEN": "~3.8k common drugs.",
+   "sourceRepo": "baiyang2464/chatbot-base-on-Knowledge-Graph",
+   "sourceURL": "https://github.com/baiyang2464/chatbot-base-on-Knowledge-Graph",
+   "downloadURL": "https://raw.githubusercontent.com/baiyang2464/chatbot-base-on-Knowledge-Graph/master/dict/drug.txt",
+   "format": "lineList",
+   "estimatedSizeText": "~75 KB",
+   "estimatedTermCount": 3827,
+   "license": "未声明（仅供个人使用）",
+   "language": "zh",
+   "kind": "dictionary"
+  },
+  {
+   "id": "kg-symptom",
+   "nameZH": "医疗知识图谱 · 症状",
+   "nameEN": "Medical KG · Symptoms",
+   "category": "medical",
+   "descriptionZH": "约 6 千个症状描述。",
+   "descriptionEN": "~6k symptoms.",
+   "sourceRepo": "baiyang2464/chatbot-base-on-Knowledge-Graph",
+   "sourceURL": "https://github.com/baiyang2464/chatbot-base-on-Knowledge-Graph",
+   "downloadURL": "https://raw.githubusercontent.com/baiyang2464/chatbot-base-on-Knowledge-Graph/master/dict/symptom.txt",
+   "format": "lineList",
+   "estimatedSizeText": "~100 KB",
+   "estimatedTermCount": 5997,
+   "license": "未声明（仅供个人使用）",
+   "language": "zh",
+   "kind": "dictionary"
+  },
+  {
+   "id": "kg-check",
+   "nameZH": "医疗知识图谱 · 检查项目",
+   "nameEN": "Medical KG · Examinations",
+   "category": "medical",
+   "descriptionZH": "约 3,300 个检查与化验项目。",
+   "descriptionEN": "~3.3k exams and lab tests.",
+   "sourceRepo": "baiyang2464/chatbot-base-on-Knowledge-Graph",
+   "sourceURL": "https://github.com/baiyang2464/chatbot-base-on-Knowledge-Graph",
+   "downloadURL": "https://raw.githubusercontent.com/baiyang2464/chatbot-base-on-Knowledge-Graph/master/dict/check.txt",
+   "format": "lineList",
+   "estimatedSizeText": "~72 KB",
+   "estimatedTermCount": 3352,
+   "license": "未声明（仅供个人使用）",
+   "language": "zh",
+   "kind": "dictionary"
+  },
+  {
+   "id": "rime-en-disease",
+   "nameZH": "英文疾病名",
+   "nameEN": "English Disease Names",
+   "category": "medical",
+   "descriptionZH": "约 1.7 万个英文疾病名称。",
+   "descriptionEN": "~17k English disease names.",
+   "sourceRepo": "Chengxcy/rime_clinic",
+   "sourceURL": "https://github.com/Chengxcy/rime_clinic",
+   "downloadURL": "https://raw.githubusercontent.com/Chengxcy/rime_clinic/master/en_disease.dict.yaml",
+   "format": "rimeDict",
+   "estimatedSizeText": "~1.1 MB",
+   "estimatedTermCount": 16800,
+   "license": "未声明（仅供个人使用）",
+   "language": "en",
+   "kind": "dictionary"
+  },
+  {
+   "id": "rime-en-medication",
+   "nameZH": "英文药物名",
+   "nameEN": "English Medication Names",
+   "category": "medical",
+   "descriptionZH": "约 3 千个英文药物名称。",
+   "descriptionEN": "~3k English drug names.",
+   "sourceRepo": "Chengxcy/rime_clinic",
+   "sourceURL": "https://github.com/Chengxcy/rime_clinic",
+   "downloadURL": "https://raw.githubusercontent.com/Chengxcy/rime_clinic/master/en_medication.dict.yaml",
+   "format": "rimeDict",
+   "estimatedSizeText": "~106 KB",
+   "estimatedTermCount": 3300,
+   "license": "未声明（仅供个人使用）",
+   "language": "en",
+   "kind": "dictionary"
+  },
+  {
+   "id": "glutanimate-en-medical",
+   "nameZH": "英文医学拼写词表",
+   "nameEN": "English Medical Wordlist",
+   "category": "medical",
+   "descriptionZH": "约 9.8 万个英文医学词，常用于拼写检查。",
+   "descriptionEN": "~98k English medical words used for spell-checking.",
+   "sourceRepo": "glutanimate/wordlist-medicalterms-en",
+   "sourceURL": "https://github.com/glutanimate/wordlist-medicalterms-en",
+   "downloadURL": "https://raw.githubusercontent.com/glutanimate/wordlist-medicalterms-en/master/wordlist.txt",
+   "format": "lineList",
+   "estimatedSizeText": "~1.1 MB",
+   "estimatedTermCount": 98119,
+   "license": "GPL-3.0",
+   "language": "en",
+   "kind": "dictionary"
+  },
+  {
+   "id": "thuocl-law",
+   "nameZH": "清华 THUOCL · 法律",
+   "nameEN": "THUOCL · Law",
+   "category": "legal",
+   "descriptionZH": "按新闻语料词频排序的法律词表；安装后只勾选最像术语的部分。",
+   "descriptionEN": "Frequency-ranked legal words; only term-like ones are checked on install.",
+   "sourceRepo": "thunlp/THUOCL",
+   "sourceURL": "https://github.com/thunlp/THUOCL",
+   "downloadURL": "https://raw.githubusercontent.com/thunlp/THUOCL/master/data/THUOCL_law.txt",
+   "format": "thuoclTSV",
+   "estimatedSizeText": "~271 KB",
+   "estimatedTermCount": 9800,
+   "license": "MIT",
+   "language": "zh",
+   "kind": "frequency"
+  },
+  {
+   "id": "thuocl-finance",
+   "nameZH": "清华 THUOCL · 财经",
+   "nameEN": "THUOCL · Finance",
+   "category": "finance",
+   "descriptionZH": "按新闻语料词频排序的财经词表。",
+   "descriptionEN": "Frequency-ranked finance words.",
+   "sourceRepo": "thunlp/THUOCL",
+   "sourceURL": "https://github.com/thunlp/THUOCL",
+   "downloadURL": "https://raw.githubusercontent.com/thunlp/THUOCL/master/data/THUOCL_caijing.txt",
+   "format": "thuoclTSV",
+   "estimatedSizeText": "~61 KB",
+   "estimatedTermCount": 3800,
+   "license": "MIT",
+   "language": "zh",
+   "kind": "frequency"
+  },
+  {
+   "id": "thuocl-people",
+   "nameZH": "清华 THUOCL · 历史名人",
+   "nameEN": "THUOCL · Historical Figures",
+   "category": "peoplePlaces",
+   "descriptionZH": "历代与近代知名人物姓名。",
+   "descriptionEN": "Historical and modern well-known names.",
+   "sourceRepo": "thunlp/THUOCL",
+   "sourceURL": "https://github.com/thunlp/THUOCL",
+   "downloadURL": "https://raw.githubusercontent.com/thunlp/THUOCL/master/data/THUOCL_lishimingren.txt",
+   "format": "thuoclTSV",
+   "estimatedSizeText": "~159 KB",
+   "estimatedTermCount": 13600,
+   "license": "MIT",
+   "language": "zh",
+   "kind": "frequency"
+  },
+  {
+   "id": "thuocl-places",
+   "nameZH": "清华 THUOCL · 地名",
+   "nameEN": "THUOCL · Place Names",
+   "category": "peoplePlaces",
+   "descriptionZH": "省市县乡与常见地名。",
+   "descriptionEN": "Administrative regions and place names.",
+   "sourceRepo": "thunlp/THUOCL",
+   "sourceURL": "https://github.com/thunlp/THUOCL",
+   "downloadURL": "https://raw.githubusercontent.com/thunlp/THUOCL/master/data/THUOCL_diming.txt",
+   "format": "thuoclTSV",
+   "estimatedSizeText": "~626 KB",
+   "estimatedTermCount": 44800,
+   "license": "MIT",
+   "language": "zh",
+   "kind": "frequency"
+  },
+  {
+   "id": "thuocl-car",
+   "nameZH": "清华 THUOCL · 汽车",
+   "nameEN": "THUOCL · Automotive",
+   "category": "industry",
+   "descriptionZH": "汽车品牌、车型与汽车工程词汇。",
+   "descriptionEN": "Automotive brands, models and engineering terms.",
+   "sourceRepo": "thunlp/THUOCL",
+   "sourceURL": "https://github.com/thunlp/THUOCL",
+   "downloadURL": "https://raw.githubusercontent.com/thunlp/THUOCL/master/data/THUOCL_car.txt",
+   "format": "thuoclTSV",
+   "estimatedSizeText": "~32 KB",
+   "estimatedTermCount": 1750,
+   "license": "MIT",
+   "language": "zh",
+   "kind": "frequency"
+  }
+ ]
 }

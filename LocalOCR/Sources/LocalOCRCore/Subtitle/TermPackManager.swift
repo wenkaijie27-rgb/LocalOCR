@@ -128,6 +128,26 @@ public final class TermPackManager {
         return list
     }
 
+    private func fetchData(urls: [URL]) async -> (Data, String?)? {
+        for url in urls {
+            var req = URLRequest(url: url, timeoutInterval: 45)
+            req.setValue("LocalOCR-TermPack", forHTTPHeaderField: "User-Agent")
+            guard let (data, resp) = try? await URLSession.shared.data(for: req),
+                  (resp as? HTTPURLResponse).map({ (200...299).contains($0.statusCode) }) ?? false else { continue }
+            return (data, (resp as? HTTPURLResponse)?.value(forHTTPHeaderField: "ETag"))
+        }
+        return nil
+    }
+
+    /// Text formats, or a Sogou `.scel` cell dictionary (binary).
+    nonisolated static func parseData(_ data: Data, fileName: String, formatHint: TermPackSourceFormat?) -> [TermPackEntry] {
+        if fileName.lowercased().hasSuffix(".scel") {
+            return SogouCellParser.parse(data)?.entries ?? []
+        }
+        guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .utf16) else { return [] }
+        return TermPackParser.parse(raw: text, formatHint: formatHint)
+    }
+
     private func fetchText(urls: [URL]) async -> (String, String?)? {
         for url in urls {
             var req = URLRequest(url: url, timeoutInterval: 45)
@@ -156,14 +176,14 @@ public final class TermPackManager {
             downloadingPackID = nil
             downloadProgress = 0
         }
-        guard let fetched = await fetchText(urls: Self.candidateURLs(url.absoluteString, mirror: useChinaMirror)) else {
+        guard let fetched = await fetchData(urls: Self.candidateURLs(url.absoluteString, mirror: useChinaMirror)) else {
             errorMessage = "下载失败：\(url.absoluteString)"
             return
         }
         let format = TermPackSourceFormat.guess(fileName: fileName)
         downloadProgress = 0.7
         let entries = await Task.detached(priority: .userInitiated) {
-            TermPackParser.parse(raw: fetched.0, formatHint: format)
+            Self.parseData(fetched.0, fileName: fileName, formatHint: format)
         }.value
         guard !entries.isEmpty else {
             errorMessage = "没能从 \(fileName) 读出词条"
@@ -289,12 +309,15 @@ public final class TermPackManager {
                     isCustom: false,
                     format: item.format,
                     license: item.license,
-                    language: item.language
+                    language: item.language,
+                    kind: item.kind
                 )
                 self.upgradablePackIDs.remove(item.id)
                 self.revision += 1
                 self.onPackInstalled?(pack.id)
-                self.statusMessage = "已安装「\(item.nameZH)」（共 \(pack.termCount) 条）"
+                self.statusMessage = item.isTree
+                    ? "已安装「\(item.nameZH)」（共 \(pack.termCount) 条），还没有勾选任何词：到词库树里勾需要的文件夹"
+                    : "已安装「\(item.nameZH)」（共 \(pack.termCount) 条）"
             } catch {
                 self.errorMessage = "保存术语包失败：\(error.localizedDescription)"
             }
@@ -350,9 +373,8 @@ public final class TermPackManager {
         customName: String? = nil,
         category: TermPackCategory = .custom
     ) throws -> InstalledTermPack {
-        let raw = try String(contentsOf: url, encoding: .utf8)
         let hint = TermPackSourceFormat.guess(fileName: url.lastPathComponent)
-        let entries = TermPackParser.parse(raw: raw, formatHint: hint)
+        let entries = Self.parseData(try Data(contentsOf: url), fileName: url.lastPathComponent, formatHint: hint)
         guard !entries.isEmpty else {
             throw NSError(domain: "TermPack", code: 10, userInfo: [
                 NSLocalizedDescriptionKey: "未能从文件 \(url.lastPathComponent) 解析出有效术语词条",
@@ -414,6 +436,102 @@ public final class TermPackManager {
         onPackInstalled?(installed.id)
         statusMessage = "已创建术语包「\(installed.name)」（\(installed.termCount) 条）"
         return installed
+    }
+
+    // MARK: - Official sources built on this Mac
+
+    public static let meshPackID = "mesh-en"
+    public private(set) var officialStage: String?
+
+    /// Downloads NLM's MeSH descriptors (XML, ≈300 MB) from nlm.nih.gov and builds an English tree
+    /// locally: anatomy, diseases, drugs, techniques, psychiatry, phenomena, health care.
+    public func downloadMeSH() async {
+        guard downloadingPackID == nil else { return }
+        downloadingPackID = Self.meshPackID
+        errorMessage = nil
+        defer {
+            downloadingPackID = nil
+            downloadProgress = 0
+            officialStage = nil
+        }
+        let year = Calendar.current.component(.year, from: Date())
+        var file: URL?
+        for y in [year + 1, year, year - 1] {
+            guard let url = URL(string: "https://nlmpubs.nlm.nih.gov/projects/mesh/MESH_FILES/xmlmesh/desc\(y).xml") else { continue }
+            officialStage = "正在从 nlm.nih.gov 下载 MeSH \(y)（约 300 MB）…"
+            downloadProgress = 0.15
+            var req = URLRequest(url: url, timeoutInterval: 600)
+            req.setValue("LocalOCR-TermPack", forHTTPHeaderField: "User-Agent")
+            guard let (tmp, resp) = try? await URLSession.shared.download(for: req),
+                  (resp as? HTTPURLResponse)?.statusCode == 200,
+                  (resp as? HTTPURLResponse)?.mimeType?.contains("html") != true else { continue }
+            let dest = FileManager.default.temporaryDirectory.appendingPathComponent("mesh-desc\(y).xml")
+            try? FileManager.default.removeItem(at: dest)
+            try? FileManager.default.moveItem(at: tmp, to: dest)
+            file = dest
+            break
+        }
+        guard let file else {
+            errorMessage = "MeSH 下载失败：连不上 nlm.nih.gov，稍后再试"
+            return
+        }
+        defer { try? FileManager.default.removeItem(at: file) }
+        officialStage = "正在整理 MeSH（读取约 3 万个主题词）…"
+        downloadProgress = 0.7
+        let entries = await Task.detached(priority: .userInitiated) { MeSHDescriptorParser.parse(fileURL: file) }.value
+        guard !entries.isEmpty else {
+            errorMessage = "MeSH 文件读不出主题词"
+            return
+        }
+        do {
+            let pack = try savePackPayload(
+                id: Self.meshPackID, name: "MeSH 医学主题词（英文）", category: .medical,
+                sourceRepo: "nlm.nih.gov", sourceURL: "https://www.nlm.nih.gov/mesh/",
+                entries: entries, etag: nil, isCustom: false, format: .json,
+                license: "NLM MeSH 使用条款（在本机生成，仅自用）", language: "en", kind: "tree"
+            )
+            revision += 1
+            onPackInstalled?(pack.id)
+            statusMessage = "已在本机生成「\(pack.name)」（\(pack.termCount.formatted()) 个词），到词库树里勾需要的文件夹"
+        } catch {
+            errorMessage = "保存失败：\(error.localizedDescription)"
+        }
+    }
+
+    /// Imports a TBX file (an IATE export, or any term base) as one tree per language.
+    public func importTBX(url: URL, languages: Set<String>) async {
+        errorMessage = nil
+        officialStage = "正在读取 \(url.lastPathComponent)…"
+        defer { officialStage = nil }
+        let byLang = await Task.detached(priority: .userInitiated) { TBXParser.parse(fileURL: url, languages: languages) }.value
+        guard !byLang.isEmpty else {
+            errorMessage = "没能从 \(url.lastPathComponent) 读出术语（需要 TBX 格式，且包含你选的语言）"
+            return
+        }
+        let base = url.deletingPathExtension().lastPathComponent
+        var made: [String] = []
+        for (code, entries) in byLang.sorted(by: { $0.key < $1.key }) where !entries.isEmpty {
+            let id = "tbx-\(Self.safeFileSlug(base))-\(code)"
+            let name = "\(base) · \(TermPackCatalog.languageName(code, .zhHans))"
+            if let pack = try? savePackPayload(
+                id: id, name: name, category: .custom, sourceRepo: "TBX（\(url.lastPathComponent)）", sourceURL: "",
+                entries: entries, etag: nil, isCustom: false, format: .json,
+                license: "按来源条款，仅本机使用", language: code, kind: "tree"
+            ) {
+                onPackInstalled?(pack.id)
+                made.append("\(name) \(pack.termCount.formatted())")
+            }
+        }
+        revision += 1
+        statusMessage = "已导入：\(made.joined(separator: "，"))"
+    }
+
+    /// Installs several files found in a GitHub repository, one source each.
+    public func installRepoFiles(_ files: [GitHubRepoFile], category: TermPackCategory, useChinaMirror: Bool) async {
+        for file in files {
+            let name = (file.path as NSString).lastPathComponent
+            await installFromLink(file.rawURL, name: (name as NSString).deletingPathExtension, category: category, useChinaMirror: useChinaMirror)
+        }
     }
 
     /// Moves the source file to the Trash and forgets it; the returned deletion reinstalls it.
@@ -498,7 +616,8 @@ public final class TermPackManager {
         isCustom: Bool,
         format: TermPackSourceFormat?,
         license: String?,
-        language: String?
+        language: String?,
+        kind: String? = nil
     ) throws -> InstalledTermPack {
         let fm = FileManager.default
         try fm.createDirectory(at: directoryURL, withIntermediateDirectories: true)
@@ -530,7 +649,8 @@ public final class TermPackManager {
             isCustom: isCustom,
             format: format,
             license: license,
-            language: language
+            language: language,
+            kind: kind
         )
 
         if let idx = installedPacks.firstIndex(where: { $0.id == id }) {
