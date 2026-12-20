@@ -437,6 +437,13 @@ struct SubtitleWindowView: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
         }
+        .contentShape(Rectangle())
+        .fileItemActions(
+            source: item.sourceURL,
+            outputs: { if case .done(_, let outs) = item.status { return outs.map { URL(fileURLWithPath: $0.path) } } else { return [] } }(),
+            lang: lang,
+            onRemove: subtitleManager.jobState.isRunning ? nil : { subtitleManager.removeItem(id: item.id) }
+        )
     }
 
     @ViewBuilder

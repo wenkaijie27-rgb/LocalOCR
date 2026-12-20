@@ -6,14 +6,46 @@
 
 ---
 
-## 会话 9 · B4 排版与界面整改（进行中）
+## 2026-12-20 · 会话 9：B4 排版与界面整改 + B1–B4 收尾（分支 `claude/project-thread-97htsx`，已合入 main）
 
-- 新增 `LocalOCRCore/UI/DesignSystem.swift`：间距 4/8/12/16/24、圆角 6/10/14、SettingsCard / SettingsRow / HelpText / InfoButton（ⓘ，悬停 0.3 秒显示、点击固定）/ StatusLine / QuotaBar / TagLabel / CappedWidth；LayoutProbe 供测试记录组件位置。
-- 新增 `LocalOCR/scripts/ui_lint.py`（build.sh 和 Python 测试都会跑）：字号、间距、圆角、宣传词（全 App 所有中文字面量）、①–⑥ 编号、术语黑话、超长说明、@State、滚动条留白。基线从 1,212 处降到 0，现在零容忍。
-- 全部设置页、主窗口、菜单栏弹窗、字幕/批量窗口、首次启动引导、Lite 改用共用组件；文案改成平实说法，长说明移进 ⓘ；模型说明、弹窗组件、出错提示里的「一键/极速/超强/满血/热驻」等全部清掉；MLX/ANE/SQLite 等不再出现在普通界面。
-- 新增 `Tests/LocalOCRTests/DesignSystemLayoutTests.swift`：440/900 宽 × 浅/深色 × 中/英文，检查说明与色条间距 ≥6、标签不压控件、说明宽度 ≤560、不溢出；外加 8 张截图对比（`Tests/Snapshots`，`UPDATE_SNAPSHOTS=1 swift test` 重录）。
-- 规则写进 `.agents/rules/macos-swiftui-hig.md` §5。
-- 未完成：⌘F 设置搜索（`UI/Settings/SettingsSearch.swift` 索引已写，界面未接）、局域网访问码、全 App 右键/键盘/拖放、B1–B4 收尾。
+**动机**：用户指出说明文字和色条挤在一起等大量排版问题，要求先给方案、彻底解决并保证以后不再犯（方案见 Claude Doc https://claude.ai/artifact/SrAtLFBbnLhWwfcAThEgDk），并在回到原计划前给 B1–B4 收尾。
+
+### 排版系统与检查
+| 文件 | 改动 |
+|---|---|
+| `LocalOCRCore/UI/DesignSystem.swift`（新） | 间距 4/8/12/16/24、圆角 6/10/14、说明最宽 560pt、说明与下方元素最小间距 6；组件 SettingsCard / SettingsRow / HelpText / InfoButton（ⓘ，悬停 0.3 秒显示、点击固定，`InfoPopoverCenter` 保证同时只开一个）/ StatusLine / QuotaBar / TagLabel / GroupDivider / CappedWidth / `.insetPanel()` / `.searchHighlight()`；`LayoutProbe` + `.probe(name)` 供测试记录组件位置。 |
+| `LocalOCR/scripts/ui_lint.py`（新，build.sh 和 Python 测试都会跑） | 检查字号、间距、圆角、宣传词（全 App 所有中文字面量）、①–⑥ 编号、普通界面里的术语（MLX/ANE/token/SQLite/CoreML）、超长说明（中文 >40 字、英文 >90 字）、@State、ScrollView 留白（按右括号找结尾）。基线从 1,212 处降到 0，零容忍；个别行可写 `// ui-lint: allow <理由>`。 |
+| `Tests/LocalOCRTests/DesignSystemLayoutTests.swift`（新） | 440/900 宽 × 浅/深色 × 中/英文：说明与色条间距 ≥6、内容在标题下 ≥12、标签不压控件、说明宽度 ≤560、不溢出；8 张截图对比（`Tests/Snapshots`，`UPDATE_SNAPSHOTS=1 swift test` 重录；串行、预热、空白图直接失败、不一致时把新图写到 TMPDIR）。故意把 QuotaBar 间距改成 2 验证过：两类测试都会失败。 |
+| `.agents/rules/macos-swiftui-hig.md` §5 | 写明以上规则。 |
+
+### 界面与文案
+- 全部设置页、主窗口、菜单栏弹窗、字幕/批量窗口、首次启动引导、Lite 改用共用组件；长说明移进 ⓘ；「一键/极速/超强/满血/热驻」等全部清掉；MLX/ANE/SQLite 等不再出现在普通界面。领域词库各层名称去掉 ①–⑥。
+- `HardwareProfile.optimizationDetail`（ⓘ 里的「这台 Mac」说明）改成平实说法，不再出现 NAX/ANE/VLM/LaMa。
+- 首次启动引导窗口限宽 640–880、高 580–900（`windowResizability(.contentSize)`），恢复或放大窗口时不再横跨整屏。
+
+### ⌘F 设置搜索
+- `UI/Settings/SettingsSearch.swift`（新）：每张卡片一条索引（中英标题 + 关键词，领域词库各层单独一条）；多词同时匹配，标题命中靠前。
+- `SettingsView`：左栏顶部搜索框，⌘F 聚焦；输入后左栏换成结果（标题 + 所在页），↑↓ 选、回车跳、Esc 清空；跳转时切到对应页（词库层需要时自动打开「显示全部六层」），滚到该卡片并描边 1.6 秒。状态放在 `UIInteractionState`（`settingsSearchQuery` / `settingsSearchSelection` / `settingsScrollTarget` / `settingsHighlight`）；只有焦点用 `@FocusState`。
+
+### 局域网访问码
+- `LocalOCRCore/Network/LANAccessGate.swift`（新）：6 位数字（系统安全随机数）；`LANProxyServer` 在每个连接的第一个请求头到达后先判断，未通过就不连后端：无码或错码 → 401 输入页（手机友好，中英双语）；地址里带 `?code=` 且正确 → 303 去掉 code 并设 Cookie（30 天、HttpOnly、SameSite=Lax）；Cookie 正确 → 放行。比较用定长时间比较。
+- `AppSettings`：`lanAccessCode`（首次启动生成）、`lanRequireAccessCode`（默认开）。设置页「需要访问码」开关 + ⓘ + 显示访问码 + 「换一个」；改动后若服务在运行会自动重启。二维码、「复制地址」「在浏览器打开」都带访问码（`LANProxyServer.shareURL`）。
+- `Tests/LANAccessGateTests.swift`（新，7 个测试）：无码、正确码去掉参数并设 Cookie、错码、Cookie 名前缀不能冒充、输入页转义路径、码格式、请求头完整性。
+- 实机：开启服务后 curl 无码 401、错码 401、正确码 303 + Set-Cookie、带 Cookie 200（44 KB 页面）；关闭后连接拒绝。
+
+### 右键 / 拖放
+- `LocalOCRCore/UI/ItemActions.swift`（新）：`fileItemActions`（打开结果 / 在 Finder 中显示结果 / 打开原文件 / 在 Finder 中显示原文件 / 复制路径 / 移出列表；整行可拖出结果文件，没有结果时拖出原文件）和 `textItemActions`（复制 / 复制译文，可拖出文字）。
+- 批量 OCR 和视频字幕的队列行用 `fileItemActions`（运行中不能移出）；主窗口「最近识别记录」用 `textItemActions`。识别结果正文保持可选中文字，不加拖动（否则拖选文字会变成拖动）。
+
+### 验证
+- `swift test` 110 个测试 / 19 组全部通过；Python 测试通过；`ui_lint --check` 0 处；`build.sh` 安装到 `~/Applications/LocalOCR.app`。
+- 实机：设置页逐页、主窗口三页、外观预览、首次启动引导；⌘F 搜「翻译记忆」回车跳到翻译页最底部的卡片并描边；局域网访问码见上。
+
+### 遗留问题（B1–B4）
+- 没有实机验证：触控板左右滑动本身、词库树方向键、队列行右键菜单（当时队列为空）、首次启动引导窗口限宽后的效果、真实菜单栏弹窗（只看了设置里的预览）、Lite 只编译未运行。
+- 截图测试只覆盖共用组件，没有覆盖整页；整页仍靠 lint + 人工看。
+- 局域网输入页是 LocalOCR 自己的页面，Python 后端的网页本身没有「退出」按钮；换访问码即让所有设备重新输入。
+- 主窗口没有 ⌘1…⌘4 切页（⌘1 已被「打开主窗口」占用），设置窗口也没有；之后可以统一规划快捷键。
 
 ## 2026-12-20 · 会话 8（续）：B3 引导、三件事视图、词库树的 macOS 操作（分支 `claude/project-thread-97htsx`）
 

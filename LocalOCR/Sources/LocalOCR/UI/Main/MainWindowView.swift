@@ -907,6 +907,12 @@ struct MainWindowView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
                 .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .contentShape(Rectangle())
+                .textItemActions(
+                    item.currentText,
+                    secondary: item.translatedText.map { (t("复制译文", "Copy translation"), $0) },
+                    lang: lang
+                )
             }
         }
     }

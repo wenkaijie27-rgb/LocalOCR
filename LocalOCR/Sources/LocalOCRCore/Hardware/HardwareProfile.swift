@@ -202,28 +202,28 @@ public struct HardwareProfile: Sendable, Equatable {
         if !isAppleSilicon {
             return L10n.t(
                 "Intel Mac：只用系统识别和在线或系统翻译，不运行本机模型。",
-                "Intel x86_64 architecture: uses Apple Vision screenshot OCR and lightweight online/system translation without local MLX models.",
+                "Intel Mac: uses system text recognition and online or system translation; no local models.",
                 lang
             )
         }
 
         var tags: [String] = []
         if hasGPUNeuralAccelerators {
-            tags.append(L10n.t("M5/M6 GPU 神经网络加速器 (NAX)", "M5/M6 GPU Neural Accelerators (NAX)", lang))
+            tags.append(L10n.t("图形处理器自带神经网络加速", "GPU neural accelerators", lang))
         }
         if hasDynamicCaching {
-            tags.append(L10n.t("M3+ 动态缓存并发批处理", "M3+ Dynamic Caching Batching", lang))
+            tags.append(L10n.t("可以同时处理多页", "Can process several pages at once", lang))
         }
         if hasDualANEOrMultiDie {
-            tags.append(L10n.t("双 ANE / Multi-Die 2 路流水线", "Dual-ANE / Multi-Die 2-Way Pipeline", lang))
+            tags.append(L10n.t("两路并行", "Two parallel pipelines", lang))
         }
         if tags.isEmpty {
-            tags.append(L10n.t("Metal GPU + 16核 ANE + P/E 核 QoS 分流", "Metal GPU + 16-Core ANE + QoS Split", lang))
+            tags.append(L10n.t("图形处理器和神经网络引擎分担工作", "GPU and Neural Engine share the work", lang))
         }
 
         let tuning = L10n.t(
-            "MLX 缓存上限 \(recommendedMLXCacheLimitMB) MB · VLM 批大小 \(recommendedVLMBatchSize) · 漫画并发 \(recommendedComicWorkers)x · LaMa \(recommendedLaMaWorkers)x",
-            "MLX Cache \(recommendedMLXCacheLimitMB) MB · VLM Batch \(recommendedVLMBatchSize) · Comic Workers \(recommendedComicWorkers)x · LaMa \(recommendedLaMaWorkers)x",
+            "模型缓存上限 \(recommendedMLXCacheLimitMB) MB · 每批 \(recommendedVLMBatchSize) 页 · 漫画同时处理 \(recommendedComicWorkers) 页 · 去字补图同时 \(recommendedLaMaWorkers) 张",
+            "Model cache \(recommendedMLXCacheLimitMB) MB · \(recommendedVLMBatchSize) pages per batch · \(recommendedComicWorkers) comic pages at once · \(recommendedLaMaWorkers) inpainting jobs at once",
             lang
         )
         return tags.joined(separator: " · ") + "\n" + tuning

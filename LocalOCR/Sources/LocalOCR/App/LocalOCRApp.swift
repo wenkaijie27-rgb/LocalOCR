@@ -82,12 +82,13 @@ struct LocalOCRApp: App {
                     lifecycle.closeOnboardingAndOpenMain()
                 }
             )
-            .frame(minWidth: 640, minHeight: 580)
+            // Capped so a restored or zoomed window never stretches the steps across the screen.
+            .frame(minWidth: 640, maxWidth: 880, minHeight: 580, maxHeight: 900)
             .preferredColorScheme(lifecycle.settings.appAppearanceMode.colorScheme)
         }
         .defaultLaunchBehavior(.suppressed)
         .defaultSize(width: 720, height: 640)
-        .windowResizability(.contentMinSize)
+        .windowResizability(.contentSize)
 
         Window("LocalOCR 设置 / Settings", id: "settings") {
             SettingsView(
