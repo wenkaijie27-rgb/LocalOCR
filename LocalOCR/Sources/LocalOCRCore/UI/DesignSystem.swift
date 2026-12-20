@@ -301,6 +301,19 @@ public struct SettingsRow<Control: View>: View {
     }
 }
 
+public extension View {
+    /// Outlines a card for a moment after ⌘F jumped to it.
+    func searchHighlight(_ on: Bool) -> some View {
+        overlay {
+            RoundedRectangle(cornerRadius: DS.Radius.large, style: .continuous)
+                .strokeBorder(Color.accentColor, lineWidth: 2)
+                .opacity(on ? 1 : 0)
+                .animation(.easeOut(duration: 0.3), value: on)
+                .allowsHitTesting(false)
+        }
+    }
+}
+
 /// A divider between groups of rows inside a card.
 public struct GroupDivider: View {
     public init() {}

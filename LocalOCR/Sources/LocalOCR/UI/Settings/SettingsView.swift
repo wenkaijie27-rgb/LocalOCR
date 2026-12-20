@@ -6,6 +6,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
+    /// Keyboard focus of the ⌘F field (focus is not view state the project rule forbids; it has no @Observable equivalent).
+    @FocusState private var searchFocused: Bool
     @Environment(\.openWindow) private var openWindow
     @Bindable var settings: AppSettings
     let coordinator: OCRCoordinator
@@ -174,8 +176,14 @@ struct SettingsView: View {
             .padding(.top, 16)
             .padding(.bottom, 12)
 
-            ForEach(SettingsTab.allCases) { tab in
-                sidebarRow(tab)
+            settingsSearchField
+
+            if uiState.settingsSearchQuery.trimmingCharacters(in: .whitespaces).isEmpty {
+                ForEach(SettingsTab.allCases) { tab in
+                    sidebarRow(tab)
+                }
+            } else {
+                settingsSearchResults
             }
 
             Spacer()
@@ -198,6 +206,120 @@ struct SettingsView: View {
             .padding(.bottom, 12)
         }
         .padding(.horizontal, 12)
+    }
+
+    private var searchResults: [SettingsSearchEntry] {
+        SettingsSearch.results(for: uiState.settingsSearchQuery, lang: lang)
+    }
+
+    private var settingsSearchField: some View {
+        HStack(spacing: DS.Space.xs) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField(t("搜索设置", "Search settings"), text: Binding(
+                get: { uiState.settingsSearchQuery },
+                set: { uiState.settingsSearchQuery = $0; uiState.settingsSearchSelection = 0 }
+            ))
+            .textFieldStyle(.plain)
+            .focused($searchFocused)
+            .onSubmit { openSearchResult(at: uiState.settingsSearchSelection) }
+            .onKeyPress(.downArrow) {
+                uiState.settingsSearchSelection = min(uiState.settingsSearchSelection + 1, max(0, searchResults.count - 1))
+                return .handled
+            }
+            .onKeyPress(.upArrow) {
+                uiState.settingsSearchSelection = max(0, uiState.settingsSearchSelection - 1)
+                return .handled
+            }
+            .onKeyPress(.escape) {
+                uiState.settingsSearchQuery = ""
+                searchFocused = false
+                return .handled
+            }
+            if !uiState.settingsSearchQuery.isEmpty {
+                Button {
+                    uiState.settingsSearchQuery = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help(t("清除", "Clear"))
+            } else {
+                Text("⌘F").font(.caption).foregroundStyle(.tertiary)
+            }
+        }
+        .padding(.horizontal, DS.Space.s)
+        .padding(.vertical, 6) // ui-lint: allow matches the 36pt sidebar rows
+        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: DS.Radius.medium, style: .continuous))
+        .padding(.bottom, DS.Space.xs)
+        .background {
+            Button("") { searchFocused = true }
+                .keyboardShortcut("f", modifiers: .command)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder
+    private var settingsSearchResults: some View {
+        let results = searchResults
+        if results.isEmpty {
+            HelpText(t("没有找到，换个说法试试", "Nothing found; try other words"))
+                .padding(.horizontal, DS.Space.s)
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: DS.Space.xs) {
+                    ForEach(Array(results.enumerated()), id: \.element.id) { i, entry in
+                        Button {
+                            openSearchResult(at: i)
+                        } label: {
+                            HStack(spacing: DS.Space.s) {
+                                Image(systemName: entry.tab.systemImage)
+                                    .frame(width: 18)
+                                    .foregroundStyle(.tint)
+                                VStack(alignment: .leading, spacing: 0) {
+                                    Text(entry.title(lang)).lineLimit(1)
+                                    Text(entry.tab.localizedTitle(lang)).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, DS.Space.s)
+                            .padding(.vertical, DS.Space.xs)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(
+                                i == uiState.settingsSearchSelection ? Color.accentColor.opacity(0.18) : Color.clear,
+                                in: RoundedRectangle(cornerRadius: DS.Radius.medium, style: .continuous)
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .macOSScrollGutter(leading: 0, trailing: 8)
+        }
+    }
+
+    private func openSearchResult(at index: Int) {
+        let results = searchResults
+        guard results.indices.contains(index) else { return }
+        let entry = results[index]
+        uiState.selectedSettingsTab = entry.tab
+        if let section = entry.lexiconSection {
+            if !LexiconSection.simpleLayers.contains(section), section.isLayer {
+                uiState.lexiconBrowser.showAllLayers = true
+            }
+            uiState.lexiconBrowser.section = section
+        }
+        let title = entry.title(lang)
+        uiState.settingsSearchQuery = ""
+        searchFocused = false
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(80))
+            uiState.settingsScrollTarget = title
+            uiState.settingsHighlight = title
+            try? await Task.sleep(for: .seconds(1.6))
+            if uiState.settingsHighlight == title { uiState.settingsHighlight = nil }
+        }
     }
 
     private func sidebarRow(_ tab: SettingsTab) -> some View {
@@ -276,6 +398,8 @@ struct SettingsView: View {
             .padding(.horizontal, 24)
             .padding(.top, 24)
 
+            ScrollViewReader { proxy in
+            Group {
             switch uiState.selectedSettingsTab {
             case .general:
                 ScrollView(.vertical) {
@@ -339,6 +463,13 @@ struct SettingsView: View {
                 }
                 .macOSScrollGutter(leading: 20, trailing: 22, top: 2, bottom: 20, indicatorTrailing: 4, indicatorVertical: 6)
                 .scrollIndicators(.automatic)
+            }
+            }
+            .onChange(of: uiState.settingsScrollTarget) { _, target in
+                guard let target else { return }
+                withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(target, anchor: .top) }
+                uiState.settingsScrollTarget = nil
+            }
             }
         }
     }
@@ -3069,6 +3200,8 @@ struct SettingsView: View {
 
     private func settingsCard<Content: View>(title: String, info: String? = nil, @ViewBuilder content: () -> Content) -> some View {
         SettingsCard(title, info: info, content: content)
+            .searchHighlight(uiState.settingsHighlight == title)
+            .id(title)
     }
 
     private func chooseDirectory(onSelect: (String) -> Void) {

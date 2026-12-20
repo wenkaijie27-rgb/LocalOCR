@@ -126,6 +126,11 @@ final class UIInteractionState {
     var discoveredWhisperModels: [DiscoveredWhisperModel] = []
     var selectedMainTab: MainWindowTab = .capture
     var selectedSettingsTab: SettingsTab = .general
+    /// ⌘F in Settings: the query, the card to scroll to, and the card briefly outlined after a jump.
+    var settingsSearchQuery: String = ""
+    var settingsSearchSelection: Int = 0
+    var settingsScrollTarget: String?
+    var settingsHighlight: String?
     var selectedModelCategory: ModelDownloadCategory = .ocr
     let catalogDiscovery = ModelCatalogDiscoveryService()
     var modelFilter = ModelFilterCriteria()
