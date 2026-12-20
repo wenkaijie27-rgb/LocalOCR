@@ -6,6 +6,24 @@
 
 ---
 
+## 2026-12-20 · 会话 8（续）：B3 引导、三件事视图、词库树的 macOS 操作（分支 `claude/project-thread-97htsx`）
+
+**动机**：用户觉得「六层」太陌生，希望默认只讲「这次用的词 · 常用领域词 · 自动纠错」三件事，并有一个可以重看的引导；另外希望交互更像 macOS，比如词库树很深时用触控板左右滑动查看。
+
+| 文件 | 改动 |
+|---|---|
+| `UI/Settings/LexiconBrowserView.swift` | `LexiconBrowserState` 加 `showAllLayers`（存 UserDefaults `lexicon.showAllLayers`，默认关）、`guideStep`、`guideSeen`（`lexicon.guideSeen`）。左栏默认只显示 这次用的词 / 常用领域词 / 自动纠错（`LexiconSection.simpleTitle`、`simpleLayers`）；「自动纠错」页在简单视图里把后置纠错池和学到的纠错放在一起。左栏底部加「显示全部六层」勾选和「再看一遍介绍」。预算条的色块和图例在简单视图里跳到对应的三类页面（`openTier`），图例用大白话名称。正文里的 ①–⑥ 编号全部换成名称。 |
+| `UI/Settings/LexiconGuideView.swift`（新） | 三步介绍（sheet）：示意图「这次用的词 + 常用领域词 → 模型提示（名额有限）→ 识别结果 → 自动纠错」，当前步骤高亮；跳过 / 上一步 / 下一步 / 开始使用，Esc 与回车可用。第一次打开领域词库时自动弹出一次。 |
+| `UI/Settings/LexiconTreeSection.swift` | 词库树改回所有层级放在一条横向滚动条里：触控板双指左右滑（或 Shift + 滚轮）浏览，打开新文件夹时自动滑到最新一列（`ScrollViewReader`），上方路径仍可点。键盘：↑ ↓ 在同一列移动，→ 进入子文件夹，← 返回上一层，空格勾选或取消当前文件夹。右键菜单：文件夹（勾选整个 / 取消整个 / 拷贝名称），词条（勾选、钉住、拷贝、加到这次用的词）。 |
+| `UI/Settings/LexiconLibrarySections.swift`、`LexiconSourcesSection.swift` | 文案去掉 ④ 等编号。 |
+
+### 验证
+- `swift test` 100/100，Python 测试通过，`build.sh` 安装。
+- 实机：第一次进领域词库弹出介绍，三步都能翻；关闭后左栏只有三项；常用领域词里依次打开 医学医药 › 医学 · 中文，最左一列自动滑出视野并出现横向滚动条，路径显示 全部 › 医学医药 › 医学 · 中文。
+- 没有实机验证：触控板滑动手势本身（自动化工具只能发竖向滚动），键盘方向键。
+
+---
+
 ## 2026-12-20 · 会话 8（续）：B1 分层词库源（分支 `claude/project-thread-97htsx`）
 
 **动机**：用户反馈词库源全是中文、没有「大包裹包小包裹」、要像模型管理那样按厂家和筛选来管。用户决定：新建公开仓库 LocalOCR-Lexicons 放整理好的词库（更新不跟 App 发版）；医学之后先做计算机、法律、金融；MeSH、IATE 这类不能转发的来源由用户点击后从官方地址下载到本机整理。

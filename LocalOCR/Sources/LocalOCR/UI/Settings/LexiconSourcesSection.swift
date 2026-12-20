@@ -605,7 +605,7 @@ extension LexiconBrowserView {
             Button(t("卸载…", "Uninstall…"), role: .destructive) {
                 actions.confirm(
                     title: t("卸载「\(pack.name)」？", "Uninstall \"\(pack.name)\"?"),
-                    message: t("词库文件（\(pack.termCount.formatted()) 词）会移到废纸篓，它在 ④ 里的勾选和钉住也会清掉。可以撤销。", "The file (\(pack.termCount.formatted()) terms) goes to the Trash and its checks and pins are cleared. You can undo."),
+                    message: t("词库文件（\(pack.termCount.formatted()) 词）会移到废纸篓，它的勾选和钉住也会清掉。可以撤销。", "The file (\(pack.termCount.formatted()) terms) goes to the Trash and its checks and pins are cleared. You can undo."),
                     confirmTitle: t("卸载", "Uninstall")
                 ) {
                     let before = lexiconStore.selection

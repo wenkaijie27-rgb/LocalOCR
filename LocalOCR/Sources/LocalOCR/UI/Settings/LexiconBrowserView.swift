@@ -39,6 +39,19 @@ enum LexiconSection: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Name in the simple view, which tells only three things: this job's terms, domain terms,
+    /// automatic correction.
+    func simpleTitle(_ lang: AppLanguage) -> String {
+        switch self {
+        case .session: L10n.t("这次用的词", "This job's terms", lang)
+        case .tree: L10n.t("常用领域词", "Domain terms", lang)
+        case .pool: L10n.t("自动纠错", "Automatic correction", lang)
+        default: title(lang)
+        }
+    }
+
+    static let simpleLayers: [LexiconSection] = [.session, .tree, .pool]
+
     var systemImage: String {
         switch self {
         case .session: "text.badge.star"
@@ -96,6 +109,15 @@ enum LexiconSortMode: String, CaseIterable, Identifiable {
 @Observable
 final class LexiconBrowserState {
     var section: LexiconSection = .session
+    /// Advanced: show the six layers a term passes through instead of the three plain ones.
+    var showAllLayers: Bool = UserDefaults.standard.bool(forKey: "lexicon.showAllLayers") {
+        didSet { UserDefaults.standard.set(showAllLayers, forKey: "lexicon.showAllLayers") }
+    }
+    /// Step of the introduction being shown (nil = closed). Opens once by itself.
+    var guideStep: Int?
+    var guideSeen: Bool = UserDefaults.standard.bool(forKey: "lexicon.guideSeen") {
+        didSet { UserDefaults.standard.set(guideSeen, forKey: "lexicon.guideSeen") }
+    }
     /// Which model's front budget the bar shows: "whisper" | "vision" | "vlm" | "translation".
     var budgetTarget: String = "whisper"
     /// Tier under the pointer in the budget bar (shows its details).
@@ -192,7 +214,11 @@ struct LexiconBrowserView: View {
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
         }
+        .sheet(isPresented: Binding(get: { state.guideStep != nil }, set: { if !$0 { closeGuide() } })) {
+            LexiconGuideView(lang: lang, step: Binding(get: { state.guideStep ?? 0 }, set: { state.guideStep = $0 }), onClose: closeGuide)
+        }
         .onAppear {
+            if !state.guideSeen { state.guideStep = 0 }
             lexiconStore.reloadLibraryIfChanged()
             lexiconStore.ensureFresh()
             state.termnessDraft = lexiconStore.termnessThreshold
@@ -206,9 +232,22 @@ struct LexiconBrowserView: View {
         }
     }
 
+    func openTier(_ tier: LexiconTier) {
+        let target = LexiconSection.forTier(tier)
+        state.section = state.showAllLayers || LexiconSection.simpleLayers.contains(target) ? target : .tree
+    }
+
+    func closeGuide() {
+        state.guideStep = nil
+        state.guideSeen = true
+    }
+
     @ViewBuilder
     var sectionDetail: some View {
         switch state.section {
+        case .pool where !state.showAllLayers:
+            poolSection
+            learnedSection
         case .session: sessionSection
         case .pinned: pinnedSection
         case .hits: hitsSection
@@ -297,7 +336,7 @@ struct LexiconBrowserView: View {
                                 .onHover { inside in
                                     if inside { state.hoveredTier = tier } else if state.hoveredTier == tier { state.hoveredTier = nil }
                                 }
-                                .onTapGesture { state.section = LexiconSection.forTier(tier) }
+                                .onTapGesture { openTier(tier) }
                         }
                         RoundedRectangle(cornerRadius: 3, style: .continuous).fill(LexiconPalette.track)
                     }
@@ -344,11 +383,11 @@ struct LexiconBrowserView: View {
         return HStack(spacing: 12) {
             ForEach(LexiconTier.allCases, id: \.self) { tier in
                 Button {
-                    state.section = LexiconSection.forTier(tier)
+                    openTier(tier)
                 } label: {
                     HStack(spacing: 4) {
                         Circle().fill(Self.tierColor(tier)).frame(width: 8, height: 8)
-                        Text("\(LexiconSection.forTier(tier).title(lang)) \(usage[tier] ?? 0)")
+                        Text("\(state.showAllLayers ? LexiconSection.forTier(tier).title(lang) : LexiconPalette.plainTitle(tier, lang)) \(usage[tier] ?? 0)")
                             .font(.caption2)
                     }
                 }
@@ -377,8 +416,8 @@ struct LexiconBrowserView: View {
         switch spec.channel {
         case .none:
             return t(
-                "\(name) 不接受提示词：已选的 \(alloc.selectedCount) 个词全部进入 ⑤ 后置纠错池\(spec.modelID == "google" || spec.modelID == "microsoft" ? "；翻译前会把原文里的术语先替换成指定译法" : "")。",
-                "\(name) takes no prompt: all \(alloc.selectedCount) selected terms go to ⑤ the correction pool."
+                "\(name) 不接受提示词：已选的 \(alloc.selectedCount) 个词全部只用来在识别后自动纠错\(spec.modelID == "google" || spec.modelID == "microsoft" ? "；翻译前会把原文里的术语先替换成指定译法" : "")。",
+                "\(name) takes no prompt: all \(alloc.selectedCount) selected terms are only used to correct the output."
             )
         case .mtTermTemplate, .llmGlossary:
             return t(
@@ -387,8 +426,8 @@ struct LexiconBrowserView: View {
             )
         case .whisperPrompt, .vlmPromptHint, .visionCustomWords:
             return t(
-                "已选 \(alloc.selectedCount) 个词，其中 \(alloc.frontTerms.count) 个放在提示里（\(alloc.used)/\(alloc.capacity) \(unitLabel(spec.unit))），其余 \(rear) 个进入 ⑤ 后置纠错池（不限数量）。③ 动态命中词只在识别真实内容时才出现，这里预览时为 0。",
-                "\(alloc.selectedCount) selected: \(alloc.frontTerms.count) in front (\(alloc.used)/\(alloc.capacity) \(unitLabel(spec.unit))), \(rear) to ⑤ the correction pool (unlimited). ③ live hits only appear on real content."
+                "已选 \(alloc.selectedCount) 个词，其中 \(alloc.frontTerms.count) 个放在提示里（\(alloc.used)/\(alloc.capacity) \(unitLabel(spec.unit))），其余 \(rear) 个在识别完以后用来自动纠错（不限数量）。「命中的词」只在识别真实内容时才有，这里预览时为 0。",
+                "\(alloc.selectedCount) selected: \(alloc.frontTerms.count) in front (\(alloc.used)/\(alloc.capacity) \(unitLabel(spec.unit))), \(rear) used for correction afterwards (unlimited). Live hits only appear on real content."
             )
         }
     }
@@ -397,12 +436,12 @@ struct LexiconBrowserView: View {
 
     private var sectionList: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(t("词经过的六层（从先到后）", "The six layers, in order"))
+            Text(state.showAllLayers ? t("词经过的六层（从先到后）", "The six layers, in order") : t("词库做三件事", "What the lexicon does"))
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .padding(.leading, 6)
                 .padding(.bottom, 2)
-            ForEach(LexiconSection.allCases.filter(\.isLayer)) { section in
+            ForEach(state.showAllLayers ? LexiconSection.allCases.filter(\.isLayer) : LexiconSection.simpleLayers) { section in
                 sectionRow(section)
             }
             Divider().padding(.vertical, 6)
@@ -415,16 +454,38 @@ struct LexiconBrowserView: View {
                 sectionRow(section)
             }
             Divider().padding(.vertical, 6)
-            Button {
-                UserLibrary.openFolder(lexiconStore.libraryURL)
-            } label: {
-                Label(t("在 Finder 中打开资料库", "Open library in Finder"), systemImage: "folder")
-                    .font(.caption)
+            VStack(alignment: .leading, spacing: 7) {
+                Toggle(t("显示全部六层", "Show all six layers"), isOn: Binding(
+                    get: { state.showAllLayers },
+                    set: { on in
+                        state.showAllLayers = on
+                        if !on, !LexiconSection.simpleLayers.contains(state.section), state.section.isLayer {
+                            state.section = state.section == .learned ? .pool : .tree
+                        }
+                    }
+                ))
+                .toggleStyle(.checkbox)
+                .font(.caption)
+                .help(t("把「钉住的词」「命中的词」「学到的纠错」也单独列出来，看清每个词按什么顺序放进提示", "List pinned, live hits and learned separately to see the order terms take"))
+                Button {
+                    state.guideStep = 0
+                } label: {
+                    Label(t("再看一遍介绍", "Show the introduction"), systemImage: "questionmark.circle")
+                        .font(.caption)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.tint)
+                Button {
+                    UserLibrary.openFolder(lexiconStore.libraryURL)
+                } label: {
+                    Label(t("在 Finder 中打开资料库", "Open library in Finder"), systemImage: "folder")
+                        .font(.caption)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.tint)
+                .help(lexiconStore.libraryURL.path)
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(.tint)
             .padding(.leading, 6)
-            .help(lexiconStore.libraryURL.path)
         }
     }
 
@@ -433,7 +494,8 @@ struct LexiconBrowserView: View {
         case .session: "\(SessionTermsCodec.canonicalTerms(settings.subtitleCustomHotwords).count)"
         case .pinned: "\(lexiconStore.selection.pinned.count)"
         case .hits: "\(Set(lexiconStore.recentHits.map(\.entryID)).count)"
-        case .tree, .pool: compactCount(lexiconStore.selectedCount())
+        case .tree: compactCount(lexiconStore.selectedCount())
+        case .pool: state.showAllLayers ? compactCount(lexiconStore.selectedCount()) : "\(lexiconStore.learnedCorrections.count)"
         case .learned: "\(lexiconStore.learnedCorrections.count)"
         case .presets: "\(lexiconStore.scenePresets.count)"
         case .sources: "\(termPackManager.installedPacks.count)"
@@ -451,7 +513,7 @@ struct LexiconBrowserView: View {
                     .font(.system(size: 11))
                     .frame(width: 16)
                     .foregroundStyle(selected ? Color.white : (section.tier.map(Self.tierColor) ?? Color.accentColor))
-                Text(section.title(lang))
+                Text(state.showAllLayers ? section.title(lang) : section.simpleTitle(lang))
                     .font(.callout.weight(selected ? .semibold : .regular))
                     .lineLimit(1)
                 Spacer(minLength: 2)
@@ -509,7 +571,7 @@ struct LexiconBrowserView: View {
                     TextField(t("新场景名称（如 产品周会）", "New scene name"), text: Binding(get: { state.newPresetName }, set: { state.newPresetName = $0 }))
                         .textFieldStyle(.roundedBorder)
                         .frame(maxWidth: 220)
-                    Toggle(t("连同 ④ 的勾选一起保存", "Include ④ selection"), isOn: Binding(get: { state.newPresetIncludesSelection }, set: { state.newPresetIncludesSelection = $0 }))
+                    Toggle(t("连同领域词的勾选一起保存", "Include domain checks"), isOn: Binding(get: { state.newPresetIncludesSelection }, set: { state.newPresetIncludesSelection = $0 }))
                         .toggleStyle(.checkbox)
                         .font(.caption)
                     Button(t("存为新场景", "Save as scene")) {
@@ -545,7 +607,7 @@ struct LexiconBrowserView: View {
                         .font(.callout.monospacedDigit())
                         .frame(width: 44, alignment: .trailing)
                 }
-                Text(t("本次专属词排在最前面，但最多占每个模型提示名额的这个比例（Whisper 约 \(whisperCap) token），剩下的留给 ② 钉住、③ 命中和 ④ 已选词；其他层用不完时，多出的名额再还给本次专属词。默认 40%。", "Session terms go first but take at most this share (Whisper ≈ \(whisperCap) tokens); leftover room goes back to them. Default 40%."))
+                Text(t("本次专属词排在最前面，但最多占每个模型提示名额的这个比例（Whisper 约 \(whisperCap) token），剩下的留给钉住的词、命中的词和勾选的领域词；其他层用不完时，多出的名额再还给本次专属词。默认 40%。", "Session terms go first but take at most this share (Whisper ≈ \(whisperCap) tokens); leftover room goes back to them. Default 40%."))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -591,9 +653,9 @@ struct LexiconBrowserView: View {
 
     private var pinnedSection: some View {
         let pinned = lexiconStore.pinnedEntries.sorted { $0.term.localizedStandardCompare($1.term) == .orderedAscending }
-        return card(title: t("② 钉住的词：每次都保证放进提示里", "② Pinned: always placed in front")) {
+        return card(title: t("钉住的词：每次都保证放进提示里", "Pinned: always placed in front")) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(t("钉住的词排在 ③ 和 ④ 前面，会挤占其他词的位置。语音转文字建议少钉或不钉，把名额留给 ③ 动态命中词。在 ④ 词库树里点词条右边的图钉即可钉住。", "Pinned terms come before ③ and ④ and take their room. For speech, pin few or none. Pin from the tree in ④."))
+                Text(t("钉住的词排在命中的词和勾选的领域词前面，会挤占它们的位置。语音转文字建议少钉或不钉，把名额留给命中的词。在常用领域词的词表里点词条右边的图钉即可钉住，也可以右键选「钉住」。", "Pinned terms come before live hits and domain terms and take their room. For speech, pin few or none. Pin from the domain term list (pin icon or right-click)."))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -656,7 +718,7 @@ struct LexiconBrowserView: View {
     private var hitsSection: some View {
         var seen = Set<String>()
         let unique = lexiconStore.recentHits.filter { seen.insert($0.entryID).inserted }
-        return card(title: t("③ 动态命中词：在正在识别的内容里真的出现过的已选词", "③ Live hits: selected terms found in the content being processed")) {
+        return card(title: t("命中的词：在正在识别的内容里真的出现过的已勾选词", "Live hits: selected terms found in the content being processed")) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(t("截图 OCR 会先快速扫一遍，翻译会逐段检索，命中的词会被临时提到前面。这里列出本次打开 App 以来最近命中的词，可以把常用的钉住，或者把不该出现的取消勾选。", "OCR does a fast first pass and translation searches each segment; hit terms move to the front. Recent hits since launch are listed here."))
                     .font(.caption2)
@@ -714,7 +776,7 @@ struct LexiconBrowserView: View {
     }
 
     private var poolOverviewCard: some View {
-        card(title: t("⑤ 后置纠错池：识别完以后再把相似的错写改成词库里的写法", "⑤ Correction pool: fixing look-alike and sound-alike mistakes after recognition")) {
+        card(title: t("自动纠错：识别完以后，把读音或字形相近的错写改成词库里的写法", "Automatic correction: fixing look-alike and sound-alike mistakes after recognition")) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(t("所有已勾选的词都在这里，不受提示名额限制。字幕按读音相近改（拼音模糊匹配），截图 OCR 按字形相近改，翻译检查术语有没有按指定译法翻。只有把握很大的才会直接改，其余只标记。", "Every checked term is here, with no budget. Subtitles are fixed by sound, OCR by shape, translation is checked for required renderings. Only high-confidence fixes are applied."))
                     .font(.caption2)
@@ -792,7 +854,7 @@ struct LexiconBrowserView: View {
 
     private var learnedSection: some View {
         let rows = lexiconStore.learnedCorrections
-        return card(title: t("⑥ 学到的纠错：你改过的错写，以后所有模型都会自动改对", "⑥ Learned: mistakes you corrected, fixed automatically from now on")) {
+        return card(title: t("学到的纠错：你改过的错写，以后所有模型都会自动改对", "Learned: mistakes you corrected, fixed automatically from now on")) {
             VStack(alignment: .leading, spacing: 9) {
                 HStack(spacing: 8) {
                     Text(t("来自字幕校对窗口、本次专属词里的「错=>对」和下面的手动添加。文件：资料库/\(UserLibrary.learnedFileName)，在 Finder 里改了会自动重新读取。", "From proofreading, \"wrong=>right\" session terms and manual entries. File: Library/\(UserLibrary.learnedFileName)."))

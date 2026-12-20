@@ -15,7 +15,7 @@ extension LexiconBrowserView {
         let leafKey = state.columnPath.last
 
         return VStack(alignment: .leading, spacing: 12) {
-            card(title: t("④ 已选词：勾选决定哪些词参与；放不进提示的已选词自动进入 ⑤ 后置纠错池", "④ Selected: checks choose terms; those that don't fit in front go to ⑤")) {
+            card(title: t("常用领域词：只勾你需要的文件夹；放不进提示的勾选词，会在识别完以后用来自动纠错", "Domain terms: check only the folders you need; checked terms that don't fit in front are used to correct the output")) {
                 VStack(alignment: .leading, spacing: 8) {
                     if tree.entries.isEmpty {
                         HStack(spacing: 8) {
@@ -31,16 +31,33 @@ extension LexiconBrowserView {
                         treeBreadcrumb(tree)
                     }
                     HStack(alignment: .top, spacing: 0) {
-                        // Only the two deepest columns are shown, so deep trees (医学 › 疾病 › 心血管疾病 › …)
-                        // never push the folder you just opened out of sight; the path above leads back.
-                        let firstShown = max(0, columns.count - 2)
-                        HStack(alignment: .top, spacing: 0) {
-                            ForEach(Array(columns.enumerated()).filter { $0.offset >= firstShown }, id: \.offset) { depth, column in
-                                nodeColumn(column.nodes, depth: depth)
-                                Divider()
+                        // Every level stays in one horizontal strip: swipe with two fingers on the
+                        // trackpad (or shift-scroll) to look back up the tree; opening a folder slides
+                        // the strip so the new column is in view. ← → ↑ ↓ and space work too.
+                        ScrollViewReader { proxy in
+                            ScrollView(.horizontal) {
+                                HStack(alignment: .top, spacing: 0) {
+                                    ForEach(Array(columns.enumerated()), id: \.offset) { depth, column in
+                                        nodeColumn(column.nodes, depth: depth)
+                                            .id("column-\(depth)")
+                                        Divider()
+                                    }
+                                }
+                            }
+                            .scrollIndicators(.visible)
+                            .macOSInnerTextScrollGutter(trailing: 0)
+                            .frame(maxWidth: CGFloat(columns.count) * 211)
+                            .onChange(of: state.columnPath) { _, _ in
+                                withAnimation(.easeOut(duration: 0.22)) {
+                                    proxy.scrollTo("column-\(columns.count - 1)", anchor: .trailing)
+                                }
                             }
                         }
-                        .frame(width: CGFloat(min(columns.count, 2)) * 211, alignment: .leading)
+                        .focusable()
+                        .focusEffectDisabled()
+                        .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow, .space]) { press in
+                            handleTreeKey(press.key, tree: tree) ? .handled : .ignored
+                        }
                         entryColumn(nodeKey: leafKey)
                             .frame(minWidth: 380, maxWidth: .infinity)
                     }
@@ -56,6 +73,39 @@ extension LexiconBrowserView {
             }
             termnessCard
         }
+    }
+
+    /// Keyboard browsing like a Finder column view: ↑ ↓ move within a column, → opens, ← goes back,
+    /// space checks or clears the highlighted folder.
+    private func handleTreeKey(_ key: KeyEquivalent, tree: LexiconTree) -> Bool {
+        var path = state.columnPath
+        let parent = path.count >= 2 ? path[path.count - 2] : nil
+        let siblings = tree.children(of: path.isEmpty ? nil : parent)
+        switch key {
+        case .downArrow, .upArrow:
+            guard !siblings.isEmpty else { return false }
+            let index = path.last.flatMap { last in siblings.firstIndex { $0.id == last } }
+            let step = key == .downArrow ? 1 : -1
+            let next = index.map { min(max(0, $0 + step), siblings.count - 1) } ?? 0
+            if path.isEmpty { path = [siblings[next].id] } else { path[path.count - 1] = siblings[next].id }
+        case .rightArrow:
+            guard let first = tree.children(of: path.last).first else { return false }
+            path.append(first.id)
+        case .leftArrow:
+            guard path.count > 1 else { return false }
+            path.removeLast()
+        case .space:
+            guard let last = path.last, let node = tree.node(last) else { return false }
+            lexiconStore.setNode(node.path, selected: lexiconStore.state(ofNode: node.id) != .all)
+            onLexiconChanged()
+            return true
+        default:
+            return false
+        }
+        state.columnPath = path
+        state.page = 0
+        state.anchorEntryID = nil
+        return true
     }
 
     private func treeBreadcrumb(_ tree: LexiconTree) -> some View {
@@ -151,6 +201,23 @@ extension LexiconBrowserView {
         .padding(.vertical, 4)
         .background(isOpen ? Color.accentColor.opacity(0.16) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
         .contentShape(Rectangle())
+        .contextMenu {
+            Button(t("勾选整个「\(node.name)」", "Check all of \"\(node.name)\"")) {
+                lexiconStore.setNode(node.path, selected: true)
+                onLexiconChanged()
+            }
+            .disabled(nodeState == .all)
+            Button(t("取消勾选整个「\(node.name)」", "Clear all of \"\(node.name)\"")) {
+                lexiconStore.setNode(node.path, selected: false)
+                onLexiconChanged()
+            }
+            .disabled(nodeState == .none)
+            Divider()
+            Button(t("拷贝名称", "Copy name")) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(node.name, forType: .string)
+            }
+        }
         .onTapGesture {
             var next = Array(state.columnPath.prefix(depth))
             next.append(node.id)
@@ -394,11 +461,32 @@ extension LexiconBrowserView {
                     .foregroundStyle(pinned ? Color.orange : Color.secondary)
             }
             .buttonStyle(.plain)
-            .help(t("钉住：每次都放进提示里（见 ②）", "Pin: always in front (see ②)"))
+            .help(t("钉住：每次都放进提示里", "Pin: always in front"))
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
         .background(state.anchorEntryID == entry.id ? Color.accentColor.opacity(0.08) : Color.clear, in: RoundedRectangle(cornerRadius: 5))
+        .contentShape(Rectangle())
+        .contextMenu {
+            Button(selected ? t("取消勾选", "Uncheck") : t("勾选", "Check")) {
+                lexiconStore.setEntry(entry, selected: !selected)
+                onLexiconChanged()
+            }
+            Button(pinned ? t("取消钉住", "Unpin") : t("钉住（每次都放进提示里）", "Pin (always in front)")) {
+                lexiconStore.togglePin(entry)
+                onLexiconChanged()
+            }
+            Divider()
+            Button(t("拷贝「\(entry.term)」", "Copy \"\(entry.term)\"")) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(entry.term, forType: .string)
+            }
+            Button(t("加到这次用的词", "Add to this job's terms")) {
+                var items = SessionTermsCodec.parse(settings.subtitleCustomHotwords)
+                if !items.contains(where: { $0.canonical == entry.term }) { items.append(.term(entry.term)) }
+                settings.subtitleCustomHotwords = SessionTermsCodec.serialize(items)
+            }
+        }
     }
 
     /// Click toggles one entry; ⇧-click sets every visible entry between the last click and this one.

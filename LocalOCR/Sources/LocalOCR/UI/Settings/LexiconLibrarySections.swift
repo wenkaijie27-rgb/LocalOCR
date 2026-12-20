@@ -9,7 +9,7 @@ extension LexiconBrowserView {
 
     var presetsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            card(title: t("场景预设：一次切换「本次专属词」（以及可选的 ④ 勾选）", "Scene presets: switch session terms (and optionally ④ checks) at once")) {
+            card(title: t("场景预设：一次切换「这次用的词」（也可以连同领域词的勾选）", "Scene presets: switch this job's terms (and optionally domain checks) at once")) {
                 VStack(alignment: .leading, spacing: 9) {
                     HStack(spacing: 8) {
                         Text(t("每个预设是 资料库/Scene Presets 里的一个 JSON 文件，可以在 Finder 里复制、发给别人或直接编辑，回到 App 时自动重新读取。", "Each preset is one JSON file in Library/Scene Presets; edit or share it in Finder and the app reloads it."))
@@ -26,7 +26,7 @@ extension LexiconBrowserView {
                         TextField(t("新预设名称", "New preset name"), text: Binding(get: { state.newPresetName }, set: { state.newPresetName = $0 }))
                             .textFieldStyle(.roundedBorder)
                             .frame(maxWidth: 220)
-                        Toggle(t("连同 ④ 的勾选", "Include ④ checks"), isOn: Binding(get: { state.newPresetIncludesSelection }, set: { state.newPresetIncludesSelection = $0 }))
+                        Toggle(t("连同领域词的勾选", "Include domain checks"), isOn: Binding(get: { state.newPresetIncludesSelection }, set: { state.newPresetIncludesSelection = $0 }))
                             .toggleStyle(.checkbox)
                             .font(.caption)
                         Button(t("用当前本次专属词新建", "New from current terms")) {
@@ -49,7 +49,7 @@ extension LexiconBrowserView {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if lexiconStore.scenePresets.isEmpty {
-                        emptyNote(t("还没有场景预设。把一次会议或一个项目常用的人名、产品名写进 ① 本次专属词，然后在这里新建。", "No presets yet."))
+                        emptyNote(t("还没有场景预设。把一次会议或一个项目常用的人名、产品名写进「这次用的词」，然后在这里新建。", "No presets yet."))
                     } else {
                         VStack(spacing: 6) {
                             ForEach(lexiconStore.scenePresets) { preset in
@@ -93,7 +93,7 @@ extension LexiconBrowserView {
                         }
                         .controlSize(.small)
                     }
-                    Button(preset.selection == nil ? t("把当前 ④ 勾选存进来", "Save current ④ checks") : t("用当前 ④ 勾选替换", "Replace with current ④ checks")) {
+                    Button(preset.selection == nil ? t("把当前领域词的勾选存进来", "Save current domain checks") : t("用当前领域词的勾选替换", "Replace with current domain checks")) {
                         lexiconStore.updateScenePreset(preset.id, selection: .some(lexiconStore.selection))
                     }
                     .controlSize(.small)
@@ -124,7 +124,7 @@ extension LexiconBrowserView {
                             Text(t("正在使用", "Active")).font(.caption2).padding(.horizontal, 5).background(Color.accentColor.opacity(0.15), in: Capsule())
                         }
                         if preset.selection != nil {
-                            Text(t("含 ④ 勾选", "with ④ checks")).font(.caption2).foregroundStyle(.secondary)
+                            Text(t("含领域词勾选", "with domain checks")).font(.caption2).foregroundStyle(.secondary)
                         }
                     }
                     Text(preset.sessionTerms.isEmpty ? t("（没有本次专属词）", "(no session terms)") : preset.sessionTerms.replacingOccurrences(of: "\n", with: "，"))
