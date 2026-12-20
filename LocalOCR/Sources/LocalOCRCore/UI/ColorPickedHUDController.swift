@@ -139,36 +139,36 @@ private struct ColorPickedHUDToastView: View {
     private func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
 
     var body: some View {
-        GlassEffectContainer(spacing: 10) {
+        GlassEffectContainer(spacing: 12) {
             HStack(alignment: .center, spacing: 12) {
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(color.swiftUIColor)
                     .frame(width: 42, height: 42)
                     .overlay {
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .strokeBorder(Color.white.opacity(0.45), lineWidth: 1.5)
                     }
                     .shadow(color: color.swiftUIColor.opacity(0.4), radius: 6, y: 2)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         Text(color.formatted(as: activeFormat))
-                            .font(.system(size: 13.5, weight: .bold, design: .monospaced))
+                            .font(.body.monospaced().weight(.bold))
                             .lineLimit(1)
                         Text(copiedFormatBadge.map { t("已复制 \($0) ✓", "Copied \($0) ✓") } ?? t("已复制到剪贴板 ✓", "Copied ✓"))
-                            .font(.system(size: 10.5, weight: .semibold))
+                            .font(.caption2.weight(.semibold))
                             .foregroundStyle(.green)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
                             .background(Color.green.opacity(0.16), in: Capsule())
                     }
 
                     Text("\(color.rgbString)  ·  \(color.hslString)")
-                        .font(.system(size: 10.5, design: .monospaced))
+                        .font(.caption2.monospaced())
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
 
-                    HStack(spacing: 5) {
+                    HStack(spacing: 4) {
                         ForEach(ColorCopyFormat.allCases) { fmt in
                             Button(fmt.shortBadge) {
                                 onCopyFormat(fmt)
@@ -191,10 +191,10 @@ private struct ColorPickedHUDToastView: View {
                 .buttonStyle(.glass)
                 .controlSize(.small)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 11)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
             .frame(width: 432)
-            .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .padding(8)
         .onHover { hovering in

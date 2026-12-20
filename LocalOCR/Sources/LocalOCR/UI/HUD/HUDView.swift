@@ -12,27 +12,27 @@ struct HUDView: View {
     private func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
 
     var body: some View {
-        GlassEffectContainer(spacing: 10) {
+        GlassEffectContainer(spacing: 12) {
             HStack(alignment: .center, spacing: 12) {
                 iconBadge
 
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
                         Text(titleText)
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.body.weight(.semibold))
                             .lineLimit(1)
                         if let badge = timingBadge {
                             Text(badge)
-                                .font(.system(size: 10, weight: .medium, design: .monospaced))
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
+                                .font(.caption2.monospaced().weight(.medium))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
                                 .background(.white.opacity(0.14), in: Capsule())
                         }
                     }
 
                     if let subtitle = subtitleText, !subtitle.isEmpty {
                         Text(subtitle)
-                            .font(.system(size: 11.5))
+                            .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
                     }
@@ -42,10 +42,10 @@ struct HUDView: View {
 
                 actionButtons
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .frame(width: 420)
-            .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .padding(8)
         .onHover { hovering in
@@ -68,11 +68,11 @@ struct HUDView: View {
 
     @ViewBuilder
     private var actionButtons: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             if let latest = coordinator.latestItem {
                 switch coordinator.status {
                 case .completedVision:
-                    Button(t("MLX 重识", "Refine MLX")) {
+                    Button(t("精识别", "Refine")) {
                         coordinator.reprocessWithMLX(itemID: latest.id)
                     }
                     .buttonStyle(.glass)

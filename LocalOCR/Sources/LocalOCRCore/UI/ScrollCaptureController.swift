@@ -862,7 +862,7 @@ private struct ScrollCaptureBorderView: View {
                 state.isTrackingLost ? Color.orange : Color.green.opacity(0.9),
                 style: StrokeStyle(lineWidth: 2.5, dash: state.isTrackingLost ? [6, 4] : [])
             )
-            .padding(1)
+            .padding(0)
     }
 }
 
@@ -878,7 +878,7 @@ private struct ScrollPrinterPreviewView: View {
     var body: some View {
         GlassEffectContainer(spacing: 8) {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     Circle()
                         .fill(state.isTrackingLost ? Color.orange : Color.green)
                         .frame(width: 8, height: 8)
@@ -891,24 +891,24 @@ private struct ScrollPrinterPreviewView: View {
                     .foregroundStyle(state.isTrackingLost ? Color.orange : Color.primary)
                     Spacer()
                     Text("\(state.pixelWidth)×\(state.pixelHeight)")
-                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                        .font(.caption2.monospaced().weight(.medium))
                         .foregroundStyle(.secondary)
                 }
 
                 if state.stickyTopDetected > 0 || state.stickyBottomDetected > 0 || (state.supportsMarkdownOCR && state.ocrCompletedChunks > 0) {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         if state.stickyTopDetected > 0 || state.stickyBottomDetected > 0 {
                             Text(t("已过滤固定顶/底栏", "Sticky chrome filtered"))
-                                .font(.system(size: 9.5, weight: .semibold))
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
+                                .font(.caption2.weight(.semibold))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
                                 .background(Color.cyan.opacity(0.18), in: Capsule())
                         }
                         if state.supportsMarkdownOCR && state.ocrCompletedChunks > 0 {
                             Text("OCR \(state.ocrCompletedChunks)")
-                                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
+                                .font(.caption2.monospaced().weight(.semibold))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
                                 .background(Color.green.opacity(0.18), in: Capsule())
                         }
                         Spacer()
@@ -943,7 +943,7 @@ private struct ScrollPrinterPreviewView: View {
                 }
                 .frame(maxHeight: .infinity)
 
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     Button(t("取消", "Cancel")) {
                         onCancel()
                     }
@@ -966,12 +966,12 @@ private struct ScrollPrinterPreviewView: View {
                 }
 
                 Text(t("提示：按住 ⌥ Option 点击「完成」可临时去除阴影", "Tip: Hold ⌥ Option on Done to skip drop shadow once"))
-                    .font(.system(size: 9.5))
+                    .font(.caption2)
                     .foregroundStyle(.tertiary)
             }
             .padding(12)
             .frame(width: 286, height: 424)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
     }
 }
@@ -1007,7 +1007,7 @@ private struct ScrollCaptureReviewView: View {
     }
 
     private var cropCanvasArea: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             HStack {
                 let rect = state.cropInsets.croppedPixelRect(
                     width: max(1, state.pixelWidth),
@@ -1031,7 +1031,7 @@ private struct ScrollCaptureReviewView: View {
             .padding(.horizontal, 16)
             .padding(.top, 12)
 
-            ScrollView([.vertical]) {
+            ScrollView([.vertical]) { // ui-lint: allow image preview, no text column
                 ZStack {
                     if let rawImg = state.stitchedPreviewImage {
                         GeometryReader { geo in
@@ -1153,7 +1153,7 @@ private struct ScrollCaptureReviewView: View {
 
     private var rightSidebar: some View {
         ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(t("视觉效果", "Appearance"))
                         .font(.caption.weight(.semibold))
@@ -1167,7 +1167,7 @@ private struct ScrollCaptureReviewView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(12)
-                .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text(t("导出格式 (可多选)", "Export Formats"))
@@ -1201,14 +1201,14 @@ private struct ScrollCaptureReviewView: View {
                     }
                 }
                 .padding(12)
-                .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text(t("保存目录", "Output Folder"))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                     Text(state.outputDirectoryPath)
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(.caption.monospaced())
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 8) {
@@ -1236,7 +1236,7 @@ private struct ScrollCaptureReviewView: View {
                     }
                 }
                 .padding(12)
-                .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
                 if state.supportsMarkdownOCR {
                     VStack(alignment: .leading, spacing: 8) {
@@ -1256,7 +1256,7 @@ private struct ScrollCaptureReviewView: View {
                         } else {
                             ScrollView {
                                 Text(state.mergedMarkdown)
-                                    .font(.system(size: 11, design: .monospaced))
+                                    .font(.caption.monospaced())
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .textSelection(.enabled)
                             }
@@ -1270,7 +1270,7 @@ private struct ScrollCaptureReviewView: View {
                         }
                     }
                     .padding(12)
-                    .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
 
                 VStack(spacing: 8) {
@@ -1307,6 +1307,7 @@ private struct ScrollCaptureReviewView: View {
                 }
             }
         }
+        .macOSScrollGutter(leading: 0, trailing: 12)
         .macOSScrollGutter(leading: 14, trailing: 18, top: 14, bottom: 16, indicatorTrailing: 3, indicatorVertical: 6)
     }
 
@@ -1323,7 +1324,7 @@ private struct ScrollCaptureReviewView: View {
                         onSave()
                     } label: {
                         Label(t("导出并保存所选格式", "Save Selected Formats"), systemImage: "square.and.arrow.down")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.body.weight(.semibold))
                             .foregroundStyle(.white)
                             .frame(width: totalW, height: 36)
                             .background(
@@ -1346,12 +1347,12 @@ private struct ScrollCaptureReviewView: View {
                     Button {
                         onClose()
                     } label: {
-                        HStack(spacing: 6) {
+                        HStack(spacing: 8) {
                             Image(systemName: "checkmark.circle.fill")
                                 .font(.system(size: 14, weight: .bold))
                                 .symbolEffect(.bounce.up, value: state.saveAnimationToken)
                             Text(t("完成", "Done"))
-                                .font(.system(size: 13, weight: .bold))
+                                .font(.body.weight(.bold))
                         }
                         .foregroundStyle(.white)
                         .frame(width: doneW, height: 36)
@@ -1380,7 +1381,7 @@ private struct ScrollCaptureReviewView: View {
                             Image(systemName: "arrow.clockwise")
                                 .font(.system(size: 11, weight: .semibold))
                             Text(t("再次导出", "Re-export"))
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.callout.weight(.medium))
                                 .lineLimit(1)
                         }
                         .foregroundStyle(.primary.opacity(0.88))

@@ -255,20 +255,20 @@ struct HoverMenuRow<Leading: View, Trailing: View>: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 leading()
                 Spacer(minLength: 6)
                 trailing()
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 9)
+            .padding(.vertical, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background(backgroundFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(backgroundFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(borderColor, lineWidth: 1)
             }
-            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
         .scaleEffect(isHovered ? 1.008 : 1.0)
@@ -347,7 +347,7 @@ struct HoverGlassPillButton: View {
                         .font(.system(size: compact ? 10 : 11.5, weight: .medium))
                 }
                 Text(isCopied ? (copiedTitle ?? title) : title)
-                    .font(.system(size: compact ? 11 : 12, weight: .medium))
+                    .font((compact ? Font.caption : Font.callout).weight(.medium))
             }
             .foregroundStyle(isCopied ? Color.green : (isHovered ? Color.primary : Color.primary.opacity(0.88)))
             .padding(.horizontal, compact ? 9 : 11)

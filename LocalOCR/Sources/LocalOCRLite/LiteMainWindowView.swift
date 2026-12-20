@@ -38,14 +38,14 @@ struct LiteMainWindowView: View {
     // MARK: - Left Sidebar
 
     private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
                 Image(systemName: "viewfinder")
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(.black)
                     .frame(width: 30, height: 30)
-                    .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                VStack(alignment: .leading, spacing: 1) {
+                    .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                VStack(alignment: .leading, spacing: 0) {
                     Text("LocalOCR Lite")
                         .font(.headline.weight(.bold))
                     Text(uiState.hardwareProfile.chipFamily.displayName(lang: lang))
@@ -54,7 +54,7 @@ struct LiteMainWindowView: View {
                         .lineLimit(1)
                 }
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 16)
             .padding(.top, 16)
             .padding(.bottom, 12)
 
@@ -79,13 +79,13 @@ struct LiteMainWindowView: View {
                         .lineLimit(1)
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .background(Color.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Color.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 12)
-            .padding(.bottom, 14)
+            .padding(.bottom, 16)
         }
     }
 
@@ -98,7 +98,7 @@ struct LiteMainWindowView: View {
                 uiState.selectedMainTab = tab
             }
         } label: {
-            HStack(spacing: 9) {
+            HStack(spacing: 8) {
                 Image(systemName: tab.systemImage)
                     .font(.system(size: 13.5, weight: .semibold))
                     .frame(width: 18)
@@ -112,9 +112,9 @@ struct LiteMainWindowView: View {
                         .frame(width: 7, height: 7)
                 } else if tab == .meeting && !meetingRecorder.recordings.isEmpty {
                     Text("\(meetingRecorder.recordings.count)")
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .padding(.horizontal, 5.5)
-                        .padding(.vertical, 1.5)
+                        .font(.caption2.monospaced().weight(.bold))
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 0)
                         .background(selected ? Color.black.opacity(0.22) : Color.primary.opacity(0.10), in: Capsule())
                 }
             }
@@ -129,7 +129,7 @@ struct LiteMainWindowView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
     }
 
     // MARK: - Detail Area
@@ -151,8 +151,8 @@ struct LiteMainWindowView: View {
     // MARK: - Capture & Tools Tab
 
     private var captureWorkspace: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(LiteMainWindowTab.capture.localizedTitle(lang))
                     .font(.title3.weight(.bold))
                 Text(LiteMainWindowTab.capture.localizedSubtitle(lang))
@@ -160,13 +160,13 @@ struct LiteMainWindowView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 18)
+            .padding(.horizontal, 24)
+            .padding(.top, 16)
 
             GeometryReader { geo in
                 let isWideTrio = geo.size.width >= 640
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 16) {
                         captureTrioDeck(isWide: isWideTrio)
                         imageDropZone
                         translationAndColorsStrip
@@ -198,7 +198,7 @@ struct LiteMainWindowView: View {
                 colorCard
             }
         } else {
-            VStack(spacing: 10) {
+            VStack(spacing: 12) {
                 captureCard
                 HStack(spacing: 12) {
                     scrollCard
@@ -214,10 +214,10 @@ struct LiteMainWindowView: View {
                 store: uiState.parallaxStore,
                 maxTiltDegrees: 6.0,
                 maxOffset: 4.5,
-                cornerRadius: 16,
+                cornerRadius: 14,
                 accentGlow: Color.yellow
             ) { parallaxOffset, _ in
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 12) {
                     Button {
                         coordinator.startScreenshotOCR()
                     } label: {
@@ -226,7 +226,7 @@ struct LiteMainWindowView: View {
                                 .font(.system(size: 18, weight: .bold))
                                 .foregroundStyle(.black)
                                 .offset(x: parallaxOffset.width * 0.7, y: parallaxOffset.height * 0.7)
-                            VStack(alignment: .leading, spacing: 1) {
+                            VStack(alignment: .leading, spacing: 0) {
                                 Text(t("截屏识别", "Screenshot OCR"))
                                     .font(.subheadline.weight(.bold))
                                     .foregroundStyle(.black)
@@ -240,15 +240,15 @@ struct LiteMainWindowView: View {
                             Text(settings.activeHotKeyLabel)
                                 .font(.caption2.monospaced().weight(.semibold))
                                 .foregroundStyle(.black.opacity(0.86))
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
                                 .background(.black.opacity(0.14), in: Capsule())
                         }
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
 
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         Button {
                             cycleTranslationEngine()
                         } label: {
@@ -280,9 +280,9 @@ struct LiteMainWindowView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(14)
+                .padding(16)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .background(Color.accentColor.opacity(0.92), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(Color.accentColor.opacity(0.92), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             .frame(maxWidth: .infinity, minHeight: 96, maxHeight: 96)
     }
@@ -293,10 +293,10 @@ struct LiteMainWindowView: View {
                 store: uiState.parallaxStore,
                 maxTiltDegrees: 6.0,
                 maxOffset: 4.5,
-                cornerRadius: 16,
+                cornerRadius: 14,
                 accentGlow: Color.yellow
             ) { parallaxOffset, _ in
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 12) {
                     Button {
                         onStartScrollCapture()
                     } label: {
@@ -305,7 +305,7 @@ struct LiteMainWindowView: View {
                                 .font(.system(size: 17, weight: .semibold))
                                 .foregroundStyle(.yellow)
                                 .offset(x: parallaxOffset.width * 0.7, y: parallaxOffset.height * 0.7)
-                            VStack(alignment: .leading, spacing: 1) {
+                            VStack(alignment: .leading, spacing: 0) {
                                 Text(t("滚动长截屏", "Scroll Capture"))
                                     .font(.subheadline.weight(.bold))
                                     .lineLimit(1)
@@ -318,15 +318,15 @@ struct LiteMainWindowView: View {
                             Text(settings.scrollCaptureHotKey.displayLabel)
                                 .font(.caption2.monospaced().weight(.semibold))
                                 .foregroundStyle(.secondary)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
                                 .background(Color.primary.opacity(0.08), in: Capsule())
                         }
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
 
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         Button {
                             settings.scrollCaptureIncludeShadow.toggle()
                         } label: {
@@ -334,7 +334,7 @@ struct LiteMainWindowView: View {
                                 Image(systemName: settings.scrollCaptureIncludeShadow ? "checkmark.circle.fill" : "circle")
                                     .font(.system(size: 10, weight: .semibold))
                                     .foregroundStyle(settings.scrollCaptureIncludeShadow ? .yellow : .secondary)
-                                Text(t("原生阴影", "Shadow"))
+                                Text(t("窗口阴影", "Shadow"))
                                     .font(.caption2.weight(.semibold))
                                     .lineLimit(1)
                             }
@@ -345,9 +345,9 @@ struct LiteMainWindowView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(14)
+                .padding(16)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             .frame(maxWidth: .infinity, minHeight: 96, maxHeight: 96)
     }
@@ -358,10 +358,10 @@ struct LiteMainWindowView: View {
                 store: uiState.parallaxStore,
                 maxTiltDegrees: 6.0,
                 maxOffset: 4.5,
-                cornerRadius: 16,
+                cornerRadius: 14,
                 accentGlow: colorPickerService.latestColor?.swiftUIColor ?? Color.yellow
             ) { parallaxOffset, _ in
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 12) {
                     Button {
                         onStartColorPicker()
                     } label: {
@@ -378,7 +378,7 @@ struct LiteMainWindowView: View {
                                     .foregroundStyle(.yellow)
                                     .offset(x: parallaxOffset.width * 0.7, y: parallaxOffset.height * 0.7)
                             }
-                            VStack(alignment: .leading, spacing: 1) {
+                            VStack(alignment: .leading, spacing: 0) {
                                 Text(t("屏幕取色", "Color Picker"))
                                     .font(.subheadline.weight(.bold))
                                     .lineLimit(1)
@@ -391,15 +391,15 @@ struct LiteMainWindowView: View {
                             Text(settings.colorPickerHotKey.displayLabel)
                                 .font(.caption2.monospaced().weight(.semibold))
                                 .foregroundStyle(.secondary)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
                                 .background(Color.primary.opacity(0.08), in: Capsule())
                         }
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
 
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         Button {
                             cycleColorFormat()
                         } label: {
@@ -436,9 +436,9 @@ struct LiteMainWindowView: View {
                         }
                     }
                 }
-                .padding(14)
+                .padding(16)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             .frame(maxWidth: .infinity, minHeight: 96, maxHeight: 96)
     }
@@ -454,13 +454,13 @@ struct LiteMainWindowView: View {
                     .frame(width: 32, height: 32)
                     .background(
                         uiState.mainDropTargeted ? .yellow.opacity(0.18) : Color.primary.opacity(0.06),
-                        in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                     )
 
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(t("点击选择图片或拖入单张截图立即 Vision OCR", "Click or Drop an Image for Instant Vision OCR"))
                         .font(.subheadline.weight(.semibold))
-                    Text(t("支持 PNG / JPG / TIFF / HEIC / WEBP，结果秒写入剪贴板", "Supports PNG / JPG / TIFF / HEIC / WEBP — copies to clipboard immediately"))
+                    Text(t("支持常见图片格式，结果直接复制", "Common image formats; the result is copied"))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
@@ -473,12 +473,12 @@ struct LiteMainWindowView: View {
                 Text(t("选择图片…", "Browse…"))
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.black)
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 5.5)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 4)
                     .background(Color.accentColor.opacity(0.88), in: Capsule())
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
             .background(
                 uiState.mainDropTargeted ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.045),
                 in: RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -505,7 +505,7 @@ struct LiteMainWindowView: View {
         )
 
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Toggle(isOn: $settings.autoTranslateScreenshot) {
                     Text(t("截图后自动翻译", "Auto-Translate"))
                         .font(.caption.weight(.semibold))
@@ -538,8 +538,8 @@ struct LiteMainWindowView: View {
             }
 
             if !colorPickerService.recentColors.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 7) {
+                ScrollView(.horizontal, showsIndicators: false) { // ui-lint: allow horizontal chip row, indicator hidden
+                    HStack(spacing: 8) {
                         Text(t("近期取色", "Recent Colors"))
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(.secondary)
@@ -551,7 +551,7 @@ struct LiteMainWindowView: View {
                                 colorPickerService.copy(color, format: settings.colorCopyFormat, playSound: settings.playSound)
                                 uiState.flashCopied(copyKey)
                             } label: {
-                                HStack(spacing: 5) {
+                                HStack(spacing: 4) {
                                     Circle()
                                         .fill(color.swiftUIColor)
                                         .frame(width: 11, height: 11)
@@ -570,10 +570,10 @@ struct LiteMainWindowView: View {
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.vertical, 8)
+        .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
         }
     }
@@ -602,14 +602,14 @@ struct LiteMainWindowView: View {
     private func livePreviewSplit(_ item: LiteOCRItem) -> some View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     Text(t("识别原文", "OCR Result"))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                     Text("Vision · \(item.elapsedMs) ms")
                         .font(.caption2.weight(.semibold))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
                         .background(.yellow.opacity(0.16), in: Capsule())
                     Spacer(minLength: 4)
                 }
@@ -646,7 +646,7 @@ struct LiteMainWindowView: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     Text(t("翻译结果", "Translation"))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -654,8 +654,8 @@ struct LiteMainWindowView: View {
                         Text(badge)
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(.green)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
                             .background(.green.opacity(0.14), in: Capsule())
                     }
                     Spacer(minLength: 4)
@@ -681,7 +681,7 @@ struct LiteMainWindowView: View {
                 .clipped()
                 .frame(minHeight: 185, maxHeight: 340)
 
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     Button {
                         coordinator.translateItem(id: item.id, overwriteClipboardIfConfigured: true)
                     } label: {
@@ -722,7 +722,7 @@ struct LiteMainWindowView: View {
     }
 
     private var emptyWelcomeCard: some View {
-        VStack(alignment: .leading, spacing: 11) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Image(systemName: "bolt.circle.fill")
                     .foregroundStyle(.yellow)
@@ -735,14 +735,14 @@ struct LiteMainWindowView: View {
                 shortcutChip(settings.colorPickerHotKey.displayLabel, t("像素取色", "Color"))
             }
             Text(t(
-                "提示：识别结果将展示在上方双栏卡片中并自动写入剪贴板；左侧边栏可快速切换底层零注入“会议录制”工作台。",
-                "Tip: OCR results appear in dual cards above and copy automatically. Use the left sidebar to switch to Stealth Meeting Recording."
+                "结果显示在上方并自动复制；会议录制在左边栏",
+                "Results appear above and are copied; meeting recording is in the sidebar"
             ))
             .font(.caption2)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(15)
+        .padding(16)
         .frame(maxWidth: .infinity, minHeight: 105, alignment: .topLeading)
         .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay {
@@ -752,11 +752,11 @@ struct LiteMainWindowView: View {
     }
 
     private func shortcutChip(_ key: String, _ title: String) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             Text(key)
                 .font(.caption2.monospaced().weight(.semibold))
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
                 .background(Color.primary.opacity(0.09), in: Capsule())
             Text(title)
                 .font(.caption)
@@ -765,7 +765,7 @@ struct LiteMainWindowView: View {
     }
 
     private var recentHistorySection: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 8) {
             Text(t("最近识别记录", "Recent History"))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
@@ -774,8 +774,8 @@ struct LiteMainWindowView: View {
                 HStack(spacing: 8) {
                     Text("\(item.elapsedMs)ms")
                         .font(.caption2.monospacedDigit())
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
                         .background(Color.primary.opacity(0.08), in: Capsule())
 
                     Text(item.sourceText.replacingOccurrences(of: "\n", with: " "))
@@ -794,8 +794,8 @@ struct LiteMainWindowView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
                 .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
         }
@@ -822,7 +822,7 @@ struct LiteMainWindowView: View {
     private var statusDescription: String {
         switch coordinator.status {
         case .idle:
-            return t("就绪 · 左侧可切换“会议录制”后台底层直录系统声音与麦克风", "Ready · Switch sidebar to Meeting Rec for stealth system + mic capture")
+            return t("就绪", "Ready")
         case .capturing:
             return t("请在屏幕上框选识别区域…", "Select screen region…")
         case .analyzing:

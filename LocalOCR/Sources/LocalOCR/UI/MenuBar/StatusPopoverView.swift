@@ -118,7 +118,7 @@ struct StatusPopoverView: View {
                 availableWidth: contentWidth,
                 columns: gridColumns,
                 rowHeight: 76,
-                spacing: 10
+                spacing: 12
             )
             let gridSpacing = metrics.spacing
             let rowHeight = metrics.rowHeight
@@ -126,8 +126,8 @@ struct StatusPopoverView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 headerRow(isCompact: isCompact)
-                    .padding(.horizontal, 14)
-                    .padding(.top, 13)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
 
                 ScrollView(.vertical, showsIndicators: true) {
                     if activeList.isEmpty && isEditMode {
@@ -135,9 +135,9 @@ struct StatusPopoverView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, minHeight: 80)
-                            .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                             .overlay {
-                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
                                     .strokeBorder(Color.accentColor.opacity(0.4), style: StrokeStyle(lineWidth: 1.2, dash: [5, 3]))
                             }
                     } else {
@@ -172,21 +172,21 @@ struct StatusPopoverView: View {
 
                 Divider()
                     .opacity(0.26)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 16)
 
                 footerRow(isSlender: isSlender)
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 13)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 12)
                     .allowsHitTesting(!isEditMode)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(alignment: .bottomTrailing) {
                 if !isEditMode {
                     PopoverResizeGrip()
-                        .padding(.trailing, 3)
-                        .padding(.bottom, 3)
+                        .padding(.trailing, 4)
+                        .padding(.bottom, 4)
                 }
             }
         }
@@ -207,15 +207,15 @@ struct StatusPopoverView: View {
     // MARK: - Header & Widgets
 
     private func headerRow(isCompact: Bool) -> some View {
-        HStack(spacing: 6) {
-            HStack(spacing: 6) {
+        HStack(spacing: 8) {
+            HStack(spacing: 8) {
                 Image(systemName: "sparkles.rectangle.stack")
                     .foregroundStyle(.tint)
                 Text("LocalOCR")
                     .font(.headline)
             }
             Spacer()
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
                 Circle()
                     .fill(mlxDotColor)
                     .frame(width: 7, height: 7)
@@ -373,7 +373,7 @@ struct StatusPopoverView: View {
 
     private func shortRoutingLabel(_ mode: RoutingMode) -> String {
         switch mode {
-        case .auto: t("智能", "Auto")
+        case .auto: t("自动", "Auto")
         case .visionOnly: "Vision"
         case .alwaysMLX: "MLX"
         }
@@ -393,37 +393,37 @@ struct StatusPopoverView: View {
                 store: uiState.parallaxStore,
                 maxTiltDegrees: 5.5,
                 maxOffset: 5.0,
-                cornerRadius: 16,
+                cornerRadius: 14,
                 accentGlow: .accentColor,
                 isEnabled: !isEditMode
             ) { parallax, hovered in
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     Button(action: triggerCapture) {
-                        HStack(spacing: 9) {
+                        HStack(spacing: 8) {
                             Image(systemName: "text.viewfinder")
                                 .font(.system(size: span.rows >= 2 ? 18 : 16, weight: .bold))
                                 .foregroundStyle(.black)
                                 .offset(x: parallax.width * 0.9, y: parallax.height * 0.9)
 
-                            VStack(alignment: .leading, spacing: 1) {
+                            VStack(alignment: .leading, spacing: 0) {
                                 Text(t("截屏识别", "Capture OCR"))
-                                    .font(.system(size: span.rows >= 2 ? 14 : 13, weight: .bold))
+                                    .font((span.rows >= 2 ? Font.headline : Font.body).weight(.bold))
                                     .foregroundStyle(.black)
                                     .lineLimit(1)
                                     .offset(x: parallax.width * 0.5, y: parallax.height * 0.5)
                                 if span.rows >= 2 {
-                                    Text(t("智能调度 Vision + MLX Markdown", "Smart Vision + MLX Markdown"))
-                                        .font(.system(size: 10, weight: .medium))
+                                    Text(t("自动选择识别方式", "Automatic recognition"))
+                                        .font(.caption2.weight(.medium))
                                         .foregroundStyle(.black.opacity(0.76))
                                         .lineLimit(1)
                                 }
                             }
                             Spacer(minLength: 2)
                             Text(settings.activeHotKeyLabel)
-                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                .font(.caption2.monospaced().weight(.semibold))
                                 .foregroundStyle(.black.opacity(0.88))
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
                                 .background(.black.opacity(0.14), in: Capsule())
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -435,13 +435,13 @@ struct StatusPopoverView: View {
                         Spacer(minLength: 2)
                     }
 
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         Button(action: cycleRoutingMode) {
                             Text(shortRoutingLabel(settings.routingMode))
-                                .font(.system(size: 9.5, weight: .bold))
+                                .font(.caption2.weight(.bold))
                                 .foregroundStyle(.black)
                                 .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
+                                .padding(.vertical, 4)
                                 .background(.black.opacity(0.14), in: Capsule())
                         }
                         .buttonStyle(.plain)
@@ -450,14 +450,14 @@ struct StatusPopoverView: View {
                         Button {
                             settings.autoTranslateScreenshot.toggle()
                         } label: {
-                            HStack(spacing: 3) {
+                            HStack(spacing: 4) {
                                 Image(systemName: settings.autoTranslateScreenshot ? "checkmark.circle.fill" : "circle")
                                 Text(t("自动翻译", "Translate"))
                             }
-                            .font(.system(size: 9.5, weight: .semibold))
+                            .font(.caption2.weight(.semibold))
                             .foregroundStyle(.black)
                             .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
+                            .padding(.vertical, 4)
                             .background(Color.black.opacity(settings.autoTranslateScreenshot ? 0.24 : 0.11), in: Capsule())
                         }
                         .buttonStyle(.plain)
@@ -478,7 +478,7 @@ struct StatusPopoverView: View {
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
-                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                 )
             }
         } else {
@@ -487,7 +487,7 @@ struct StatusPopoverView: View {
                 store: uiState.parallaxStore,
                 maxTiltDegrees: 5.5,
                 maxOffset: 5.0,
-                cornerRadius: 16,
+                cornerRadius: 14,
                 accentGlow: .accentColor,
                 isEnabled: !isEditMode,
                 action: triggerCapture
@@ -501,11 +501,11 @@ struct StatusPopoverView: View {
                                 .frame(width: 24, height: 24)
                                 .offset(x: parallax.width * 0.85, y: parallax.height * 0.85)
                             Text(PopoverWidgetID.captureHero.compactTileTitle(lang))
-                                .font(.system(size: 11, weight: .bold))
+                                .font(.caption.weight(.bold))
                                 .foregroundStyle(.black)
                                 .lineLimit(1)
                         }
-                        .padding(.horizontal, 6)
+                        .padding(.horizontal, 8)
                     } else {
                         HStack(spacing: 8) {
                             Image(systemName: "text.viewfinder")
@@ -513,16 +513,16 @@ struct StatusPopoverView: View {
                                 .foregroundStyle(.black)
                                 .offset(x: parallax.width * 1.0, y: parallax.height * 1.0)
                             Text(t("截屏识别", "Capture OCR"))
-                                .font(.system(size: 13, weight: .bold))
+                                .font(.body.weight(.bold))
                                 .foregroundStyle(.black)
                                 .lineLimit(1)
                                 .offset(x: parallax.width * 0.55, y: parallax.height * 0.55)
                             Spacer(minLength: 2)
                             Text(settings.activeHotKeyLabel)
-                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                .font(.caption2.monospaced().weight(.semibold))
                                 .foregroundStyle(.black.opacity(0.88))
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
                                 .background(.black.opacity(0.14), in: Capsule())
                                 .offset(x: parallax.width * 0.35, y: parallax.height * 0.35)
                         }
@@ -540,7 +540,7 @@ struct StatusPopoverView: View {
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
-                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                 )
             }
         }
@@ -562,32 +562,32 @@ struct StatusPopoverView: View {
             AppleTVParallaxSurface(
                 id: isBatch ? "popover-upload-batch" : "popover-upload-subtitle",
                 store: uiState.parallaxStore,
-                cornerRadius: 16,
+                cornerRadius: 14,
                 accentGlow: .accentColor,
                 isEnabled: !isEditMode
             ) { parallax, _ in
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     Button(action: action) {
                         HStack(spacing: 8) {
                             Image(systemName: icon)
                                 .font(.system(size: 16, weight: .semibold))
                                 .foregroundStyle(.tint)
                                 .offset(x: parallax.width * 0.7, y: parallax.height * 0.7)
-                            VStack(alignment: .leading, spacing: 1) {
+                            VStack(alignment: .leading, spacing: 0) {
                                 Text(fullTitle)
-                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .font(.callout.weight(.semibold))
                                     .lineLimit(1)
                                 Text(subTitle)
-                                    .font(.system(size: 10))
+                                    .font(.caption2)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
                             }
                             Spacer(minLength: 2)
                             if count > 0 {
                                 Text("\(count)")
-                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
+                                    .font(.caption2.monospaced().weight(.bold))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
                                     .background(.tint.opacity(0.18), in: Capsule())
                             }
                         }
@@ -598,18 +598,18 @@ struct StatusPopoverView: View {
 
                     if span.rows >= 2 { Spacer(minLength: 2) }
 
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         if isBatch {
                             Button {
                                 settings.batchTranslateEnabled.toggle()
                             } label: {
-                                HStack(spacing: 3) {
+                                HStack(spacing: 4) {
                                     Image(systemName: settings.batchTranslateEnabled ? "checkmark.circle.fill" : "circle")
                                     Text(t("同步翻译", "Translate"))
                                 }
-                                .font(.system(size: 9.5, weight: .semibold))
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
+                                .font(.caption2.weight(.semibold))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
                                 .background(settings.batchTranslateEnabled ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.08), in: Capsule())
                                 .foregroundStyle(settings.batchTranslateEnabled ? Color.accentColor : Color.secondary)
                             }
@@ -622,9 +622,9 @@ struct StatusPopoverView: View {
                                 }
                             } label: {
                                 Text(settings.subtitleTranslateMode.localizedDisplayName(lang))
-                                    .font(.system(size: 9.5, weight: .semibold))
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 3)
+                                    .font(.caption2.weight(.semibold))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
                                     .background(settings.subtitleTranslateMode != .none ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.08), in: Capsule())
                                     .foregroundStyle(settings.subtitleTranslateMode != .none ? Color.accentColor : Color.secondary)
                             }
@@ -633,9 +633,9 @@ struct StatusPopoverView: View {
 
                         Button(action: openWorkbench) {
                             Text(t("工作台", "Window"))
-                                .font(.system(size: 9.5, weight: .semibold))
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
+                                .font(.caption2.weight(.semibold))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
                                 .background(Color.primary.opacity(0.08), in: Capsule())
                         }
                         .buttonStyle(.plain)
@@ -645,9 +645,9 @@ struct StatusPopoverView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, span.rows >= 2 ? 10 : 8)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .background(Color.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(Color.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.8)
                 }
             }
@@ -656,7 +656,7 @@ struct StatusPopoverView: View {
             AppleTVParallaxButton(
                 id: isBatch ? "popover-upload-batch" : "popover-upload-subtitle",
                 store: uiState.parallaxStore,
-                cornerRadius: 16,
+                cornerRadius: 14,
                 accentGlow: .accentColor,
                 isEnabled: !isEditMode,
                 action: action
@@ -670,19 +670,19 @@ struct StatusPopoverView: View {
                                 .frame(width: 24, height: 24)
                                 .offset(x: parallax.width * 0.85, y: parallax.height * 0.85)
                             Text(shortTitle)
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.caption.weight(.semibold))
                                 .lineLimit(1)
                         }
-                        .padding(.horizontal, 6)
+                        .padding(.horizontal, 8)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .overlay(alignment: .topTrailing) {
                             if count > 0 {
                                 Text("\(count)")
-                                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 1.5)
+                                    .font(.caption2.monospaced().weight(.bold))
+                                    .padding(.horizontal, 4)
+                                    .padding(.vertical, 0)
                                     .background(.tint.opacity(0.22), in: Capsule())
-                                    .padding(6)
+                                    .padding(8)
                             }
                         }
                     } else {
@@ -691,21 +691,21 @@ struct StatusPopoverView: View {
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(.tint)
                                 .offset(x: parallax.width * 0.85, y: parallax.height * 0.85)
-                            VStack(alignment: .leading, spacing: 1) {
+                            VStack(alignment: .leading, spacing: 0) {
                                 Text(shortTitle)
-                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .font(.callout.weight(.semibold))
                                     .lineLimit(1)
                                 Text(isBatch ? "PDF / CBZ" : "SRT / MP4")
-                                    .font(.system(size: 9.5))
+                                    .font(.caption2)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
                             }
                             Spacer(minLength: 2)
                             if count > 0 {
                                 Text("\(count)")
-                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
+                                    .font(.caption2.monospaced().weight(.bold))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
                                     .background(.tint.opacity(0.18), in: Capsule())
                             }
                         }
@@ -714,9 +714,9 @@ struct StatusPopoverView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(Color.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.8)
                 }
             }
@@ -726,14 +726,14 @@ struct StatusPopoverView: View {
 
     @ViewBuilder
     private func translationControlBar(span: PopoverWidgetSpan, isSlender: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             if span.cols <= 3 || span.rows >= 2 {
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     autoTranslateToggleChip
                     targetLanguagePicker
                     Spacer(minLength: 0)
                 }
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     copyTranslationToggleChip
                     if !isSlender && settings.translationPersona != .general {
                         personaBadge
@@ -752,12 +752,12 @@ struct StatusPopoverView: View {
                 }
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.11), lineWidth: 0.8)
         }
     }
@@ -827,9 +827,9 @@ struct StatusPopoverView: View {
 
     private var personaBadge: some View {
         Text(settings.translationPersona.shortBadge)
-            .font(.system(size: 10, weight: .semibold))
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
+            .font(.caption2.weight(.semibold))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
             .background(.tint.opacity(0.14), in: Capsule())
             .foregroundStyle(.tint)
     }
@@ -847,9 +847,9 @@ struct StatusPopoverView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.11), lineWidth: 0.8)
         }
     }
@@ -863,7 +863,7 @@ struct StatusPopoverView: View {
                 latestResultCard(latest)
             }
         } else {
-            VStack(spacing: 6) {
+            VStack(spacing: 8) {
                 Spacer(minLength: 2)
                 Image(systemName: "text.viewfinder")
                     .font(.body)
@@ -874,11 +874,11 @@ struct StatusPopoverView: View {
                     .multilineTextAlignment(.center)
                 Spacer(minLength: 2)
             }
-            .padding(10)
+            .padding(12)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(Color.primary.opacity(0.11), lineWidth: 0.8)
             }
         }
@@ -893,7 +893,7 @@ struct StatusPopoverView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            HStack(alignment: .top, spacing: 9) {
+            HStack(alignment: .top, spacing: 8) {
                 sourcePane(item)
                 translationPane(item)
             }
@@ -902,21 +902,21 @@ struct StatusPopoverView: View {
     }
 
     private func sourcePane(_ item: OCRHistoryItem) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 4) {
                 Text(t("OCR 原文", "OCR Source"))
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Text(item.engineLabel)
                     .font(.caption2.weight(.semibold))
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 1.5)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 0)
                     .background(.tint.opacity(0.16), in: Capsule())
                 if item.isVerticalJapanese {
                     Text(t("竖排", "Vertical"))
-                        .font(.system(size: 9.5, weight: .bold))
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1.5)
+                        .font(.caption2.weight(.bold))
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 0)
                         .background(Color.orange.opacity(0.2), in: Capsule())
                 }
                 Spacer()
@@ -932,7 +932,7 @@ struct StatusPopoverView: View {
             .macOSInnerTextScrollGutter()
             .frame(maxHeight: .infinity)
 
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
                 if item.mlxMarkdown != nil {
                     HoverGlassPillButton(
                         id: "popover-copy-md",
@@ -969,17 +969,17 @@ struct StatusPopoverView: View {
                 }
             }
         }
-        .padding(10)
+        .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.11), lineWidth: 0.8)
         }
     }
 
     private func translationPane(_ item: OCRHistoryItem) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 4) {
                 Text(t("翻译结果", "Translation"))
                     .font(.caption2.weight(.semibold))
@@ -987,8 +987,8 @@ struct StatusPopoverView: View {
                 if let eng = item.translationEngineLabel {
                     Text(eng)
                         .font(.caption2.weight(.semibold))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 1.5)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 0)
                         .background(Color.green.opacity(0.18), in: Capsule())
                 }
                 Spacer()
@@ -999,7 +999,7 @@ struct StatusPopoverView: View {
 
             ScrollView {
                 if item.isTranslating {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
                         Text(t("正在使用 \(settings.translationEngine.localizedShortLabel(lang)) 翻译…", "Translating via \(settings.translationEngine.localizedShortLabel(lang))…"))
                             .font(.caption)
@@ -1022,7 +1022,7 @@ struct StatusPopoverView: View {
             .macOSInnerTextScrollGutter()
             .frame(maxHeight: .infinity)
 
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
                 HoverGlassPillButton(
                     id: "popover-copy-tr",
                     title: t("复制译文", "Copy Trans"),
@@ -1047,11 +1047,11 @@ struct StatusPopoverView: View {
                 }
             }
         }
-        .padding(10)
+        .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.11), lineWidth: 0.8)
         }
     }
@@ -1061,8 +1061,8 @@ struct StatusPopoverView: View {
             HStack {
                 Text(item.engineLabel)
                     .font(.caption2.weight(.semibold))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
                     .background(.tint.opacity(0.16), in: Capsule())
                 Text(item.activeFormat.localizedDisplayName(lang))
                     .font(.caption2)
@@ -1085,7 +1085,7 @@ struct StatusPopoverView: View {
             .macOSInnerTextScrollGutter()
             .frame(maxHeight: .infinity)
 
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 if item.mlxMarkdown != nil {
                     HoverGlassPillButton(
                         id: "popover-copy-md",
@@ -1123,17 +1123,17 @@ struct StatusPopoverView: View {
                 }
             }
         }
-        .padding(11)
+        .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.11), lineWidth: 0.8)
         }
     }
 
     private func dropZoneCard(span: PopoverWidgetSpan) -> some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 8) {
             Spacer(minLength: 2)
             Image(systemName: isDropTargeted ? "arrow.down.doc.fill" : "doc.viewfinder")
                 .font(.title3)
@@ -1147,11 +1147,11 @@ struct StatusPopoverView: View {
                 .lineLimit(span.rows >= 2 ? 3 : 2)
             Spacer(minLength: 2)
         }
-        .padding(10)
+        .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.11), lineWidth: 0.8)
         }
     }
@@ -1159,7 +1159,7 @@ struct StatusPopoverView: View {
     @ViewBuilder
     private func recentHistoryWidget(span: PopoverWidgetSpan) -> some View {
         let items = Array(coordinator.history.prefix(span.rows >= 3 ? 6 : 3))
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(t("最近识别记录", "Recent Captures"))
                     .font(.caption2.weight(.semibold))
@@ -1183,7 +1183,7 @@ struct StatusPopoverView: View {
                 Spacer(minLength: 2)
             } else {
                 ScrollView {
-                    VStack(spacing: 5) {
+                    VStack(spacing: 4) {
                         ForEach(items) { item in
                             HStack(spacing: 8) {
                                 Text(item.previewLine)
@@ -1200,20 +1200,20 @@ struct StatusPopoverView: View {
                                     coordinator.copy(itemID: item.id, format: item.activeFormat)
                                 }
                             }
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 5)
-                            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
                     }
                 }
                 .macOSInnerTextScrollGutter()
             }
         }
-        .padding(10)
+        .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.11), lineWidth: 0.8)
         }
     }
@@ -1242,18 +1242,18 @@ struct StatusPopoverView: View {
                 }
             }
         }
-        .padding(.horizontal, 11)
+        .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.11), lineWidth: 0.8)
         }
     }
 
     private func footerRow(isSlender: Bool) -> some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 4) {
             HoverGlassPillButton(
                 id: "popover-open-window",
                 title: isSlender ? "" : t("主窗", "Main"),

@@ -34,7 +34,7 @@ public enum TranslationEngine: String, CaseIterable, Codable, Hashable, Sendable
         case .google: "Google"
         case .microsoft: "Microsoft"
         case .appleOffline: L10n.t("Apple 离线", "Apple Offline", lang)
-        case .localMLX: L10n.t("本地 MLX", "Local MLX", lang)
+        case .localMLX: L10n.t("本机模型", "Local model", lang)
         case .customAPI: L10n.t("云端 AI", "Cloud AI", lang)
         }
     }
@@ -54,7 +54,7 @@ public enum TranslationEngine: String, CaseIterable, Codable, Hashable, Sendable
         case .google: "Google"
         case .microsoft: "Microsoft"
         case .appleOffline: "Apple 离线"
-        case .localMLX: "本地 MLX"
+        case .localMLX: "本机模型"
         case .customAPI: "云端 AI"
         }
     }

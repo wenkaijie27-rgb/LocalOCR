@@ -139,8 +139,8 @@ struct OnboardingView: View {
     }
 
     var body: some View {
-        GlassEffectContainer(spacing: 14) {
-            VStack(alignment: .leading, spacing: 14) {
+        GlassEffectContainer(spacing: 16) {
+            VStack(alignment: .leading, spacing: 16) {
                 stepperBar
                 stepHeader
 
@@ -149,14 +149,14 @@ struct OnboardingView: View {
                         stepContent
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 2)
+                    .padding(.vertical, 4)
                 }
                 .macOSInnerTextScrollGutter(leading: 0, trailing: 14)
 
                 Divider().opacity(0.35)
                 footerBar
             }
-            .padding(22)
+            .padding(24)
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .onAppear {
@@ -167,7 +167,7 @@ struct OnboardingView: View {
     // MARK: - Top Stepper & Header
 
     private var stepperBar: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             ForEach(OnboardingStep.allCases) { step in
                 let isCurrent = step == currentStep
                 let isDone = stepCompleteState(step)
@@ -188,7 +188,7 @@ struct OnboardingView: View {
                             .lineLimit(1)
                     }
                     .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
+                    .padding(.vertical, 4)
                     .frame(maxWidth: .infinity)
                     .background(
                         isCurrent ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.08),
@@ -221,7 +221,7 @@ struct OnboardingView: View {
     }
 
     private var stepHeader: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 16) {
             ZStack {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(LinearGradient(colors: [.cyan, .indigo], startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -230,7 +230,7 @@ struct OnboardingView: View {
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(.white)
             }
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text(currentStep.localizedHeadline(lang))
                         .font(.title3.weight(.bold))
@@ -281,54 +281,54 @@ struct OnboardingView: View {
                 Text("\(t("本机硬件", "Hardware")): \(uiState.hardwareProfile.summaryBadge(lang: lang))")
                     .font(.caption.weight(.medium))
             }
-            .padding(10)
+            .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                 featureCard(
                     icon: "camera.viewfinder",
                     color: .cyan,
-                    title: t("极速截图识字 + 即时翻译", "Instant Capture OCR + Live Translation"),
-                    detail: t("内置 Apple Vision 毫秒级提取文字，弹窗侧边直接对照翻译，可一键将译文放入剪贴板。", "Built-in Apple Vision extracts text in ms with instant side-by-side translation and auto-copy.")
+                    title: t("截图识字和翻译", "Capture text and translate"),
+                    detail: t("截图后马上得到文字，旁边直接显示译文，也可以复制译文。", "Text appears right after a capture, with the translation beside it, ready to copy.")
                 )
                 featureCard(
                     icon: "doc.richtext.fill",
                     color: .blue,
-                    title: t("批量文档与双层可检索 PDF", "Batch Docs & Dual-Layer PDFs"),
-                    detail: t("复杂表格、数学公式自动路由至 MLX 视觉大模型，保留原画质导出透明文字层 PDF 与 Word。", "Tables and math escalate to MLX VLMs while exporting lossless searchable PDF and Word files.")
+                    title: t("批量文档和可搜索 PDF", "Batch documents & searchable PDFs"),
+                    detail: t("表格和公式交给本机模型识别，可导出带文字层的 PDF 和 Word。", "Tables and formulas go to a local model; export searchable PDFs and Word.")
                 )
                 featureCard(
                     icon: "paintpalette.fill",
                     color: .orange,
-                    title: t("漫画原位精翻引擎 2.0", "Manga Translation Engine 2.0"),
-                    detail: t("GPU/ANE 气泡实例分割 + LaMa 无损修补 + 竖排嵌字与拟声词旁注，输出高清 PDF / CBZ。", "GPU/ANE bubble detection, CoreML LaMa inpainting, and vertical/side-note typesetting to PDF/CBZ.")
+                    title: t("漫画翻译", "Manga translation"),
+                    detail: t("找出气泡、擦掉原文、竖排嵌入译文并标注拟声词，输出 PDF 或 CBZ。", "Finds bubbles, erases the source, typesets the translation and notes sound effects; outputs PDF or CBZ.")
                 )
                 featureCard(
                     icon: "film.stack.fill",
                     color: .purple,
-                    title: t("视频字幕与局域网共享", "Video Subtitles & LAN Workspace"),
-                    detail: t("按需启用 Whisper 本地转录生成双语字幕，并支持手机/浏览器访问本机算力。", "Optional local Whisper bilingual subtitle generation plus zero-login Wi-Fi web access.")
+                    title: t("视频字幕和局域网", "Subtitles & LAN"),
+                    detail: t("在本机生成双语字幕；手机和其他电脑可以用浏览器把文件交给这台 Mac 处理。", "Bilingual subtitles made on this Mac; other devices can send files to it from a browser.")
                 )
             }
 
             HStack(spacing: 8) {
                 Image(systemName: "sparkles")
                     .foregroundStyle(.yellow)
-                Text(t("接下来只需跟着向导点击几下：自动配置 AI 运行环境 → 按需挑选你要用的功能模型（可随时跳过）→ 授予录屏权限。", "Follow the wizard: auto-setup AI runtime → pick optional models you need (skippable) → grant Screen Recording."))
+                Text(t("接下来：配置本地模型环境，挑选要用的模型（可跳过），再打开录屏权限。", "Next: set up local models, pick the ones you want (optional), then allow screen recording."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(11)
+            .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
     }
 
     private func featureCard(icon: String, color: Color, title: String, detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
                 Image(systemName: icon)
                     .foregroundStyle(color)
                 Text(title)
@@ -341,11 +341,11 @@ struct OnboardingView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, minHeight: 86, alignment: .topLeading)
-        .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private var environmentStepBody: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 8) {
                 envStatusRow(
                     title: t("内置后端脚本与原生 Swift PDF/OCR 工具", "Bundled Scripts & Native Swift PDF/OCR Tools"),
@@ -355,10 +355,10 @@ struct OnboardingView: View {
                 envStatusRow(
                     title: t("独立 Python 3.12 虚拟环境 (.venv)", "Isolated Python 3.12 Virtual Env (.venv)"),
                     ok: health.pythonReady,
-                    detail: t("通过轻量级 uv 自动部署，无需手动安装 Homebrew 或配置全局 Python", "Provisioned via standalone uv without touching system Python")
+                    detail: t("自动安装，不需要 Homebrew 或自己装 Python", "Installed for you; no Homebrew or Python setup needed")
                 )
                 envStatusRow(
-                    title: t("MLX GPU & CoreML 推理核心依赖", "MLX GPU & CoreML Core Dependencies"),
+                    title: t("本地模型运行所需的组件", "Components local models need"),
                     ok: health.mlxReady,
                     detail: "mlx · mlx-lm · mlx-vlm · onnxruntime · fastapi"
                 )
@@ -369,7 +369,7 @@ struct OnboardingView: View {
             Toggle(t("中国大陆网络优化（使用清华 PyPI 与国内下载镜像）", "China Network Mirror (Tsinghua PyPI & hf-mirror)"), isOn: $settings.useHFMirror)
                 .font(.callout)
 
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Button {
                     setupManager.setupPythonEnvironment(
                         ocrBasePath: settings.ocrBasePath,
@@ -407,7 +407,7 @@ struct OnboardingView: View {
             }
 
             if setupManager.isWorking || !setupManager.statusMessage.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     if let progress = setupManager.progress {
                         HStack {
                             ProgressView(value: progress, total: 1.0)
@@ -421,12 +421,12 @@ struct OnboardingView: View {
                         .font(.caption)
                         .foregroundStyle(setupManager.lastError != nil ? Color.red : Color.secondary)
                 }
-                .padding(10)
-                .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(12)
+                .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
 
             if let diag = setupManager.diagnostic {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     Label(diag.summary, systemImage: "exclamationmark.triangle.fill")
                         .font(.callout.weight(.semibold))
                         .foregroundStyle(.orange)
@@ -453,7 +453,7 @@ struct OnboardingView: View {
                     }
                 }
                 .padding(12)
-                .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
 
             if uiState.onboardingShowSetupLogs && !setupManager.logLines.isEmpty {
@@ -466,18 +466,18 @@ struct OnboardingView: View {
                 }
                 .macOSInnerTextScrollGutter()
                 .frame(height: 110)
-                .padding(10)
-                .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(12)
+                .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
         }
     }
 
     private func envStatusRow(title: String, ok: Bool, detail: String) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             Image(systemName: ok ? "checkmark.seal.fill" : "circle.dashed")
                 .foregroundStyle(ok ? Color.green : Color.secondary)
                 .font(.system(size: 16))
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.callout.weight(.semibold))
                 Text(detail)
@@ -492,7 +492,7 @@ struct OnboardingView: View {
     }
 
     private var ocrModelsStepBody: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             ForEach(ocrCatalogItems) { item in
                 selectableModelRow(item, selection: $uiState.selectedOnboardingRepos)
             }
@@ -532,17 +532,17 @@ struct OnboardingView: View {
     }
 
     private var translationAndMangaStepBody: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Image(systemName: "info.circle.fill")
                     .foregroundStyle(.cyan)
-                Text(t("Google / Bing 免密钥在线翻译及自定义 API 无需下载模型即可直接启用；勾选下方推荐项可解锁完全离线精翻与漫画无损去字。", "Google/Bing & BYOK work without weights; check items below for offline local MT & CoreML manga inpainting."))
+                Text(t("在线翻译不用下载模型；想离线翻译或给漫画去字，勾选下面的模型", "Online translation needs no download; pick models below for offline translation or manga cleanup"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(10)
-            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(12)
+            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
             ForEach(translationAndMangaCatalogItems) { item in
                 selectableModelRow(item, selection: $uiState.selectedTranslationAndMangaRepos)
@@ -578,7 +578,7 @@ struct OnboardingView: View {
     }
 
     private var subtitleStepBody: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 8) {
                 envStatusRow(
                     title: t("FFmpeg 音轨提取工具", "FFmpeg Audio Extractor"),
@@ -588,12 +588,12 @@ struct OnboardingView: View {
                 envStatusRow(
                     title: t("whisper-cli 本地推理引擎", "whisper-cli Local Inference Engine"),
                     ok: health.whisperReady,
-                    detail: t("支持 Metal GPU + Apple Neural Engine 协同加速", "Metal GPU + Apple Neural Engine accelerated")
+                    detail: t("用 GPU 和神经网络引擎加速", "Accelerated by the GPU and Neural Engine")
                 )
                 envStatusRow(
                     title: t("Whisper large-v3-turbo-q5_0 模型 (~547 MB)", "Whisper large-v3-turbo-q5_0 (~547 MB)"),
                     ok: health.whisperModelReady,
-                    detail: t("含 CoreML ANE 编码器加速包，支持中英日等多语种精准时间轴", "Includes CoreML ANE encoder for accurate multilingual timestamps")
+                    detail: t("包含加速编码器，中英日等语言时间轴准确", "Includes the accelerated encoder; accurate timing for Chinese, English, Japanese and more")
                 )
             }
             .padding(12)
@@ -602,7 +602,7 @@ struct OnboardingView: View {
             Toggle(t("使用国内镜像加速下载 Whisper 模型 (hf-mirror.com)", "Use China Mirror for Whisper (hf-mirror.com)"), isOn: $settings.useHFMirror)
                 .font(.callout)
 
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Button {
                     setupManager.setupSubtitleEngineAndModel(
                         transcribeBasePath: settings.transcribeBasePath,
@@ -629,7 +629,7 @@ struct OnboardingView: View {
             }
 
             if setupManager.isConfiguringSubtitle || !setupManager.subtitleStatusMessage.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     if let p = setupManager.subtitleProgress {
                         HStack {
                             ProgressView(value: p, total: 1.0)
@@ -643,32 +643,32 @@ struct OnboardingView: View {
                         .font(.caption)
                         .foregroundStyle(setupManager.subtitleError != nil ? Color.red : Color.secondary)
                 }
-                .padding(10)
-                .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(12)
+                .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
         }
     }
 
     private var permissionsStepBody: some View {
         VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
                     Image(systemName: health.screenRecordingGranted ? "checkmark.seal.fill" : "exclamationmark.shield.fill")
                         .font(.system(size: 20))
                         .foregroundStyle(health.screenRecordingGranted ? Color.green : Color.orange)
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(t("屏幕录制权限（必需 · 用于截图识字与实时翻译）", "Screen Recording Permission (Required for Capture OCR)"))
                             .font(.callout.weight(.semibold))
                         Text(health.screenRecordingGranted
                             ? t("已授权，随时可使用全局快捷键截图识别。", "Granted. Ready for hotkey screenshot OCR.")
-                            : t("尚未授权。点击「立即申请」或在「系统设置 → 隐私与安全性 → 录屏与系统录音」开启 LocalOCR。", "Not granted yet. Click Request or enable LocalOCR in System Settings → Privacy & Security → Screen Recording."))
+                            : t("还没授权。点「立即申请」，或到系统设置的「录屏与系统录音」里打开", "Not allowed yet. Click Request, or turn it on in System Settings › Screen & System Audio Recording"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
                     if !health.screenRecordingGranted {
-                        HStack(spacing: 6) {
+                        HStack(spacing: 8) {
                             Button(t("立即申请", "Request")) {
                                 _ = EnvironmentSetupManager.requestScreenRecordingAccess()
                                 refreshHealth()
@@ -688,11 +688,11 @@ struct OnboardingView: View {
 
                 Divider().opacity(0.3)
 
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     Image(systemName: health.accessibilityGranted ? "checkmark.seal.fill" : "hand.raised.fill")
                         .font(.system(size: 18))
                         .foregroundStyle(health.accessibilityGranted ? Color.green : Color.secondary)
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(t("辅助功能权限（可选 · 增强部分窗口快捷键响应）", "Accessibility Permission (Optional · Hotkey Reliability)"))
                             .font(.callout.weight(.semibold))
                         Text(health.accessibilityGranted ? t("已启用", "Enabled") : t("非强制，按需开启。", "Optional."))
@@ -727,12 +727,12 @@ struct OnboardingView: View {
                     }
                     .buttonStyle(.glass)
                 }
-                Text(t("开源免费版未购买付费 Apple 开发者公证证书，macOS TCC 依赖应用签名证书识别身份。点击下方按钮会在您本机钥匙串生成持久自签证书并重签应用；若应用放在「应用程序」目录，弹窗时输入一次 Mac 密码即可。完成后今后同证书更新将尽量保留录屏权限。", "Free open-source releases use ad-hoc signing. Clicking below generates a persistent self-signed certificate in your Keychain and re-signs the app so macOS TCC preserves permissions across updates."))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: DS.Space.xs) {
+                    HelpText(t("用本机证书签名后，升级时录屏权限会保留", "Signing with a local certificate keeps screen recording permission across updates"))
+                    InfoButton(t("开源版没有付费的 Apple 开发者证书，macOS 靠签名认出同一个 App。点下面的按钮会在钥匙串里生成一个本机证书并重新签名；App 在「应用程序」文件夹里时，需要输入一次 Mac 密码。", "Open-source builds have no paid Apple certificate, and macOS recognises an app by its signature. The button below creates a local certificate in your Keychain and re-signs the app; in Applications you'll enter your Mac password once."))
+                }
 
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     Button {
                         setupManager.applyPersistentLocalSignature { _ in
                             refreshHealth()
@@ -770,20 +770,20 @@ struct OnboardingView: View {
                 selection.wrappedValue.insert(item.id)
             }
         } label: {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Image(systemName: isInstalled ? "checkmark.seal.fill" : (isSelected ? "checkmark.circle.fill" : "circle"))
                     .font(.system(size: 16))
                     .foregroundStyle(isInstalled ? Color.green : (isSelected ? Color.accentColor : Color.secondary))
 
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
                         Text(item.localizedName(lang))
                             .font(.callout.weight(.semibold))
                         if item.isRecommendedDefault {
                             Text(t("推荐", "Recommended"))
                                 .font(.caption2.weight(.semibold))
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 1)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 0)
                                 .background(.tint.opacity(0.18), in: Capsule())
                         }
                     }
@@ -799,8 +799,8 @@ struct OnboardingView: View {
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(isInstalled ? Color.green : Color.secondary)
             }
-            .padding(11)
-            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .padding(12)
+            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
     }
@@ -808,7 +808,7 @@ struct OnboardingView: View {
     @ViewBuilder
     private var downloadProgressBox: some View {
         if downloadManager.isDownloading || !downloadManager.statusMessage.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 if let progress = downloadManager.progress {
                     HStack {
                         ProgressView(value: progress, total: 1.0)
@@ -823,8 +823,8 @@ struct OnboardingView: View {
                     .foregroundStyle(downloadManager.lastError != nil ? Color.red : Color.secondary)
                     .lineLimit(2)
             }
-            .padding(10)
-            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(12)
+            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
     }
 

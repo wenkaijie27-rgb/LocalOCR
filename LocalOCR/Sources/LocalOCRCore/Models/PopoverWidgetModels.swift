@@ -226,24 +226,24 @@ public enum PopoverWidgetID: String, CaseIterable, Codable, Identifiable, Hashab
         case .latestResult: L10n.t("双栏原文与译文卡片", "OCR & Translation Card", lang)
         case .dropZone: L10n.t("文件拖放区", "Drag & Drop Zone", lang)
         case .recentHistory: L10n.t("最近识别记录", "Recent Captures", lang)
-        case .mlxStatusBar: L10n.t("MLX 显存状态条", "MLX Memory Bar", lang)
+        case .mlxStatusBar: L10n.t("本地模型状态", "Local model status", lang)
         }
     }
 
     public func localizedSubtitle(_ lang: AppLanguage) -> String {
         switch self {
-        case .captureHero: L10n.t("支持 1×1 方块按钮到宽幅视差卡片自由拉伸", "Stretch freely from 1×1 icon button to parallax hero", lang)
-        case .scrollCapture: L10n.t("滚动长截图拼接、裁剪、导出及 Markdown 实时识别", "Scroll stitch, crop, multi-format export & live OCR", lang)
-        case .colorPicker: L10n.t("系统放大镜精准取色、自动复制与近期色板历史", "Native loupe eyedropper with auto-copy & swatches", lang)
-        case .meetingRecorder: L10n.t("系统底层隐蔽录制会议声音与画面，不注入会议软件", "Stealth ScreenCaptureKit system + mic meeting capture", lang)
-        case .batchEntry: L10n.t("快速选取 PDF / 漫画 CBZ / 文件夹", "Pick PDFs, manga CBZs, or folders", lang)
+        case .captureHero: L10n.t("可以从小方块拉成大卡片", "Resizes from a small tile to a large card", lang)
+        case .scrollCapture: L10n.t("边滚动边拼接，可裁剪、导出和识别", "Stitch while scrolling; crop, export and recognise", lang)
+        case .colorPicker: L10n.t("放大镜取色，自动复制，保留最近的颜色", "Loupe picker; copies the value and keeps recent colors", lang)
+        case .meetingRecorder: L10n.t("录下会议声音和画面，不给会议软件装插件", "Records meeting audio and screen; no plug-ins in meeting apps", lang)
+        case .batchEntry: L10n.t("选择 PDF、漫画或文件夹", "Pick PDFs, manga or folders", lang)
         case .subtitleEntry: L10n.t("打开音视频或 .srt / .ass 字幕", "Open video/audio or .srt/.ass files", lang)
-        case .translationControls: L10n.t("开关翻译、切换语言与剪贴板写译文", "Toggle auto-translate, target language & clipboard mode", lang)
-        case .statusBanner: L10n.t("显示当前引擎进度与耗时状态条", "Shows active engine state and timing", lang)
-        case .latestResult: L10n.t("显示识别原文和译文，可以复制", "Displays recognized text, translation & copy actions", lang)
-        case .dropZone: L10n.t("直接把文档/视频拖入弹窗触发处理", "Drop PDFs, images, or videos right onto popover", lang)
-        case .recentHistory: L10n.t("快速回溯并复制最近识别历史", "Quickly revisit and copy recent results", lang)
-        case .mlxStatusBar: L10n.t("显示本地模型是否已加载，可以释放内存", "Live MLX warm/sleep state and quick unload", lang)
+        case .translationControls: L10n.t("翻译开关、目标语言、复制译文", "Translation on/off, language, copy translation", lang)
+        case .statusBanner: L10n.t("显示进度和用时", "Shows progress and time", lang)
+        case .latestResult: L10n.t("显示识别原文和译文，可以复制", "Recognized text and translation, with copy", lang)
+        case .dropZone: L10n.t("把文档或视频拖到这里处理", "Drop documents or videos here", lang)
+        case .recentHistory: L10n.t("查看并复制最近的结果", "See and copy recent results", lang)
+        case .mlxStatusBar: L10n.t("显示本地模型是否已加载，可以释放内存", "Whether local models are loaded; unload them", lang)
         }
     }
 }

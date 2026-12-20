@@ -31,12 +31,12 @@ struct LiteSettingsView: View {
 
     var body: some View {
         ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 12) {
                     Image(systemName: "text.viewfinder")
                         .font(.title2.weight(.semibold))
                         .foregroundStyle(.tint)
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text("LocalOCR Lite")
                             .font(.title3.weight(.semibold))
                         Text(t("Intel macOS 26 专用极简截图 OCR + 侧栏翻译版", "Lightweight Screenshot OCR & Live Translation for Intel macOS 26"))
@@ -47,7 +47,7 @@ struct LiteSettingsView: View {
                 }
 
                 card(title: t("通用、自定义快捷键与声音反馈", "General, Custom Hotkey & Sound")) {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Text(t("界面语言", "Interface Language")).font(.callout)
                             Spacer()
@@ -63,7 +63,7 @@ struct LiteSettingsView: View {
                         Divider().opacity(0.22)
 
                         HStack(alignment: .top) {
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: 4) {
                                 Text(t("自定义截屏快捷键", "Capture Shortcut")).font(.callout)
                                 Text(t("点击录制后直接按下任意 ⌘/⌥/⌃ 组合键", "Click Record and press any ⌘/⌥/⌃ combo or F-key"))
                                     .font(.caption2)
@@ -97,7 +97,7 @@ struct LiteSettingsView: View {
                             )
                         }
 
-                        HStack(spacing: 6) {
+                        HStack(spacing: 8) {
                             Text(t("快速预设：", "Presets:"))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
@@ -111,7 +111,7 @@ struct LiteSettingsView: View {
                                         coordinator.startScreenshotOCR()
                                     }
                                 }
-                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                .font(.caption.monospaced().weight(.semibold))
                                 .buttonStyle(.bordered)
                                 .tint(isCur ? .accentColor : .secondary)
                                 .controlSize(.mini)
@@ -122,7 +122,7 @@ struct LiteSettingsView: View {
                         Divider().opacity(0.22)
 
                         HStack(alignment: .top) {
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: 4) {
                                 Text(t("屏幕取色器快捷键", "Color Picker Shortcut")).font(.callout)
                                 Text(t("系统像素放大镜取色并立即复制色号", "System loupe eyedropper with auto-copy"))
                                     .font(.caption2)
@@ -157,7 +157,7 @@ struct LiteSettingsView: View {
                         }
 
                         HStack(alignment: .top) {
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: 4) {
                                 Text(t("滚动长截屏快捷键", "Scroll Capture Shortcut")).font(.callout)
                                 Text(t("滚动长图拼接、裁切、阴影与多格式导出", "Live stitch, drop shadow, crop & image/PDF export"))
                                     .font(.caption2)
@@ -224,7 +224,7 @@ struct LiteSettingsView: View {
                 }
 
                 card(title: t("屏幕取色器 & 滚动长截屏（无模型原生支持）", "Color Picker & Scrolling Screenshot (Zero-Model Native)")) {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Text(t("默认色号复制格式", "Default Color Format")).font(.callout)
                             Spacer()
@@ -251,7 +251,7 @@ struct LiteSettingsView: View {
                             Text(t("保存目录", "Save Folder")).font(.callout)
                             TextField(t("长图导出路径", "Scroll export folder"), text: $settings.scrollCaptureOutputDir)
                                 .textFieldStyle(.roundedBorder)
-                                .font(.system(size: 11, design: .monospaced))
+                                .font(.caption.monospaced())
                             Button(t("浏览…", "Browse…")) {
                                 let panel = NSOpenPanel()
                                 panel.canChooseFiles = false
@@ -270,8 +270,8 @@ struct LiteSettingsView: View {
                     }
                 }
 
-                card(title: t("界面与外观、悬停动效 & 状态栏弹窗工作室（控制中心网格 · 拖拽磁吸与右下角拉伸）", "Interface Appearance, Hover Effects & Control Center Popover Studio")) {
-                    VStack(alignment: .leading, spacing: 10) {
+                card(title: t("外观和菜单栏弹窗布局", "Appearance and menu bar layout")) {
+                    VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Text(t("外观主题", "Appearance Mode")).font(.callout)
                             Spacer()
@@ -310,17 +310,17 @@ struct LiteSettingsView: View {
                             .frame(width: 310)
                         }
 
-                        HStack(spacing: 10) {
+                        HStack(spacing: 12) {
                             AppleTVParallaxButton(
                                 id: "lite-preview-accent",
                                 store: uiState.appearancePreviewParallax,
                                 maxTiltDegrees: 6.5,
                                 maxOffset: 5.5,
-                                cornerRadius: 12,
+                                cornerRadius: 14,
                                 accentGlow: .accentColor,
                                 action: {}
                             ) { parallax, hovered in
-                                HStack(spacing: 6) {
+                                HStack(spacing: 8) {
                                     Image(systemName: "text.viewfinder")
                                         .font(.system(size: 14, weight: .bold))
                                         .offset(x: parallax.width * 0.7, y: parallax.height * 0.7)
@@ -329,9 +329,9 @@ struct LiteSettingsView: View {
                                     Spacer(minLength: 0)
                                 }
                                 .foregroundStyle(.black)
-                                .padding(.horizontal, 10)
+                                .padding(.horizontal, 12)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .background(Color.accentColor.opacity(hovered ? 0.96 : 0.86), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .background(Color.accentColor.opacity(hovered ? 0.96 : 0.86), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                             }
                             .frame(height: 44)
 
@@ -340,10 +340,10 @@ struct LiteSettingsView: View {
                                 store: uiState.appearancePreviewParallax,
                                 maxTiltDegrees: 6.5,
                                 maxOffset: 5.5,
-                                cornerRadius: 12,
+                                cornerRadius: 14,
                                 accentGlow: .cyan
                             ) { parallax, hovered in
-                                HStack(spacing: 6) {
+                                HStack(spacing: 8) {
                                     Image(systemName: "sparkles")
                                         .font(.system(size: 14, weight: .semibold))
                                         .foregroundStyle(Color.accentColor)
@@ -352,16 +352,16 @@ struct LiteSettingsView: View {
                                         .font(.caption.weight(.medium))
                                     Spacer(minLength: 0)
                                 }
-                                .padding(.horizontal, 10)
+                                .padding(.horizontal, 12)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .background(Color.primary.opacity(hovered ? 0.10 : 0.055), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .background(Color.primary.opacity(hovered ? 0.10 : 0.055), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                             }
                             .frame(height: 44)
                         }
 
                         Divider().opacity(0.22)
 
-                        HStack(spacing: 6) {
+                        HStack(spacing: 8) {
                             Button(t("纤细 310×480", "Slender 310×480")) {
                                 settings.litePopoverCustomWidth = 310
                                 settings.litePopoverCustomHeight = 480
@@ -440,15 +440,15 @@ struct LiteSettingsView: View {
                             .frame(maxWidth: .infinity, minHeight: 430)
                             .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-                            VStack(alignment: .leading, spacing: 6) {
+                            VStack(alignment: .leading, spacing: 8) {
                                 Text(t("组件库 (拖入左侧 · 角落拉伸)", "Widgets (Drag / Stretch)"))
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(.secondary)
                                 ForEach(PopoverWidgetID.liteAvailableWidgets) { widget in
                                     let added = settings.litePopoverWidgets.contains(widget)
                                     let curSpan = settings.widgetSpan(for: widget, isLite: true)
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        HStack(spacing: 6) {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        HStack(spacing: 8) {
                                             Image(systemName: widget.systemImage)
                                                 .font(.caption)
                                                 .foregroundStyle(added ? Color.accentColor : Color.secondary)
@@ -485,12 +485,12 @@ struct LiteSettingsView: View {
                                             }
                                         }
                                         Text(added ? t("网格 \(curSpan.badgeText)", "Span \(curSpan.badgeText)") : t("默认 \(widget.defaultSpan.badgeText)", "Default \(widget.defaultSpan.badgeText)"))
-                                            .font(.system(size: 9))
+                                            .font(.caption2)
                                             .foregroundStyle(.secondary)
                                     }
-                                    .padding(7)
-                                    .background(Color.primary.opacity(added ? 0.05 : 0.025), in: RoundedRectangle(cornerRadius: 8))
-                                    .contentShape(RoundedRectangle(cornerRadius: 8))
+                                    .padding(8)
+                                    .background(Color.primary.opacity(added ? 0.05 : 0.025), in: RoundedRectangle(cornerRadius: 10))
+                                    .contentShape(RoundedRectangle(cornerRadius: 10))
                                     .gesture(
                                         DragGesture(minimumDistance: 6, coordinateSpace: .named(PopoverStudioCoordinateSpace.name))
                                             .onChanged { val in
@@ -532,7 +532,7 @@ struct LiteSettingsView: View {
                 }
 
                 card(title: t("侧栏即时翻译引擎（零本地大模型）", "Side-by-Side Translation Engine")) {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Text(t("默认翻译引擎", "Engine")).font(.callout)
                             Spacer()
@@ -575,7 +575,7 @@ struct LiteSettingsView: View {
                             TextField(t("模型名称", "Model ID"), text: $settings.customAPIModel)
                                 .textFieldStyle(.roundedBorder)
                                 .font(.caption)
-                            HStack(spacing: 6) {
+                            HStack(spacing: 8) {
                                 SecureField("API Key (macOS Keychain)", text: Binding(
                                     get: { uiState.byokAPIKeyDraft },
                                     set: { uiState.byokAPIKeyDraft = $0 }
@@ -612,7 +612,7 @@ struct LiteSettingsView: View {
                         }
 
                         if !uiState.translationTestOutput.isEmpty {
-                            VStack(alignment: .leading, spacing: 3) {
+                            VStack(alignment: .leading, spacing: 4) {
                                 Text(uiState.translationTestOutput).font(.caption).textSelection(.enabled)
                                 if !uiState.translationTestMeta.isEmpty {
                                     Text(uiState.translationTestMeta).font(.caption2).foregroundStyle(.secondary)
@@ -620,7 +620,7 @@ struct LiteSettingsView: View {
                             }
                             .padding(8)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+                            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
                         }
                     }
                 }
@@ -629,10 +629,10 @@ struct LiteSettingsView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(uiState.hardwareProfile.summaryBadge(lang: lang))
                             .font(.caption.weight(.medium))
-                        Text(t("Lite 特别版已裁剪全部 MLX / Python / 批量 / 视频 / 漫画模块，专注极速截图识字与翻译。", "Lite Edition removes Python, MLX, batch PDF, manga, and subtitle pipelines for instant lightweight use."))
+                        Text(t("Lite 版只做截图识字和翻译，不含本地模型、批量、字幕和漫画。", "Lite does capture and translation only: no local models, batch, subtitles or manga."))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
-                        HStack(spacing: 10) {
+                        HStack(spacing: 12) {
                             Button(t("打开权限与持久化签名向导", "Open Permissions & Signing Wizard")) {
                                 openOnboarding()
                             }
@@ -643,7 +643,7 @@ struct LiteSettingsView: View {
                                     uiState.refreshPermissions()
                                 }
                             } label: {
-                                Label(setupManager.isSigningApp ? t("正在签名…", "Signing…") : t("一键本机持久化重签", "Apply Persistent Local Sign"), systemImage: "checkmark.shield.fill")
+                                Label(setupManager.isSigningApp ? t("正在签名…", "Signing…") : t("用本机证书重新签名", "Re-sign with local certificate"), systemImage: "checkmark.shield.fill")
                             }
                             .controlSize(.small)
                             .disabled(setupManager.isSigningApp)
@@ -658,14 +658,14 @@ struct LiteSettingsView: View {
                     }
                 }
 
-                card(title: t("自动检查更新与持久自签无缝升级", "Auto-Update & Persistent-Signing Seamless Upgrade")) {
-                    VStack(alignment: .leading, spacing: 10) {
+                card(title: t("更新", "Updates")) {
+                    VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 8) {
                             Text(t("当前版本", "Current Version")).font(.callout)
                             Text(appUpdater.currentVersionBadge)
-                                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                .font(.caption.monospaced().weight(.bold))
                                 .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
+                                .padding(.vertical, 4)
                                 .background(Color.accentColor.opacity(0.16), in: Capsule())
                             Spacer()
                             Button(t("立即检查更新", "Check Now")) {
@@ -705,7 +705,7 @@ struct LiteSettingsView: View {
                                     appUpdater.skipVersion(rel.tagName, settings: settings)
                                 }
                                 .controlSize(.mini)
-                                Button(t("下载并无缝升级", "Download & Upgrade")) {
+                                Button(t("下载并升级", "Download & update")) {
                                     appUpdater.downloadAndPrepareUpdate(release: rel, settings: settings)
                                 }
                                 .buttonStyle(.borderedProminent)
@@ -744,10 +744,10 @@ struct LiteSettingsView: View {
 
                 card(title: t("设置备份导出与换机恢复", "Settings Backup Export & Restore")) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(t("支持导出现有快捷键、外观、弹窗网格与翻译设置（自动排除 Keychain API Key），换机一键还原。", "Export shortcuts, appearance, popover grid, and translation preferences (API keys excluded)."))
+                        Text(t("把设置存成文件，换 Mac 时导入（不含 API Key）", "Save settings to a file for another Mac (API keys excluded)"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
-                        HStack(spacing: 10) {
+                        HStack(spacing: 12) {
                             Button(t("导出设置备份…", "Export Backup…")) {
                                 exportLiteBackup()
                             }
@@ -770,6 +770,7 @@ struct LiteSettingsView: View {
                 }
             }
         }
+        .macOSScrollGutter(leading: 20, trailing: 22, top: 2, bottom: 20, indicatorTrailing: 4, indicatorVertical: 6)
         .macOSScrollGutter(leading: 20, trailing: 22, top: 20, bottom: 20, indicatorTrailing: 4, indicatorVertical: 8)
         .background(Color(nsColor: .windowBackgroundColor))
         .preferredColorScheme(settings.appAppearanceMode.colorScheme)
@@ -865,13 +866,13 @@ struct LiteSettingsView: View {
     }
 
     private func card<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text(title)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
             content()
         }
-        .padding(14)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
@@ -887,7 +888,7 @@ struct LiteOnboardingView: View {
     private func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
 
     var body: some View {
-        GlassEffectContainer(spacing: 14) {
+        GlassEffectContainer(spacing: 16) {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 12) {
                     ZStack {
@@ -898,7 +899,7 @@ struct LiteOnboardingView: View {
                             .font(.system(size: 20, weight: .semibold))
                             .foregroundStyle(.white)
                     }
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(uiState.onboardingStepRaw == 0
                             ? t("欢迎使用 LocalOCR Lite", "Welcome to LocalOCR Lite")
                             : t("系统权限与持久化签名", "Permissions & Persistent Signing"))
@@ -953,7 +954,7 @@ struct LiteOnboardingView: View {
                     }
                 }
             }
-            .padding(22)
+            .padding(24)
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .onAppear {
@@ -965,17 +966,17 @@ struct LiteOnboardingView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("\(t("本机硬件", "Hardware")): \(uiState.hardwareProfile.summaryBadge(lang: lang))")
                 .font(.caption.weight(.medium))
-                .padding(10)
+                .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
             VStack(alignment: .leading, spacing: 8) {
                 Label(t("Apple Vision 即时截图 OCR（支持中/英/竖排日文）", "Instant Apple Vision Screenshot OCR (CJK / Vertical JP / EN)"), systemImage: "camera.viewfinder")
-                Label(t("侧栏双栏对照翻译：Google / Microsoft / Apple 离线 / BYOK", "Live Split Translation: Google / Microsoft / Apple / BYOK"), systemImage: "character.bubble")
+                Label(t("并排翻译：Google、微软、Apple 离线或自己的 Key", "Side-by-side translation: Google, Microsoft, Apple offline or your key"), systemImage: "character.bubble")
                 Label(t("双阶段音频提示、顶部 HUD 结果气泡与可自由缩放弹窗", "Dual sound feedback, floating result HUD & resizable custom popover"), systemImage: "sparkles")
             }
             .font(.callout)
-            .padding(14)
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
@@ -983,11 +984,11 @@ struct LiteOnboardingView: View {
 
     private var permissionsBody: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Image(systemName: uiState.screenRecordingGranted ? "checkmark.seal.fill" : "exclamationmark.shield.fill")
                     .font(.title3)
                     .foregroundStyle(uiState.screenRecordingGranted ? Color.green : Color.orange)
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(t("屏幕录制权限（必需）", "Screen Recording Permission (Required)"))
                         .font(.callout.weight(.semibold))
                     Text(uiState.screenRecordingGranted
@@ -1022,11 +1023,11 @@ struct LiteOnboardingView: View {
                     }
                     .buttonStyle(.glass)
                 }
-                Text(t("请将 LocalOCR Lite.app 拖入「应用程序」文件夹后点击下方按钮，在本机钥匙串生成持久证书并重签应用。", "Move LocalOCR Lite.app to /Applications, then click below to create a persistent Keychain cert and re-sign the app."))
+                Text(t("先把 LocalOCR Lite 拖进「应用程序」，再点下面的按钮重新签名", "Move LocalOCR Lite to Applications, then click below to re-sign"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                HStack(alignment: .center, spacing: 10) {
+                HStack(alignment: .center, spacing: 12) {
                     Button {
                         setupManager.applyPersistentLocalSignature { _ in
                             uiState.refreshPermissions()

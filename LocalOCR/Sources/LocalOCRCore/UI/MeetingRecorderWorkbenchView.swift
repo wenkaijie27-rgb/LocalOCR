@@ -23,19 +23,19 @@ public struct MeetingRecorderWorkbenchView: View {
     private func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             headerSection
 
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 16) {
                 liveControlCard
                 captureOptionsCard
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 24)
 
             recordingsListSection
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .padding(.top, 18)
+        .padding(.top, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(nsColor: .windowBackgroundColor))
         .destructiveActionHost(recorder.deletions, lang: lang)
@@ -47,7 +47,7 @@ public struct MeetingRecorderWorkbenchView: View {
 
     private var headerSection: some View {
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     Text(t("会议录制工作台", "Meeting Recorder"))
                         .font(.title3.weight(.bold))
@@ -55,12 +55,12 @@ public struct MeetingRecorderWorkbenchView: View {
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.green)
                         .padding(.horizontal, 8)
-                        .padding(.vertical, 2)
+                        .padding(.vertical, 4)
                         .background(.green.opacity(0.14), in: Capsule())
                 }
                 Text(t(
-                    "通过 macOS ScreenCaptureKit 底层采集系统声音与麦克风，不向腾讯会议 / Zoom / 飞书注入任何插件",
-                    "Captures system + mic via macOS ScreenCaptureKit without injecting into conferencing apps"
+                    "用系统接口录系统声音和麦克风，不给会议软件装插件",
+                    "Records system audio and mic via macOS; no plug-ins in meeting apps"
                 ))
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -68,7 +68,7 @@ public struct MeetingRecorderWorkbenchView: View {
             }
             Spacer(minLength: 8)
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 24)
     }
 
     private var liveControlCard: some View {
@@ -87,17 +87,17 @@ public struct MeetingRecorderWorkbenchView: View {
                     }
                     .foregroundStyle(.white)
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 9)
+                    .padding(.vertical, 8)
                     .background(
                         recorder.state.isRecording ? Color.red : Color.accentColor,
-                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                     )
                 }
                 .buttonStyle(.plain)
                 .disabled(recorder.state == .preparing || recorder.state == .finishing)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
                         if recorder.state.isRecording {
                             Circle()
                                 .fill(.red)
@@ -116,7 +116,7 @@ public struct MeetingRecorderWorkbenchView: View {
             }
 
             if recorder.state.isRecording || settings.meetingCaptureSystemAudio || settings.meetingCaptureMicrophone {
-                HStack(spacing: 14) {
+                HStack(spacing: 16) {
                     if settings.meetingCaptureSystemAudio {
                         levelMeterBar(title: t("系统音频（对方）", "System Audio"), level: recorder.systemAudioLevel, tint: .yellow)
                     }
@@ -126,10 +126,10 @@ public struct MeetingRecorderWorkbenchView: View {
                 }
             }
         }
-        .padding(14)
-        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(16)
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(recorder.state.isRecording ? Color.red.opacity(0.45) : Color.primary.opacity(0.09), lineWidth: 1)
         }
     }
@@ -154,7 +154,7 @@ public struct MeetingRecorderWorkbenchView: View {
     }
 
     private var captureOptionsCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 Text(t("录制模式", "Recording Mode"))
                     .font(.caption.weight(.semibold))
@@ -184,7 +184,7 @@ public struct MeetingRecorderWorkbenchView: View {
             }
 
             if onSendToSubtitles != nil {
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     Text(t("这次用的词", "Terms for this job"))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -202,7 +202,7 @@ public struct MeetingRecorderWorkbenchView: View {
             }
 
             if settings.meetingRecordingMode == .audioAndVideo && !recorder.availableDisplays.isEmpty {
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     Text(t("录制显示器", "Target Display"))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -220,7 +220,7 @@ public struct MeetingRecorderWorkbenchView: View {
                 }
             }
 
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Text(t("保存目录", "Output Folder"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
@@ -246,10 +246,10 @@ public struct MeetingRecorderWorkbenchView: View {
                 .controlSize(.mini)
             }
         }
-        .padding(14)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(16)
+        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
         }
     }
@@ -268,7 +268,7 @@ public struct MeetingRecorderWorkbenchView: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 24)
 
             if recorder.recordings.isEmpty {
                 VStack(spacing: 8) {
@@ -281,29 +281,29 @@ public struct MeetingRecorderWorkbenchView: View {
                         .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity, minHeight: 130, maxHeight: .infinity)
-                .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .strokeBorder(Color.primary.opacity(0.07), lineWidth: 1)
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 18)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 16)
             } else {
                 ScrollView {
                     LazyVStack(spacing: 8) {
                         ForEach(recorder.recordings) { item in
-                            HStack(spacing: 10) {
+                            HStack(spacing: 12) {
                                 Text(item.fileExtension.uppercased())
-                                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 3)
+                                    .font(.caption2.monospaced().weight(.bold))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
                                     .background(
                                         (item.fileExtension == "mp4" ? Color.orange : Color.accentColor).opacity(0.16),
                                         in: RoundedRectangle(cornerRadius: 6, style: .continuous)
                                     )
                                     .foregroundStyle(item.fileExtension == "mp4" ? .orange : .yellow)
 
-                                VStack(alignment: .leading, spacing: 2) {
+                                VStack(alignment: .leading, spacing: 4) {
                                     Text(item.fileName)
                                         .font(.callout.weight(.medium))
                                         .lineLimit(1)
@@ -362,14 +362,15 @@ public struct MeetingRecorderWorkbenchView: View {
                             }
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
-                            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                             .overlay {
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
                                     .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
                             }
                         }
                     }
                 }
+                .macOSScrollGutter(leading: 0, trailing: 12)
                 .macOSScrollGutter(leading: 20, trailing: 22, top: 2, bottom: 18, indicatorTrailing: 4, indicatorVertical: 6)
                 .clipped()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

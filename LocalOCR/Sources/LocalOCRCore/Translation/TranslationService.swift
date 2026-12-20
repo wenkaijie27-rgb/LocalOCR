@@ -213,7 +213,7 @@ public final class TranslationService: Sendable {
             outEngine = "云端 AI (\(shortModel))"
         case .localMLX:
             guard let mlxManager else {
-                throw TranslationError.badResponse("本地 MLX 服务未初始化")
+                throw TranslationError.badResponse("本机模型服务还没启动")
             }
             let baseURL = try await mlxManager.ensureRunning()
             await mlxManager.touchActivity()
@@ -288,7 +288,7 @@ public final class TranslationService: Sendable {
 
         if engine == .localMLX && mode != .none {
             guard let mlxManager else {
-                throw TranslationError.badResponse("本地 MLX 服务未初始化")
+                throw TranslationError.badResponse("本机模型服务还没启动")
             }
             let baseURL = try await mlxManager.ensureRunning()
             await mlxManager.touchActivity()

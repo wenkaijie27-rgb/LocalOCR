@@ -133,9 +133,9 @@ public struct HotKeyRecorderButton: View {
             } label: {
                 HStack(spacing: 8) {
                     Text(currentLabel)
-                        .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                        .font(.callout.monospaced().weight(.semibold))
                         .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
+                        .padding(.vertical, 4)
                         .background(
                             recorderState.isRecording ? Color.accentColor.opacity(0.24) : Color.primary.opacity(0.10),
                             in: Capsule()
@@ -148,14 +148,14 @@ public struct HotKeyRecorderButton: View {
                     .font(.caption.weight(.medium))
                     .foregroundStyle(recorderState.isRecording ? Color.accentColor : Color.secondary)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
                 .background(
                     recorderState.isRecording ? Color.accentColor.opacity(0.12) : Color.primary.opacity(0.05),
-                    in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                 )
                 .overlay {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .strokeBorder(
                             recorderState.isRecording ? Color.accentColor.opacity(0.85) : Color.primary.opacity(0.12),
                             lineWidth: recorderState.isRecording ? 1.5 : 1

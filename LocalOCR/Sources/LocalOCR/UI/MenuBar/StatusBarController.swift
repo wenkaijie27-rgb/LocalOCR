@@ -157,15 +157,15 @@ final class StatusBarController: NSObject {
 
         switch status {
         case .idle:
-            applySymbol("text.viewfinder", title: "", tooltip: t("LocalOCR · 截屏智能 OCR & 翻译 (\(settings.activeHotKeyLabel))", "LocalOCR · Screenshot OCR & Translate (\(settings.activeHotKeyLabel))"), to: button)
+            applySymbol("text.viewfinder", title: "", tooltip: t("LocalOCR · 截屏识别和翻译（\(settings.activeHotKeyLabel)）", "LocalOCR · Capture, recognise & translate (\(settings.activeHotKeyLabel))"), to: button)
         case .capturing:
             applySymbol("crop", title: "", tooltip: t("正在框选截图…", "Selecting capture region…"), to: button)
         case .analyzingVision:
-            let tip = t("Apple Vision 极速分析中…", "Analyzing with Apple Vision…")
+            let tip = t("正在识别…", "Recognizing…")
             applySpinnerFrame(title: "OCR", tooltip: tip, to: button)
             startSpinnerTimer(title: "OCR", tooltip: tip)
         case .visionCopiedRefiningMLX:
-            let tip = t("Vision 快速文本已复制 · MLX 正在精识别 Markdown…", "Vision text copied · Refining Markdown via MLX…")
+            let tip = t("已复制文字，正在精识别…", "Text copied; refining…")
             applySpinnerFrame(title: "MLX", tooltip: tip, to: button)
             startSpinnerTimer(title: "MLX", tooltip: tip)
         case .completedVision(let ms, _, _):
@@ -178,7 +178,7 @@ final class StatusBarController: NSObject {
                 : t(String(format: "MLX 识别完成并已复制 (%.2fs)", sec), String(format: "MLX OCR completed & copied (%.2fs)", sec))
             applySymbol(symbol, title: tag, tooltip: tip, to: button)
         case .fallbackVision:
-            applySymbol("exclamationmark.triangle.fill", title: "V", tooltip: t("MLX 异常，已保留 Vision 文本", "MLX unavailable, kept Vision text"), to: button)
+            applySymbol("exclamationmark.triangle.fill", title: "V", tooltip: t("精识别失败，保留了第一次的文字", "Refining failed; kept the first result"), to: button)
         case .emptyCapture:
             applySymbol("text.viewfinder", title: t("空", "0"), tooltip: t("未识别到文本", "No text detected"), to: button)
         case .error(let msg):
@@ -591,7 +591,7 @@ final class StatusBarController: NSObject {
         menu.addItem(openItem)
 
         if mlxManager.status.isWarm {
-            let unloadItem = NSMenuItem(title: t("释放 MLX 显存", "Unload MLX Memory"), action: #selector(triggerUnloadMLX), keyEquivalent: "")
+            let unloadItem = NSMenuItem(title: t("释放模型内存", "Unload models"), action: #selector(triggerUnloadMLX), keyEquivalent: "")
             unloadItem.target = self
             menu.addItem(unloadItem)
         }

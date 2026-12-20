@@ -18,20 +18,20 @@ struct SubtitleEditorView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 24)
                 .padding(.top, 16)
-                .padding(.bottom, 10)
+                .padding(.bottom, 12)
 
             if session.pendingPair != nil {
                 correctionPanel
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 10)
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 12)
             }
 
             if !session.suggestions.isEmpty {
                 suggestionsPanel
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 10)
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 12)
             }
 
             if session.hasDocument && session.pendingPair == nil && session.suggestions.isEmpty {
@@ -39,7 +39,7 @@ struct SubtitleEditorView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, 24)
                     .padding(.bottom, 8)
             }
 
@@ -57,7 +57,7 @@ struct SubtitleEditorView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, 24)
                     .padding(.vertical, 8)
             }
         }
@@ -70,8 +70,8 @@ struct SubtitleEditorView: View {
     // MARK: Header
 
     private var header: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(t("字幕校对", "Subtitle Proofreading"))
                     .font(.title3.weight(.semibold))
                 Text(session.document?.fileURL.lastPathComponent ?? t("改一个词，全片相同的错一起改，并记进领域词库", "Fix one word, fix it everywhere, and remember it"))
@@ -102,21 +102,21 @@ struct SubtitleEditorView: View {
             Image(systemName: "text.badge.checkmark")
                 .font(.system(size: 30))
                 .foregroundStyle(.secondary)
-            Text(t("在「视频生成字幕」的任务列表里点「校对」，或打开一个 .srt / .vtt 文件", "Click Proofread on a finished subtitle job, or open an .srt / .vtt file"))
+            Text(t("在任务列表里点「校对」，或打开 .srt / .vtt 文件", "Click Proofread in the task list, or open an .srt / .vtt file"))
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(40)
+        .padding(24)
     }
 
     // MARK: Correction panel
 
     private var correctionPanel: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 Image(systemName: "wand.and.stars")
                     .foregroundStyle(.tint)
                 Text(t("把", "Change"))
@@ -154,7 +154,7 @@ struct SubtitleEditorView: View {
                 .frame(height: min(180, CGFloat(session.candidates.count) * 26 + 4))
             }
 
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Toggle(t("同时记进领域词库（下次自动改对）", "Also remember in the domain lexicon"), isOn: $session.learnToLexicon)
                     .toggleStyle(.checkbox)
                     .font(.caption)
@@ -181,9 +181,9 @@ struct SubtitleEditorView: View {
             }
         }
         .padding(12)
-        .background(Color.accentColor.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Color.accentColor.opacity(0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(Color.accentColor.opacity(0.25), lineWidth: 1)
         }
     }
@@ -208,7 +208,7 @@ struct SubtitleEditorView: View {
                     .controlSize(.small)
             }
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 6) {
+                LazyVStack(alignment: .leading, spacing: 8) {
                     ForEach(session.suggestions) { suggestion in
                         suggestionRow(suggestion)
                     }
@@ -218,31 +218,31 @@ struct SubtitleEditorView: View {
             .frame(height: min(240, CGFloat(session.suggestions.count) * 58 + 4))
         }
         .padding(12)
-        .background(Color.green.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Color.green.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(Color.green.opacity(0.25), lineWidth: 1)
         }
     }
 
     private func suggestionRow(_ suggestion: SubtitleRetranscribeSuggestion) -> some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 12) {
             Text(timeLabel(suggestion.cueIndex))
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .frame(width: 52, alignment: .leading)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(t("现在", "Now")).font(.caption2).foregroundStyle(.secondary).frame(width: 30, alignment: .leading)
                     Text(suggestion.original).font(.callout).foregroundStyle(.secondary)
                 }
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(t("新的", "New")).font(.caption2).foregroundStyle(.green).frame(width: 30, alignment: .leading)
                     Text(suggestion.proposed).font(.callout)
                     if !suggestion.containsTerm {
                         Text(t("没识别出新词", "word not heard"))
                             .font(.caption2)
-                            .padding(.horizontal, 5)
+                            .padding(.horizontal, 4)
                             .background(Color.orange.opacity(0.15), in: Capsule())
                             .foregroundStyle(.orange)
                     }
@@ -282,8 +282,8 @@ struct SubtitleEditorView: View {
                 Spacer(minLength: 6)
                 Text(matchLabel(c.match))
                     .font(.caption2)
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 1)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 0)
                     .background(Color.primary.opacity(0.07), in: Capsule())
                     .foregroundStyle(.secondary)
             }
@@ -316,7 +316,7 @@ struct SubtitleEditorView: View {
 
     private var cueList: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 2) {
+            LazyVStack(alignment: .leading, spacing: 4) {
                 ForEach(session.visibleIndices, id: \.self) { i in
                     cueRow(i)
                 }
@@ -327,7 +327,7 @@ struct SubtitleEditorView: View {
     }
 
     private func cueRow(_ i: Int) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(timeLabel(i))
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
@@ -344,9 +344,9 @@ struct SubtitleEditorView: View {
             .font(.body)
             .onSubmit { session.commit(i) }
         }
-        .padding(.vertical, 5)
+        .padding(.vertical, 4)
         .padding(.horizontal, 8)
-        .background(rowBackground(i), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background(rowBackground(i), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     private func rowBackground(_ i: Int) -> Color {

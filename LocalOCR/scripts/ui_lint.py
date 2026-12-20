@@ -50,6 +50,20 @@ def strip_interp(s: str) -> str:
     return re.sub(r"\\\([^)]*\)", "N", s)
 
 
+def scroll_end(lines: list[str], start: int) -> int:
+    """Index of the line holding the brace that closes the ScrollView opened on line `start` (1-based)."""
+    depth, seen = 0, False
+    for j in range(start - 1, len(lines)):
+        for c in lines[j].split("//")[0]:
+            if c == "{":
+                depth, seen = depth + 1, True
+            elif c == "}":
+                depth -= 1
+                if seen and depth == 0:
+                    return j + 1
+    return start + 40
+
+
 def scan_file(path: Path, rel: str) -> list[tuple[str, int, str]]:
     text = path.read_text(encoding="utf-8")
     if rel in EXEMPT or not is_view_file(rel, text):
@@ -83,6 +97,9 @@ def scan_file(path: Path, rel: str) -> list[tuple[str, int, str]]:
             m = re.match(r'\s*"((?:[^"\\]|\\.)*)"', code)
             if m and re.search(r"Text\(|Label\(|Button\(|Toggle\(|HelpText\(|title:|StatusLine\(", " ".join(lines[max(0, i - 4):i - 1])):
                 zh_list.append(m.group(1))
+        for lit in re.finditer(r'(?:Text|Label|Button)\("((?:[^"\\]|\\.)*)"', code):
+            if JARGON.search(strip_interp(lit.group(1))):
+                out.append(("jargon", i, lit.group(1)))
         for zh in zh_list:
             plain = strip_interp(zh)
             if any(w in plain for w in BANNED):
@@ -96,7 +113,7 @@ def scan_file(path: Path, rel: str) -> list[tuple[str, int, str]]:
         if re.search(r"@State\b", code):
             out.append(("state", i, line.strip()))
         if re.search(r"\bScrollView\s*(\(|\{)", code):
-            window = "\n".join(lines[i - 1:i + 40])
+            window = "\n".join(lines[i - 1:scroll_end(lines, i) + 4])
             if "macOSScrollGutter" not in window and "macOSInnerTextScrollGutter" not in window:
                 out.append(("scroll-gutter", i, line.strip()))
     return out

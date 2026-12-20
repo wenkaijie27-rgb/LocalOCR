@@ -594,23 +594,23 @@ public struct PopoverWidgetEditWrapper<Content: View>: View {
         } else {
             ZStack {
                 if isBeingDragged {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .fill(showRemoveHint ? Color.red.opacity(0.12) : Color.accentColor.opacity(0.14))
                         .overlay {
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
                                 .strokeBorder(
                                     showRemoveHint ? Color.red.opacity(0.75) : Color.accentColor.opacity(0.8),
                                     style: StrokeStyle(lineWidth: 1.5, dash: [5, 3])
                                 )
                         }
                         .overlay {
-                            VStack(spacing: 3) {
+                            VStack(spacing: 4) {
                                 Image(systemName: showRemoveHint ? "trash" : "arrow.down.circle.dotted")
                                     .font(.caption)
                                 Text(showRemoveHint
                                     ? L10n.t("松开移除", "Remove", lang)
                                     : L10n.t("落位", "Drop", lang))
-                                    .font(.system(size: 10, weight: .semibold))
+                                    .font(.caption2.weight(.semibold))
                             }
                             .foregroundStyle(showRemoveHint ? Color.red : Color.accentColor)
                         }
@@ -618,9 +618,9 @@ public struct PopoverWidgetEditWrapper<Content: View>: View {
                     content()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .allowsHitTesting(false)
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .overlay {
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
                                 .strokeBorder(
                                     isBeingResized ? Color.accentColor.opacity(0.88) : Color.primary.opacity(0.20),
                                     style: StrokeStyle(lineWidth: isBeingResized ? 1.8 : 1.0, dash: isBeingResized ? [] : [4, 3])
@@ -629,14 +629,14 @@ public struct PopoverWidgetEditWrapper<Content: View>: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(alignment: .center) {
                 if isBeingResized {
                     Text(currentSpan.badgeText)
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .font(.caption.monospaced().weight(.bold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
+                        .padding(.vertical, 4)
                         .background(Color.accentColor.opacity(0.92), in: Capsule())
                         .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
                         .allowsHitTesting(false)
@@ -749,20 +749,20 @@ public struct PopoverStudioFloatingDragCard: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(studioState.isOutsideToRemove ? Color.red : Color.accentColor)
                 Text(widget.localizedTitle(lang))
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.callout.weight(.semibold))
                     .lineLimit(1)
                 Text(badgeText)
-                    .font(.system(size: 9.5, weight: .bold))
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
+                    .font(.caption2.weight(.bold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
                     .background(badgeColor.opacity(0.18), in: Capsule())
                     .foregroundStyle(badgeColor)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(badgeColor.opacity(0.75), lineWidth: 1.5)
             }
             .shadow(color: .black.opacity(0.32), radius: 12, y: 6)
@@ -833,20 +833,20 @@ public struct ColorPickerPopoverWidget: View {
             AppleTVParallaxSurface(
                 id: "tile-color-expanded",
                 store: parallaxStore,
-                cornerRadius: 16,
+                cornerRadius: 14,
                 accentGlow: colorService.latestColor?.swiftUIColor ?? .accentColor,
                 isEnabled: !isEditMode
             ) { parallax, _ in
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         Button(action: onPick) {
-                            HStack(spacing: 6) {
+                            HStack(spacing: 8) {
                                 Image(systemName: "eyedropper.halffull")
                                     .font(.system(size: 14, weight: .semibold))
                                     .foregroundStyle(colorService.latestColor?.swiftUIColor ?? .accentColor)
                                     .offset(x: parallax.width * 0.6, y: parallax.height * 0.6)
                                 Text(span.cols >= 3 ? t("屏幕取色器", "Color Picker") : t("取色", "Color"))
-                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .font(.callout.weight(.semibold))
                                     .lineLimit(1)
                             }
                             .contentShape(Rectangle())
@@ -857,9 +857,9 @@ public struct ColorPickerPopoverWidget: View {
 
                         Button(action: onCycleFormat) {
                             Text(copyFormat.shortBadge)
-                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
+                                .font(.caption2.monospaced().weight(.bold))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
                                 .background(Color.accentColor.opacity(0.18), in: Capsule())
                                 .foregroundStyle(Color.accentColor)
                         }
@@ -877,12 +877,12 @@ public struct ColorPickerPopoverWidget: View {
                         }
                         .buttonStyle(.plain)
                     } else {
-                        HStack(spacing: 6) {
+                        HStack(spacing: 8) {
                             ForEach(colorService.recentColors.prefix(span.cols >= 3 ? 5 : 3)) { swatch in
                                 Button {
                                     colorService.copy(swatch, format: copyFormat, playSound: playSound)
                                 } label: {
-                                    VStack(spacing: 2) {
+                                    VStack(spacing: 4) {
                                         RoundedRectangle(cornerRadius: 6, style: .continuous)
                                             .fill(swatch.swiftUIColor)
                                             .frame(width: 22, height: 20)
@@ -891,7 +891,7 @@ public struct ColorPickerPopoverWidget: View {
                                                     .strokeBorder(.white.opacity(0.45), lineWidth: 1)
                                             }
                                         Text(swatch.hexString.dropFirst())
-                                            .font(.system(size: 8, design: .monospaced))
+                                            .font(.caption2.monospaced())
                                             .foregroundStyle(.secondary)
                                     }
                                 }
@@ -903,7 +903,7 @@ public struct ColorPickerPopoverWidget: View {
                     }
                     Spacer(minLength: 0)
                 }
-                .padding(11)
+                .padding(12)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .tileCardSurface()
             }
@@ -912,7 +912,7 @@ public struct ColorPickerPopoverWidget: View {
             AppleTVParallaxSurface(
                 id: "tile-color-wide",
                 store: parallaxStore,
-                cornerRadius: 16,
+                cornerRadius: 14,
                 accentGlow: colorService.latestColor?.swiftUIColor ?? .accentColor,
                 isEnabled: !isEditMode
             ) { parallax, _ in
@@ -923,12 +923,12 @@ public struct ColorPickerPopoverWidget: View {
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(colorService.latestColor?.swiftUIColor ?? .accentColor)
                                 .offset(x: parallax.width * 0.7, y: parallax.height * 0.7)
-                            VStack(alignment: .leading, spacing: 1) {
+                            VStack(alignment: .leading, spacing: 0) {
                                 Text(t("屏幕取色器", "Color Picker"))
-                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .font(.callout.weight(.semibold))
                                     .lineLimit(1)
                                 Text(colorService.latestColor?.formatted(as: copyFormat) ?? t("点击取色并复制", "Click to sample color"))
-                                    .font(.system(size: 10, design: .monospaced))
+                                    .font(.caption2.monospaced())
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
                             }
@@ -939,20 +939,20 @@ public struct ColorPickerPopoverWidget: View {
                     .buttonStyle(.plain)
 
                     if let latest = colorService.latestColor {
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
                             .fill(latest.swiftUIColor)
                             .frame(width: 16, height: 16)
                             .overlay {
-                                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
                                     .strokeBorder(.white.opacity(0.55), lineWidth: 1)
                             }
                     }
 
                     Button(action: onCycleFormat) {
                         Text(copyFormat.shortBadge)
-                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
+                            .font(.caption2.monospaced().weight(.bold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
                             .background(Color.accentColor.opacity(0.18), in: Capsule())
                             .foregroundStyle(Color.accentColor)
                     }
@@ -969,7 +969,7 @@ public struct ColorPickerPopoverWidget: View {
             AppleTVParallaxButton(
                 id: "tile-color-compact",
                 store: parallaxStore,
-                cornerRadius: 16,
+                cornerRadius: 14,
                 accentGlow: colorService.latestColor?.swiftUIColor ?? .accentColor,
                 isEnabled: !isEditMode,
                 action: onPick
@@ -981,15 +981,15 @@ public struct ColorPickerPopoverWidget: View {
                         .frame(width: 24, height: 24)
                         .offset(x: parallax.width * 0.85, y: parallax.height * 0.85)
                     Text(PopoverWidgetID.colorPicker.compactTileTitle(lang))
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.caption.weight(.semibold))
                         .lineLimit(1)
                     if span.rows >= 2 {
                         Text(colorService.latestColor?.hexString ?? hotKeyLabel)
-                            .font(.system(size: 9.5, design: .monospaced))
+                            .font(.caption2.monospaced())
                             .foregroundStyle(.secondary)
                     }
                 }
-                .padding(.horizontal, 6)
+                .padding(.horizontal, 8)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(alignment: .topTrailing) {
                     if let latest = colorService.latestColor {
@@ -1008,7 +1008,7 @@ public struct ColorPickerPopoverWidget: View {
             AppleTVParallaxButton(
                 id: "tile-color-pill",
                 store: parallaxStore,
-                cornerRadius: 16,
+                cornerRadius: 14,
                 accentGlow: colorService.latestColor?.swiftUIColor ?? .accentColor,
                 isEnabled: !isEditMode,
                 action: onPick
@@ -1019,23 +1019,23 @@ public struct ColorPickerPopoverWidget: View {
                         .foregroundStyle(colorService.latestColor?.swiftUIColor ?? .accentColor)
                         .offset(x: parallax.width * 0.85, y: parallax.height * 0.85)
                     Text(t("取色", "Color"))
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(.callout.weight(.semibold))
                         .lineLimit(1)
                     Spacer(minLength: 4)
                     if let latest = colorService.latestColor {
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
                             .fill(latest.swiftUIColor)
                             .frame(width: 15, height: 15)
                             .overlay {
-                                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
                                     .strokeBorder(.white.opacity(0.55), lineWidth: 0.9)
                             }
                     } else {
                         Text(hotKeyLabel)
-                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                            .font(.caption2.monospaced().weight(.semibold))
                             .foregroundStyle(.secondary)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
                             .background(Color.primary.opacity(0.08), in: Capsule())
                     }
                 }
@@ -1096,11 +1096,11 @@ public struct ScrollCapturePopoverWidget: View {
             AppleTVParallaxSurface(
                 id: "tile-scroll-expanded",
                 store: parallaxStore,
-                cornerRadius: 16,
+                cornerRadius: 14,
                 accentGlow: .accentColor,
                 isEnabled: !isEditMode
             ) { parallax, _ in
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     Button(action: onStartScrollCapture) {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
@@ -1109,13 +1109,13 @@ public struct ScrollCapturePopoverWidget: View {
                                     .foregroundStyle(.tint)
                                     .offset(x: parallax.width * 0.7, y: parallax.height * 0.7)
                                 Text(span.cols >= 3 ? t("滚动长截屏", "Scrolling Screenshot") : t("长截屏", "Scroll"))
-                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .font(.callout.weight(.semibold))
                                     .lineLimit(1)
                                 Spacer()
                                 Text(hotKeyLabel)
-                                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
+                                    .font(.caption2.monospaced().weight(.semibold))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
                                     .background(Color.accentColor.opacity(0.16), in: Capsule())
                             }
                             Text(supportsOCR
@@ -1132,15 +1132,15 @@ public struct ScrollCapturePopoverWidget: View {
 
                     Spacer(minLength: 2)
 
-                    HStack(spacing: 5) {
+                    HStack(spacing: 4) {
                         Button(action: onToggleShadow) {
-                            HStack(spacing: 3) {
+                            HStack(spacing: 4) {
                                 Image(systemName: includeShadow ? "checkmark.circle.fill" : "circle")
                                 Text(t("阴影", "Shadow"))
                             }
-                            .font(.system(size: 9.5, weight: .semibold))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3.5)
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
                             .background(
                                 includeShadow ? Color.accentColor.opacity(0.20) : Color.primary.opacity(0.08),
                                 in: Capsule()
@@ -1148,17 +1148,17 @@ public struct ScrollCapturePopoverWidget: View {
                             .foregroundStyle(includeShadow ? Color.accentColor : Color.secondary)
                         }
                         .buttonStyle(.plain)
-                        .help(t("点击开关长截屏 macOS 原生阴影", "Toggle macOS drop shadow for scroll captures"))
+                        .help(t("长截屏是否加窗口阴影", "Window shadow on scrolling captures"))
 
                         if supportsOCR, let onToggleAutoOCR {
                             Button(action: onToggleAutoOCR) {
-                                HStack(spacing: 3) {
+                                HStack(spacing: 4) {
                                     Image(systemName: autoOCREnabled ? "sparkles" : "circle")
                                     Text(span.cols >= 3 ? t("实时 OCR", "Live OCR") : "OCR")
                                 }
-                                .font(.system(size: 9.5, weight: .semibold))
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3.5)
+                                .font(.caption2.weight(.semibold))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
                                 .background(
                                     autoOCREnabled ? Color.green.opacity(0.18) : Color.primary.opacity(0.08),
                                     in: Capsule()
@@ -1171,7 +1171,7 @@ public struct ScrollCapturePopoverWidget: View {
                         Spacer(minLength: 0)
                     }
                 }
-                .padding(11)
+                .padding(12)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .tileCardSurface()
             }
@@ -1180,7 +1180,7 @@ public struct ScrollCapturePopoverWidget: View {
             AppleTVParallaxSurface(
                 id: "tile-scroll-wide",
                 store: parallaxStore,
-                cornerRadius: 16,
+                cornerRadius: 14,
                 accentGlow: .accentColor,
                 isEnabled: !isEditMode
             ) { parallax, _ in
@@ -1191,12 +1191,12 @@ public struct ScrollCapturePopoverWidget: View {
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(.tint)
                                 .offset(x: parallax.width * 0.7, y: parallax.height * 0.7)
-                            VStack(alignment: .leading, spacing: 1) {
+                            VStack(alignment: .leading, spacing: 0) {
                                 Text(t("滚动长截屏", "Scroll Capture"))
-                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .font(.callout.weight(.semibold))
                                     .lineLimit(1)
                                 Text(supportsOCR ? t("边滚边拼 + 实时 MD", "Stitch & Live OCR") : t("滚动拼接 + 裁切导出", "Stitch & Crop"))
-                                    .font(.system(size: 10))
+                                    .font(.caption2)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
                             }
@@ -1208,9 +1208,9 @@ public struct ScrollCapturePopoverWidget: View {
 
                     Button(action: onToggleShadow) {
                         Text(includeShadow ? t("阴影 开", "Shadow On") : t("阴影 关", "Shadow Off"))
-                            .font(.system(size: 9.5, weight: .semibold))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
                             .background(includeShadow ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.08), in: Capsule())
                             .foregroundStyle(includeShadow ? Color.accentColor : Color.secondary)
                     }
@@ -1227,7 +1227,7 @@ public struct ScrollCapturePopoverWidget: View {
             AppleTVParallaxButton(
                 id: "tile-scroll-compact",
                 store: parallaxStore,
-                cornerRadius: 16,
+                cornerRadius: 14,
                 accentGlow: .accentColor,
                 isEnabled: !isEditMode,
                 action: onStartScrollCapture
@@ -1239,15 +1239,15 @@ public struct ScrollCapturePopoverWidget: View {
                         .frame(width: 24, height: 24)
                         .offset(x: parallax.width * 0.85, y: parallax.height * 0.85)
                     Text(PopoverWidgetID.scrollCapture.compactTileTitle(lang))
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.caption.weight(.semibold))
                         .lineLimit(1)
                     if span.rows >= 2 {
                         Text(hotKeyLabel)
-                            .font(.system(size: 9.5, design: .monospaced))
+                            .font(.caption2.monospaced())
                             .foregroundStyle(.secondary)
                     }
                 }
-                .padding(.horizontal, 6)
+                .padding(.horizontal, 8)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .tileCardSurface()
             }
@@ -1257,7 +1257,7 @@ public struct ScrollCapturePopoverWidget: View {
             AppleTVParallaxButton(
                 id: "tile-scroll-pill",
                 store: parallaxStore,
-                cornerRadius: 16,
+                cornerRadius: 14,
                 accentGlow: .accentColor,
                 isEnabled: !isEditMode,
                 action: onStartScrollCapture
@@ -1268,14 +1268,14 @@ public struct ScrollCapturePopoverWidget: View {
                         .foregroundStyle(.tint)
                         .offset(x: parallax.width * 0.85, y: parallax.height * 0.85)
                     Text(t("长截屏", "Scroll"))
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(.callout.weight(.semibold))
                         .lineLimit(1)
                     Spacer(minLength: 4)
                     Text(hotKeyLabel)
-                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                        .font(.caption2.monospaced().weight(.semibold))
                         .foregroundStyle(.secondary)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
                         .background(Color.primary.opacity(0.08), in: Capsule())
                 }
                 .padding(.horizontal, 12)
@@ -1291,10 +1291,10 @@ public struct ScrollCapturePopoverWidget: View {
 private extension View {
     func tileCardSurface() -> some View {
         self
-            .background(Color.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(Color.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.8)
             }
     }
@@ -1341,23 +1341,23 @@ public struct MeetingRecorderPopoverWidget: View {
             AppleTVParallaxSurface(
                 id: "tile-meeting-expanded",
                 store: parallaxStore,
-                cornerRadius: 16,
+                cornerRadius: 14,
                 accentGlow: isRec ? .red : .accentColor,
                 isEnabled: !isEditMode
             ) { parallax, _ in
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     Button(action: onToggleRecording) {
                         HStack(spacing: 8) {
                             Image(systemName: isRec ? "stop.circle.fill" : "waveform.badge.mic")
                                 .font(.system(size: 16, weight: .semibold))
                                 .foregroundStyle(isRec ? .red : .accentColor)
                                 .offset(x: parallax.width * 0.7, y: parallax.height * 0.7)
-                            VStack(alignment: .leading, spacing: 1) {
+                            VStack(alignment: .leading, spacing: 0) {
                                 Text(isRec ? recorder.formattedElapsed : t("会议录制", "Meeting Recorder"))
-                                    .font(.system(size: 12.5, weight: .semibold, design: isRec ? .monospaced : .default))
+                                    .font(isRec ? Font.callout.monospaced().weight(.semibold) : Font.callout.weight(.semibold))
                                     .lineLimit(1)
                                 Text(isRec ? t("点击停止并保存文件", "Click to stop & save") : t("底层采集系统声音与麦克风", "Stealth system + mic capture"))
-                                    .font(.system(size: 10))
+                                    .font(.caption2)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
                             }
@@ -1370,12 +1370,12 @@ public struct MeetingRecorderPopoverWidget: View {
 
                     if span.rows >= 2 { Spacer(minLength: 2) }
 
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         Button(action: onCycleMode) {
                             Text(mode.localizedShortLabel(lang))
-                                .font(.system(size: 9.5, weight: .bold))
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
+                                .font(.caption2.weight(.bold))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
                                 .background(Color.accentColor.opacity(0.16), in: Capsule())
                                 .foregroundStyle(Color.accentColor)
                         }
@@ -1384,9 +1384,9 @@ public struct MeetingRecorderPopoverWidget: View {
 
                         Button(action: onOpenWorkbench) {
                             Text(t("工作台", "Studio"))
-                                .font(.system(size: 9.5, weight: .semibold))
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
+                                .font(.caption2.weight(.semibold))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
                                 .background(Color.primary.opacity(0.08), in: Capsule())
                         }
                         .buttonStyle(.plain)
@@ -1402,7 +1402,7 @@ public struct MeetingRecorderPopoverWidget: View {
             AppleTVParallaxButton(
                 id: "tile-meeting-compact",
                 store: parallaxStore,
-                cornerRadius: 16,
+                cornerRadius: 14,
                 accentGlow: isRec ? .red : .accentColor,
                 isEnabled: !isEditMode,
                 action: onToggleRecording
@@ -1414,10 +1414,10 @@ public struct MeetingRecorderPopoverWidget: View {
                         .frame(width: 24, height: 24)
                         .offset(x: parallax.width * 0.85, y: parallax.height * 0.85)
                     Text(isRec ? recorder.formattedElapsed : PopoverWidgetID.meetingRecorder.compactTileTitle(lang))
-                        .font(.system(size: isRec ? 9.5 : 11, weight: .semibold, design: isRec ? .monospaced : .default))
+                        .font(isRec ? Font.caption2.monospaced().weight(.semibold) : Font.caption.weight(.semibold))
                         .lineLimit(1)
                 }
-                .padding(.horizontal, 6)
+                .padding(.horizontal, 8)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .tileCardSurface()
             }
@@ -1426,7 +1426,7 @@ public struct MeetingRecorderPopoverWidget: View {
             AppleTVParallaxButton(
                 id: "tile-meeting-pill",
                 store: parallaxStore,
-                cornerRadius: 16,
+                cornerRadius: 14,
                 accentGlow: isRec ? .red : .accentColor,
                 isEnabled: !isEditMode,
                 action: onToggleRecording
@@ -1437,12 +1437,12 @@ public struct MeetingRecorderPopoverWidget: View {
                         .foregroundStyle(isRec ? .red : .accentColor)
                         .frame(width: 20, height: 20)
                         .offset(x: parallax.width * 0.85, y: parallax.height * 0.85)
-                    VStack(alignment: .leading, spacing: 1) {
+                    VStack(alignment: .leading, spacing: 0) {
                         Text(isRec ? t("录制中", "Recording") : t("会议录制", "Meeting"))
-                            .font(.system(size: 12.5, weight: .semibold))
+                            .font(.callout.weight(.semibold))
                             .lineLimit(1)
                         Text(isRec ? recorder.formattedElapsed : mode.localizedShortLabel(lang))
-                            .font(.system(size: 9.5, design: isRec ? .monospaced : .default))
+                            .font(isRec ? Font.caption2.monospaced() : Font.caption2)
                             .foregroundStyle(isRec ? Color.red : Color.secondary)
                             .lineLimit(1)
                     }
@@ -1534,7 +1534,7 @@ public struct WYSIWYGResizablePopoverStage<Content: View>: View {
                     }
                     .overlay {
                         if studioState.isPointerInPopover && studioState.dragOrigin == .library {
-                            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
                                 .strokeBorder(Color.accentColor.opacity(0.85), lineWidth: 2)
                                 .allowsHitTesting(false)
                         }
@@ -1574,7 +1574,7 @@ public struct WYSIWYGResizablePopoverStage<Content: View>: View {
             .scaleEffect(scale, anchor: .topLeading)
             .frame(width: scaledW, height: scaledH, alignment: .topLeading)
 
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 // Bottom-Edge 1:1 Height Drag Handle
                 Capsule()
                     .fill(Color.accentColor.opacity(0.72))
@@ -1608,17 +1608,17 @@ public struct WYSIWYGResizablePopoverStage<Content: View>: View {
                 let cols = PopoverWidgetSpan.gridColumns(forContentWidth: effectiveW - 32)
                 let scaleTag = scale < 0.99 ? " · \(Int((scale * 100).rounded()))%" : ""
                 Text("\(Int(effectiveW))×\(Int(effectiveH)) · \(cols)col\(scaleTag)")
-                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                    .font(.caption2.monospaced().weight(.semibold))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 8)
-                    .padding(.vertical, 2)
+                    .padding(.vertical, 4)
                     .background(Color.primary.opacity(0.08), in: Capsule())
 
                 // Corner 2-axis Handle
                 Image(systemName: "arrow.up.left.and.arrow.down.right")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.secondary)
-                    .padding(5)
+                    .padding(4)
                     .background(Color.primary.opacity(0.08), in: Circle())
                     .onHover { hovering in
                         if hovering { NSCursor.crosshair.push() } else { NSCursor.pop() }

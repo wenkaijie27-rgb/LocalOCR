@@ -50,12 +50,12 @@ struct SubtitleWindowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             headerRow
-                .padding(.horizontal, 20)
-                .padding(.top, 18)
+                .padding(.horizontal, 24)
+                .padding(.top, 16)
                 .padding(.bottom, 12)
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 13) {
+                VStack(alignment: .leading, spacing: 12) {
                     dropZone
                     optionsGrid
                     outputLocationSection
@@ -68,10 +68,10 @@ struct SubtitleWindowView: View {
 
             Divider()
                 .opacity(0.28)
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 24)
 
             actionFooter
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 24)
                 .padding(.vertical, 12)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -87,10 +87,10 @@ struct SubtitleWindowView: View {
 
     private var headerRow: some View {
         HStack {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(t("视频生成字幕", "Video Subtitles"))
                     .font(.title3.weight(.semibold))
-                Text(t("拖入视频 / 音频或文件夹即自动生成 · Whisper CoreML + Metal 硬件加速", "Drop video, audio, or folders · Whisper CoreML + Metal acceleration"))
+                Text(t("拖入视频、音频或文件夹就开始生成", "Drop video, audio or a folder to start"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -119,21 +119,21 @@ struct SubtitleWindowView: View {
         Button {
             pickMediaFiles()
         } label: {
-            VStack(spacing: 6) {
+            VStack(spacing: 8) {
                 Image(systemName: isDropTargeted ? "arrow.down.circle.fill" : "captions.bubble")
                     .font(.title2)
                     .foregroundStyle(isDropTargeted ? Color.accentColor : Color.secondary)
-                Text(isDropTargeted ? t("松开立即加入队列", "Release to queue media") : t("点击选择或拖放 MP4 / MOV / MKV / MP3 或 .srt / .ass 字幕到此处", "Click or drop MP4 / MOV / MKV / MP3 or .srt / .ass subtitles here"))
+                Text(isDropTargeted ? t("松开立即加入队列", "Release to queue media") : t("点这里选择，或拖入音视频和字幕文件", "Click to choose, or drop media and subtitle files"))
                     .font(.callout.weight(.medium))
                 Text(t("支持音视频转录或已有字幕直接翻译 · 开启双语默认原文在上、译文在下", "Supports media transcription and subtitle file translation · Bilingual puts Original above Translation"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 14)
-            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding(.vertical, 16)
+            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(
                         isDropTargeted ? Color.accentColor : Color.primary.opacity(0.10),
                         lineWidth: isDropTargeted ? 2 : 1
@@ -148,7 +148,7 @@ struct SubtitleWindowView: View {
     private var optionsGrid: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     Text(t("识别语言", "Source Lang"))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -162,7 +162,7 @@ struct SubtitleWindowView: View {
                     .disabled(subtitleManager.jobState.isRunning)
                 }
 
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     Text(t("Whisper 模型", "Whisper Model"))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -188,15 +188,15 @@ struct SubtitleWindowView: View {
                         Button {
                             subtitleManager.toggleFormat(fmt)
                         } label: {
-                            HStack(spacing: 5) {
+                            HStack(spacing: 4) {
                                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                                     .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
                                 Text(fmt.localizedDisplayName(lang))
                                     .font(.caption)
                                     .lineLimit(1)
                             }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 4)
                             .background(
                                 isSelected ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.05),
                                 in: Capsule()
@@ -249,8 +249,8 @@ struct SubtitleWindowView: View {
                     if settings.translationPersona != .general {
                         Text(settings.translationPersona.shortBadge)
                             .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
                             .background(.tint.opacity(0.14), in: Capsule())
                     }
                 }
@@ -325,7 +325,7 @@ struct SubtitleWindowView: View {
     }
 
     private var outputLocationSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(t("输出位置", "Output Folder"))
                     .font(.caption.weight(.semibold))
@@ -344,7 +344,7 @@ struct SubtitleWindowView: View {
             if settings.subtitleUseCustomOutputDir {
                 HStack(spacing: 8) {
                     Text(settings.subtitleCustomOutputDir)
-                        .font(.system(size: 11.5, design: .monospaced))
+                        .font(.caption.monospaced())
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .foregroundStyle(.secondary)
@@ -360,8 +360,8 @@ struct SubtitleWindowView: View {
                     }
                     .disabled(subtitleManager.jobState.isRunning)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
                 .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -396,7 +396,7 @@ struct SubtitleWindowView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 110)
-                    .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             } else {
                 LazyVStack(spacing: 8) {
                     ForEach(subtitleManager.items) { item in
@@ -408,14 +408,14 @@ struct SubtitleWindowView: View {
     }
 
     private func queueRow(_ item: SubtitleQueueItem) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             Text(item.isSubtitleFile ? "SUB" : (item.isAudioOnly ? "AUD" : "VID"))
-                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                .padding(.horizontal, 6)
-                .padding(.vertical, 3)
+                .font(.caption2.monospaced().weight(.bold))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
                 .background(.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(item.fileName)
                     .font(.callout)
                     .lineLimit(1)
@@ -432,9 +432,9 @@ struct SubtitleWindowView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
         }
     }
@@ -443,7 +443,7 @@ struct SubtitleWindowView: View {
     private func statusView(for item: SubtitleQueueItem) -> some View {
         switch item.status {
         case .queued:
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 Text(t("排队中", "Queued"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
@@ -458,7 +458,7 @@ struct SubtitleWindowView: View {
                 }
             }
         case .extractingAudio:
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 ProgressView()
                     .controlSize(.small)
                 Text(t("提取音轨…", "Extracting audio…"))
@@ -466,7 +466,7 @@ struct SubtitleWindowView: View {
                     .foregroundStyle(.tint)
             }
         case .transcribing(let pct):
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 ProgressView(value: Double(pct), total: 100)
                     .frame(width: 56)
                 Text("\(pct)%")
@@ -474,7 +474,7 @@ struct SubtitleWindowView: View {
                     .foregroundStyle(.tint)
             }
         case .done(let sec, let outputs):
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 Text(String(format: "%.1fs", sec))
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(.green)

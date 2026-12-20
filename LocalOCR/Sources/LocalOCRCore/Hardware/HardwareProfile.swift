@@ -201,7 +201,7 @@ public struct HardwareProfile: Sendable, Equatable {
     public func optimizationDetail(lang: AppLanguage) -> String {
         if !isAppleSilicon {
             return L10n.t(
-                "Intel x86_64 架构：仅启用 Apple Vision 即时截图与轻量在线/系统翻译，不调度本地 MLX 模型。",
+                "Intel Mac：只用系统识别和在线或系统翻译，不运行本机模型。",
                 "Intel x86_64 architecture: uses Apple Vision screenshot OCR and lightweight online/system translation without local MLX models.",
                 lang
             )

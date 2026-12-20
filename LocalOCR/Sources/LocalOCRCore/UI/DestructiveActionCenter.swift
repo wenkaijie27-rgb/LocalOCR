@@ -91,7 +91,7 @@ private struct DestructiveActionHost: ViewModifier {
             }
             .overlay(alignment: .bottom) {
                 if center.toast != nil || center.toastNote != nil {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 12) {
                         Image(systemName: center.toast != nil ? "trash" : "checkmark.circle")
                             .foregroundStyle(.secondary)
                         Text(center.toast?.message ?? center.toastNote ?? "")
@@ -110,8 +110,8 @@ private struct DestructiveActionHost: ViewModifier {
                         .buttonStyle(.plain)
                         .foregroundStyle(.secondary)
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
                     .glassEffect(.regular, in: Capsule())
                     .padding(.bottom, 16)
                     .transition(.move(edge: .bottom).combined(with: .opacity))

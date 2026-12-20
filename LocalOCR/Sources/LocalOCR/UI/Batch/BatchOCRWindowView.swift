@@ -18,12 +18,12 @@ struct BatchOCRWindowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             headerRow
-                .padding(.horizontal, 20)
-                .padding(.top, 18)
+                .padding(.horizontal, 24)
+                .padding(.top, 16)
                 .padding(.bottom, 12)
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 13) {
+                VStack(alignment: .leading, spacing: 12) {
                     dropZone
                     engineModeSection
                     formatSelectionSection
@@ -38,10 +38,10 @@ struct BatchOCRWindowView: View {
 
             Divider()
                 .opacity(0.28)
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 24)
 
             actionFooter
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 24)
                 .padding(.vertical, 12)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -56,7 +56,7 @@ struct BatchOCRWindowView: View {
 
     private var headerRow: some View {
         HStack {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(t("批量 OCR", "Batch OCR"))
                     .font(.title3.weight(.semibold))
                 Text(t("支持多个 PDF、图片、.cbz 漫画归档或文件夹递归识别", "Batch process PDFs, images, .cbz manga archives, or folders"))
@@ -71,7 +71,7 @@ struct BatchOCRWindowView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "books.vertical.fill").font(.caption2)
-                        Text(t("词库 \(SubtitleWindowView.compact(count, lang)) 词 · 场景：\(lexiconStore.activeScenePreset?.name ?? "未选")", "Lexicon \(SubtitleWindowView.compact(count, lang)) · Scene: \(lexiconStore.activeScenePreset?.name ?? "none")"))
+                        Text(t("词库 \(SubtitleWindowView.compact(count, lang)) 词 · 场景：\(lexiconStore.activeScenePreset?.name ?? "未选")", "Lexicon \(SubtitleWindowView.compact(count, lang)) · Scene: \(lexiconStore.activeScenePreset?.name ?? "none")")) // ui-lint: allow counts and scene name
                             .font(.caption2.weight(.semibold))
                             .lineLimit(1)
                     }
@@ -100,21 +100,21 @@ struct BatchOCRWindowView: View {
         Button {
             pickFilesAndFolders()
         } label: {
-            VStack(spacing: 6) {
+            VStack(spacing: 8) {
                 Image(systemName: isDropTargeted ? "arrow.down.doc.fill" : "tray.and.arrow.down")
                     .font(.title2)
                     .foregroundStyle(isDropTargeted ? Color.accentColor : Color.secondary)
                 Text(isDropTargeted ? t("松开添加到批量队列", "Release to add to batch queue") : t("点击选择或拖放 PDF、图片、.cbz 漫画包到这里", "Click or drop PDFs, images, .cbz manga archives, or folders here"))
                     .font(.callout.weight(.medium))
-                Text(t("默认输出到原文件所在目录 · 原文件 OCR 自动生成 *_ocr.pdf 不覆盖原件", "Saves beside source files by default · Searchable PDF writes *_ocr.pdf non-destructively"))
+                Text(t("结果放在原文件旁边，不覆盖原件", "Saved next to the original, never overwriting it"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 14)
-            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding(.vertical, 16)
+            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(
                         isDropTargeted ? Color.accentColor : Color.primary.opacity(0.10),
                         lineWidth: isDropTargeted ? 2 : 1
@@ -127,7 +127,7 @@ struct BatchOCRWindowView: View {
     }
 
     private var engineModeSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(t("识别引擎", "OCR Engine"))
                     .font(.caption.weight(.semibold))
@@ -161,15 +161,15 @@ struct BatchOCRWindowView: View {
                     Button {
                         batchManager.toggleFormat(fmt)
                     } label: {
-                        HStack(spacing: 6) {
+                        HStack(spacing: 8) {
                             Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                                 .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
                             Text(fmt.localizedDisplayName(lang))
                                 .font(.caption)
                                 .lineLimit(1)
                         }
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 6)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
                         .background(
                             isSelected ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.05),
                             in: RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -231,13 +231,13 @@ struct BatchOCRWindowView: View {
             if settings.translationPersona != .general {
                 Text(settings.translationPersona.shortBadge)
                     .font(.caption2.weight(.semibold))
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
                     .background(.tint.opacity(0.14), in: Capsule())
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
         .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -265,7 +265,7 @@ struct BatchOCRWindowView: View {
             if settings.batchUseCustomOutputDir {
                 HStack(spacing: 8) {
                     Text(settings.batchCustomOutputDir)
-                        .font(.system(size: 11.5, design: .monospaced))
+                        .font(.caption.monospaced())
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .foregroundStyle(.secondary)
@@ -281,8 +281,8 @@ struct BatchOCRWindowView: View {
                     }
                     .disabled(batchManager.jobState.isRunning)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
                 .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -317,7 +317,7 @@ struct BatchOCRWindowView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 110)
-                    .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             } else {
                 LazyVStack(spacing: 8) {
                     ForEach(batchManager.items) { item in
@@ -329,14 +329,14 @@ struct BatchOCRWindowView: View {
     }
 
     private func queueRow(_ item: BatchQueueItem) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             Text(item.isCBZ ? "CBZ" : (item.isPDF ? "PDF" : "IMG"))
-                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                .padding(.horizontal, 6)
-                .padding(.vertical, 3)
+                .font(.caption2.monospaced().weight(.bold))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
                 .background(.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(item.fileName)
                     .font(.callout)
                     .lineLimit(1)
@@ -353,9 +353,9 @@ struct BatchOCRWindowView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
         }
     }
@@ -364,7 +364,7 @@ struct BatchOCRWindowView: View {
     private func statusView(for item: BatchQueueItem) -> some View {
         switch item.status {
         case .queued:
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 Text(t("等待中", "Queued"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
@@ -379,7 +379,7 @@ struct BatchOCRWindowView: View {
                 }
             }
         case .running(let currentPage, let totalPages):
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 ProgressView()
                     .controlSize(.small)
                 Text(totalPages > 1 ? t("第 \(currentPage)/\(totalPages) 页", "Page \(currentPage)/\(totalPages)") : t("识别中", "Running"))
@@ -387,7 +387,7 @@ struct BatchOCRWindowView: View {
                     .foregroundStyle(.tint)
             }
         case .done(let sec, let outputs):
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 Text(String(format: "%.1fs", sec))
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(.green)
