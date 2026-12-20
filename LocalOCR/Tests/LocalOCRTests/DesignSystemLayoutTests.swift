@@ -10,7 +10,7 @@ import Testing
 /// labels running into their controls, help lines wider than they should be, content spilling out of the card.
 /// Snapshot PNGs of the same fixtures live in `LocalOCR/Tests/Snapshots`; set `UPDATE_SNAPSHOTS=1` to re-record them.
 @MainActor
-@Suite("Design system layout")
+@Suite("Design system layout", .serialized)
 struct DesignSystemLayoutTests {
     enum Lang: String, CaseIterable { case zh, en }
 
@@ -134,6 +134,8 @@ struct DesignSystemLayoutTests {
             .environment(\.colorScheme, scheme)
         let renderer = ImageRenderer(content: view)
         renderer.scale = 1
+        // The first pass can come back before text and materials are ready; the second one is stable.
+        _ = renderer.cgImage
         return renderer.cgImage
     }
 
@@ -151,6 +153,8 @@ struct DesignSystemLayoutTests {
         let name = "settings-card-\(Int(width))-\(scheme == .dark ? "dark" : "light")-\(lang.rawValue).png"
         let url = Self.snapshotDir.appendingPathComponent(name)
         let image = try #require(render(width: width, scheme: scheme, lang: lang))
+        let pixels = Self.rgba(image)
+        #expect(Set(stride(from: 0, to: pixels.count, by: 4 * 97).map { pixels[$0] }).count > 3, "\(name) rendered blank")
         let record = ProcessInfo.processInfo.environment["UPDATE_SNAPSHOTS"] == "1" || !FileManager.default.fileExists(atPath: url.path)
         if record {
             try FileManager.default.createDirectory(at: Self.snapshotDir, withIntermediateDirectories: true)
@@ -167,6 +171,10 @@ struct DesignSystemLayoutTests {
             differing += 1
         }
         let share = Double(differing) / Double(image.width * image.height)
-        #expect(share < 0.005, "\(name): \(String(format: "%.2f", share * 100))% of pixels changed; re-record with UPDATE_SNAPSHOTS=1 if intended")
+        if share >= 0.005 {
+            let actual = FileManager.default.temporaryDirectory.appendingPathComponent(name.replacingOccurrences(of: ".png", with: ".actual.png"))
+            try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: actual)
+            Issue.record("\(name): \(String(format: "%.2f", share * 100))% of pixels changed (now rendered: \(actual.path)); re-record with UPDATE_SNAPSHOTS=1 if intended")
+        }
     }
 }
