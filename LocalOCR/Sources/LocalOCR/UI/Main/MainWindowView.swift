@@ -4,6 +4,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct MainWindowView: View {
+    @Environment(\.openWindow) private var openWindow
     let coordinator: OCRCoordinator
     let batchManager: BatchOCRManager
     let subtitleManager: SubtitleManager
@@ -202,8 +203,15 @@ struct MainWindowView: View {
                 settings: settings,
                 lexiconStore: lexiconStore,
                 onSendToSubtitles: { url in
-                    subtitleManager.addInputs([url], autoStart: false)
-                    uiState.selectedMainTab = .subtitle
+                    subtitleManager.addInputs([url], autoStart: true)
+                },
+                transcriptionProgress: { url in
+                    subtitleManager.progressLabel(for: url, lang: lang)
+                },
+                onOpenSubtitle: { subtitle, media in
+                    SubtitleEditorView.open(url: subtitle, outputs: [subtitle], mediaURL: media, session: uiState.subtitleProofread)
+                    openWindow(id: "subtitleEditor")
+                    NSApp.activate(ignoringOtherApps: true)
                 }
             )
         }

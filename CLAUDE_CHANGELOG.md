@@ -6,6 +6,26 @@
 
 ---
 
+## 2026-12-20 · 会话 10：原计划第 2 步，会议录制「同时生成字幕」（分支 `claude/project-thread-97htsx`，已合入 main）
+
+**动机**：计划第 2 步。会议录制以前只录音视频，要转字幕得手动送到字幕页再点开始；用户希望在菜单栏弹窗里有个开关（默认开），录完自动出字幕。
+
+| 文件 | 改动 |
+|---|---|
+| `Settings/AppSettings.swift`、`SettingsBackupCodec.swift` | 新设置 `meetingAutoTranscribe`（`localocr.meetingAutoTranscribe`，默认开）；备份里是可选字段，旧备份恢复时当作开。 |
+| `Tools/MeetingRecorderService.swift` | `onRecordingSaved` 回调（停止录制、文件保存后调用）；`subtitleFile(for:)` 找录音旁边同名的 .srt/.vtt/.ass/.txt；`setStatusMessage`；新类型 `MeetingTranscriptionProgress`。 |
+| `App/AppLifecycle.swift` | 设置开着时，保存的录音直接 `subtitleManager.addInputs([url], autoStart: true)`；队列正在跑时会排在后面（队列循环会接着处理新排进来的）。状态栏写「已保存：…，正在转成字幕」。 |
+| `Subtitle/SubtitleManager.swift` | `progressLabel(for:lang:)`：等待转字幕 / 准备音频… / 转字幕 N% / 转字幕失败（悬停看原因）。 |
+| `UI/MeetingRecorderWorkbenchView.swift` | 录制选项里加「录完自动转成字幕」勾选 + ⓘ；录音行：排队或转写中显示进度，完成后「转字幕」变成「字幕」按钮（打开字幕校对窗口，带上录音以便单句重识别），失败时可再点「转字幕」。「转字幕」现在直接开始，不再跳到字幕页。 |
+| `UI/PopoverWidgetChrome.swift`、`MenuBar/StatusPopoverView.swift` | 弹窗会议录制组件（大尺寸）加「字幕」胶囊开关，开时高亮；小尺寸和胶囊尺寸右键可开关「同时生成字幕」。Lite 不传开关（没有语音识别），不显示。 |
+| `UI/Main/MainWindowView.swift` | 接上进度和打开校对窗口。 |
+| `Tests/MeetingTranscriptionTests.swift`（新） | 默认开并能记住、备份字段、队列进度文字、找同名字幕、保存回调，5 个测试。 |
+
+### 验证
+- `swift test` 115 个测试 / 20 组通过；Python 测试通过；`ui_lint` 0 处；`build.sh` 安装；Lite 编译通过。
+- 实机：会议录制页出现勾选；对已有的 48 秒录音点「转字幕」，行内依次显示「准备音频…」→ 完成后变「字幕」，在录音旁生成 `Meeting-2026-12-12_10-00-41.srt`，点「字幕」打开校对窗口，三句英文字幕正常。
+- 没有实机验证：真的录一段会议后自动转写（需要录音权限，没有替用户录）；菜单栏弹窗里的「字幕」胶囊（只编译）。
+
 ## 2026-12-20 · 会话 9：B4 排版与界面整改 + B1–B4 收尾（分支 `claude/project-thread-97htsx`，已合入 main）
 
 **动机**：用户指出说明文字和色条挤在一起等大量排版问题，要求先给方案、彻底解决并保证以后不再犯（方案见 Claude Doc https://claude.ai/artifact/SrAtLFBbnLhWwfcAThEgDk），并在回到原计划前给 B1–B4 收尾。

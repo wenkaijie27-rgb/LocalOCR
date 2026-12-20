@@ -345,7 +345,11 @@ struct StatusPopoverView: View {
                 onOpenWorkbench: {
                     closePopover()
                     openMeetingTab()
-                }
+                },
+                autoTranscribe: Binding(
+                    get: { settings.meetingAutoTranscribe },
+                    set: { settings.meetingAutoTranscribe = $0 }
+                )
             )
         case .batchEntry, .subtitleEntry:
             entryWidgetView(widget, span: span)

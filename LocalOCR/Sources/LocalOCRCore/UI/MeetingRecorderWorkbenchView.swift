@@ -6,17 +6,25 @@ public struct MeetingRecorderWorkbenchView: View {
     @Bindable public var settings: AppSettings
     public let onSendToSubtitles: ((URL) -> Void)?
     public let lexiconStore: LexiconStore?
+    /// Subtitle progress for a recording that is queued or being transcribed (nil otherwise).
+    public let transcriptionProgress: ((URL) -> MeetingTranscriptionProgress?)?
+    /// Opens a finished subtitle (the file, then the recording it belongs to) for proofreading.
+    public let onOpenSubtitle: ((URL, URL) -> Void)?
 
     public init(
         recorder: MeetingRecorderService,
         settings: AppSettings,
         lexiconStore: LexiconStore? = nil,
-        onSendToSubtitles: ((URL) -> Void)? = nil
+        onSendToSubtitles: ((URL) -> Void)? = nil,
+        transcriptionProgress: ((URL) -> MeetingTranscriptionProgress?)? = nil,
+        onOpenSubtitle: ((URL, URL) -> Void)? = nil
     ) {
         self.recorder = recorder
         self.settings = settings
         self.lexiconStore = lexiconStore
         self.onSendToSubtitles = onSendToSubtitles
+        self.transcriptionProgress = transcriptionProgress
+        self.onOpenSubtitle = onOpenSubtitle
     }
 
     private var lang: AppLanguage { settings.appLanguage }
@@ -184,6 +192,13 @@ public struct MeetingRecorderWorkbenchView: View {
             }
 
             if onSendToSubtitles != nil {
+                HStack(spacing: DS.Space.s) {
+                    Toggle(t("录完自动转成字幕", "Make subtitles when recording stops"), isOn: $settings.meetingAutoTranscribe)
+                        .toggleStyle(.checkbox)
+                        .font(.caption)
+                    InfoButton(t("停止录制后，录音会自动排进「视频生成字幕」的队列，字幕保存在录音旁边，用下面「这次用的词」。关掉时只录音，之后也可以在列表里点「转字幕」。", "When recording stops, the file joins the subtitle queue; subtitles are saved next to it and use the terms below. Turn this off to only record; you can still choose Make Subtitles in the list later."))
+                }
+
                 HStack(spacing: 12) {
                     Text(t("这次用的词", "Terms for this job"))
                         .font(.caption.weight(.semibold))
@@ -314,11 +329,35 @@ public struct MeetingRecorderWorkbenchView: View {
 
                                 Spacer(minLength: 8)
 
-                                if let onSendToSubtitles {
+                                let progress = transcriptionProgress?(item.url)
+                                if let progress {
+                                    HStack(spacing: DS.Space.xs) {
+                                        if progress.failed {
+                                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                                        } else {
+                                            ProgressView().controlSize(.mini)
+                                        }
+                                        Text(progress.text)
+                                            .font(.caption2.monospacedDigit())
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    .help(progress.detail ?? "")
+                                }
+                                if let subtitle = recorder.subtitleFile(for: item), let onOpenSubtitle {
+                                    Button {
+                                        onOpenSubtitle(subtitle, item.url)
+                                    } label: {
+                                        Label(t("字幕", "Subtitles"), systemImage: "captions.bubble.fill")
+                                            .font(.caption2.weight(.semibold))
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                                    .help(t("打开字幕校对", "Open in the subtitle editor"))
+                                } else if let onSendToSubtitles, progress == nil || progress?.failed == true {
                                     Button {
                                         onSendToSubtitles(item.url)
                                     } label: {
-                                        Label(t("转写字幕", "Transcribe"), systemImage: "captions.bubble")
+                                        Label(t("转字幕", "Make Subtitles"), systemImage: "captions.bubble")
                                             .font(.caption2.weight(.semibold))
                                     }
                                     .buttonStyle(.bordered)

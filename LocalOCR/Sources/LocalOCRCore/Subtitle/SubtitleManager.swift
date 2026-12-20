@@ -1031,3 +1031,17 @@ public final class SubtitleManager {
         }
     }
 }
+
+public extension SubtitleManager {
+    /// Short progress text for a file in the subtitle queue (used on meeting recording rows); nil when not queued or finished.
+    func progressLabel(for url: URL, lang: AppLanguage) -> MeetingTranscriptionProgress? {
+        guard let item = items.first(where: { $0.id == url.path }) else { return nil }
+        switch item.status {
+        case .queued: return .init(text: L10n.t("等待转字幕", "Waiting", lang), failed: false)
+        case .extractingAudio: return .init(text: L10n.t("准备音频…", "Preparing audio…", lang), failed: false)
+        case .transcribing(let pct): return .init(text: L10n.t("转字幕 \(pct)%", "Subtitles \(pct)%", lang), failed: false)
+        case .error(let message): return .init(text: L10n.t("转字幕失败", "Subtitles failed", lang), failed: true, detail: message)
+        case .done: return nil
+        }
+    }
+}

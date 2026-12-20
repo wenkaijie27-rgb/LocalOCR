@@ -1310,6 +1310,8 @@ public struct MeetingRecorderPopoverWidget: View {
     public let onToggleRecording: () -> Void
     public let onCycleMode: () -> Void
     public let onOpenWorkbench: () -> Void
+    /// 「同时生成字幕」; nil hides it (Lite has no speech recognition).
+    public let autoTranscribe: Binding<Bool>?
 
     public init(
         span: PopoverWidgetSpan,
@@ -1320,8 +1322,10 @@ public struct MeetingRecorderPopoverWidget: View {
         lang: AppLanguage,
         onToggleRecording: @escaping () -> Void,
         onCycleMode: @escaping () -> Void,
-        onOpenWorkbench: @escaping () -> Void
+        onOpenWorkbench: @escaping () -> Void,
+        autoTranscribe: Binding<Bool>? = nil
     ) {
+        self.autoTranscribe = autoTranscribe
         self.span = span
         self.recorder = recorder
         self.mode = mode
@@ -1335,6 +1339,14 @@ public struct MeetingRecorderPopoverWidget: View {
 
     private func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
     private var isRec: Bool { recorder.state.isRecording }
+
+    @ViewBuilder
+    private var subtitleMenu: some View {
+        if let autoTranscribe {
+            Toggle(t("同时生成字幕", "Make subtitles"), isOn: autoTranscribe)
+        }
+        Button(t("打开会议录制页", "Open Meeting Recorder"), action: onOpenWorkbench)
+    }
 
     public var body: some View {
         if span.rows >= 2 || span.cols >= 3 {
@@ -1382,6 +1394,25 @@ public struct MeetingRecorderPopoverWidget: View {
                         .buttonStyle(.plain)
                         .disabled(recorder.state.isBusy)
 
+                        if let autoTranscribe {
+                            Button {
+                                autoTranscribe.wrappedValue.toggle()
+                            } label: {
+                                Label(t("字幕", "Subs"), systemImage: autoTranscribe.wrappedValue ? "captions.bubble.fill" : "captions.bubble")
+                                    .font(.caption2.weight(.bold))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background((autoTranscribe.wrappedValue ? Color.accentColor : Color.primary).opacity(autoTranscribe.wrappedValue ? 0.16 : 0.08), in: Capsule())
+                                    .foregroundStyle(autoTranscribe.wrappedValue ? Color.accentColor : Color.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .help(autoTranscribe.wrappedValue
+                                ? t("同时生成字幕：开。录完自动转成字幕，点一下关闭", "Subtitles on: made when recording stops. Click to turn off")
+                                : t("同时生成字幕：关。只录音，点一下打开", "Subtitles off: recording only. Click to turn on"))
+                            .accessibilityLabel(t("同时生成字幕", "Make subtitles"))
+                            .accessibilityValue(autoTranscribe.wrappedValue ? t("开", "On") : t("关", "Off"))
+                        }
+
                         Button(action: onOpenWorkbench) {
                             Text(t("工作台", "Studio"))
                                 .font(.caption2.weight(.semibold))
@@ -1421,7 +1452,8 @@ public struct MeetingRecorderPopoverWidget: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .tileCardSurface()
             }
-            .help(t("开始或停止后台会议录制", "Start or stop stealth meeting recording"))
+            .help(t("开始或停止会议录制；右键可开关「同时生成字幕」", "Start or stop meeting recording; right-click to turn subtitles on or off"))
+            .contextMenu { subtitleMenu }
         } else {
             AppleTVParallaxButton(
                 id: "tile-meeting-pill",
@@ -1453,7 +1485,8 @@ public struct MeetingRecorderPopoverWidget: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .tileCardSurface()
             }
-            .help(t("开始或停止后台会议录制", "Start or stop stealth meeting recording"))
+            .help(t("开始或停止会议录制；右键可开关「同时生成字幕」", "Start or stop meeting recording; right-click to turn subtitles on or off"))
+            .contextMenu { subtitleMenu }
         }
     }
 }

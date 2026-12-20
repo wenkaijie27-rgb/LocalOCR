@@ -33,6 +33,18 @@ public enum MeetingRecordingMode: String, CaseIterable, Codable, Identifiable, S
     }
 }
 
+/// Where a recording is in the subtitle queue, for its row in the recordings list.
+public struct MeetingTranscriptionProgress: Equatable, Sendable {
+    public let text: String
+    public let failed: Bool
+    public let detail: String?
+    public init(text: String, failed: Bool, detail: String? = nil) {
+        self.text = text
+        self.failed = failed
+        self.detail = detail
+    }
+}
+
 public enum MeetingRecorderState: Equatable, Sendable {
     case idle
     case preparing
@@ -466,6 +478,8 @@ public final class MeetingRecorderService {
     public let deletions = DestructiveActionCenter()
     /// 「这次用的词」 editor shown in the workbench (used when the recording is transcribed).
     public let termsEditor = SessionTermsEditorState()
+    /// Called with the saved file after each recording stops. The full app uses it to queue subtitles.
+    @ObservationIgnored public var onRecordingSaved: ((URL) -> Void)?
 
     @ObservationIgnored private var stream: SCStream?
     @ObservationIgnored private var recordingOutput: SCRecordingOutput?
@@ -689,11 +703,23 @@ public final class MeetingRecorderService {
         refreshRecordings(settings: settings)
         if let savedURL {
             statusMessage = L10n.t("已保存：\(savedURL.lastPathComponent)", "Saved: \(savedURL.lastPathComponent)", lang)
+            onRecordingSaved?(savedURL)
         }
     }
 
     public func openRecording(_ item: MeetingRecordingItem) {
         NSWorkspace.shared.open(item.url)
+    }
+
+    /// The subtitle file saved next to a recording, if there is one (.srt first).
+    public func subtitleFile(for item: MeetingRecordingItem) -> URL? {
+        let stem = item.url.deletingPathExtension()
+        return ["srt", "vtt", "ass", "txt"].map { stem.appendingPathExtension($0) }
+            .first { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    public func setStatusMessage(_ message: String?) {
+        statusMessage = message
     }
 
     public func revealInFinder(_ item: MeetingRecordingItem) {

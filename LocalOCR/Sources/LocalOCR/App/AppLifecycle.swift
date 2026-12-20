@@ -112,6 +112,15 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         self.statusBarController = statusBar
 
         meetingRecorder.refreshRecordings(settings: settings)
+        meetingRecorder.onRecordingSaved = { [weak self] url in
+            guard let self, self.settings.meetingAutoTranscribe else { return }
+            self.subtitleManager.addInputs([url], autoStart: true)
+            self.meetingRecorder.setStatusMessage(L10n.t(
+                "已保存：\(url.lastPathComponent)，正在转成字幕",
+                "Saved \(url.lastPathComponent); making subtitles",
+                self.settings.appLanguage
+            ))
+        }
 
         colorPickerService.onColorPicked = { [weak self] picked, format in
             self?.colorHUDController?.show(color: picked, activeFormat: format)

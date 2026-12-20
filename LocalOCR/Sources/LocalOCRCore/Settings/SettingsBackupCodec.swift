@@ -39,6 +39,7 @@ public struct AppSettingsSnapshot: Codable, Equatable, Sendable {
     public var meetingRecordingMode: MeetingRecordingMode
     public var meetingCaptureSystemAudio: Bool
     public var meetingCaptureMicrophone: Bool
+    public var meetingAutoTranscribe: Bool?
     public var meetingOutputDir: String
 
     public var batchFormats: [BatchExportFormat]
@@ -257,6 +258,7 @@ extension AppSettings {
             meetingRecordingMode: meetingRecordingMode,
             meetingCaptureSystemAudio: meetingCaptureSystemAudio,
             meetingCaptureMicrophone: meetingCaptureMicrophone,
+            meetingAutoTranscribe: meetingAutoTranscribe,
             meetingOutputDir: meetingOutputDir,
             batchFormats: Array(batchFormats).sorted { $0.rawValue < $1.rawValue },
             batchEngineMode: batchEngineMode,
@@ -372,6 +374,7 @@ extension AppSettings {
         meetingRecordingMode = s.meetingRecordingMode
         meetingCaptureSystemAudio = s.meetingCaptureSystemAudio
         meetingCaptureMicrophone = s.meetingCaptureMicrophone
+        meetingAutoTranscribe = s.meetingAutoTranscribe ?? true
 
         if !s.batchFormats.isEmpty { batchFormats = Set(s.batchFormats) }
         batchEngineMode = s.batchEngineMode

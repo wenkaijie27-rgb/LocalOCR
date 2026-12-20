@@ -73,6 +73,7 @@ public final class AppSettings {
         static let meetingRecordingMode = "localocr.meetingRecordingMode"
         static let meetingCaptureSystemAudio = "localocr.meetingCaptureSystemAudio"
         static let meetingCaptureMicrophone = "localocr.meetingCaptureMicrophone"
+        static let meetingAutoTranscribe = "localocr.meetingAutoTranscribe"
         static let meetingOutputDir = "localocr.meetingOutputDir"
         static let appAppearanceMode = "localocr.appAppearanceMode"
         static let buttonHoverStyle = "localocr.buttonHoverStyle"
@@ -419,6 +420,11 @@ public final class AppSettings {
 
     public var meetingCaptureMicrophone: Bool {
         didSet { defaults.set(meetingCaptureMicrophone, forKey: Keys.meetingCaptureMicrophone) }
+    }
+
+    /// After a meeting recording is saved, queue it for subtitles right away. On by default; the full app only (Lite has no speech recognition).
+    public var meetingAutoTranscribe: Bool {
+        didSet { defaults.set(meetingAutoTranscribe, forKey: Keys.meetingAutoTranscribe) }
     }
 
     public var meetingOutputDir: String {
@@ -845,6 +851,7 @@ public final class AppSettings {
             self.meetingCaptureSystemAudio = true
         }
 
+        self.meetingAutoTranscribe = defaults.object(forKey: Keys.meetingAutoTranscribe) as? Bool ?? true
         if defaults.object(forKey: Keys.meetingCaptureMicrophone) != nil {
             self.meetingCaptureMicrophone = defaults.bool(forKey: Keys.meetingCaptureMicrophone)
         } else {
