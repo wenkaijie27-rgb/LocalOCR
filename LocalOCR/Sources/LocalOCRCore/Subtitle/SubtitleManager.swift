@@ -391,7 +391,8 @@ public final class SubtitleManager {
                             Task { @MainActor in
                                 guard let self,
                                       let idx = self.items.firstIndex(where: { $0.id == itemID }) else { return }
-                                if pct <= 10 {
+                                // Below 10 the audio is still being extracted; from 10 on whisper is running.
+                                if pct < 10 {
                                     self.items[idx].status = .extractingAudio
                                 } else {
                                     self.items[idx].status = .transcribing(percent: pct)
@@ -875,6 +876,21 @@ public final class SubtitleManager {
         }
         if language == SubtitleLanguage.zh.rawValue {
             simplifyOutputs(prefix: outPrefix)
+        }
+        let tidySRTPath = "\(outPrefix).srt"
+        if let rawSRT = try? String(contentsOfFile: tidySRTPath, encoding: .utf8) {
+            let tidy = SubtitleTidy.tidySRT(rawSRT, chinese: language == SubtitleLanguage.zh.rawValue ? true : nil)
+            if tidy != rawSRT {
+                try? tidy.write(toFile: tidySRTPath, atomically: true, encoding: .utf8)
+                // Keep the other text formats whisper wrote in step with the tidied cues.
+                let cues = TranslationService.parseSubtitleCues(tidy, fileExtension: "srt")
+                if FileManager.default.fileExists(atPath: "\(outPrefix).vtt") {
+                    try? SubtitleTermProcessor.renderVTT(cues: cues).write(toFile: "\(outPrefix).vtt", atomically: true, encoding: .utf8)
+                }
+                if FileManager.default.fileExists(atPath: "\(outPrefix).txt") {
+                    try? SubtitleTermProcessor.renderTXT(cues: cues).write(toFile: "\(outPrefix).txt", atomically: true, encoding: .utf8)
+                }
+            }
         }
 
         var written: [BatchOutputFile] = []
