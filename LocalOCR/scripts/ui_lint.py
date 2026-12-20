@@ -134,6 +134,9 @@ def scan_copy(path: Path, rel: str, already: set[int]) -> list[tuple[str, int, s
             if any(w in m.group(1) for w in BANNED):
                 out.append(("marketing-any", i, m.group(1)))
                 break
+            if NUMBERED.search(m.group(1)) and i not in already:
+                out.append(("numbered-any", i, m.group(1)))
+                break
     return out
 
 

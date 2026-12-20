@@ -27,12 +27,12 @@ enum LexiconSection: String, CaseIterable, Identifiable {
 
     func title(_ lang: AppLanguage) -> String {
         switch self {
-        case .session: L10n.t("① 本次专属词", "① Session terms", lang)
-        case .pinned: L10n.t("② 钉住的词", "② Pinned", lang)
-        case .hits: L10n.t("③ 动态命中词", "③ Live hits", lang)
-        case .tree: L10n.t("④ 已选词 · 词库树", "④ Selected · Tree", lang)
-        case .pool: L10n.t("⑤ 后置纠错池", "⑤ Correction pool", lang)
-        case .learned: L10n.t("⑥ 学到的纠错", "⑥ Learned", lang)
+        case .session: L10n.t("这次用的词", "This job's terms", lang)
+        case .pinned: L10n.t("钉住的词", "Pinned terms", lang)
+        case .hits: L10n.t("自动挑的相关词", "Related terms", lang)
+        case .tree: L10n.t("常用领域词", "Domain terms", lang)
+        case .pool: L10n.t("自动纠错", "Automatic correction", lang)
+        case .learned: L10n.t("学到的纠错", "Learned corrections", lang)
         case .presets: L10n.t("场景预设", "Scene presets", lang)
         case .sources: L10n.t("词库源", "Term sources", lang)
         case .mine: L10n.t("我的词库", "My lexicons", lang)

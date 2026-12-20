@@ -6,6 +6,15 @@
 
 ---
 
+## 会话 9 · B4 排版与界面整改（进行中）
+
+- 新增 `LocalOCRCore/UI/DesignSystem.swift`：间距 4/8/12/16/24、圆角 6/10/14、SettingsCard / SettingsRow / HelpText / InfoButton（ⓘ，悬停 0.3 秒显示、点击固定）/ StatusLine / QuotaBar / TagLabel / CappedWidth；LayoutProbe 供测试记录组件位置。
+- 新增 `LocalOCR/scripts/ui_lint.py`（build.sh 和 Python 测试都会跑）：字号、间距、圆角、宣传词（全 App 所有中文字面量）、①–⑥ 编号、术语黑话、超长说明、@State、滚动条留白。基线从 1,212 处降到 0，现在零容忍。
+- 全部设置页、主窗口、菜单栏弹窗、字幕/批量窗口、首次启动引导、Lite 改用共用组件；文案改成平实说法，长说明移进 ⓘ；模型说明、弹窗组件、出错提示里的「一键/极速/超强/满血/热驻」等全部清掉；MLX/ANE/SQLite 等不再出现在普通界面。
+- 新增 `Tests/LocalOCRTests/DesignSystemLayoutTests.swift`：440/900 宽 × 浅/深色 × 中/英文，检查说明与色条间距 ≥6、标签不压控件、说明宽度 ≤560、不溢出；外加 8 张截图对比（`Tests/Snapshots`，`UPDATE_SNAPSHOTS=1 swift test` 重录）。
+- 规则写进 `.agents/rules/macos-swiftui-hig.md` §5。
+- 未完成：⌘F 设置搜索（`UI/Settings/SettingsSearch.swift` 索引已写，界面未接）、局域网访问码、全 App 右键/键盘/拖放、B1–B4 收尾。
+
 ## 2026-12-20 · 会话 8（续）：B3 引导、三件事视图、词库树的 macOS 操作（分支 `claude/project-thread-97htsx`）
 
 **动机**：用户觉得「六层」太陌生，希望默认只讲「这次用的词 · 常用领域词 · 自动纠错」三件事，并有一个可以重看的引导；另外希望交互更像 macOS，比如词库树很深时用触控板左右滑动查看。
