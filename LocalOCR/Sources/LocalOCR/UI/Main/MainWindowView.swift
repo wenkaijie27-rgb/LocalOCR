@@ -980,9 +980,9 @@ struct MainWindowView: View {
         case .capturing:
             return t("请在屏幕上框选识别区域…", "Select screen region to recognize…")
         case .analyzingVision:
-            return t("正在运行 Apple Vision 极速识别…", "Running Apple Vision OCR…")
+            return t("正在识别…", "Recognizing…")
         case .visionCopiedRefiningMLX(_, let reasons):
-            return t("已极速识别并复制；正在后台 MLX 精识别（\(reasons.joined(separator: "、"))）", "Copied Vision text; refining with MLX (\(reasons.joined(separator: ", ")))")
+            return t("已识别并复制；正在用本机模型精识别（\(reasons.joined(separator: "、"))）", "Copied Vision text; refining with MLX (\(reasons.joined(separator: ", ")))")
         case .completedVision(let ms, let chars, _):
             return t("Vision 完成：\(chars) 字，耗时 \(ms) ms", "Vision done: \(chars) chars in \(ms) ms")
         case .completedMLX(let sec, let chars, let isMD, let overwritten, _):

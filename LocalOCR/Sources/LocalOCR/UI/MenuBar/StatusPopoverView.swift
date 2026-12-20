@@ -1384,7 +1384,7 @@ struct StatusPopoverView: View {
         case .capturing:
             return t("正在框选屏幕区域…", "Selecting screen region…")
         case .analyzingVision:
-            return t("Apple Vision 极速识别中…", "Recognizing with Apple Vision…")
+            return t("正在识别…", "Recognizing…")
         case .visionCopiedRefiningMLX(_, let reasons):
             return L10n.isEnglish(lang)
                 ? "Copied quick text · Refining via MLX (\(reasons.joined(separator: ", ")))"

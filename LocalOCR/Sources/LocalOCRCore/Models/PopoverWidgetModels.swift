@@ -237,13 +237,13 @@ public enum PopoverWidgetID: String, CaseIterable, Codable, Identifiable, Hashab
         case .colorPicker: L10n.t("系统放大镜精准取色、自动复制与近期色板历史", "Native loupe eyedropper with auto-copy & swatches", lang)
         case .meetingRecorder: L10n.t("系统底层隐蔽录制会议声音与画面，不注入会议软件", "Stealth ScreenCaptureKit system + mic meeting capture", lang)
         case .batchEntry: L10n.t("快速选取 PDF / 漫画 CBZ / 文件夹", "Pick PDFs, manga CBZs, or folders", lang)
-        case .subtitleEntry: L10n.t("一键导入音视频或 .srt / .ass 字幕", "Open video/audio or .srt/.ass files", lang)
+        case .subtitleEntry: L10n.t("打开音视频或 .srt / .ass 字幕", "Open video/audio or .srt/.ass files", lang)
         case .translationControls: L10n.t("开关翻译、切换语言与剪贴板写译文", "Toggle auto-translate, target language & clipboard mode", lang)
         case .statusBanner: L10n.t("显示当前引擎进度与耗时状态条", "Shows active engine state and timing", lang)
-        case .latestResult: L10n.t("展示识别原文、对照译文与一键复制", "Displays recognized text, translation & copy actions", lang)
+        case .latestResult: L10n.t("显示识别原文和译文，可以复制", "Displays recognized text, translation & copy actions", lang)
         case .dropZone: L10n.t("直接把文档/视频拖入弹窗触发处理", "Drop PDFs, images, or videos right onto popover", lang)
         case .recentHistory: L10n.t("快速回溯并复制最近识别历史", "Quickly revisit and copy recent results", lang)
-        case .mlxStatusBar: L10n.t("显示 MLX 热驻/休眠状态与一键释放内存", "Live MLX warm/sleep state and quick unload", lang)
+        case .mlxStatusBar: L10n.t("显示本地模型是否已加载，可以释放内存", "Live MLX warm/sleep state and quick unload", lang)
         }
     }
 }

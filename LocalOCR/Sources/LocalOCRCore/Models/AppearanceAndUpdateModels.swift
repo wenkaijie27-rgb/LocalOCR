@@ -68,11 +68,11 @@ public enum ButtonHoverStyle: String, CaseIterable, Codable, Hashable, Sendable,
     public func localizedDescription(_ lang: AppLanguage) -> String {
         switch self {
         case .appleTVParallax:
-            L10n.t("随指针实时产生 3D 倾斜、分层位移与追光高光，移开立即丝滑回正。", "Interactive 3D tilt, depth parallax, and specular sheen with instant reset.", lang)
+            L10n.t("按钮随指针轻微倾斜并带高光，移开后复原。", "Buttons tilt slightly with a highlight under the pointer and reset when it leaves.", lang)
         case .glassHighlight:
-            L10n.t("类似弹窗底部「设置」按钮：无 3D 形变，悬停时点亮柔和高光边框与微底色。", "Calm hover like the popover Settings button: smooth border & subtle glow without 3D tilt.", lang)
+            L10n.t("悬停时只亮起边框和浅底色，不倾斜。", "On hover, only a border and light fill appear; no tilt.", lang)
         case .none:
-            L10n.t("关闭所有按钮悬停光斑与形变动效，最低能耗。", "Disables hover animations and specular effects for minimal energy usage.", lang)
+            L10n.t("悬停时没有动画。", "No hover animation.", lang)
         }
     }
 }
@@ -87,19 +87,19 @@ public enum SubtitleLLMProofreadMode: String, CaseIterable, Codable, Hashable, S
     public func localizedTitle(_ lang: AppLanguage) -> String {
         switch self {
         case .off: L10n.t("关闭", "Off", lang)
-        case .onDemand: L10n.t("按需开启", "On-Demand", lang)
-        case .always: L10n.t("始终开启", "Always", lang)
+        case .onDemand: L10n.t("只查可疑处", "Doubtful parts", lang)
+        case .always: L10n.t("全部校对", "Everything", lang)
         }
     }
 
     public func localizedDescription(_ lang: AppLanguage) -> String {
         switch self {
         case .off:
-            L10n.t("仅使用零延迟本地同音/拼写纠错，不额外消耗 LLM 推理时间。", "Runs only instant local phonetic/spelling correction with zero LLM latency.", lang)
+            L10n.t("只用本机的读音和拼写纠错，不用大模型，不增加耗时。", "Only local sound and spelling correction; no language model, no extra time.", lang)
         case .onDemand:
-            L10n.t("仅当命中人名/专业术语可疑同音片段时，才抽取前后上下文交由大模型精准确认。", "Invokes LLM only for segments containing ambiguous phonetic matches around custom names/terms.", lang)
+            L10n.t("只有疑似听错了人名或术语的句子，才连同前后文交给大模型确认。", "Only lines that may have misheard a name or term go to a language model, with their context.", lang)
         case .always:
-            L10n.t("对全部字幕分段交由大模型结合专业术语表做上下文错别字与人名统一精校。", "Proofreads all subtitle segments with full conversational context against your terminology.", lang)
+            L10n.t("每一段字幕都交给大模型，按上下文和词库统一错字和人名。", "Every subtitle line goes to a language model, which fixes typos and names against context and your lexicon.", lang)
         }
     }
 }
@@ -112,8 +112,8 @@ public enum SubtitleProofreadProvider: String, CaseIterable, Codable, Hashable, 
 
     public func localizedTitle(_ lang: AppLanguage) -> String {
         switch self {
-        case .localMLX: L10n.t("本地 MLX 模型", "Local MLX Model", lang)
-        case .customAPI: L10n.t("云端 API (BYOK)", "Cloud API (BYOK)", lang)
+        case .localMLX: L10n.t("本机模型", "Local model", lang)
+        case .customAPI: L10n.t("在线服务（自己的 Key）", "Online service (your key)", lang)
         }
     }
 }

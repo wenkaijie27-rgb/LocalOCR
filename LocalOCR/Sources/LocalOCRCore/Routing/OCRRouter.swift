@@ -124,7 +124,7 @@ public enum OCRRouter {
             return RoutingDecision(
                 useMLX: false,
                 preferMarkdown: false,
-                reasons: ["简洁纯文本 · Vision 极速识别"]
+                reasons: ["普通文字 · 系统识别"]
             )
         }
         return RoutingDecision(

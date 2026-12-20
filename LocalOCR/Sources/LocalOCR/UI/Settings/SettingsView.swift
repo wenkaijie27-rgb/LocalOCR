@@ -157,22 +157,22 @@ struct SettingsView: View {
     // MARK: - Sidebar
 
     private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 9) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
                 Image(systemName: "sparkles.rectangle.stack")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 0) {
                     Text("LocalOCR")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.headline.weight(.semibold))
                     Text(uiState.hardwareProfile.chipFamily.displayName(lang: lang))
-                        .font(.system(size: 10.5))
+                        .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
             }
-            .padding(.horizontal, 10)
-            .padding(.top, 14)
-            .padding(.bottom, 10)
+            .padding(.horizontal, 12)
+            .padding(.top, 16)
+            .padding(.bottom, 12)
 
             ForEach(SettingsTab.allCases) { tab in
                 sidebarRow(tab)
@@ -181,23 +181,23 @@ struct SettingsView: View {
             Spacer()
 
             VStack(alignment: .leading, spacing: 4) {
-                Divider().opacity(0.25)
-                Text("MLX: \(coordinator.mlxManager.status.localizedDisplayText(lang))")
-                    .font(.caption2)
+                Divider()
+                Text("\(t("本地模型", "Local models"))：\(coordinator.mlxManager.status.localizedDisplayText(lang))")
+                    .font(.caption)
                     .foregroundStyle(.secondary)
                 Text(settings.computeDeviceMode == .cpuOnly
-                    ? t("计算: 纯 CPU 软解", "Compute: CPU Only")
-                    : t("计算: 硬件加速", "Compute: GPU / ANE"))
-                    .font(.caption2)
+                    ? t("计算：只用 CPU", "Compute: CPU only")
+                    : t("计算：硬件加速", "Compute: accelerated"))
+                    .font(.caption)
                     .foregroundStyle(settings.computeDeviceMode == .cpuOnly ? Color.orange : Color.secondary)
-                Text(lanProxy.isRunning ? "LAN: \(t("在线", "Online")) (:\(settings.lanWebPort))" : "LAN: \(t("未开启", "Off"))")
-                    .font(.caption2)
+                Text(lanProxy.isRunning ? "\(t("局域网", "LAN"))：\(t("已开启", "On")) (:\(settings.lanWebPort))" : "\(t("局域网", "LAN"))：\(t("未开启", "Off"))")
+                    .font(.caption)
                     .foregroundStyle(lanProxy.isRunning ? Color.green : Color.secondary)
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 12)
             .padding(.bottom, 12)
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
     }
 
     private func sidebarRow(_ tab: SettingsTab) -> some View {
@@ -210,18 +210,18 @@ struct SettingsView: View {
                 uiState.draftPopoverWidgets = settings.popoverWidgets
             }
         } label: {
-            HStack(spacing: 9) {
+            HStack(spacing: 8) {
                 Image(systemName: tab.systemImage)
                     .font(.system(size: 13.5, weight: .medium))
                     .frame(width: 18)
                     .foregroundStyle(selected ? .white : .accentColor)
                 Text(tab.localizedTitle(lang))
-                    .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                    .font(.body.weight(selected ? .semibold : .medium))
                     .foregroundStyle(selected ? .white : .primary)
                 Spacer(minLength: 4)
                 tabBadge(for: tab, selected: selected)
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 12)
             .frame(maxWidth: .infinity)
             .frame(height: 36, alignment: .leading)
             .background(
@@ -265,50 +265,50 @@ struct SettingsView: View {
     // MARK: - Detail Pane
 
     private var detailPane: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(uiState.selectedSettingsTab.localizedTitle(lang))
                     .font(.title2.weight(.semibold))
                 Text(uiState.selectedSettingsTab.localizedSubtitle(lang))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 20)
+            .padding(.horizontal, 24)
+            .padding(.top, 24)
 
             switch uiState.selectedSettingsTab {
             case .general:
                 ScrollView(.vertical) {
                     generalTab
-                        .padding(.bottom, 6)
+                        .padding(.bottom, 8)
                 }
                 .macOSScrollGutter(leading: 20, trailing: 22, top: 2, bottom: 20, indicatorTrailing: 4, indicatorVertical: 6)
                 .scrollIndicators(.automatic)
             case .appearance:
                 ScrollView(.vertical) {
                     appearanceAndPopoverTab
-                        .padding(.bottom, 6)
+                        .padding(.bottom, 8)
                 }
                 .macOSScrollGutter(leading: 20, trailing: 22, top: 2, bottom: 20, indicatorTrailing: 4, indicatorVertical: 6)
                 .scrollIndicators(.automatic)
             case .ocr:
                 ScrollView(.vertical) {
                     ocrTab
-                        .padding(.bottom, 6)
+                        .padding(.bottom, 8)
                 }
                 .macOSScrollGutter(leading: 20, trailing: 22, top: 2, bottom: 20, indicatorTrailing: 4, indicatorVertical: 6)
                 .scrollIndicators(.automatic)
             case .translation:
                 ScrollView(.vertical) {
                     translationTab
-                        .padding(.bottom, 6)
+                        .padding(.bottom, 8)
                 }
                 .macOSScrollGutter(leading: 20, trailing: 22, top: 2, bottom: 20, indicatorTrailing: 4, indicatorVertical: 6)
                 .scrollIndicators(.automatic)
             case .subtitle:
                 ScrollView(.vertical) {
                     subtitleTab
-                        .padding(.bottom, 6)
+                        .padding(.bottom, 8)
                 }
                 .macOSScrollGutter(leading: 20, trailing: 22, top: 2, bottom: 20, indicatorTrailing: 4, indicatorVertical: 6)
                 .scrollIndicators(.automatic)
@@ -323,19 +323,19 @@ struct SettingsView: View {
                         actions: uiState.lexiconActions,
                         onLexiconChanged: { Task { await lanProxy.syncArchiveDirectoryIfRunning() } }
                     )
-                    .padding(.bottom, 6)
+                    .padding(.bottom, 8)
                 }
                 .macOSScrollGutter(leading: 20, trailing: 22, top: 2, bottom: 20, indicatorTrailing: 4, indicatorVertical: 6)
                 .scrollIndicators(.automatic)
             case .models:
                 modelsTab
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 20)
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 24)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             case .lan:
                 ScrollView(.vertical) {
                     lanTab
-                        .padding(.bottom, 6)
+                        .padding(.bottom, 8)
                 }
                 .macOSScrollGutter(leading: 20, trailing: 22, top: 2, bottom: 20, indicatorTrailing: 4, indicatorVertical: 6)
                 .scrollIndicators(.automatic)
@@ -346,9 +346,9 @@ struct SettingsView: View {
     // MARK: - Tab 1: General, Custom Shortcut & Sound
 
     private var generalTab: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            settingsCard(title: t("界面语言、自定义快捷键与声音反馈", "Language, Custom Hotkey & Sound")) {
-                VStack(alignment: .leading, spacing: 11) {
+        VStack(alignment: .leading, spacing: 16) {
+            settingsCard(title: t("语言与快捷键", "Language & shortcuts")) {
+                VStack(alignment: .leading, spacing: 12) {
                     settingRow(title: t("界面语言", "Interface Language")) {
                         Picker("", selection: $settings.appLanguage) {
                             ForEach(AppLanguage.allCases) { item in
@@ -359,17 +359,9 @@ struct SettingsView: View {
                         .frame(width: 210)
                     }
 
-                    Divider().opacity(0.22)
+                    Divider()
 
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(t("全局截屏识别快捷键", "Global Capture Shortcut"))
-                                .font(.callout)
-                            Text(t("点击右侧录制按钮后直接按下想要使用的组合键", "Click record and press any ⌘/⌥/⌃ combo or F-key"))
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
+                    settingRow(title: t("截屏识别", "Capture & recognise"), help: t("点右边按钮后按下新的组合键", "Click, then press the new shortcut")) {
                         HotKeyRecorderButton(
                             currentLabel: settings.activeHotKeyLabel,
                             lang: lang,
@@ -397,9 +389,9 @@ struct SettingsView: View {
                         )
                     }
 
-                    HStack(spacing: 6) {
-                        Text(t("快速预设：", "Presets:"))
-                            .font(.caption2)
+                    HStack(spacing: 8) {
+                        Text(t("常用组合：", "Presets:"))
+                            .font(.caption)
                             .foregroundStyle(.secondary)
                         ForEach(HotKeyPreset.allCases) { preset in
                             let isCurrent = settings.customHotKey == nil && settings.hotKeyPreset == preset
@@ -411,7 +403,7 @@ struct SettingsView: View {
                                     coordinator.startScreenshotOCR(hideMainWindowIfNeeded: false)
                                 }
                             }
-                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .font(.caption.monospaced().weight(.semibold))
                             .buttonStyle(.bordered)
                             .tint(isCurrent ? .accentColor : .secondary)
                             .controlSize(.mini)
@@ -419,17 +411,9 @@ struct SettingsView: View {
                         Spacer()
                     }
 
-                    Divider().opacity(0.22)
+                    Divider()
 
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(t("全局屏幕取色快捷键", "Color Picker Shortcut"))
-                                .font(.callout)
-                            Text(t("一键呼出像素放大镜取色并自动复制色号", "Launch pixel loupe color picker & copy value"))
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
+                    settingRow(title: t("屏幕取色", "Color picker"), help: t("放大镜取色，自动复制色号", "Loupe picker; copies the value")) {
                         HotKeyRecorderButton(
                             currentLabel: settings.colorPickerHotKey.displayLabel,
                             lang: lang,
@@ -457,17 +441,9 @@ struct SettingsView: View {
                         )
                     }
 
-                    Divider().opacity(0.22)
+                    Divider()
 
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(t("全局滚动长截屏快捷键", "Scroll Capture Shortcut"))
-                                .font(.callout)
-                            Text(t("一键框选区域开始实时长截图拼接与 OCR", "Start region selection for scrolling screenshot & OCR"))
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
+                    settingRow(title: t("滚动长截屏", "Scrolling capture"), help: t("框选区域后边滚动边拼接并识别", "Select a region, then scroll to stitch and recognise")) {
                         HotKeyRecorderButton(
                             currentLabel: settings.scrollCaptureHotKey.displayLabel,
                             lang: lang,
@@ -495,30 +471,29 @@ struct SettingsView: View {
                         )
                     }
 
-                    Divider().opacity(0.22)
+                    Divider()
 
                     HStack {
-                        Toggle(t("启用截屏快门音与识别完成提示音", "Play shutter sound on capture & chime on OCR completion"), isOn: $settings.playSound)
-                            .font(.callout)
+                        Toggle(t("截屏和识别完成时播放提示音", "Play sounds on capture and when recognition finishes"), isOn: $settings.playSound)
                         Spacer()
-                        Button(t("试听快门", "Test Shutter")) {
+                        Button(t("试听截屏声", "Play capture sound")) {
                             SoundFeedbackService.shared.play(.captureShutter, enabled: true)
                         }
                         .controlSize(.small)
-                        Button(t("试听完成", "Test Complete")) {
+                        Button(t("试听完成声", "Play done sound")) {
                             SoundFeedbackService.shared.play(.ocrComplete, enabled: true)
                         }
                         .controlSize(.small)
                     }
 
-                    Divider().opacity(0.22)
+                    Divider()
 
                     HStack {
-                        Button(t("重新打开欢迎与环境配置引导", "Open Setup & Onboarding Wizard")) {
+                        Button(t("打开首次使用引导", "Open setup guide")) {
                             openOnboarding()
                         }
                         Spacer()
-                        Button(t("重新检测本地环境", "Re-check Local Runtime")) {
+                        Button(t("重新检查运行环境", "Check environment again")) {
                             uiState.refreshEnvironmentStatus(
                                 ocrBasePath: settings.ocrBasePath,
                                 transcribeBasePath: settings.transcribeBasePath
@@ -526,19 +501,19 @@ struct SettingsView: View {
                             Task {
                                 let ok = await coordinator.mlxManager.refreshHealth()
                                 uiState.settingsHealthResult = ok
-                                    ? t("MLX 后台服务在线 (127.0.0.1:8765)", "MLX service online (127.0.0.1:8765)")
+                                    ? t("本地模型服务在运行", "Local model service is running")
                                     : (uiState.envStatusPythonOK
-                                        ? t("本地 Python/MLX 环境完整（按需自动唤醒）", "Local Python/MLX ready (auto-starts on demand)")
-                                        : t("未检测到 .venv Python 环境", "Missing .venv Python environment"))
+                                        ? t("本地模型环境完整，用到时自动启动", "Local model environment ready; starts when needed")
+                                        : t("没有找到本地模型环境（.venv）", "Local model environment (.venv) not found"))
                             }
                         }
                     }
                 }
             }
 
-            settingsCard(title: t("屏幕取色器 & 滚动长截屏设置", "Color Picker & Scrolling Screenshot")) {
-                VStack(alignment: .leading, spacing: 10) {
-                    settingRow(title: t("取色默认复制格式", "Default Color Format")) {
+            settingsCard(title: t("取色与长截屏", "Color picker & scrolling capture")) {
+                VStack(alignment: .leading, spacing: 12) {
+                    settingRow(title: t("复制的色号格式", "Copied color format")) {
                         HStack(spacing: 8) {
                             Picker("", selection: $settings.colorCopyFormat) {
                                 ForEach(ColorCopyFormat.allCases) { fmt in
@@ -548,26 +523,27 @@ struct SettingsView: View {
                             .labelsHidden()
                             .frame(width: 190)
 
-                            Button(t("立即取色", "Pick Color")) {
+                            Button(t("取色", "Pick")) {
                                 onStartColorPicker()
                             }
                             .controlSize(.small)
                         }
                     }
 
-                    Divider().opacity(0.22)
+                    Divider()
 
-                    Toggle(t("长截屏默认添加 macOS 原生窗口阴影（按住 ⌥ 点完成可单次去除）", "Add macOS drop shadow to scroll captures (Hold ⌥ on Done to skip once)"), isOn: $settings.scrollCaptureIncludeShadow)
-                        .font(.callout)
+                    HStack(spacing: DS.Space.xs) {
+                        Toggle(t("长截屏加窗口阴影", "Add window shadow to scrolling captures"), isOn: $settings.scrollCaptureIncludeShadow)
+                        InfoButton(t("和系统截图一样的窗口阴影。某一次不想要时，按住 ⌥ 再点「完成」。", "The same shadow as system screenshots. Hold ⌥ when clicking Done to skip it once."))
+                    }
 
-                    Toggle(t("长截屏边滚边拼接实时运行 OCR（结束即出 Markdown）", "Stream OCR while scrolling so Markdown is ready immediately"), isOn: $settings.scrollCaptureAutoOCR)
-                        .font(.callout)
+                    Toggle(t("边滚动边识别文字，结束时直接得到文本", "Recognise text while scrolling so it's ready when you finish"), isOn: $settings.scrollCaptureAutoOCR)
 
-                    HStack(spacing: 10) {
-                        Text(t("长图保存目录", "Save Folder")).font(.callout).frame(width: 90, alignment: .leading)
-                        TextField(t("长截屏导出目录", "Scroll capture export folder"), text: $settings.scrollCaptureOutputDir)
+                    HStack(spacing: 12) {
+                        Text(t("保存位置", "Save to")).font(.callout).frame(width: 90, alignment: .leading)
+                        TextField(t("长截屏保存文件夹", "Scrolling capture folder"), text: $settings.scrollCaptureOutputDir)
                             .textFieldStyle(.roundedBorder)
-                            .font(.system(size: 12, design: .monospaced))
+                            .font(.callout.monospaced())
                         Button(t("浏览…", "Browse…")) {
                             chooseDirectory { settings.scrollCaptureOutputDir = $0 }
                         }
@@ -577,11 +553,9 @@ struct SettingsView: View {
                     }
 
                     HStack {
-                        Text(t("支持导出格式：PNG / JPEG / HEIC / PDF / Markdown (.md)", "Supported exports: PNG, JPEG, HEIC, PDF, Markdown (.md)"))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                        HelpText(t("可存为 PNG、JPEG、HEIC、PDF 或 Markdown", "Saves as PNG, JPEG, HEIC, PDF or Markdown"))
                         Spacer()
-                        Button(t("开始滚动长截屏", "Start Scroll Capture")) {
+                        Button(t("开始长截屏", "Start scrolling capture")) {
                             onStartScrollCapture()
                         }
                         .controlSize(.small)
@@ -589,52 +563,46 @@ struct SettingsView: View {
                 }
             }
 
-            settingsCard(title: t("Apple Silicon M1–M6 自适应硬件档案与组件状态", "Apple Silicon M1–M6 Hardware Profile & Runtime")) {
-                VStack(alignment: .leading, spacing: 10) {
+            settingsCard(title: t("这台 Mac", "This Mac"), info: t("App 按芯片和内存自动调整识别和翻译的并发数、缓存大小。下面列出各个组件是否就绪。", "The app tunes concurrency and cache size to this chip and memory. Below: whether each component is ready.")) {
+                VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 8) {
                         Image(systemName: uiState.hardwareProfile.hasGPUNeuralAccelerators ? "cpu.fill" : "memorychip")
                             .foregroundStyle(.tint)
                         Text(uiState.hardwareProfile.summaryBadge(lang: lang))
                             .font(.callout.weight(.semibold))
+                        InfoButton(uiState.hardwareProfile.optimizationDetail(lang: lang))
                         Spacer()
                         Text(settings.computeDeviceMode == .cpuOnly
-                            ? t("纯 CPU 软解中", "CPU-Only Active")
-                            : t("硬件加速已启用", "Hardware Accelerated"))
+                            ? t("只用 CPU", "CPU only")
+                            : t("硬件加速", "Hardware accelerated"))
                             .font(.caption2.weight(.semibold))
                             .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
+                            .padding(.vertical, 4)
                             .background((settings.computeDeviceMode == .cpuOnly ? Color.orange : Color.green).opacity(0.16), in: Capsule())
                             .foregroundStyle(settings.computeDeviceMode == .cpuOnly ? Color.orange : Color.green)
                     }
-                    Text(uiState.hardwareProfile.optimizationDetail(lang: lang))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineSpacing(2)
+                    Divider()
 
-                    Divider().opacity(0.22)
-
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 8) {
-                        envRow(t("Apple Vision (含竖排日文)", "Apple Vision (incl. Vertical JP)"), ok: uiState.envStatusVisionOK, detail: t("系统内置", "Built-in"))
-                        envRow(t("MLX OCR & 翻译引擎", "MLX OCR & Translation"), ok: uiState.envStatusPythonOK, detail: coordinator.mlxManager.status.localizedDisplayText(lang))
-                        envRow("Whisper-CLI (CoreML)", ok: uiState.envStatusWhisperOK, detail: t("\(uiState.discoveredWhisperModels.count) 个模型", "\(uiState.discoveredWhisperModels.count) models"))
-                        envRow(t("FFmpeg 音轨提取", "FFmpeg Audio Extract"), ok: uiState.envStatusFFmpegOK, detail: uiState.envStatusFFmpegOK ? t("已就绪", "Ready") : t("缺失", "Missing"))
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 8) {
+                        envRow(t("系统文字识别（含竖排日文）", "System text recognition (incl. vertical Japanese)"), ok: uiState.envStatusVisionOK, detail: t("系统内置", "Built-in"))
+                        envRow(t("本地识别与翻译模型", "Local recognition & translation models"), ok: uiState.envStatusPythonOK, detail: coordinator.mlxManager.status.localizedDisplayText(lang))
+                        envRow(t("语音转写（Whisper）", "Speech to text (Whisper)"), ok: uiState.envStatusWhisperOK, detail: t("\(uiState.discoveredWhisperModels.count) 个模型", "\(uiState.discoveredWhisperModels.count) models"))
+                        envRow(t("音轨提取（FFmpeg）", "Audio extraction (FFmpeg)"), ok: uiState.envStatusFFmpegOK, detail: uiState.envStatusFFmpegOK ? t("已就绪", "Ready") : t("缺失", "Missing"))
                     }
 
                     if let healthResult = uiState.settingsHealthResult {
-                        Text(healthResult)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                        StatusLine(healthResult)
                     }
                 }
             }
 
-            settingsCard(title: t("本地引擎根目录配置", "Workspace Root Paths")) {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 10) {
-                        Text(t("OCR 目录", "OCR Dir")).font(.callout).frame(width: 90, alignment: .leading)
-                        TextField(t("OCR 根目录", "OCR Root Directory"), text: $settings.ocrBasePath)
+            settingsCard(title: t("文件位置", "Folders")) {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 12) {
+                        Text(t("识别模型", "Recognition")).font(.callout).frame(width: 90, alignment: .leading)
+                        TextField(t("识别模型所在文件夹", "Recognition models folder"), text: $settings.ocrBasePath)
                             .textFieldStyle(.roundedBorder)
-                            .font(.system(size: 12, design: .monospaced))
+                            .font(.callout.monospaced())
                             .onChange(of: settings.ocrBasePath) { _, newPath in
                                 uiState.refreshModels(ocrBasePath: newPath)
                                 uiState.refreshEnvironmentStatus(ocrBasePath: newPath, transcribeBasePath: settings.transcribeBasePath)
@@ -642,11 +610,11 @@ struct SettingsView: View {
                         Button(t("浏览…", "Browse…")) { chooseDirectory { settings.ocrBasePath = $0 } }
                     }
 
-                    HStack(spacing: 10) {
-                        Text(t("字幕目录", "Subtitle Dir")).font(.callout).frame(width: 90, alignment: .leading)
-                        TextField(t("Transcribe 根目录", "Subtitle Root Directory"), text: $settings.transcribeBasePath)
+                    HStack(spacing: 12) {
+                        Text(t("字幕模型", "Subtitles")).font(.callout).frame(width: 90, alignment: .leading)
+                        TextField(t("字幕模型所在文件夹", "Subtitle models folder"), text: $settings.transcribeBasePath)
                             .textFieldStyle(.roundedBorder)
-                            .font(.system(size: 12, design: .monospaced))
+                            .font(.callout.monospaced())
                             .onChange(of: settings.transcribeBasePath) { _, newPath in
                                 uiState.refreshWhisperModels(transcribeBasePath: newPath)
                                 uiState.refreshEnvironmentStatus(ocrBasePath: settings.ocrBasePath, transcribeBasePath: newPath)
@@ -663,35 +631,33 @@ struct SettingsView: View {
     }
 
     private var appUpdateCard: some View {
-        settingsCard(title: t("自动检查更新与持久自签无缝升级", "Auto-Update & Persistent-Signing Seamless Upgrade")) {
-            VStack(alignment: .leading, spacing: 10) {
+        settingsCard(title: t("更新", "Updates"), info: t("新版本用同一份本机签名安装，屏幕录制、辅助功能等系统授权在升级后保留。", "Updates are signed with the same local certificate, so screen recording and accessibility permissions survive.")) {
+            VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
                     Text(t("当前版本", "Current Version"))
                         .font(.callout)
                     Text(appUpdater.currentVersionBadge)
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .font(.caption.monospaced().weight(.bold))
                         .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
+                        .padding(.vertical, 4)
                         .background(Color.accentColor.opacity(0.16), in: Capsule())
                     Text(appUpdater.canSelfReplaceCurrentBundle
-                        ? t("· 已就绪（升级后保留所有设置与录屏权限）", "· Ready for in-place persistent upgrade")
-                        : t("· 开发/只读镜像模式（点击将跳转 Releases 下载页）", "· Dev/RO mode (opens Releases)"))
-                        .font(.caption2)
+                        ? t("可以直接升级", "Can update in place")
+                        : t("这个位置不能直接升级，会打开下载页", "Can't update here; opens the download page"))
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                     Spacer()
-                    Button(t("立即检查更新", "Check Now")) {
+                    Button(t("检查更新", "Check now")) {
                         appUpdater.checkForUpdates(settings: settings, userInitiated: true)
                     }
                     .controlSize(.small)
                     .disabled(appUpdater.state.isBusy)
                 }
 
-                Toggle(t("启动时自动检查 GitHub Releases 最新版本", "Automatically check GitHub Releases for updates"), isOn: $settings.autoCheckAppUpdates)
-                    .font(.callout)
+                Toggle(t("启动时检查新版本", "Check for updates at launch"), isOn: $settings.autoCheckAppUpdates)
 
-                Toggle(t("发现新版本时自动后台下载、去隔离并执行本机持久证书重签", "Auto-download, clear quarantine, and re-sign updates silently"), isOn: $settings.autoDownloadAppUpdates)
-                    .font(.caption)
+                Toggle(t("有新版本时在后台下载好", "Download new versions in the background"), isOn: $settings.autoDownloadAppUpdates)
                     .disabled(!settings.autoCheckAppUpdates)
 
                 switch appUpdater.state {
@@ -700,14 +666,14 @@ struct SettingsView: View {
                 case .checking:
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
-                        Text(t("正在连接 GitHub Releases 检查最新版…", "Checking GitHub Releases…"))
+                        Text(t("正在检查新版本…", "Checking for updates…"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 case .upToDate(let ver):
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                        Text(t("当前 v\(ver) 已是最新版本 ✓", "v\(ver) is up to date ✓"))
+                        Text(t("v\(ver) 已是最新版本", "v\(ver) is up to date"))
                             .font(.caption)
                             .foregroundStyle(.green)
                     }
@@ -727,7 +693,7 @@ struct SettingsView: View {
                                 appUpdater.skipVersion(rel.tagName, settings: settings)
                             }
                             .controlSize(.mini)
-                            Button(t("下载并无缝升级", "Download & Upgrade")) {
+                            Button(t("下载并升级", "Download & update")) {
                                 appUpdater.downloadAndPrepareUpdate(release: rel, settings: settings)
                             }
                             .buttonStyle(.borderedProminent)
@@ -740,10 +706,10 @@ struct SettingsView: View {
                                 .lineLimit(4)
                         }
                     }
-                    .padding(10)
+                    .padding(12)
                     .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 case .downloading(let rel, let progress):
-                    VStack(alignment: .leading, spacing: 5) {
+                    VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             Text(t("正在下载 \(rel.tagName) (\(Int(progress * 100))%)…", "Downloading \(rel.tagName) (\(Int(progress * 100))%)…"))
                                 .font(.caption.weight(.medium))
@@ -759,24 +725,24 @@ struct SettingsView: View {
                 case .preparingSignature(let rel):
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
-                        Text(t("正在解压 \(rel.tagName)、剥离隔离标志并用本机持久证书重签…", "Unpacking \(rel.tagName), clearing quarantine & persistent re-signing…"))
+                        Text(t("正在准备 \(rel.tagName)…", "Preparing \(rel.tagName)…"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 case .readyToRestart(let rel, _):
-                    HStack(spacing: 10) {
+                    HStack(spacing: 12) {
                         Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
-                        Text(t("\(rel.tagName) 已签名就绪，重启后即刻完成升级（全部设置与录屏权限均完整保留）。", "\(rel.tagName) is signed and staged. Restart to apply update with permissions preserved."))
+                        Text(t("\(rel.tagName) 已准备好，重启后完成升级", "\(rel.tagName) is ready; restart to finish"))
                             .font(.caption.weight(.medium))
                             .foregroundStyle(.green)
                         Spacer()
-                        Button(t("立即重启完成升级", "Restart & Update")) {
+                        Button(t("重启并升级", "Restart & update")) {
                             appUpdater.installAndRelaunch()
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
                     }
-                    .padding(10)
+                    .padding(12)
                     .background(Color.green.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 case .failed(let msg):
                     HStack(spacing: 8) {
@@ -786,7 +752,7 @@ struct SettingsView: View {
                             .foregroundStyle(.orange)
                             .textSelection(.enabled)
                         Spacer()
-                        Link(t("Releases 网页", "Releases Page"), destination: AppUpdateManager.releasesWebURL)
+                        Link(t("下载页", "Download page"), destination: AppUpdateManager.releasesWebURL)
                             .font(.caption2)
                     }
                 }
@@ -795,23 +761,23 @@ struct SettingsView: View {
     }
 
     private var settingsBackupCard: some View {
-        settingsCard(title: t("配置备份导出与换机一键迁移", "Settings Backup Export & Cross-Mac Restore")) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(t("一键导出快捷键、外观与弹窗控制中心网格、OCR/翻译/字幕与术语纠错设置（出于安全考虑，默认不导出云端 API Key）。", "Export shortcuts, appearance, Control Center grid, OCR/translation/subtitle settings as JSON (API keys stay in Keychain and are excluded)."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        settingsCard(title: t("备份与迁移", "Backup & migration")) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: DS.Space.xs) {
+                    HelpText(t("把设置存成一个文件，换 Mac 时导入", "Save settings to a file and import them on another Mac"))
+                    InfoButton(t("包括快捷键、外观、控制中心布局、识别 / 翻译 / 字幕和纠错设置。在线翻译的 API Key 存在钥匙串里，不会导出。", "Includes shortcuts, appearance, Control Center layout, recognition, translation, subtitle and correction settings. API keys stay in the Keychain and are not exported."))
+                }
 
-                Toggle(t("同时打包自建术语库与字幕人名/只言片语预设", "Include custom glossaries and subtitle quick name presets"), isOn: Binding(
+                Toggle(t("同时导出我的词库和场景", "Also export my lexicons and scenes"), isOn: Binding(
                     get: { uiState.backupIncludeGlossaries },
                     set: { uiState.backupIncludeGlossaries = $0 }
                 ))
-                .font(.caption)
 
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     Button {
                         exportSettingsBackup()
                     } label: {
-                        Label(t("导出设置备份 (.json)…", "Export Settings Backup…"), systemImage: "square.and.arrow.up")
+                        Label(t("导出设置…", "Export settings…"), systemImage: "square.and.arrow.up")
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
@@ -819,7 +785,7 @@ struct SettingsView: View {
                     Button {
                         importSettingsBackup()
                     } label: {
-                        Label(t("从备份恢复配置…", "Import Settings Backup…"), systemImage: "square.and.arrow.down")
+                        Label(t("导入设置…", "Import settings…"), systemImage: "square.and.arrow.down")
                     }
                     .controlSize(.small)
 
@@ -827,10 +793,10 @@ struct SettingsView: View {
                 }
 
                 if let okMsg = uiState.backupStatusMessage {
-                    Text(okMsg).font(.caption2).foregroundStyle(.green)
+                    StatusLine(okMsg, kind: .success)
                 }
                 if let errMsg = uiState.backupErrorMessage {
-                    Text(errMsg).font(.caption2).foregroundStyle(.orange)
+                    StatusLine(errMsg, kind: .warning)
                 }
             }
         }
@@ -843,18 +809,18 @@ struct SettingsView: View {
                 .font(.caption)
             Text(title).font(.caption).lineLimit(1)
             Spacer()
-            Text(detail).font(.caption2).foregroundStyle(.secondary)
+            Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
     }
 
     // MARK: - Tab 2: Appearance, Hover Effects & Control Center Popover Studio
 
     private var appearanceAndPopoverTab: some View {
         VStack(alignment: .leading, spacing: 12) {
-            settingsCard(title: t("外观主题与按钮交互动效", "Theme Appearance & Button Hover Effects")) {
+            settingsCard(title: t("外观", "Appearance")) {
                 VStack(alignment: .leading, spacing: 12) {
                     settingRow(title: t("外观模式", "Appearance Mode")) {
                         Picker("", selection: Binding(
@@ -873,9 +839,9 @@ struct SettingsView: View {
                         .frame(width: 280)
                     }
 
-                    Divider().opacity(0.22)
+                    Divider()
 
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 8) {
                         settingRow(title: t("按钮悬停动效", "Button Hover Style")) {
                             Picker("", selection: Binding(
                                 get: { settings.buttonHoverStyle },
@@ -911,10 +877,10 @@ struct SettingsView: View {
                                     Image(systemName: "text.viewfinder")
                                         .font(.system(size: 16, weight: .bold))
                                         .offset(x: parallax.width * 0.7, y: parallax.height * 0.7)
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(t("主强调按钮预览", "Accent Button Preview"))
+                                    VStack(alignment: .leading, spacing: 0) {
+                                        Text(t("主按钮预览", "Primary button preview"))
                                             .font(.caption.weight(.bold))
-                                        Text(hovered ? t("悬停触发中 · 移开立即复位", "Hovered · Instant Reset on Exit") : t("快速滑过测试复位丝滑度", "Sweep cursor across to test reset"))
+                                        Text(hovered ? t("鼠标在上面", "Hovering") : t("把鼠标移过来试试", "Move the pointer over it"))
                                             .font(.caption2)
                                             .opacity(0.85)
                                     }
@@ -940,10 +906,10 @@ struct SettingsView: View {
                                         .font(.system(size: 15, weight: .semibold))
                                         .foregroundStyle(Color.accentColor)
                                         .offset(x: parallax.width * 0.7, y: parallax.height * 0.7)
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(t("功能卡片预览", "Glass Tile Preview"))
+                                    VStack(alignment: .leading, spacing: 0) {
+                                        Text(t("卡片预览", "Tile preview"))
                                             .font(.caption.weight(.semibold))
-                                        Text(hovered ? t("当前：\(settings.buttonHoverStyle.localizedTitle(lang))", "Active: \(settings.buttonHoverStyle.localizedTitle(lang))") : t("双卡交替划过绝不卡滞", "Zero stuck hover between tiles"))
+                                        Text(hovered ? t("当前：\(settings.buttonHoverStyle.localizedTitle(lang))", "Active: \(settings.buttonHoverStyle.localizedTitle(lang))") : t("把鼠标移过来试试", "Move the pointer over it"))
                                             .font(.caption2)
                                             .foregroundStyle(.secondary)
                                     }
@@ -955,14 +921,14 @@ struct SettingsView: View {
                             }
                             .frame(height: 54)
                         }
-                        .padding(.top, 2)
+                        .padding(.top, 4)
                     }
                 }
             }
 
-            settingsCard(title: t("场景预设 & 控制中心自由网格（拖拽换位 · 拉角落弧柄自由拉伸）", "WYSIWYG Control Center Grid — Drag Tiles & Stretch Corner Arcs")) {
+            settingsCard(title: t("控制中心布局", "Control Center layout"), info: t("拖动方块换位置，拉方块右下角的弧形手柄改大小。", "Drag tiles to move them; drag the corner arc to resize.")) {
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         ForEach(PopoverLayoutPreset.allCases) { preset in
                             Button(preset.localizedTitle(lang)) {
                                 withAnimation(.spring(response: 0.25, dampingFraction: 0.78)) {
@@ -977,14 +943,14 @@ struct SettingsView: View {
                                         force: true
                                     )
                                 }
-                                uiState.popoverSaveNotice = t("已套用「\(preset.localizedTitle(lang))」✓", "Applied \"\(preset.localizedTitle(lang))\" ✓")
+                                uiState.popoverSaveNotice = t("已套用「\(preset.localizedTitle(lang))」", "Applied \"\(preset.localizedTitle(lang))\" ✓")
                                 onPopoverLayoutChanged()
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                         }
                         Spacer()
-                        Button(t("恢复默认布局与尺寸", "Reset Default")) {
+                        Button(t("恢复默认", "Reset to default")) {
                             withAnimation(.spring(response: 0.25, dampingFraction: 0.78)) {
                                 settings.popoverWidgets = PopoverLayoutPreset.fullStudio.widgets
                                 settings.popoverWidgetSizes = [:]
@@ -1001,38 +967,38 @@ struct SettingsView: View {
                                     force: true
                                 )
                             }
-                            uiState.popoverSaveNotice = t("已恢复默认控制中心布局与网格 ✓", "Restored default Control Center grid ✓")
+                            uiState.popoverSaveNotice = t("已恢复默认布局", "Default layout restored")
                             onPopoverLayoutChanged()
                         }
                         .controlSize(.small)
                     }
 
-                    HStack(spacing: 6) {
-                        Text(t("常见弹窗身材：", "Quick Dimensions:"))
+                    HStack(spacing: 8) {
+                        Text(t("常用尺寸：", "Sizes:"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
-                        Button(t("纤细 320×520", "Slender 320×520")) {
+                        Button(t("窄 320×520", "Narrow 320×520")) {
                             settings.popoverCustomWidth = 320
                             settings.popoverCustomHeight = 520
                             uiState.popoverStudio.syncFromSettings(widgets: settings.popoverWidgets, spans: settings.resolvedWidgetSpansMap(), width: 320, height: 520, force: true)
                             onPopoverLayoutChanged()
                         }
                         .controlSize(.mini)
-                        Button(t("均衡 420×530", "Balanced 420×530")) {
+                        Button(t("中 420×530", "Medium 420×530")) {
                             settings.popoverCustomWidth = 420
                             settings.popoverCustomHeight = 530
                             uiState.popoverStudio.syncFromSettings(widgets: settings.popoverWidgets, spans: settings.resolvedWidgetSpansMap(), width: 420, height: 530, force: true)
                             onPopoverLayoutChanged()
                         }
                         .controlSize(.mini)
-                        Button(t("宽屏双栏 560×550", "Wide Split 560×550")) {
+                        Button(t("宽 560×550", "Wide 560×550")) {
                             settings.popoverCustomWidth = 560
                             settings.popoverCustomHeight = 550
                             uiState.popoverStudio.syncFromSettings(widgets: settings.popoverWidgets, spans: settings.resolvedWidgetSpansMap(), width: 560, height: 550, force: true)
                             onPopoverLayoutChanged()
                         }
                         .controlSize(.mini)
-                        Button(t("自动适配", "Auto-Fit")) {
+                        Button(t("按内容调整", "Fit content")) {
                             settings.popoverCustomWidth = 0
                             settings.popoverCustomHeight = 0
                             uiState.popoverStudio.syncFromSettings(widgets: settings.popoverWidgets, spans: settings.resolvedWidgetSpansMap(), width: 0, height: 0, defaultWidth: 380, defaultHeight: 500, force: true)
@@ -1047,13 +1013,13 @@ struct SettingsView: View {
                 }
             }
 
-            HStack(alignment: .top, spacing: 14) {
+            HStack(alignment: .top, spacing: 16) {
                 // Left/Center: Live 100% Same-Source Popover Stage with Fit-to-Viewport Scaling
                 GeometryReader { stageGeo in
-                    ScrollView(.vertical, showsIndicators: true) {
-                        VStack(spacing: 10) {
-                            Text(t("拖拽组件磁吸排布或拖出移除 · 拖拽组件右下角弧柄自由拉宽/拉高 · 拖拽弹窗边缘调列数", "Drag tiles to reorder/remove · Drag bottom-right corner arc to resize tile · Drag outer handles to resize popover"))
-                                .font(.caption2)
+                    ScrollView(.vertical, showsIndicators: true) { // ui-lint: allow centered preview stage, no text column
+                        VStack(spacing: 12) {
+                            Text(t("拖动方块换位置，拖出去就移除", "Drag tiles to move; drag out to remove"))
+                                .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .multilineTextAlignment(.center)
 
@@ -1098,7 +1064,7 @@ struct SettingsView: View {
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .top)
-                        .padding(14)
+                        .padding(16)
                     }
                     .macOSInnerTextScrollGutter(trailing: 12, indicatorTrailing: 3)
                     .clipped()
@@ -1110,26 +1076,26 @@ struct SettingsView: View {
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
-                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                 )
                 .overlay {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
                 }
 
                 // Right Column: Control Center Component Library
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(t("控制中心组件库（拖入左侧或一键增删/调尺寸）", "Component Library (Drag or Toggle/Resize)"))
+                    Text(t("可添加的组件", "Available tiles"))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
 
                     ScrollView(.vertical) {
-                        VStack(spacing: 7) {
+                        VStack(spacing: 8) {
                             ForEach(PopoverWidgetID.allCases) { widget in
                                 availablePopoverTile(widget)
                             }
                         }
-                        .padding(.vertical, 2)
+                        .padding(.vertical, 4)
                     }
                     .macOSInnerTextScrollGutter(trailing: 12, indicatorTrailing: 2)
                 }
@@ -1164,18 +1130,18 @@ struct SettingsView: View {
         let alreadyAdded = settings.popoverWidgets.contains(widget)
         let curSpan = settings.widgetSpan(for: widget)
 
-        return VStack(alignment: .leading, spacing: 5) {
+        return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Image(systemName: widget.systemImage)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(alreadyAdded ? Color.accentColor : Color.secondary)
                     .frame(width: 18)
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 0) {
                     Text(widget.localizedTitle(lang))
                         .font(.caption.weight(.semibold))
                         .lineLimit(1)
                     Text(widget.localizedSubtitle(lang))
-                        .font(.system(size: 9.5))
+                        .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
@@ -1210,18 +1176,18 @@ struct SettingsView: View {
                 }
             }
 
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 Text(alreadyAdded
-                    ? t("网格跨度 \(curSpan.badgeText) · 可在左侧右下角自由拉伸", "Span \(curSpan.badgeText) · drag corner arc to resize")
-                    : t("默认 \(widget.defaultSpan.badgeText) · 拖入左侧自动磁吸排布", "Default \(widget.defaultSpan.badgeText) · drag to insert"))
-                    .font(.system(size: 9))
+                    ? t("占 \(curSpan.badgeText) 格", "Span \(curSpan.badgeText)")
+                    : t("默认占 \(widget.defaultSpan.badgeText) 格", "Default span \(widget.defaultSpan.badgeText)"))
+                    .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 7)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 8)
         .background(Color.primary.opacity(alreadyAdded ? 0.055 : 0.025), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -1252,10 +1218,10 @@ struct SettingsView: View {
     // MARK: - Tab 3: OCR Engine
 
     private var ocrTab: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            settingsCard(title: t("识别引擎智能调度策略", "OCR Routing Strategy")) {
-                VStack(alignment: .leading, spacing: 10) {
-                    settingRow(title: t("截屏 OCR 调度模式", "Screenshot Routing")) {
+        VStack(alignment: .leading, spacing: 16) {
+            settingsCard(title: t("识别方式", "Recognition")) {
+                VStack(alignment: .leading, spacing: 12) {
+                    settingRow(title: t("截屏识别用", "Screenshots use")) {
                         Picker("", selection: $settings.routingMode) {
                             ForEach(RoutingMode.allCases) { mode in
                                 Text(mode.localizedDisplayName(lang)).tag(mode)
@@ -1265,9 +1231,9 @@ struct SettingsView: View {
                         .frame(width: 260)
                     }
 
-                    Divider().opacity(0.22)
+                    Divider()
 
-                    settingRow(title: t("批量文档默认引擎", "Default Batch Engine")) {
+                    settingRow(title: t("批量识别用", "Batch recognition uses")) {
                         Picker("", selection: $settings.batchEngineMode) {
                             ForEach(BatchEngineMode.allCases) { mode in
                                 Text(mode.localizedDisplayName(lang)).tag(mode)
@@ -1277,15 +1243,13 @@ struct SettingsView: View {
                         .frame(width: 260)
                     }
 
-                    Text(settings.batchEngineMode.localizedHint(lang))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                    HelpText(settings.batchEngineMode.localizedHint(lang))
                 }
             }
 
-            settingsCard(title: t("全链路计算设备（硬件加速 / 纯 CPU 软解）", "Compute Execution Backend (Hardware vs Pure CPU)")) {
-                VStack(alignment: .leading, spacing: 9) {
-                    settingRow(title: t("全局推理后端", "Compute Device")) {
+            settingsCard(title: t("计算设备", "Compute")) {
+                VStack(alignment: .leading, spacing: 8) {
+                    settingRow(title: t("计算方式", "Compute on")) {
                         Picker("", selection: $settings.computeDeviceMode) {
                             ForEach(ComputeDeviceMode.allCases) { mode in
                                 Text(mode.displayName(lang: lang)).tag(mode)
@@ -1298,38 +1262,37 @@ struct SettingsView: View {
                         }
                     }
 
-                    Text(settings.computeDeviceMode.description(lang: lang))
-                        .font(.caption)
-                        .foregroundStyle(settings.computeDeviceMode == .cpuOnly ? Color.orange : Color.secondary)
-                        .lineSpacing(2)
+                    StatusLine(settings.computeDeviceMode.description(lang: lang), kind: settings.computeDeviceMode == .cpuOnly ? .warning : .info)
                 }
             }
 
-            settingsCard(title: t("MLX 模型内存管理", "MLX Memory Lifecycle")) {
-                VStack(alignment: .leading, spacing: 10) {
-                    settingRow(title: t("闲置自动释放", "Idle Unload Timeout")) {
+            settingsCard(title: t("模型内存", "Model memory")) {
+                VStack(alignment: .leading, spacing: 12) {
+                    settingRow(title: t("闲置多久后释放内存", "Unload after idle")) {
                         Picker("", selection: $settings.mlxIdleTimeoutMinutes) {
                             Text(t("5 分钟", "5 min")).tag(5)
                             Text(t("10 分钟", "10 min")).tag(10)
                             Text(t("30 分钟", "30 min")).tag(30)
-                            Text(t("从不释放", "Never")).tag(0)
+                            Text(t("不释放", "Never")).tag(0)
                         }
                         .labelsHidden()
                         .frame(width: 160)
                     }
 
-                    Divider().opacity(0.22)
+                    Divider()
 
-                    Toggle(t("启动 App 时后台预热 MLX（约占 1.5 GB 统一内存）", "Prewarm MLX on launch (~1.5 GB unified RAM)"), isOn: $settings.prewarmMLXOnLaunch)
-                        .font(.callout)
+                    HStack(spacing: DS.Space.xs) {
+                        Toggle(t("打开 App 时提前加载本地模型", "Load local models when the app opens"), isOn: $settings.prewarmMLXOnLaunch)
+                        InfoButton(t("第一次识别或翻译不用等模型加载，代价是一直占用约 1.5 GB 内存。", "The first recognition or translation starts without waiting, at the cost of about 1.5 GB of memory."))
+                    }
 
                     HStack {
-                        Text("\(t("当前状态", "Status")): \(coordinator.mlxManager.status.localizedDisplayText(lang))")
+                        Text("\(t("现在", "Now"))：\(coordinator.mlxManager.status.localizedDisplayText(lang))")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Spacer()
                         if coordinator.mlxManager.status.isWarm {
-                            Button(t("立即释放内存", "Unload Now")) {
+                            Button(t("释放内存", "Unload now")) {
                                 coordinator.unloadMLXMemory()
                             }
                             .controlSize(.small)
@@ -1339,12 +1302,10 @@ struct SettingsView: View {
             }
 
             settingsCard(title: t("PDF、漫画和整本书", "PDFs, manga and whole books")) {
-                HStack(alignment: .top, spacing: 10) {
+                HStack(alignment: .top, spacing: 12) {
                     Image(systemName: "doc.on.doc.fill").foregroundStyle(.tint)
-                    Text(t("多页 PDF、图片文件夹和 .cbz 漫画在「批量 OCR」里处理：竖排日文会按右上到左下的顺序重排，也可以直接生成保留原图的翻译版 PDF。", "Multi-page PDFs, image folders and .cbz manga are handled in Batch OCR, including vertical Japanese and in-place translated PDFs."))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    HelpText(t("多页 PDF、图片文件夹和漫画在「批量 OCR」里处理", "Multi-page PDFs, image folders and manga are handled in Batch OCR"))
+                    InfoButton(t("支持 PDF、图片文件夹和 .cbz 漫画。竖排日文会按从右上到左下的顺序重排，也可以直接生成保留原图的翻译版 PDF。", "PDFs, image folders and .cbz manga. Vertical Japanese is reordered right-to-left, and translated PDFs can keep the original images."))
                     Spacer(minLength: 8)
                     Button(t("打开批量 OCR", "Open Batch OCR")) { openWindow(id: "batch") }
                         .controlSize(.small)
@@ -1356,13 +1317,13 @@ struct SettingsView: View {
     // MARK: - Tab 4: Clean Unified Translation & Manga Hub (Zero Void Layout!)
 
     private var translationTab: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             translationEngineCard
             translationPersonaAndBehaviorCard
             comicTranslationCard
             lexiconLinkCard(
-                title: t("我的词库 · 术语与指定译法", "My lexicons · terms and required translations"),
-                detail: t("自己整理的术语表已移到「领域词库 › 我的词库」，那里可以新建、重命名、编辑、导入导出、在 Finder 中查看。翻译时会自动带上段落里出现的术语。", "Your own term tables moved to Lexicon › My lexicons."),
+                title: t("术语和指定译法", "Terms and required translations"),
+                detail: t("翻译时会带上段落里出现的术语", "Terms found in a paragraph are sent with it"),
                 section: .mine
             )
             translationMemoryAndTestCard
@@ -1376,8 +1337,8 @@ struct SettingsView: View {
     }
 
     private var translationEngineCard: some View {
-        settingsCard(title: t("全局翻译引擎与 BYOK 云端接口", "Global Translation Engine & BYOK Cloud API")) {
-            VStack(alignment: .leading, spacing: 10) {
+        settingsCard(title: t("翻译引擎", "Translation engine")) {
+            VStack(alignment: .leading, spacing: 12) {
                 settingRow(title: t("默认翻译引擎", "Translation Engine")) {
                     Picker("", selection: $settings.translationEngine) {
                         ForEach(TranslationEngine.allCases) { eng in
@@ -1388,7 +1349,7 @@ struct SettingsView: View {
                     .frame(width: 280)
                 }
 
-                Divider().opacity(0.22)
+                Divider()
 
                 settingRow(title: t("默认目标语言", "Default Target Language")) {
                     Picker("", selection: $settings.translationTargetLang) {
@@ -1400,34 +1361,33 @@ struct SettingsView: View {
                     .frame(width: 200)
                 }
 
-                Divider().opacity(0.22)
+                Divider()
 
-                settingRow(title: t("本地 MLX 精翻模型", "Local MLX MT Model")) {
+                settingRow(title: t("本机翻译模型", "Local translation model")) {
                     currentModelLink(translationModelChoices.first { $0.id == settings.selectedTranslationModel }?.pickerLabel ?? settings.selectedTranslationModel)
                 }
 
-                Text(settings.translationEngine.localizedTierDescription(lang))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                HelpText(settings.translationEngine.localizedTierDescription(lang))
 
-                Toggle(t("投机解码（实验）：大号 Hy-MT 用已安装的同家族 1.8B 小模型打草稿，生成更快", "Speculative decoding (experimental): draft with the installed 1.8B sibling of a larger Hy-MT"), isOn: Binding(
+                HStack(spacing: DS.Space.xs) {
+                Toggle(t("用小模型打草稿加快翻译（实验）", "Draft with a small model to translate faster (experimental)"), isOn: Binding(
                     get: { settings.translationSpeculativeDecoding },
                     set: { on in
                         settings.translationSpeculativeDecoding = on
                         Task { await coordinator.mlxManager.unloadAndSleep() }
                     }
                 ))
-                .font(.caption)
-                .help(t("需要同时安装 7B 与 1.8B 两档；切换后会重启本地后端。接受率低时可能反而变慢。", "Needs both the 7B and the 1.8B model installed; toggling restarts the local backend."))
+                InfoButton(t("大号 Hy-MT 先让同一家族已安装的 1.8B 小模型写草稿，再自己核对，通常更快。需要 7B 和 1.8B 都已安装；切换后本地模型会重新加载。草稿常被推翻时反而会变慢。", "A large Hy-MT lets its installed 1.8B sibling draft and then checks it, usually faster. Needs both 7B and 1.8B; switching reloads local models. Can be slower when drafts are often rejected."))
+                }
 
                 if settings.translationEngine == .customAPI {
                     Divider().opacity(0.25)
 
-                    Text(t("快捷供应商预设 (OpenAI 兼容)", "Quick Provider Presets (OpenAI Compatible)"))
-                        .font(.caption2.weight(.semibold))
+                    Text(t("常用服务（OpenAI 兼容接口）", "Common providers (OpenAI-compatible)"))
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
 
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         ForEach(BYOKProviderPreset.allCases) { preset in
                             Button(preset == .gemini ? "Gemini" : (preset == .ollama ? "Ollama" : preset.displayName)) {
                                 settings.customAPIBaseURL = preset.defaultBaseURL
@@ -1459,7 +1419,7 @@ struct SettingsView: View {
                     HStack(spacing: 8) {
                         Text("API Key").font(.callout)
                         Spacer()
-                        SecureField(t("仅加密保存于 macOS 钥匙串", "Stored encrypted in macOS Keychain"), text: Binding(
+                        SecureField(t("只保存在钥匙串里", "Stored only in the Keychain"), text: Binding(
                             get: { uiState.byokAPIKeyDraft },
                             set: { uiState.byokAPIKeyDraft = $0 }
                         ))
@@ -1469,7 +1429,7 @@ struct SettingsView: View {
 
                         Button(t("保存", "Save")) {
                             let ok = KeychainStore.saveAPIKey(uiState.byokAPIKeyDraft)
-                            uiState.byokKeySavedHint = ok ? t("已存入钥匙串 ✓", "Saved to Keychain ✓") : t("保存失败", "Save Failed")
+                            uiState.byokKeySavedHint = ok ? t("已存入钥匙串", "Saved to Keychain") : t("保存失败", "Save Failed")
                             Task { await lanProxy.syncArchiveDirectoryIfRunning() }
                         }
                         .controlSize(.small)
@@ -1492,9 +1452,9 @@ struct SettingsView: View {
     }
 
     private var translationPersonaAndBehaviorCard: some View {
-        settingsCard(title: t("AI 专家人设与字幕 / 截屏联动", "Translator Persona & Automation Behavior")) {
-            VStack(alignment: .leading, spacing: 10) {
-                settingRow(title: t("翻译人设风格", "Translation Persona")) {
+        settingsCard(title: t("翻译风格与自动化", "Style & automation")) {
+            VStack(alignment: .leading, spacing: 12) {
+                settingRow(title: t("翻译风格", "Translation style")) {
                     Picker("", selection: $settings.translationPersona) {
                         ForEach(TranslationPersona.allCases) { p in
                             Text(p.localizedDisplayName(lang)).tag(p)
@@ -1511,17 +1471,13 @@ struct SettingsView: View {
                     TextEditor(text: $settings.customPersonaPrompt)
                         .font(.caption)
                         .frame(height: 58)
-                        .padding(6)
-                        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
-                } else {
-                    Text(settings.translationPersona.systemPrompt())
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .padding(8)
+                        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
                 }
 
-                Divider().opacity(0.22)
+                Divider()
 
-                settingRow(title: t("默认字幕翻译模式", "Subtitle Translation Mode")) {
+                settingRow(title: t("字幕翻译方式", "Subtitle translation")) {
                     Picker("", selection: $settings.subtitleTranslateMode) {
                         ForEach(SubtitleTranslateMode.allCases) { mode in
                             Text(mode.localizedDisplayName(lang)).tag(mode)
@@ -1532,15 +1488,12 @@ struct SettingsView: View {
                     .frame(width: 310)
                 }
 
-                Divider().opacity(0.22)
+                Divider()
 
-                HStack(spacing: 18) {
-                    Toggle(t("截屏识别后自动显示双栏译文", "Auto-translate captures in split pane"), isOn: $settings.autoTranslateScreenshot)
-                        .font(.caption)
-                    Toggle(t("自动将译文（而非原文）写入剪贴板", "Copy translation instead of source text"), isOn: $settings.copyTranslationToClipboard)
-                        .font(.caption)
-                    Toggle(t("启用本地 SQLite 翻译记忆 (TM)", "Enable SQLite Translation Memory"), isOn: $settings.translationMemoryEnabled)
-                        .font(.caption)
+                HStack(spacing: 16) {
+                    Toggle(t("截屏识别后同时显示译文", "Show translation after capture"), isOn: $settings.autoTranslateScreenshot)
+                    Toggle(t("复制译文而不是原文", "Copy the translation, not the source"), isOn: $settings.copyTranslationToClipboard)
+                    Toggle(t("使用翻译记忆", "Use translation memory"), isOn: $settings.translationMemoryEnabled)
                 }
             }
         }
@@ -1552,9 +1505,9 @@ struct SettingsView: View {
         let hasLaMa = installedIDs.contains("mlboydaisuke/LaMa-CoreML")
             || LocalModelScanner.findLaMaCoreMLPackage(ocrBasePath: settings.ocrBasePath) != nil
 
-        return settingsCard(title: t("漫画翻译引擎 2.0（Apple GPU / NPU 视觉加速 · 按需下载）", "Manga Translation Engine 2.0 (Apple GPU / NPU Vision)")) {
-            VStack(alignment: .leading, spacing: 10) {
-                settingRow(title: t("拟声词 (SFX) 处理策略", "Sound Effects (SFX) Strategy")) {
+        return settingsCard(title: t("漫画翻译", "Manga translation")) {
+            VStack(alignment: .leading, spacing: 12) {
+                settingRow(title: t("拟声词怎么处理", "Sound effects")) {
                     Picker("", selection: $settings.comicSFXStrategy) {
                         ForEach(ComicSFXStrategy.allCases) { st in
                             Text(st.localizedDisplayName(lang)).tag(st)
@@ -1567,32 +1520,32 @@ struct SettingsView: View {
                     }
                 }
 
-                HStack(spacing: 20) {
-                    Toggle(t("竖长气泡自动竖排中文 (CoreText)", "Vertical CJK typesetting in tall bubbles"), isOn: $settings.comicVerticalTypesetting)
+                HStack(spacing: 24) {
+                    Toggle(t("细长气泡里竖排中文", "Vertical Chinese in tall bubbles"), isOn: $settings.comicVerticalTypesetting)
                         .font(.caption)
                         .onChange(of: settings.comicVerticalTypesetting) { _, _ in
                             Task { await lanProxy.syncArchiveDirectoryIfRunning() }
                         }
 
-                    Toggle(t("JPEG 流压缩控制输出 PDF 体积", "JPEG stream compression for output PDF size"), isOn: $settings.comicPDFCompressionEnabled)
+                    Toggle(t("压缩输出 PDF 的图片", "Compress images in output PDFs"), isOn: $settings.comicPDFCompressionEnabled)
                         .font(.caption)
                         .onChange(of: settings.comicPDFCompressionEnabled) { _, _ in
                             Task { await lanProxy.syncArchiveDirectoryIfRunning() }
                         }
                 }
 
-                Divider().opacity(0.22)
+                Divider()
 
-                HStack(spacing: 14) {
+                HStack(spacing: 16) {
                     HStack(spacing: 8) {
                         Image(systemName: hasDetector ? "checkmark.circle.fill" : "cpu")
                             .foregroundStyle(hasDetector ? .green : .secondary)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("comic-text-detector").font(.caption.weight(.semibold))
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(t("气泡和文字检测", "Bubble & text detection")).font(.caption.weight(.semibold))
                             Text(hasDetector
-                                ? t("已安装 · ONNX CoreML GPU/NPU 加速", "Installed · ONNX CoreML GPU/NPU")
-                                : t("~44 MB · 未安装时回退纹理启发式", "~44 MB · Heuristic fallback if omitted"))
-                                .font(.caption2)
+                                ? t("已安装，硬件加速", "Installed, accelerated")
+                                : t("约 44 MB；没装时用较粗的检测", "~44 MB; a rougher detector is used without it"))
+                                .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -1610,19 +1563,19 @@ struct SettingsView: View {
                             .disabled(downloadManager.isDownloading)
                         }
                     }
-                    .padding(9)
+                    .padding(8)
                     .frame(maxWidth: .infinity)
                     .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
 
                     HStack(spacing: 8) {
                         Image(systemName: hasLaMa ? "checkmark.circle.fill" : "wand.and.stars")
                             .foregroundStyle(hasLaMa ? .green : .secondary)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("LaMa-CoreML").font(.caption.weight(.semibold))
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(t("擦除原文、补背景", "Erase source text & fill background")).font(.caption.weight(.semibold))
                             Text(hasLaMa
-                                ? t("已安装 · CoreML GPU/ANE 无损修补", "Installed · CoreML GPU/ANE Inpaint")
-                                : t("~216 MB · 未安装时回退谐波修复", "~216 MB · Harmonic fallback if omitted"))
-                                .font(.caption2)
+                                ? t("已安装，硬件加速", "Installed, accelerated")
+                                : t("约 216 MB；没装时用简单的填色", "~216 MB; simple fill is used without it"))
+                                .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -1640,7 +1593,7 @@ struct SettingsView: View {
                             .disabled(downloadManager.isDownloading)
                         }
                     }
-                    .padding(9)
+                    .padding(8)
                     .frame(maxWidth: .infinity)
                     .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
                 }
@@ -1673,19 +1626,19 @@ struct SettingsView: View {
     }
 
     private var translationMemoryAndTestCard: some View {
-        settingsCard(title: t("翻译记忆（翻过的句子再遇到时直接复用）& 连通性测试", "Translation memory & live test")) {
-            VStack(alignment: .leading, spacing: 9) {
+        settingsCard(title: t("翻译记忆与测试", "Translation memory & test"), info: t("翻过的句子再遇到时直接复用，不用重新翻译。", "Sentences translated before are reused instead of translated again.")) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "externaldrive.badge.checkmark").foregroundStyle(.tint)
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(uiState.tmStatsText).font(.caption).foregroundStyle(.secondary)
-                        Text(t("翻译记忆分两份存：本地 MLX 模型翻的句子由后台服务保存（translation_memory.sqlite3），Apple 翻译和在线接口翻的由 App 自己保存（translation_memory_swift.sqlite3）。清空不会影响词库，只是以后同样的句子要重新翻译。", "Two stores: local MLX translations (backend) and Apple/online translations (app). Clearing never touches the lexicon; sentences just get translated again."))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        HStack(spacing: DS.Space.xs) {
+                            HelpText(t("清空后同样的句子会重新翻译，词库不受影响", "Clearing only means sentences get translated again"))
+                            InfoButton(t("翻译记忆分两份：本机模型翻的句子一份，Apple 翻译和在线服务翻的一份。清空会把两份都删掉。", "Two stores: one for local-model translations, one for Apple and online translations. Clearing removes both."))
+                        }
                     }
                     Spacer()
-                    Button(t("刷新统计", "Refresh")) { Task { await refreshTMStats() } }.controlSize(.small)
+                    Button(t("刷新", "Refresh")) { Task { await refreshTMStats() } }.controlSize(.small)
                     Button(uiState.isClearingTM ? t("清空中…", "Clearing…") : t("清空…", "Clear…")) {
                         uiState.lexiconActions.confirm(
                             title: t("清空全部翻译记忆？", "Clear all translation memory?"),
@@ -1699,17 +1652,17 @@ struct SettingsView: View {
                     .disabled(uiState.isClearingTM)
                 }
 
-                Divider().opacity(0.22)
+                Divider()
 
                 HStack(spacing: 8) {
-                    TextField(t("输入测试文本（支持日 / 英 / 中）", "Enter test phrase (JP/EN/ZH)"), text: Binding(
+                    TextField(t("输入一句话试试", "Type a sentence to try"), text: Binding(
                         get: { uiState.translationTestInput },
                         set: { uiState.translationTestInput = $0 }
                     ))
                     .textFieldStyle(.roundedBorder)
                     .font(.caption)
 
-                    Button(uiState.isTestingTranslation ? t("翻译中…", "Running…") : t("测试当前引擎", "Test Engine")) {
+                    Button(uiState.isTestingTranslation ? t("翻译中…", "Running…") : t("用当前引擎翻译", "Translate with current engine")) {
                         runLiveTranslationTest()
                     }
                     .buttonStyle(.borderedProminent)
@@ -1724,9 +1677,9 @@ struct SettingsView: View {
                             Text(uiState.translationTestMeta).font(.caption2).foregroundStyle(.secondary)
                         }
                     }
-                    .padding(9)
+                    .padding(8)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+                    .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
                 }
             }
         }
@@ -1735,16 +1688,16 @@ struct SettingsView: View {
     // MARK: - Tab 5: Video Subtitles
 
     private var subtitleTab: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            settingsCard(title: t("语音识别默认配置", "Speech Recognition Defaults")) {
-                VStack(alignment: .leading, spacing: 10) {
-                    settingRow(title: t("默认 Whisper 模型", "Whisper Model")) {
+        VStack(alignment: .leading, spacing: 16) {
+            settingsCard(title: t("语音识别", "Speech recognition")) {
+                VStack(alignment: .leading, spacing: 12) {
+                    settingRow(title: t("语音识别模型", "Speech model")) {
                         currentModelLink(whisperChoices.first { $0.id == settings.subtitleModel }?.pickerLabel ?? settings.subtitleModel)
                     }
 
-                    Divider().opacity(0.22)
+                    Divider()
 
-                    settingRow(title: t("默认音频源语言", "Audio Source Language")) {
+                    settingRow(title: t("音频语言", "Audio language")) {
                         Picker("", selection: $settings.subtitleLanguage) {
                             ForEach(SubtitleLanguage.allCases) { item in
                                 Text(item.localizedDisplayName(lang)).tag(item)
@@ -1754,17 +1707,16 @@ struct SettingsView: View {
                         .frame(width: 200)
                     }
 
-                    Divider().opacity(0.22)
+                    Divider()
 
-                    Toggle(t("拖入视频到菜单栏或字幕窗口后自动开始生成", "Auto-start transcription when media is dropped"), isOn: $settings.subtitleAutoStartOnDrop)
-                        .font(.callout)
+                    Toggle(t("拖入视频后直接开始生成字幕", "Start as soon as a video is dropped"), isOn: $settings.subtitleAutoStartOnDrop)
                 }
             }
 
-            settingsCard(title: t("默认字幕格式与导出位置", "Subtitle Formats & Output Folder")) {
-                VStack(alignment: .leading, spacing: 10) {
+            settingsCard(title: t("字幕格式与保存位置", "Format & output folder")) {
+                VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 8) {
-                        Text(t("默认生成格式", "Default Formats")).font(.callout)
+                        Text(t("生成格式", "Formats")).font(.callout)
                         Spacer()
                         ForEach(SubtitleExportFormat.allCases) { fmt in
                             let active = settings.subtitleFormats.contains(fmt)
@@ -1776,27 +1728,27 @@ struct SettingsView: View {
                                         .foregroundStyle(active ? Color.accentColor : Color.secondary)
                                     Text(fmt.rawValue.uppercased()).font(.caption.weight(.semibold))
                                 }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 4)
                                 .background(active ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.05), in: Capsule())
                             }
                             .buttonStyle(.plain)
                         }
                     }
 
-                    Divider().opacity(0.22)
+                    Divider()
 
                     Picker("", selection: $settings.subtitleUseCustomOutputDir) {
-                        Text(t("原视频所在目录 (默认)", "Same as Source (Default)")).tag(false)
-                        Text(t("自定义输出目录", "Custom Folder")).tag(true)
+                        Text(t("和视频放在一起", "Next to the video")).tag(false)
+                        Text(t("指定文件夹", "A folder I choose")).tag(true)
                     }
                     .pickerStyle(.segmented)
 
                     HStack {
                         Text(settings.subtitleUseCustomOutputDir
                             ? settings.subtitleCustomOutputDir
-                            : t("与原视频同目录生成同名 .srt / .ass / .vtt / .txt", "Generates subtitles next to source media"))
-                            .font(.caption2)
+                            : t("和视频同名，放在同一个文件夹", "Same name as the video, in the same folder"))
+                            .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -1812,8 +1764,8 @@ struct SettingsView: View {
             }
 
             lexiconLinkCard(
-                title: t("本次专属词 · 场景预设 · 术语来源", "Session terms · scene presets · term sources"),
-                detail: t("本次专属词、场景预设和开源术语包（词库源）已统一移到「领域词库」页，字幕、会议转写、截图 OCR 和翻译共用同一份。当前本次专属词 \(SubtitleTermProcessor.parseCustomHotwords(settings.subtitleCustomHotwords).count) 个，场景：\(lexiconStore.activeScenePreset?.name ?? t("未选择", "none"))。", "Session terms, scene presets and term sources now live in the Lexicon tab."),
+                title: t("这次用的词", "Terms for this session"),
+                detail: t("\(SubtitleTermProcessor.parseCustomHotwords(settings.subtitleCustomHotwords).count) 个词 · 场景：\(lexiconStore.activeScenePreset?.name ?? t("未选择", "none"))", "\(SubtitleTermProcessor.parseCustomHotwords(settings.subtitleCustomHotwords).count) terms · scene: \(lexiconStore.activeScenePreset?.name ?? "none")"), // ui-lint: allow counts and scene name
                 section: .session
             )
 
@@ -1823,7 +1775,7 @@ struct SettingsView: View {
 
     private var proofreadModelChoices: [(id: String, label: String)] {
         var rows: [(String, String)] = [
-            ("", t("跟随翻译页本地模型 (\(URL(fileURLWithPath: settings.selectedTranslationModel).lastPathComponent))", "Follow Translation Model (\(URL(fileURLWithPath: settings.selectedTranslationModel).lastPathComponent))")),
+            ("", t("和翻译用同一个（\(URL(fileURLWithPath: settings.selectedTranslationModel).lastPathComponent)）", "Same as translation (\(URL(fileURLWithPath: settings.selectedTranslationModel).lastPathComponent))")),
         ]
         var seen = Set<String>()
         let preferred = [
@@ -1836,7 +1788,7 @@ struct SettingsView: View {
         ]
         for id in preferred {
             let installed = installedLowerIDs.contains(id.lowercased())
-            let suffix = installed ? t(" · 已安装", " · Installed") : t(" · 需先下载", " · Download in Models")
+            let suffix = installed ? t(" · 已安装", " · Installed") : t(" · 未下载", " · Not downloaded")
             rows.append((id, "\(URL(fileURLWithPath: id).lastPathComponent)\(suffix)"))
             seen.insert(id.lowercased())
         }
@@ -1851,14 +1803,16 @@ struct SettingsView: View {
     }
 
     private var subtitleTermCorrectionCard: some View {
-        settingsCard(title: t("双阶段专业术语纠错与大模型上下文精校", "Two-Stage Phonetic & Contextual AI Terminology Proofreading")) {
-            VStack(alignment: .leading, spacing: 10) {
-                Toggle(t("开启零延迟本地同音/拼写纠错（默认开启 · 支持万级词库毫秒匹配，突破 Whisper 224-token 限制）", "Enable instant local phonetic & alias correction (Default On · Bypasses Whisper 224-token cap)"), isOn: $settings.subtitlePhoneticCorrectionEnabled)
-                    .font(.callout)
+        settingsCard(title: t("术语纠错与校对", "Term correction & proofreading")) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: DS.Space.xs) {
+                    Toggle(t("按读音和拼写自动纠错", "Correct by sound and spelling"), isOn: $settings.subtitlePhoneticCorrectionEnabled)
+                    InfoButton(t("识别完以后，把读音或字形相近的错写改成领域词库里的写法。词库再大也不会变慢，也不受模型提示名额的限制。", "After recognition, words that sound or look like a lexicon term are changed to it. Large lexicons don't slow it down, and it isn't limited by the prompt quota."))
+                }
 
-                Divider().opacity(0.22)
+                Divider()
 
-                settingRow(title: t("AI 上下文术语精校", "Contextual LLM Proofread")) {
+                settingRow(title: t("用大模型校对", "Proofread with a language model")) {
                     Picker("", selection: $settings.subtitleLLMProofreadMode) {
                         ForEach(SubtitleLLMProofreadMode.allCases) { mode in
                             Text(mode.localizedTitle(lang)).tag(mode)
@@ -1869,14 +1823,12 @@ struct SettingsView: View {
                     .fixedSize(horizontal: true, vertical: false)
                 }
 
-                Text(settings.subtitleLLMProofreadMode.localizedDescription(lang))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                HelpText(settings.subtitleLLMProofreadMode.localizedDescription(lang))
 
                 if settings.subtitleLLMProofreadMode != .off {
-                    Divider().opacity(0.22)
+                    Divider()
 
-                    settingRow(title: t("精校大模型引擎", "Proofread Engine")) {
+                    settingRow(title: t("用哪个模型", "Model source")) {
                         Picker("", selection: $settings.subtitleProofreadProvider) {
                             ForEach(SubtitleProofreadProvider.allCases) { prov in
                                 Text(prov.localizedTitle(lang)).tag(prov)
@@ -1888,7 +1840,7 @@ struct SettingsView: View {
                     }
 
                     if settings.subtitleProofreadProvider == .localMLX {
-                        settingRow(title: t("本地精校模型", "Local Proofread Model")) {
+                        settingRow(title: t("本机校对模型", "Local proofreading model")) {
                             Picker("", selection: $settings.selectedProofreadModel) {
                                 ForEach(proofreadModelChoices, id: \.id) { choice in
                                     Text(choice.label).tag(choice.id)
@@ -1900,9 +1852,7 @@ struct SettingsView: View {
 
                         let effLower = settings.effectiveProofreadModel.lowercased()
                         if effLower.contains("hy-mt") || effLower.contains("hy_mt") || effLower.contains("translategemma") {
-                            Text(t("提示：当前所选模型为纯翻译专项模型（HY-MT/TranslateGemma），建议改选 Qwen3-1.7B / Qwen3-4B / Qwen3-8B 指令模型以获得最佳同音字纠错效果。", "Tip: HY-MT / TranslateGemma are translation-only models. Pick Qwen3-1.7B / 4B / 8B above for best same-language ASR proofreading."))
-                                .font(.caption2)
-                                .foregroundStyle(.orange)
+                            StatusLine(t("这是只会翻译的模型，校对请改选 Qwen3 系列", "This model only translates; pick a Qwen3 model to proofread"), kind: .warning)
                         }
 
                         HStack {
@@ -1911,15 +1861,15 @@ struct SettingsView: View {
                                 uiState.selectedSettingsTab = .models
                                 uiState.selectedModelCategory = .translation
                             } label: {
-                                Label(t("前往模型管理下载大/小精校模型 →", "Download Small/Large Proofread Models →"), systemImage: "cpu.fill")
+                                Label(t("去模型管理下载校对模型", "Get proofreading models"), systemImage: "cpu.fill")
                             }
                             .controlSize(.small)
                         }
                     } else {
                         VStack(alignment: .leading, spacing: 8) {
-                            HStack(spacing: 6) {
-                                Text(t("常用接口快捷填充：", "Provider Presets:"))
-                                    .font(.caption2)
+                            HStack(spacing: 8) {
+                                Text(t("常用服务：", "Providers:"))
+                                    .font(.caption)
                                     .foregroundStyle(.secondary)
                                 ForEach(BYOKProviderPreset.allCases) { preset in
                                     Button(preset.displayName) {
@@ -1934,31 +1884,31 @@ struct SettingsView: View {
                                 Text("Base URL").font(.caption).frame(width: 68, alignment: .leading)
                                 TextField("https://api.deepseek.com/v1", text: $settings.customAPIBaseURL)
                                     .textFieldStyle(.roundedBorder)
-                                    .font(.system(size: 11.5, design: .monospaced))
+                                    .font(.caption.monospaced())
                             }
                             HStack(spacing: 8) {
                                 Text(t("模型名", "Model")).font(.caption).frame(width: 68, alignment: .leading)
                                 TextField("deepseek-chat", text: $settings.customAPIModel)
                                     .textFieldStyle(.roundedBorder)
-                                    .font(.system(size: 11.5, design: .monospaced))
+                                    .font(.caption.monospaced())
                             }
                             HStack(spacing: 8) {
                                 Text("API Key").font(.caption).frame(width: 68, alignment: .leading)
                                 SecureField(
-                                    t("输入后点保存，仅存入本机 Keychain", "Stored securely in macOS Keychain"),
+                                    t("点保存后只存在钥匙串里", "Saved only in the Keychain"),
                                     text: Binding(
                                         get: { uiState.byokAPIKeyDraft },
                                         set: { uiState.byokAPIKeyDraft = $0 }
                                     )
                                 )
                                 .textFieldStyle(.roundedBorder)
-                                Button(t("保存 Key", "Save Key")) {
+                                Button(t("保存", "Save")) {
                                     let trimmed = uiState.byokAPIKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
                                     if trimmed.isEmpty {
                                         KeychainStore.deleteAPIKey()
-                                        uiState.byokKeySavedHint = t("已清除 Key", "Cleared Key")
+                                        uiState.byokKeySavedHint = t("已清除", "Cleared")
                                     } else if KeychainStore.saveAPIKey(trimmed) {
-                                        uiState.byokKeySavedHint = t("已存入 Keychain ✓", "Saved ✓")
+                                        uiState.byokKeySavedHint = t("已存入钥匙串", "Saved to Keychain")
                                     }
                                 }
                                 .controlSize(.small)
@@ -1971,12 +1921,12 @@ struct SettingsView: View {
                                 Button {
                                     uiState.selectedSettingsTab = .translation
                                 } label: {
-                                    Label(t("前往「翻译与漫画」测试 API 连通性 →", "Test API Connection in Translate & Manga →"), systemImage: "character.bubble.fill")
+                                    Label(t("去「翻译与漫画」测试连接", "Test the connection in Translation"), systemImage: "character.bubble.fill")
                                 }
                                 .controlSize(.small)
                             }
                         }
-                        .padding(10)
+                        .padding(12)
                         .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                 }
@@ -1985,10 +1935,10 @@ struct SettingsView: View {
     }
 
     private var modelsTab: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             if !updateChecker.availableUpgrades.isEmpty {
-                settingsCard(title: t("发现同系列同参数新版本（严格直系升级建议）", "Same-Lineage Model Upgrades Available")) {
-                    VStack(alignment: .leading, spacing: 6) {
+                settingsCard(title: t("有新版本可升级", "Upgrades available")) {
+                    VStack(alignment: .leading, spacing: 8) {
                         ForEach(updateChecker.availableUpgrades) { upg in
                             HStack(spacing: 8) {
                                 Circle().fill(Color.red).frame(width: 7, height: 7)
@@ -2015,10 +1965,10 @@ struct SettingsView: View {
                 }
             }
 
-            settingsCard(title: t("当前激活模型 & 在线同步", "Active Models & Live Sync")) {
+            settingsCard(title: t("正在使用的模型", "Models in use")) {
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 10) {
-                        Text("VLM").font(.caption).foregroundStyle(.secondary).frame(width: 44, alignment: .leading)
+                    HStack(spacing: 12) {
+                        Text(t("精识别", "Fine OCR")).font(.caption).foregroundStyle(.secondary).frame(width: 44, alignment: .leading)
                         Picker("", selection: $settings.selectedVLMModel) {
                             ForEach(vlmChoices) { model in
                                 Text(model.pickerLabel).tag(model.id)
@@ -2032,7 +1982,7 @@ struct SettingsView: View {
                             ForEach(layoutChoices) { model in
                                 Text(model.pickerLabel).tag(model.id)
                             }
-                            Text(t("整页直出（无版面切块）", "Full-Page Direct (No Layout)")).tag("")
+                            Text(t("不分块，整页识别", "Whole page, no layout split")).tag("")
                         }
                         .labelsHidden()
                         .onChange(of: settings.selectedLayoutModel) { _, _ in coordinator.notifyModelSelectionChanged() }
@@ -2064,7 +2014,7 @@ struct SettingsView: View {
                             }
                         } label: {
                             Label(
-                                uiState.catalogDiscovery.isRefreshing ? t("同步中…", "Syncing…") : t("刷新在线模型库", "Refresh Online Catalog"),
+                                uiState.catalogDiscovery.isRefreshing ? t("同步中…", "Syncing…") : t("刷新模型列表", "Refresh list"),
                                 systemImage: "arrow.clockwise.icloud"
                             )
                         }
@@ -2072,7 +2022,7 @@ struct SettingsView: View {
                         .controlSize(.small)
                         .disabled(uiState.catalogDiscovery.isRefreshing)
 
-                        Button(updateChecker.isChecking ? t("检查中…", "Checking…") : t("检查直系更新", "Check Updates")) {
+                        Button(updateChecker.isChecking ? t("检查中…", "Checking…") : t("检查模型更新", "Check for updates")) {
                             uiState.refreshModels(ocrBasePath: settings.ocrBasePath)
                             Task {
                                 await updateChecker.checkForUpdates(
@@ -2087,21 +2037,21 @@ struct SettingsView: View {
                         .disabled(updateChecker.isChecking || uiState.catalogDiscovery.isRefreshing)
 
                         Menu {
-                            Button(t("已下载模型缓存 (models/hub)", "Downloaded HF Models (models/hub)")) {
+                            Button(t("下载的模型", "Downloaded models")) {
                                 openModelFolder(settings.hubModelsDirectoryURL)
                             }
-                            Button(t("自定义模型目录 (models/custom)", "Custom Models Folder (models/custom)")) {
+                            Button(t("自己放的模型", "My own models")) {
                                 openModelFolder(settings.customModelsDirectoryURL)
                             }
-                            Button(t("Whisper 字幕模型目录", "Whisper Subtitle Models Folder")) {
+                            Button(t("语音模型", "Speech models")) {
                                 openModelFolder(settings.whisperModelsDirectoryURL)
                             }
                             Divider()
-                            Button(t("模型根目录 (models/)", "Models Root Folder (models/)")) {
+                            Button(t("模型总文件夹", "All models")) {
                                 openModelFolder(settings.modelsDirectoryURL)
                             }
                         } label: {
-                            Label(t("打开模型目录", "Model Folders"), systemImage: "folder")
+                            Label(t("模型文件夹", "Model folders"), systemImage: "folder")
                         }
                         .menuStyle(.borderedButton)
                         .controlSize(.small)
@@ -2118,21 +2068,21 @@ struct SettingsView: View {
             }
 
             // Full-Height Hardware-Sorted + Filterable Model Center
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
                     Text(t(
-                        "完整模型仓库（已按本机 \(uiState.hardwareProfile.memoryGB)GB 内存排序：推荐置顶，含已安装/直系升级/在线新模型）",
-                        "Unified Model Center (Sorted for \(uiState.hardwareProfile.memoryGB) GB RAM · Includes Installed, Upgrades & Live HF)"
+                        "全部模型（按这台 \(uiState.hardwareProfile.memoryGB) GB 内存的 Mac 排序）",
+                        "All models (sorted for this \(uiState.hardwareProfile.memoryGB) GB Mac)"
                     ))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     Spacer()
-                    Toggle(t("使用国内镜像 (hf-mirror.com)", "China Mirror"), isOn: $settings.useHFMirror)
+                    Toggle(t("使用国内镜像下载", "Download via China mirror"), isOn: $settings.useHFMirror)
                         .font(.caption)
                 }
-                .padding(.horizontal, 14)
-                .padding(.top, 14)
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
 
                 // 4 Category Tabs
                 HStack(spacing: 8) {
@@ -2143,22 +2093,22 @@ struct SettingsView: View {
                             uiState.selectedModelCategory = category
                             uiState.modelFilter.vendor = .all
                         } label: {
-                            HStack(spacing: 6) {
+                            HStack(spacing: 8) {
                                 Image(systemName: category.systemImage)
                                     .font(.system(size: 12, weight: .semibold))
                                 Text(category.localizedTitle(lang))
-                                    .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
+                                    .font(.callout.weight(selected ? .semibold : .medium))
                                 if let badge = countBadge {
                                     Text(badge)
-                                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                                        .padding(.horizontal, 5)
-                                        .padding(.vertical, 1)
+                                        .font(.caption2.monospaced().weight(.semibold))
+                                        .padding(.horizontal, 4)
+                                        .padding(.vertical, 0)
                                         .background(selected ? Color.primary.opacity(0.18) : Color.primary.opacity(0.08), in: Capsule())
                                 }
                             }
                             .foregroundStyle(selected ? .white : .primary)
                             .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
+                            .padding(.vertical, 8)
                             .frame(maxWidth: .infinity)
                             .background(
                                 selected ? Color.accentColor : Color.primary.opacity(0.06),
@@ -2173,10 +2123,10 @@ struct SettingsView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 16)
 
                 modelFilterBar
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 16)
 
                 // Edge-to-edge ScrollView with HIG gutter so scrollbars never touch buttons
                 ScrollView(.vertical) {
@@ -2186,7 +2136,7 @@ struct SettingsView: View {
                         } else {
                             let items = filteredCatalogItems(for: uiState.selectedModelCategory)
                             if items.isEmpty {
-                                Text(t("没有匹配当前筛选条件的模型，可点击「重置筛选」或直接下载自定义 Repo ID。", "No models match the current filters. Reset filters or download a custom Repo ID below."))
+                                Text(t("没有符合筛选的模型", "No models match the filters"))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                     .frame(maxWidth: .infinity, minHeight: 110)
@@ -2197,7 +2147,7 @@ struct SettingsView: View {
                             }
                         }
                     }
-                    .padding(.vertical, 2)
+                    .padding(.vertical, 4)
                 }
                 .macOSScrollGutter(leading: 14, trailing: 18, top: 2, bottom: 4, indicatorTrailing: 3, indicatorVertical: 4)
                 .scrollIndicators(.automatic)
@@ -2205,12 +2155,12 @@ struct SettingsView: View {
 
                 if uiState.selectedModelCategory != .subtitle {
                     HStack(spacing: 8) {
-                        TextField(t("输入任意 HuggingFace Repo ID (如 org/model)", "Enter any HuggingFace Repo ID (e.g. org/model)"), text: Binding(
+                        TextField(t("Hugging Face 仓库名，如 org/model", "Hugging Face repo, e.g. org/model"), text: Binding(
                             get: { uiState.customRepoInput },
                             set: { uiState.customRepoInput = $0 }
                         ))
                         .textFieldStyle(.roundedBorder)
-                        Button(t("下载自定义 Repo", "Download Repo")) {
+                        Button(t("下载这个仓库", "Download repo")) {
                             let repo = uiState.customRepoInput.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard !repo.isEmpty else { return }
                             downloadManager.download(
@@ -2223,11 +2173,11 @@ struct SettingsView: View {
                         }
                         .disabled(downloadManager.isDownloading || uiState.customRepoInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 16)
                 }
 
                 modelDownloadProgressFooter
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 16)
                     .padding(.bottom, uiState.selectedModelCategory != .subtitle && !downloadManager.isDownloading && downloadManager.statusMessage.isEmpty ? 0 : 12)
             }
             .padding(.bottom, (uiState.selectedModelCategory == .subtitle && !setupManager.isConfiguringSubtitle && setupManager.subtitleStatusMessage.isEmpty) ? 14 : (uiState.selectedModelCategory != .subtitle && !downloadManager.isDownloading && downloadManager.statusMessage.isEmpty ? 14 : 2))
@@ -2257,14 +2207,14 @@ struct SettingsView: View {
     }
 
     private var modelFilterBar: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                HStack(spacing: 5) {
+                HStack(spacing: 4) {
                     Image(systemName: "magnifyingglass")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     TextField(
-                        t("搜索模型名 / 厂商 / Repo ID (如 Hy-MT2, Qwen3-VL)…", "Search name, vendor, or Repo ID (e.g. Hy-MT2, Qwen3)…"),
+                        t("搜索模型名、厂商或仓库名", "Search name, vendor or repo"),
                         text: Binding(
                             get: { uiState.modelFilter.searchText },
                             set: { uiState.modelFilter.searchText = $0 }
@@ -2284,8 +2234,8 @@ struct SettingsView: View {
                     }
                 }
                 .padding(.horizontal, 8)
-                .padding(.vertical, 5)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .padding(.vertical, 4)
+                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                 Toggle(t("仅本机可运行", "Fits RAM Only"), isOn: Binding(
                     get: { uiState.modelFilter.onlyCompatible },
@@ -2416,7 +2366,7 @@ struct SettingsView: View {
 
         return HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     Text(item.localizedName(lang))
                         .font(.callout.weight(.semibold))
                         .foregroundStyle(isBlocked ? .secondary : .primary)
@@ -2424,16 +2374,16 @@ struct SettingsView: View {
                     if !item.parameterLabel.isEmpty {
                         Text(item.parameterLabel)
                             .font(.caption2.monospaced())
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
                             .background(Color.primary.opacity(0.06), in: Capsule())
                             .foregroundStyle(.secondary)
                     }
 
                     Text(item.sizeDescription)
                         .font(.caption2.monospacedDigit())
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
                         .background(Color.primary.opacity(0.07), in: Capsule())
                         .foregroundStyle(.secondary)
 
@@ -2441,22 +2391,22 @@ struct SettingsView: View {
                     case .recommended:
                         Text(t("本机推荐", "Recommended"))
                             .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
                             .background(Color.accentColor.opacity(0.18), in: Capsule())
                             .foregroundStyle(.tint)
                     case .compatible:
                         Text("\(t("需", "Min")) \(item.minimumMemoryGB)GB+")
                             .font(.caption2.weight(.medium))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
                             .background(Color.primary.opacity(0.06), in: Capsule())
                             .foregroundStyle(.secondary)
                     case .insufficientMemory(let reqGB, let curGB):
-                        Text(t("需 ≥ \(reqGB)GB 内存 (当前 \(curGB)GB)", "Needs ≥ \(reqGB)GB RAM (Have \(curGB)GB)"))
+                        Text(t("需要 \(reqGB) GB 内存（这台 \(curGB) GB）", "Needs \(reqGB) GB memory (this Mac \(curGB) GB)"))
                             .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
                             .background(Color.orange.opacity(0.18), in: Capsule())
                             .foregroundStyle(Color.orange)
                     }
@@ -2464,8 +2414,8 @@ struct SettingsView: View {
                     if item.isLiveDiscovered {
                         Text(t("在线同步", "Live HF"))
                             .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
                             .background(Color.cyan.opacity(0.16), in: Capsule())
                             .foregroundStyle(Color.cyan)
                     }
@@ -2499,7 +2449,7 @@ struct SettingsView: View {
             Spacer(minLength: 8)
 
             if installed {
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     if let upgradeForThis {
                         Button(t("升级 → \(upgradeForThis.candidateDisplayName)", "Upgrade")) {
                             downloadManager.download(
@@ -2526,7 +2476,7 @@ struct SettingsView: View {
                         }
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.green)
-                        .padding(.horizontal, 9)
+                        .padding(.horizontal, 8)
                         .padding(.vertical, 4)
                         .background(Color.green.opacity(0.14), in: Capsule())
                     } else if item.kind != .comicVision {
@@ -2542,7 +2492,7 @@ struct SettingsView: View {
                         }
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.green)
-                        .padding(.horizontal, 9)
+                        .padding(.horizontal, 8)
                         .padding(.vertical, 4)
                         .background(Color.green.opacity(0.14), in: Capsule())
                     }
@@ -2555,7 +2505,7 @@ struct SettingsView: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                        .help(t("在 Finder 中显示真实权重位置", "Reveal model files in Finder"))
+                        .help(t("在 Finder 中显示", "Show in Finder"))
 
                         Button(role: .destructive) {
                             confirmAndUninstallModel(discovered, displayName: item.localizedName(lang), isActive: isActive)
@@ -2572,11 +2522,11 @@ struct SettingsView: View {
                 Label(t("内存不足", "Low RAM"), systemImage: "lock.fill")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 4)
                     .background(Color.primary.opacity(0.06), in: Capsule())
             } else {
-                Button(t("一键下载", "Download")) {
+                Button(t("下载", "Download")) {
                     downloadManager.download(
                         repoIDs: [item.id],
                         ocrBasePath: settings.ocrBasePath,
@@ -2592,11 +2542,11 @@ struct SettingsView: View {
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(isBlocked ? 0.02 : 0.045), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .background(Color.primary.opacity(isBlocked ? 0.02 : 0.045), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(Color.primary.opacity(isBlocked ? 0.05 : 0.09), lineWidth: 1)
         }
         .opacity(isBlocked ? 0.60 : 1.0)
@@ -2610,12 +2560,12 @@ struct SettingsView: View {
             criteria: uiState.modelFilter
         )
 
-        return VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 10) {
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
                 envPill(label: "whisper-cli", ok: uiState.envStatusWhisperOK)
                 envPill(label: "ffmpeg", ok: uiState.envStatusFFmpegOK)
                 envPill(
-                    label: t("CoreML ANE 编码器", "CoreML ANE Encoder"),
+                    label: t("加速编码器", "Accelerated encoder"),
                     ok: uiState.discoveredWhisperModels.contains(where: \.hasCoreML)
                 )
                 Spacer()
@@ -2626,7 +2576,7 @@ struct SettingsView: View {
             }
 
             if sortedWhisper.isEmpty {
-                Text(t("没有匹配当前筛选条件的 Whisper 模型。", "No Whisper models match the current filter."))
+                Text(t("没有符合筛选的语音模型", "No speech models match the filter"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 90)
@@ -2641,39 +2591,39 @@ struct SettingsView: View {
 
                     HStack(alignment: .center, spacing: 12) {
                         VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 6) {
+                            HStack(spacing: 8) {
                                 Text(item.localizedName(lang))
                                     .font(.callout.weight(.semibold))
                                     .foregroundStyle(isBlocked ? .secondary : .primary)
 
                                 Text(item.sizeDescription)
                                     .font(.caption2.monospacedDigit())
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
                                     .background(Color.primary.opacity(0.07), in: Capsule())
                                     .foregroundStyle(.secondary)
 
                                 if compat == .recommended {
                                     Text(t("本机推荐", "Recommended"))
                                         .font(.caption2.weight(.semibold))
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
                                         .background(Color.accentColor.opacity(0.18), in: Capsule())
                                         .foregroundStyle(.tint)
                                 } else if case .insufficientMemory(let req, let cur) = compat {
-                                    Text(t("需 ≥ \(req)GB (当前 \(cur)GB)", "Needs ≥ \(req)GB (Have \(cur)GB)"))
+                                    Text(t("需要 \(req) GB 内存（这台 \(cur) GB）", "Needs \(req) GB (this Mac \(cur) GB)"))
                                         .font(.caption2.weight(.semibold))
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
                                         .background(Color.orange.opacity(0.18), in: Capsule())
                                         .foregroundStyle(Color.orange)
                                 }
 
                                 if hasANE {
-                                    Text("CoreML ANE ✓")
+                                    Text(t("已加速", "Accelerated"))
                                         .font(.caption2.weight(.semibold))
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
                                         .background(Color.green.opacity(0.16), in: Capsule())
                                         .foregroundStyle(.green)
                                 }
@@ -2692,7 +2642,7 @@ struct SettingsView: View {
                         Spacer(minLength: 8)
 
                         if let discovered {
-                            HStack(spacing: 6) {
+                            HStack(spacing: 8) {
                                 if isActive {
                                     HStack(spacing: 4) {
                                         Image(systemName: "checkmark.circle.fill")
@@ -2700,7 +2650,7 @@ struct SettingsView: View {
                                     }
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(.green)
-                                    .padding(.horizontal, 9)
+                                    .padding(.horizontal, 8)
                                     .padding(.vertical, 4)
                                     .background(Color.green.opacity(0.14), in: Capsule())
                                 } else {
@@ -2719,7 +2669,7 @@ struct SettingsView: View {
                                     }
                                     .buttonStyle(.bordered)
                                     .controlSize(.small)
-                                    .help(t("在 Finder 中选中该模型", "Reveal Whisper model in Finder"))
+                                    .help(t("在 Finder 中显示", "Show in Finder"))
 
                                     Button(role: .destructive) {
                                         confirmAndUninstallWhisperModel(discovered, displayName: item.localizedName(lang), isActive: isActive)
@@ -2729,7 +2679,7 @@ struct SettingsView: View {
                                     .buttonStyle(.bordered)
                                     .tint(.red)
                                     .controlSize(.small)
-                                    .help(t("卸载 Whisper 模型（共享编码器将智能保留）", "Uninstall Whisper model"))
+                                    .help(t("删除这个语音模型（共用的编码器会保留）", "Delete this speech model (the shared encoder is kept)"))
                                 }
                             }
                         } else if isBlocked {
@@ -2756,10 +2706,10 @@ struct SettingsView: View {
                         }
                     }
                     .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .background(Color.primary.opacity(isBlocked ? 0.02 : 0.045), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .padding(.vertical, 12)
+                    .background(Color.primary.opacity(isBlocked ? 0.02 : 0.045), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .overlay {
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .strokeBorder(Color.primary.opacity(isBlocked ? 0.05 : 0.09), lineWidth: 1)
                     }
                     .opacity(isBlocked ? 0.60 : 1.0)
@@ -2781,12 +2731,12 @@ struct SettingsView: View {
 
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = t("确认卸载模型「\(displayName)」？", "Uninstall model \"\(displayName)\"?")
+        alert.messageText = t("删除模型「\(displayName)」？", "Delete model \"\(displayName)\"?")
         let activeNote = isActive
-            ? t("\n\n⚠️ 该模型当前正被选用，卸载后将自动切换至其他已安装模型。", "\n\n⚠️ This model is currently active. Another installed model will be selected automatically.")
+            ? t("\n\n这个模型正在使用，删除后会改用其他已安装的模型。", "\n\n⚠️ This model is currently active. Another installed model will be selected automatically.")
             : ""
         let hfNote = target.isHFCache
-            ? t("\n\n系统将清理本模型缓存并安全回收未被其他模型复用的 HuggingFace 共享权重分片。", "\n\nUnshared HuggingFace weight blobs will also be safely garbage-collected.")
+            ? t("\n\n只被这个模型用到的文件会一起删掉。", "\n\nUnshared HuggingFace weight blobs will also be safely garbage-collected.")
             : ""
         alert.informativeText = t(
             "Repo / 目录：\(model.id)\n预计释放空间：约 \(target.formattedSize)\n磁盘路径：\(target.deleteRootURL.path)\(activeNote)\(hfNote)",
@@ -2834,9 +2784,9 @@ struct SettingsView: View {
 
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = t("确认卸载字幕模型「\(displayName)」？", "Uninstall Whisper model \"\(displayName)\"?")
+        alert.messageText = t("删除语音模型「\(displayName)」？", "Delete speech model \"\(displayName)\"?")
         let activeNote = isActive
-            ? t("\n\n⚠️ 该模型当前正被字幕引擎选用，卸载后将自动切换至其余已安装模型。", "\n\n⚠️ Currently active for subtitles. Another installed model will be selected.")
+            ? t("\n\n字幕正在用这个模型，删除后会改用其他已安装的模型。", "\n\n⚠️ Currently active for subtitles. Another installed model will be selected.")
             : ""
         alert.informativeText = t(
             "文件：\(model.id)\n体积：约 \(target.formattedSize)\n路径：\(target.deleteRootURL.path)\n\n若没有其他 Whisper 量化版共用同一 CoreML ANE 编码器，将一并清理。\(activeNote)",
@@ -2858,7 +2808,7 @@ struct SettingsView: View {
                 settings.subtitleModel = uiState.discoveredWhisperModels.first?.id ?? AppSettings.defaultWhisperModel
             }
             let verb = result.movedToTrash ? t("已移至废纸篓", "Moved to Trash") : t("已永久卸载", "Uninstalled")
-            let aneNote = result.removedEncoder ? t("（含已无共用的 ANE 编码器）", " (incl. unused ANE encoder)") : ""
+            let aneNote = result.removedEncoder ? t("（包括不再共用的编码器）", " (incl. the unused encoder)") : ""
             uiState.modelUninstallMessage = "\(verb)：\(displayName)（释放 \(result.formattedReclaimedSize)\(aneNote)）"
         } catch {
             uiState.modelUninstallMessage = t("卸载失败：\(error.localizedDescription)", "Uninstall failed: \(error.localizedDescription)")
@@ -2929,11 +2879,10 @@ struct SettingsView: View {
     // MARK: - Tab 7: LAN Web Service
 
     private var lanTab: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            settingsCard(title: t("局域网工作台开关（同时支持批量 OCR、原位翻译 PDF、视频字幕与文本翻译）", "LAN Workspace (Zero-Login Wi-Fi Uploads & Downloads)")) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Toggle(t("开启局域网网页服务（同一 Wi-Fi 下所有设备免密直连）", "Enable LAN Web Service (same Wi-Fi devices connect directly)"), isOn: $settings.lanWebEnabled)
-                        .font(.callout)
+        VStack(alignment: .leading, spacing: 16) {
+            settingsCard(title: t("局域网服务", "LAN service"), info: t("开启后，同一 Wi-Fi 下的手机、平板和电脑可以用浏览器上传文件：批量 OCR、翻译 PDF、生成字幕、翻译文本。", "When on, phones, tablets and computers on the same Wi-Fi can upload files from a browser for OCR, PDF translation, subtitles and text translation.")) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Toggle(t("开启局域网服务", "Turn on LAN service"), isOn: $settings.lanWebEnabled)
                         .onChange(of: settings.lanWebEnabled) { _, enabled in
                             Task {
                                 if enabled { await lanProxy.start(port: settings.lanWebPort) }
@@ -2941,15 +2890,15 @@ struct SettingsView: View {
                             }
                         }
 
-                    HStack(alignment: .top, spacing: 14) {
+                    HStack(alignment: .top, spacing: 16) {
                         VStack(alignment: .leading, spacing: 8) {
                             if lanProxy.isRunning, let url = lanProxy.listenURL {
                                 HStack {
-                                    Text(t("访问地址", "URL")).font(.caption).foregroundStyle(.secondary)
-                                    Text(url).font(.system(size: 13, weight: .medium, design: .monospaced)).textSelection(.enabled)
+                                    Text(t("地址", "Address")).font(.caption).foregroundStyle(.secondary)
+                                    Text(url).font(.body.monospaced().weight(.medium)).textSelection(.enabled)
                                 }
                                 HStack(spacing: 8) {
-                                    Button(t("复制网址", "Copy URL")) {
+                                    Button(t("复制地址", "Copy address")) {
                                         NSPasteboard.general.clearContents()
                                         NSPasteboard.general.setString(url, forType: .string)
                                     }
@@ -2958,15 +2907,12 @@ struct SettingsView: View {
                                     }
                                 }
                             } else if let err = lanProxy.lastError {
-                                Text("\(t("服务错误", "Server Error")): \(err)").font(.caption).foregroundStyle(.red)
+                                StatusLine("\(t("没能开启", "Couldn't start"))：\(err)", kind: .error)
                             } else {
-                                Text(t("服务未运行 · 开启后即可在手机/iPad/其他电脑上传文档与视频。", "Stopped · Enable to upload docs & videos from phones, iPads, or other PCs."))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                HelpText(t("没开启。开启后在手机、iPad 或其他电脑的浏览器里打开地址", "Off. When on, open the address in a browser on another device"))
                             }
 
-                            Toggle(t("显示扫码二维码（默认关闭，按需开启）", "Show QR Code (Off by default)"), isOn: $settings.lanShowQRCode)
-                                .font(.callout)
+                            Toggle(t("显示二维码", "Show QR code"), isOn: $settings.lanShowQRCode)
                         }
 
                         Spacer()
@@ -2977,21 +2923,21 @@ struct SettingsView: View {
                                 .interpolation(.none)
                                 .resizable()
                                 .frame(width: 118, height: 118)
-                                .padding(6)
+                                .padding(8)
                                 .background(Color.white, in: RoundedRectangle(cornerRadius: 10))
                         }
                     }
                 }
             }
 
-            settingsCard(title: t("网页上传结果 Mac 归档目录", "LAN Web Output Archive Directory")) {
-                HStack(spacing: 10) {
+            settingsCard(title: t("上传结果保存位置", "Where uploads are saved")) {
+                HStack(spacing: 12) {
                     Text(settings.lanWebOutputDir)
-                        .font(.system(size: 12, design: .monospaced))
+                        .font(.callout.monospaced())
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer()
-                    Button(t("打开目录", "Open Folder")) {
+                    Button(t("打开", "Open")) {
                         let url = URL(fileURLWithPath: settings.lanWebOutputDir, isDirectory: true)
                         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
                         NSWorkspace.shared.open(url)
@@ -3004,12 +2950,8 @@ struct SettingsView: View {
 
     // MARK: - Actions & Helpers
 
-    private func settingRow<Control: View>(title: String, @ViewBuilder control: () -> Control) -> some View {
-        HStack {
-            Text(title).font(.callout)
-            Spacer(minLength: 12)
-            control()
-        }
+    private func settingRow<Control: View>(title: String, help: String? = nil, info: String? = nil, @ViewBuilder control: () -> Control) -> some View {
+        SettingsRow(title, help: help, info: info, control: control)
     }
 
     private func runLiveTranslationTest() {
@@ -3112,14 +3054,11 @@ struct SettingsView: View {
     /// Points to a page of the 领域词库 tab (where a feature moved to).
     private func lexiconLinkCard(title: String, detail: String, section: LexiconSection) -> some View {
         settingsCard(title: title) {
-            HStack(alignment: .top, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
                 Image(systemName: "books.vertical.fill").foregroundStyle(.tint)
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                HelpText(detail)
                 Spacer(minLength: 8)
-                Button(t("打开「\(section.title(lang))」", "Open \(section.title(lang))")) {
+                Button(t("在领域词库里打开", "Open in Lexicon")) {
                     uiState.lexiconBrowser.section = section
                     uiState.selectedSettingsTab = .lexicon
                 }
@@ -3128,16 +3067,8 @@ struct SettingsView: View {
         }
     }
 
-    private func settingsCard<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-            content()
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    private func settingsCard<Content: View>(title: String, info: String? = nil, @ViewBuilder content: () -> Content) -> some View {
+        SettingsCard(title, info: info, content: content)
     }
 
     private func chooseDirectory(onSelect: (String) -> Void) {

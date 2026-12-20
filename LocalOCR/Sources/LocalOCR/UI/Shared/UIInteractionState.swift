@@ -38,14 +38,14 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
 
     public func localizedSubtitle(_ lang: AppLanguage) -> String {
         switch self {
-        case .general: L10n.t("界面语言、自定义快捷键、自动更新、设置备份与环境自检", "Language, shortcuts, updates, settings backup & diagnostics", lang)
-        case .appearance: L10n.t("浅色/深色主题、按钮悬停动效与控制中心状态栏弹窗工作室", "Light/Dark theme, button hover effects & Control Center popover studio", lang)
-        case .ocr: L10n.t("Apple Vision 与本地 MLX 调度策略、纯 CPU 软解及内存释放", "Vision/MLX hybrid routing, Pure CPU software mode, and memory management", lang)
-        case .subtitle: L10n.t("Whisper CoreML 视频字幕、开源专业术语包、只言片语与 AI 精校", "Whisper subtitles, open-source term packs, custom names & AI proofreading", lang)
-        case .lexicon: L10n.t("一份词库同时喂给字幕、截图 OCR、翻译与漫画：分栏词库树、每个模型的前置预算、场景预设与纠错学习", "One lexicon for subtitles, OCR, translation & manga: column tree, per-model budgets, presets & learning", lang)
-        case .models: L10n.t("按本机内存智能排序的全部 OCR / 翻译 / 漫画 / Whisper 模型目录", "Complete hardware-sorted OCR, translation, manga & Whisper catalog", lang)
-        case .lan: L10n.t("同一 Wi-Fi 下手机/平板/电脑免密上传文档与视频", "Zero-login LAN workspace for phones, tablets, and computers on the same Wi-Fi", lang)
-        case .translation: L10n.t("全局翻译引擎、AI 人设、专业术语库、漫画引擎 2.0 与 SQLite TM", "Global MT engine, AI personas, glossaries, Manga Engine 2.0 & SQLite TM", lang)
+        case .general: L10n.t("语言、快捷键、更新和备份", "Language, shortcuts, updates and backup", lang)
+        case .appearance: L10n.t("主题、按钮动效和菜单栏弹窗布局", "Theme, hover effects and menu bar layout", lang)
+        case .ocr: L10n.t("识别方式、计算设备和模型内存", "Recognition, compute and model memory", lang)
+        case .subtitle: L10n.t("语音识别、字幕格式和校对", "Speech recognition, formats and proofreading", lang)
+        case .lexicon: L10n.t("字幕、截图识别和翻译共用的一份词库", "One lexicon shared by subtitles, OCR and translation", lang)
+        case .models: L10n.t("识别、翻译、漫画和语音模型，按这台 Mac 排序", "Recognition, translation, manga and speech models, sorted for this Mac", lang)
+        case .lan: L10n.t("同一 Wi-Fi 下的设备用浏览器上传文件", "Upload files from devices on the same Wi-Fi", lang)
+        case .translation: L10n.t("翻译引擎、风格、漫画和翻译记忆", "Engine, style, manga and translation memory", lang)
         }
     }
 

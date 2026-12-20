@@ -25,7 +25,7 @@ enum OnboardingStep: Int, CaseIterable, Identifiable {
     func localizedHeadline(_ lang: AppLanguage) -> String {
         switch self {
         case .welcome: L10n.t("欢迎使用 LocalOCR", "Welcome to LocalOCR", lang)
-        case .environment: L10n.t("一键配置本地 AI 运行环境", "One-Click Local AI Runtime Setup", lang)
+        case .environment: L10n.t("配置本地模型环境", "Set up local models", lang)
         case .ocrModels: L10n.t("选择高精度文档 OCR 模型（可跳过）", "Select Document OCR Models (Optional)", lang)
         case .translationAndManga: L10n.t("选择本地翻译与漫画视觉模型（可跳过）", "Select Local MT & Manga Models (Optional)", lang)
         case .subtitleModels: L10n.t("配置视频生成字幕引擎与模型（可跳过）", "Setup Video Subtitle Engine & Models (Optional)", lang)
@@ -384,7 +384,7 @@ struct OnboardingView: View {
                     Label(
                         (health.pythonReady && health.mlxReady)
                             ? t("重新校验 / 修复环境", "Verify / Repair Runtime")
-                            : t("一键自动配置环境", "Auto-Setup Runtime"),
+                            : t("开始配置", "Set up"),
                         systemImage: (health.pythonReady && health.mlxReady) ? "arrow.clockwise.circle.fill" : "wand.and.stars"
                     )
                 }
@@ -446,7 +446,7 @@ struct OnboardingView: View {
                                 refreshHealth()
                             }
                         } label: {
-                            Label(t("一键自动诊断修复并重试", "Auto-Diagnose & Retry"), systemImage: "wrench.and.screwdriver.fill")
+                            Label(t("修复并重试", "Repair & retry"), systemImage: "wrench.and.screwdriver.fill")
                         }
                         .buttonStyle(.glassProminent)
                         .disabled(setupManager.isWorking)
@@ -615,7 +615,7 @@ struct OnboardingView: View {
                     Label(
                         (health.ffmpegReady && health.whisperReady && health.whisperModelReady)
                             ? t("字幕组件已全部就绪 ✓", "Subtitle Stack Ready ✓")
-                            : t("一键安装字幕引擎与模型", "Install Subtitle Engine & Models"),
+                            : t("安装字幕工具和模型", "Install subtitle tools & models"),
                         systemImage: "arrow.down.circle.fill"
                     )
                 }

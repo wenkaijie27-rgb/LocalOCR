@@ -102,11 +102,30 @@ def scan_file(path: Path, rel: str) -> list[tuple[str, int, str]]:
     return out
 
 
+ANY_LITERAL = re.compile(r'"((?:[^"\\]|\\.)*[\u4e00-\u9fff](?:[^"\\]|\\.)*)"')
+
+
+def scan_copy(path: Path, rel: str, already: set[int]) -> list[tuple[str, int, str]]:
+    """Banned words in any Chinese string literal of any file: model descriptions, enum titles, ⓘ texts, errors."""
+    if rel in EXEMPT:
+        return []
+    out = []
+    for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if i in already or ALLOW.search(line) or line.lstrip().startswith("//"):
+            continue
+        for m in ANY_LITERAL.finditer(line):
+            if any(w in m.group(1) for w in BANNED):
+                out.append(("marketing-any", i, m.group(1)))
+                break
+    return out
+
+
 def scan() -> dict[str, list[tuple[str, int, str]]]:
     result = {}
     for path in sorted(SOURCES.rglob("*.swift")):
         rel = str(path.relative_to(SOURCES))
         found = scan_file(path, rel)
+        found += scan_copy(path, rel, {i for r, i, _ in found if r == "marketing"})
         if found:
             result[rel] = found
     return result

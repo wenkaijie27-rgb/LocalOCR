@@ -557,7 +557,7 @@ struct LexiconBrowserView: View {
     private var sessionEditorCard: some View {
         let active = lexiconStore.activeScenePreset
 
-        return card(title: t("这次用的词", "This job's terms"), info: t("这次会议、视频或文档里特有的人名、产品名和缩写。它们排在提示的最前面，模型听到或看到时更容易写对。可以存成场景，下次一键切换。", "Names, products and abbreviations specific to this meeting, video or document. They go first in the prompt. Save them as a scene to switch back later.")) {
+        return card(title: t("这次用的词", "This job's terms"), info: t("这次会议、视频或文档里特有的人名、产品名和缩写。它们排在提示的最前面，模型听到或看到时更容易写对。可以存成场景，下次直接切换。", "Names, products and abbreviations specific to this meeting, video or document. They go first in the prompt. Save them as a scene to switch back later.")) {
             VStack(alignment: .leading, spacing: DS.Space.l) {
                 HStack(spacing: DS.Space.s) {
                     Text(t("场景", "Scene"))

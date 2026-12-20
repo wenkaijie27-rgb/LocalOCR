@@ -549,7 +549,7 @@ public enum ModelCatalog {
             minimumMemoryGB: 8,
             recommendedMinMemoryGB: 8,
             parameterLabel: "GLM · 4-bit",
-            tierLabelZH: "轻量极速",
+            tierLabelZH: "轻量快速",
             tierLabelEN: "Compact"
         ),
         CatalogModelItem(
@@ -785,7 +785,7 @@ public enum ModelCatalog {
             englishDisplayName: "HY-MT1.5-1.8B-4bit (Classic Specialist)",
             kind: .translation,
             sizeDescription: "~1.1 GB",
-            description: "混元 1.5 经典轻量专项翻译模型：M1–M6 全系极速流畅，可直接通过「检查直系更新」平滑升级至 Hy-MT2。",
+            description: "混元 1.5 经典轻量专项翻译模型：M1–M6 都能流畅运行，可以通过「检查模型更新」升级到 Hy-MT2。",
             englishDescription: "Classic HY-MT1.5 1.8B specialist translator — upgradable to Hy-MT2 via Update Check.",
             isRecommendedDefault: false,
             minimumMemoryGB: 8,
@@ -838,7 +838,7 @@ public enum ModelCatalog {
         ),
         CatalogModelItem(
             id: "mlx-community/Qwen3-1.7B-4bit",
-            displayName: "Qwen3-1.7B-4bit (极速字幕精校 & 轻量译)",
+            displayName: "Qwen3-1.7B-4bit （快速字幕校对和轻量翻译）",
             englishDisplayName: "Qwen3-1.7B-4bit (Fast Proofread & Compact LLM)",
             kind: .translation,
             sizeDescription: "~1.1 GB",
@@ -847,7 +847,7 @@ public enum ModelCatalog {
             minimumMemoryGB: 8,
             recommendedMinMemoryGB: 8,
             parameterLabel: "1.7B · 4-bit",
-            tierLabelZH: "极速精校小模型",
+            tierLabelZH: "快速校对小模型",
             tierLabelEN: "Fast Proofread"
         ),
         CatalogModelItem(
@@ -954,7 +954,7 @@ public enum ModelCatalog {
             englishDisplayName: "Gemma-3-12B-Instruct-4bit",
             kind: .translation,
             sizeDescription: "~7.2 GB",
-            description: "Google Gemma 3 12B 指令模型：超强英文与欧洲语种文学润色与自然口语化字幕翻译。",
+            description: "Google Gemma 3 12B 指令模型：擅长英文和欧洲语言的润色，以及口语化的字幕翻译。",
             englishDescription: "Gemma 3 12B offering crisp literary prose and natural conversational subtitle localization.",
             minimumMemoryGB: 16,
             recommendedMinMemoryGB: 24,
@@ -1020,7 +1020,7 @@ public enum ModelCatalog {
         ),
         CatalogModelItem(
             id: "mlx-community/Qwen3-30B-A3B-4bit",
-            displayName: "Qwen3-30B-A3B-4bit (MoE 极速大杯)",
+            displayName: "Qwen3-30B-A3B-4bit （MoE，大而快）",
             englishDisplayName: "Qwen3-30B-A3B-4bit (MoE High-Speed)",
             kind: .translation,
             sizeDescription: "~17 GB",
@@ -1162,7 +1162,7 @@ public enum ModelCatalog {
             englishDisplayName: "Whisper large-v3 (Ultimate Full fp16)",
             encoderZipName: "ggml-large-v3-encoder.mlmodelc.zip",
             sizeDescription: "~3.1 GB + ANE",
-            description: "最高精度的 1.55B 参数无损原版：适合大内存 Mac 追求极致的难听清日文/英文学术语音字幕。",
+            description: "最高精度的 1.55B 参数无损原版：适合大内存 Mac 处理难听清的日文、英文学术语音。",
             englishDescription: "Full unquantized 1.55B Large-V3 flagship for ultimate transcription fidelity on 24 GB+ Macs.",
             minimumMemoryGB: 16,
             recommendedMinMemoryGB: 24
@@ -1195,7 +1195,7 @@ public enum ModelCatalog {
             englishDisplayName: "Whisper small-q5_1 (Fast Lightweight)",
             encoderZipName: "ggml-small-encoder.mlmodelc.zip",
             sizeDescription: "~190 MB + ANE",
-            description: "仅 190 MB 的超轻量模型：清晰人声会议录音、英语课程视频极速生成字幕。",
+            description: "仅 190 MB 的超轻量模型：清晰人声会议录音、英语课程视频快速生成字幕。",
             englishDescription: "Ultra-compact 190 MB model for rapid transcription of clear speech and lectures.",
             minimumMemoryGB: 4,
             recommendedMinMemoryGB: 8
@@ -1213,7 +1213,7 @@ public enum ModelCatalog {
         ),
         WhisperCatalogItem(
             id: "ggml-base-q5_1.bin",
-            displayName: "Whisper base-q5_1 (极速草稿)",
+            displayName: "Whisper base-q5_1 （快速草稿）",
             englishDisplayName: "Whisper base-q5_1 (Ultra-Fast Draft)",
             encoderZipName: "ggml-base-encoder.mlmodelc.zip",
             sizeDescription: "~60 MB + ANE",
@@ -1311,7 +1311,7 @@ public enum ModelCatalog {
 
     public static func whisperRecommendedDescription(lang: AppLanguage) -> String {
         L10n.t(
-            "Whisper + CoreML ANE 编码器加速包 + 自动配置 whisper-cli / ffmpeg，视频音轨转录毫秒级响应。",
+            "Whisper + CoreML ANE 编码器加速包 + 自动配置 whisper-cli / ffmpeg，用于视频音轨转录。",
             "Whisper + CoreML ANE encoder + auto-configured whisper-cli / ffmpeg for fast bilingual video subtitles.",
             lang
         )
@@ -1410,7 +1410,7 @@ public enum ModelCatalog {
         let tagEN = isLocalCustomOnly ? "Local Installed" : (isLiveDiscovered ? "Live HF" : "HF Hub")
         let descZH = isLocalCustomOnly
             ? "本地已安装模型（未收录在内置固定清单，可正常启用、查看位置或卸载）。"
-            : "HuggingFace 在线发现模型，支持一键下载、启用与硬件内存匹配检测。"
+            : "HuggingFace 在线发现模型，可以下载、启用，并检查内存是否够用。"
         let descEN = isLocalCustomOnly
             ? "Locally installed model discovered on disk — ready to activate, reveal, or uninstall."
             : "Live-discovered HuggingFace model with hardware memory check and one-click install."

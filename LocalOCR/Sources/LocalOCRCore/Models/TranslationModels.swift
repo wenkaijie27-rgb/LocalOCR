@@ -11,21 +11,21 @@ public enum TranslationEngine: String, CaseIterable, Codable, Hashable, Sendable
 
     public var displayName: String {
         switch self {
-        case .google: "Google 免费翻译 (默认)"
-        case .microsoft: "微软翻译 (免费在线)"
-        case .appleOffline: "Apple 系统离线翻译"
-        case .localMLX: "本地 MLX 精翻模型"
-        case .customAPI: "云端 AI (BYOK OpenAI 兼容)"
+        case .google: "Google 翻译（默认）"
+        case .microsoft: "微软翻译"
+        case .appleOffline: "Apple 离线翻译"
+        case .localMLX: "本机模型翻译"
+        case .customAPI: "在线大模型（自己的 Key）"
         }
     }
 
     public func localizedDisplayName(_ lang: AppLanguage) -> String {
         switch self {
-        case .google: L10n.t("Google 免费翻译 (默认)", "Google Translate (Free Default)", lang)
-        case .microsoft: L10n.t("微软翻译 (免费在线)", "Microsoft Edge Translate (Free)", lang)
-        case .appleOffline: L10n.t("Apple 系统离线翻译", "Apple On-Device Translation", lang)
-        case .localMLX: L10n.t("本地 MLX 精翻模型", "Local MLX Translator", lang)
-        case .customAPI: L10n.t("云端 AI (BYOK OpenAI 兼容)", "Cloud AI (BYOK OpenAI-Compat)", lang)
+        case .google: L10n.t("Google 翻译（默认）", "Google Translate (default)", lang)
+        case .microsoft: L10n.t("微软翻译", "Microsoft Translator", lang)
+        case .appleOffline: L10n.t("Apple 离线翻译", "Apple on-device translation", lang)
+        case .localMLX: L10n.t("本机模型翻译", "Local model", lang)
+        case .customAPI: L10n.t("在线大模型（自己的 Key）", "Online model (your key)", lang)
         }
     }
 
@@ -41,11 +41,11 @@ public enum TranslationEngine: String, CaseIterable, Codable, Hashable, Sendable
 
     public func localizedTierDescription(_ lang: AppLanguage) -> String {
         switch self {
-        case .google: L10n.t("默认轻量层 · 零显存、响应极快，适合日常文本与快速翻译", "Lightweight · Zero RAM footprint, instant online response", lang)
-        case .microsoft: L10n.t("默认轻量层 · 微软在线接口，自动衔接 Google 兜底", "Lightweight · Microsoft Edge API with automatic Google fallback", lang)
-        case .appleOffline: L10n.t("系统原生层 · 100% 本地离线，无需第三方权重包", "System Native · 100% offline using macOS language packs", lang)
-        case .localMLX: L10n.t("本地精翻层 · HY-MT1.5 / Qwen3，术语对齐且不破坏 Markdown 与字幕时间轴", "Local Neural MT · HY-MT1.5 / Qwen3 preserving Markdown, SRT & glossaries", lang)
-        case .customAPI: L10n.t("顶级 AI 层 · 接入 DeepSeek / OpenAI / Claude / Gemini / Ollama，享地道上下文译文", "Custom BYOK · DeepSeek / OpenAI / Claude / Gemini / local Ollama", lang)
+        case .google: L10n.t("在线翻译，不占本机内存，适合日常短文本", "Online; uses no local memory. Good for everyday text", lang)
+        case .microsoft: L10n.t("在线翻译，失败时改用 Google", "Online; falls back to Google if it fails", lang)
+        case .appleOffline: L10n.t("系统自带，完全离线，用 macOS 的语言包", "Built into macOS; fully offline with system language packs", lang)
+        case .localMLX: L10n.t("本机模型翻译，遵守词库译法，保留 Markdown 和字幕时间轴", "Local model; follows your lexicon and keeps Markdown and subtitle timing", lang)
+        case .customAPI: L10n.t("用你自己的 API Key 接 DeepSeek、OpenAI、Claude、Gemini 或 Ollama", "Your own API key for DeepSeek, OpenAI, Claude, Gemini or Ollama", lang)
         }
     }
 
@@ -61,11 +61,11 @@ public enum TranslationEngine: String, CaseIterable, Codable, Hashable, Sendable
 
     public var tierDescription: String {
         switch self {
-        case .google: "默认轻量层 · 零显存、响应极快，适合日常文本与快速翻译"
-        case .microsoft: "默认轻量层 · 微软在线接口，自动衔接 Google 兜底"
-        case .appleOffline: "系统原生层 · 100% 本地离线，无需第三方权重包"
-        case .localMLX: "本地精翻层 · HY-MT1.5 / Qwen3，术语对齐且不破坏 Markdown 与字幕时间轴"
-        case .customAPI: "顶级 AI 层 · 接入 DeepSeek / OpenAI / Claude / Gemini / Ollama，零订阅费享地道上下文译文"
+        case .google: "在线翻译，不占本机内存，适合日常短文本"
+        case .microsoft: "在线翻译，失败时改用 Google"
+        case .appleOffline: "系统自带，完全离线，用 macOS 的语言包"
+        case .localMLX: "本机模型翻译，遵守词库译法，保留 Markdown 和字幕时间轴"
+        case .customAPI: "用你自己的 API Key 接 DeepSeek、OpenAI、Claude、Gemini 或 Ollama"
         }
     }
 

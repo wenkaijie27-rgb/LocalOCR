@@ -198,8 +198,8 @@ public final class EnvironmentSetupManager {
             return SetupDiagnostic(
                 summary: usedChinaMirror ? "镜像源连接中断或超时" : "官方 PyPI / GitHub 下载网络超时",
                 suggestion: usedChinaMirror
-                    ? "已启用国内镜像仍遇到网络波动，点击「一键修复并重试」将自动清理残缺缓存并切换重试。"
-                    : "点击「一键修复并重试」将自动切换到清华大学 PyPI 国内镜像并继续安装。",
+                    ? "已启用国内镜像仍遇到网络波动，点击「修复并重试」将自动清理残缺缓存并切换重试。"
+                    : "点击「修复并重试」将自动切换到清华大学 PyPI 国内镜像并继续安装。",
                 canAutoRepair: true,
                 suggestChinaMirror: true,
                 suggestRecreateVenv: false
@@ -215,7 +215,7 @@ public final class EnvironmentSetupManager {
         if lower.contains("permission denied") || lower.contains("operation not permitted") {
             return SetupDiagnostic(
                 summary: "目标运行目录无写入权限",
-                suggestion: "请确保应用运行目录可写，或将其放在默认的 Application Support 目录后点击「一键修复并重试」。",
+                suggestion: "请确保应用运行目录可写，或将其放在默认的 Application Support 目录后点击「修复并重试」。",
                 canAutoRepair: true,
                 suggestChinaMirror: usedChinaMirror,
                 suggestRecreateVenv: true
@@ -223,7 +223,7 @@ public final class EnvironmentSetupManager {
         }
         return SetupDiagnostic(
             summary: "Python 虚拟环境或依赖安装异常",
-            suggestion: "可能是历史残留环境或中断导致的缓存损坏，点击「一键修复并重试」将重建干净的 Python 3.12 虚拟环境并重装依赖。",
+            suggestion: "可能是历史残留环境或中断导致的缓存损坏，点击「修复并重试」将重建干净的 Python 3.12 虚拟环境并重装依赖。",
             canAutoRepair: true,
             suggestChinaMirror: usedChinaMirror,
             suggestRecreateVenv: true

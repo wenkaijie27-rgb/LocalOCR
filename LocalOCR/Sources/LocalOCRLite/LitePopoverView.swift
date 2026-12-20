@@ -1003,7 +1003,7 @@ struct LitePopoverView: View {
         case .capturing:
             return t("正在框选屏幕区域…", "Selecting screen area…")
         case .analyzing:
-            return t("Apple Vision 极速识别中…", "Recognizing via Apple Vision…")
+            return t("正在识别…", "Recognizing…")
         case .completed(let ms, let chars, _):
             return t("已复制 · \(chars) 字 · \(ms) ms", "Copied · \(chars) chars · \(ms) ms")
         case .emptyCapture:

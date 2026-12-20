@@ -219,7 +219,7 @@ public final class AppUpdateManager {
         }
         if !canSelfReplaceCurrentBundle {
             NSWorkspace.shared.open(release.htmlURL)
-            state = .failed(L10n.t("当前以开发模式或只读映像运行，已为您打开 Releases 下载页；拖动至「应用程序」后即可支持一键原地无缝升级。", "Running outside writable .app bundle (SwiftPM / DMG / AppTranslocation). Opened GitHub Releases page instead.", settings.appLanguage))
+            state = .failed(L10n.t("当前以开发模式或只读映像运行，已为您打开 Releases 下载页；拖到「应用程序」文件夹后就能直接升级。", "Running outside writable .app bundle (SwiftPM / DMG / AppTranslocation). Opened GitHub Releases page instead.", settings.appLanguage))
             return
         }
 

@@ -60,9 +60,9 @@ public enum ComputeDeviceMode: String, CaseIterable, Sendable, Codable, Identifi
     public func displayName(lang: AppLanguage) -> String {
         switch self {
         case .autoHardware:
-            L10n.t("自动硬件加速 (GPU / ANE / NAX)", "Auto Hardware (GPU / ANE / NAX)", lang)
+            L10n.t("硬件加速（推荐）", "Hardware accelerated (recommended)", lang)
         case .cpuOnly:
-            L10n.t("纯 CPU 软解模式 (禁用 GPU/ANE)", "Pure CPU Software Mode (No GPU/ANE)", lang)
+            L10n.t("只用 CPU", "CPU only", lang)
         }
     }
 
@@ -70,14 +70,14 @@ public enum ComputeDeviceMode: String, CaseIterable, Sendable, Codable, Identifi
         switch self {
         case .autoHardware:
             L10n.t(
-                "默认满血模式：自动调度 MLX Metal GPU、M5/M6 神经网络加速器、CoreML ANE 与双引擎并发，速度最快且能耗最低。",
-                "Default full-speed mode: dispatches MLX Metal GPU, M5/M6 Neural Accelerators, CoreML ANE, and concurrent pipelines for best speed and efficiency.",
+                "用 GPU 和神经网络引擎，速度最快、耗电最少。",
+                "Uses the GPU and Neural Engine: fastest and most efficient.",
                 lang
             )
         case .cpuOnly:
             L10n.t(
-                "软件兼容性验证模式：强制 Vision、MLX VLM/翻译、ONNX 气泡检测、CoreML LaMa 修补与 Whisper 字幕全部仅在 CPU 运算，速度明显较慢且发热更高。",
-                "Software compatibility mode: forces Vision, MLX VLM/MT, ONNX bubble detection, CoreML LaMa inpainting, and Whisper onto CPU only. Noticeably slower with higher power draw.",
+                "所有识别、翻译和字幕都只在 CPU 上算，明显更慢、更热。只在排查问题时使用。",
+                "Recognition, translation and subtitles run on the CPU only: much slower and hotter. Use it for troubleshooting.",
                 lang
             )
         }

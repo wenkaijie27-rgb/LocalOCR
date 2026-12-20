@@ -148,7 +148,7 @@ public final class LexiconStore {
             let excluded = self.applyTermDefaults(packPath: Self.packPath(pack), cap: Self.selectionCap(for: pack))
             if excluded > 0 {
                 self.lastNotice = L10n.t(
-                    "「\(pack.name)」已启用；按专业程度只勾选了最像术语的词，\(excluded) 个通用词或排名靠后的词未勾选（可在词库树里一键全选找回）。",
+                    "「\(pack.name)」已启用；按专业程度只勾选了最像术语的词，\(excluded) 个通用词或排名靠后的词未勾选（可在词库树里全选找回）。",
                     "\"\(pack.name)\" enabled; only the most term-like words are checked, \(excluded) common or low-ranked words are not (select all in the tree to restore).",
                     self.language()
                 )
@@ -464,7 +464,7 @@ public final class LexiconStore {
         }
         if !notices.isEmpty {
             lastNotice = L10n.t(
-                "已按专业程度重新勾选已安装的词库源，只保留最像术语的词（未勾选的通用词数 · \(notices.joined(separator: "，"))）。在词库树里可一键全选找回。",
+                "已按专业程度重新勾选已安装的词库源，只保留最像术语的词（未勾选的通用词数 · \(notices.joined(separator: "，"))）。在词库树里可以全选找回。",
                 "Installed sources now keep only their most term-like words checked (\(notices.joined(separator: ", ")) left unchecked). Select all in the tree to restore.",
                 language()
             )
