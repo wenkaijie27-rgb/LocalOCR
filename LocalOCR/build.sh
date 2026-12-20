@@ -166,6 +166,9 @@ sign_app_bundle() {
     codesign --force --sign "$identity" "$app_bundle"
 }
 
+# Layout and copy rules (.agents/rules/macos-swiftui-hig.md §5): no new problems may be added.
+python3 "$APP_DIR/scripts/ui_lint.py" --check
+
 if [ "$LITE_INTEL" = true ]; then
     PRODUCT_NAME="LocalOCRLite"
     APP_DISPLAY_NAME="LocalOCR Lite.app"

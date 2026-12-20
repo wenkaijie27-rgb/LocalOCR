@@ -22,3 +22,11 @@ When editing SwiftUI views in `LocalOCR`, `LocalOCRLite`, or `LocalOCRCore`, fol
 
 4. **Full & Lite Screenshot OCR Parity**
    - Any UX improvement to screenshot OCR, sound feedback, status bar progress/spinner, floating HUD, custom shortcut recording, popover resizing, or scrollbar gutters MUST be applied consistently to both `LocalOCR` and `LocalOCRLite`, while keeping `LocalOCRLite` strictly zero-Python / zero-MLX / macOS 26 Intel lightweight.
+
+5. **Layout & copy system (checked by `LocalOCR/scripts/ui_lint.py`, run by `build.sh` and the Python tests)**
+   - Build settings pages from `LocalOCRCore/UI/DesignSystem.swift`: `SettingsCard`, `SettingsRow`, `HelpText`, `InfoButton` (ⓘ), `StatusLine`, `QuotaBar`, `TagLabel`, `.insetPanel()`, `GroupDivider`. Do not hand-roll cards, rows or bars.
+   - Spacing/padding only 0 · 4 · 8 · 12 · 16 · 24 (`DS.Space`); corner radius only 6 · 10 · 14 (`DS.Radius`); a caption sits `DS.captionGap` (6) under the bar/control it explains.
+   - System text styles only (`.title2` page · `.headline` card title · body row · `.caption` help · `.caption2` counts). No `.font(.system(size:))` for text; readable text ≥ 11 pt.
+   - On screen: the setting's name, its value, and what changes the user's decision now (errors, warnings, over budget). Help under a row is one line, ≤ 40 Chinese characters, ≤ 560 pt wide. How it works, why, examples, defaults and technical details (model files, token, MLX/ANE, databases) go into `InfoButton` (≤ 6 lines) or the introduction.
+   - No marketing words (一键 极速 毫秒级 零延迟 智能 超强 极致 无缝 突破), no ①–⑥ numbering, no internal file names or raw prompts on screen.
+   - The baseline `LocalOCR/ui_lint_baseline.json` only goes down: after fixing a page run `scripts/ui_lint.py --update`. A justified exception carries `// ui-lint: allow <reason>` on that line.

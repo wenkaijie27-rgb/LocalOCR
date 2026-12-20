@@ -1,0 +1,140 @@
+{
+ "LocalOCR/UI/Batch/BatchOCRWindowView.swift": {
+  "font-size": 2,
+  "long-text": 2,
+  "padding": 15,
+  "radius": 5,
+  "spacing": 10
+ },
+ "LocalOCR/UI/HUD/HUDView.swift": {
+  "font-size": 3,
+  "jargon": 1,
+  "padding": 3,
+  "radius": 1,
+  "spacing": 4
+ },
+ "LocalOCR/UI/Main/MainWindowView.swift": {
+  "font-size": 1,
+  "jargon": 2,
+  "long-text": 2,
+  "marketing": 2,
+  "padding": 33,
+  "radius": 11,
+  "scroll-gutter": 1,
+  "spacing": 31
+ },
+ "LocalOCR/UI/MenuBar/StatusBarController.swift": {
+  "jargon": 3,
+  "marketing": 2
+ },
+ "LocalOCR/UI/MenuBar/StatusPopoverView.swift": {
+  "font-size": 21,
+  "jargon": 1,
+  "marketing": 2,
+  "padding": 48,
+  "radius": 33,
+  "spacing": 29
+ },
+ "LocalOCR/UI/Onboarding/OnboardingView.swift": {
+  "jargon": 5,
+  "long-text": 8,
+  "marketing": 3,
+  "padding": 13,
+  "radius": 10,
+  "spacing": 30
+ },
+ "LocalOCR/UI/Settings/SettingsView.swift": {
+  "font-size": 16,
+  "jargon": 9,
+  "long-text": 11,
+  "marketing": 10,
+  "padding": 75,
+  "radius": 10,
+  "scroll-gutter": 1,
+  "spacing": 79
+ },
+ "LocalOCR/UI/Shared/UIInteractionState.swift": {
+  "font-size": 1,
+  "jargon": 1,
+  "long-text": 2,
+  "marketing": 1,
+  "padding": 1,
+  "radius": 3,
+  "spacing": 1
+ },
+ "LocalOCR/UI/Subtitle/SubtitleEditorView.swift": {
+  "long-text": 1,
+  "padding": 13,
+  "radius": 5,
+  "spacing": 11
+ },
+ "LocalOCR/UI/Subtitle/SubtitleWindowView.swift": {
+  "font-size": 2,
+  "jargon": 1,
+  "long-text": 2,
+  "padding": 13,
+  "radius": 5,
+  "spacing": 13
+ },
+ "LocalOCRCore/UI/ColorPickedHUDController.swift": {
+  "font-size": 3,
+  "padding": 4,
+  "radius": 3,
+  "spacing": 3
+ },
+ "LocalOCRCore/UI/DestructiveActionCenter.swift": {
+  "padding": 2,
+  "spacing": 1
+ },
+ "LocalOCRCore/UI/HotKeyRecorderView.swift": {
+  "font-size": 1,
+  "padding": 3,
+  "radius": 2
+ },
+ "LocalOCRCore/UI/MeetingRecorderWorkbenchView.swift": {
+  "font-size": 1,
+  "long-text": 1,
+  "padding": 12,
+  "radius": 9,
+  "scroll-gutter": 1,
+  "spacing": 12
+ },
+ "LocalOCRCore/UI/PopoverWidgetChrome.swift": {
+  "font-size": 33,
+  "padding": 30,
+  "radius": 26,
+  "spacing": 16
+ },
+ "LocalOCRCore/UI/ScrollCaptureController.swift": {
+  "font-size": 9,
+  "padding": 5,
+  "radius": 5,
+  "scroll-gutter": 2,
+  "spacing": 6
+ },
+ "LocalOCRLite/LiteMainWindowView.swift": {
+  "font-size": 1,
+  "long-text": 2,
+  "padding": 34,
+  "radius": 11,
+  "scroll-gutter": 1,
+  "spacing": 27
+ },
+ "LocalOCRLite/LitePopoverView.swift": {
+  "font-size": 9,
+  "marketing": 1,
+  "padding": 33,
+  "radius": 23,
+  "spacing": 22
+ },
+ "LocalOCRLite/LiteSettingsAndOnboardingView.swift": {
+  "font-size": 4,
+  "jargon": 1,
+  "long-text": 5,
+  "marketing": 5,
+  "padding": 8,
+  "radius": 8,
+  "scroll-gutter": 1,
+  "spacing": 29
+ }
+}

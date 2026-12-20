@@ -188,7 +188,7 @@ public struct SessionTermsEditor: View {
         return Button {
             state.showPopover.toggle()
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 if terms.isEmpty {
                     Text(t("添加这次会出现的人名、产品名…", "Add names, products for this job…"))
                         .foregroundStyle(.secondary)
@@ -221,8 +221,9 @@ public struct SessionTermsEditor: View {
         .help(primary.map { t("这次用的词：\(terms.count) 个，\($0.label)约用 \($0.sessionUsed)/\($0.spec.capacity) \(SessionBudget.unitLabel($0.spec.unit, lang))", "\(terms.count) terms; \($0.label) ≈ \($0.sessionUsed)/\($0.spec.capacity)") } ?? "")
         .popover(isPresented: Binding(get: { state.showPopover }, set: { state.showPopover = $0 }), arrowEdge: .bottom) {
             ScrollView {
-                fullEditor.padding(14)
+                fullEditor.padding(16)
             }
+            .macOSInnerTextScrollGutter(trailing: 0)
             .frame(width: 480)
             .frame(minHeight: 260, maxHeight: 560)
         }
@@ -233,41 +234,38 @@ public struct SessionTermsEditor: View {
     private var fullEditor: some View {
         let lines = budgetLines
         let whisperDropped = Set((lines.first { $0.id == "whisper" }?.dropped ?? []).map { $0.lowercased() })
-        return VStack(alignment: .leading, spacing: 10) {
-            Text(t("输入这次会出现的人名、产品名、缩写，每个词一块。", "Type the names, products and acronyms of this job, one chip per term."))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            chipField(dropped: whisperDropped)
-
-            if !state.draft.trimmingCharacters(in: .whitespaces).isEmpty {
-                let pending = SessionTermsCodec.parse(state.draft)
-                Text(t("按回车添加 \(pending.count) 个：", "Press Return to add \(pending.count): ") + pending.map { item in
-                    if case .correction(let w, let r) = item { return "\(w) → \(r)" }
-                    return item.canonical
-                }.joined(separator: " · "))
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+        return VStack(alignment: .leading, spacing: DS.Space.l) {
+            VStack(alignment: .leading, spacing: DS.captionGap) {
+                chipField(dropped: whisperDropped)
+                if !state.draft.trimmingCharacters(in: .whitespaces).isEmpty {
+                    let pending = SessionTermsCodec.parse(state.draft)
+                    HelpText(t("按回车添加 \(pending.count) 个：", "Press Return to add \(pending.count): ") + pending.map { item in
+                        if case .correction(let w, let r) = item { return "\(w) → \(r)" }
+                        return item.canonical
+                    }.joined(separator: " · "))
+                } else {
+                    HStack(spacing: DS.Space.xs) {
+                        HelpText(t("用逗号、顿号或换行分开，每个词一块", "Separate terms with commas or new lines"))
+                        InfoButton(t("逗号、顿号、斜杠、分号、换行都可以分开词，中英文标点都行；中文之间的空格也算。英文短语里的空格不会被拆开。点一下词块可以修改，拖动可以排序，越靠前越先放进提示。", "Commas, slashes, semicolons and new lines split terms; a space splits only next to Chinese or Japanese text. Click a chip to edit it, drag to reorder: earlier chips go into the prompt first."))
+                    }
+                }
             }
 
-            Text(t("逗号、顿号、斜杠、分号、换行都可以分开词（中英文标点都行）；中文之间的空格也算。英文短语里的空格不会被拆开。", "Commas, slashes, semicolons and new lines split terms; a space splits only next to Chinese/Japanese text."))
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
-                .fixedSize(horizontal: false, vertical: true)
-
+            Divider()
             correctionsBlock
 
+            Divider()
             budgetBlock(lines)
         }
         .disabled(disabled)
     }
 
+
     private func chipLabel(_ term: String, dashed: Bool) -> some View {
         Text(term)
             .font(.caption)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
             .background(dashed ? Color.clear : LexiconPalette.slate.opacity(0.16), in: Capsule())
             .overlay(
                 Capsule().stroke(dashed ? LexiconPalette.terracotta : Color.clear, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
@@ -283,8 +281,8 @@ public struct SessionTermsEditor: View {
                         .textFieldStyle(.plain)
                         .font(.caption)
                         .frame(width: max(60, CGFloat(state.editingText.count) * 13 + 16))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
                         .background(Color.primary.opacity(0.06), in: Capsule())
                         .onSubmit { finishEditing(index) }
                         .onExitCommand { state.editingIndex = nil }
@@ -299,7 +297,7 @@ public struct SessionTermsEditor: View {
             .textFieldStyle(.plain)
             .font(.caption)
             .frame(minWidth: 140)
-            .padding(.vertical, 3)
+            .padding(.vertical, 4)
             .onSubmit { commitDraft() }
             .onKeyPress(.delete) {
                 guard state.draft.isEmpty, !terms.isEmpty else { return .ignored }
@@ -307,14 +305,14 @@ public struct SessionTermsEditor: View {
                 return .handled
             }
         }
-        .padding(7)
+        .padding(8)
         .frame(maxWidth: .infinity, minHeight: 34, alignment: .topLeading)
-        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Color.primary.opacity(0.10)))
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.primary.opacity(0.10)))
     }
 
     private func chip(_ term: String, index: Int, isDropped: Bool) -> some View {
-        HStack(spacing: 3) {
+        HStack(spacing: 4) {
             Text(term)
                 .font(.caption)
                 .strikethrough(false)
@@ -328,9 +326,9 @@ public struct SessionTermsEditor: View {
             .foregroundStyle(.secondary)
             .help(t("删除", "Remove"))
         }
-        .padding(.leading, 7)
-        .padding(.trailing, 5)
-        .padding(.vertical, 3)
+        .padding(.leading, 8)
+        .padding(.trailing, 4)
+        .padding(.vertical, 4)
         .background(isDropped ? Color.clear : LexiconPalette.slate.opacity(0.16), in: Capsule())
         .overlay(Capsule().stroke(isDropped ? LexiconPalette.terracotta : Color.clear, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
         .contentShape(Capsule())
@@ -351,15 +349,24 @@ public struct SessionTermsEditor: View {
 
     // MARK: Corrections
 
+    private func groupHeader(_ title: String, info: String) -> some View {
+        HStack(spacing: DS.Space.xs) {
+            Text(title).font(.subheadline.weight(.semibold))
+            InfoButton(info)
+        }
+    }
+
     private var correctionsBlock: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(t("纠错：总是被认错的词", "Corrections: words that keep coming out wrong"))
-                .font(.caption.weight(.semibold))
+        VStack(alignment: .leading, spacing: DS.Space.s) {
+            groupHeader(
+                t("总是被认错的词", "Words that keep coming out wrong"),
+                info: t("左边写模型常写错的样子，右边写正确写法。左边可以写几种错法，用顿号或斜杠隔开。正确写法也会当作这次用的词放进提示。", "Left: how the model gets it wrong; right: the correct spelling. List several wrong spellings with a slash. The correct spelling also goes into the prompt.")
+            )
             ForEach(Array(corrections.enumerated()), id: \.offset) { index, pair in
-                HStack(spacing: 6) {
+                HStack(spacing: DS.Space.s) {
                     TextField("", text: Binding(get: { pair.wrong }, set: { updateCorrection(index, wrong: $0, right: pair.right) }))
                         .textFieldStyle(.roundedBorder)
-                    Image(systemName: "arrow.right").font(.caption).foregroundStyle(.secondary)
+                    Image(systemName: "arrow.right").foregroundStyle(.secondary)
                     TextField("", text: Binding(get: { pair.right }, set: { updateCorrection(index, wrong: pair.wrong, right: $0) }))
                         .textFieldStyle(.roundedBorder)
                     Button {
@@ -371,25 +378,18 @@ public struct SessionTermsEditor: View {
                     .foregroundStyle(.secondary)
                     .help(t("删除这条纠错", "Remove"))
                 }
-                .font(.caption)
             }
-            HStack(spacing: 6) {
-                TextField(t("听错成 / 识别成（如 温凯街）", "Comes out as (e.g. Jon Do)"), text: Binding(get: { state.wrongDraft }, set: { state.wrongDraft = $0 }))
+            HStack(spacing: DS.Space.s) {
+                TextField(t("识别成（如 温凯街）", "Comes out as (e.g. Jon Do)"), text: Binding(get: { state.wrongDraft }, set: { state.wrongDraft = $0 }))
                     .textFieldStyle(.roundedBorder)
                     .onSubmit { addCorrection() }
-                Image(systemName: "arrow.right").font(.caption).foregroundStyle(.secondary)
+                Image(systemName: "arrow.right").foregroundStyle(.secondary)
                 TextField(t("改成（如 温开杰）", "Should be (e.g. John Doe)"), text: Binding(get: { state.rightDraft }, set: { state.rightDraft = $0 }))
                     .textFieldStyle(.roundedBorder)
                     .onSubmit { addCorrection() }
                 Button(t("添加", "Add")) { addCorrection() }
-                    .controlSize(.small)
                     .disabled(state.wrongDraft.trimmingCharacters(in: .whitespaces).isEmpty || state.rightDraft.trimmingCharacters(in: .whitespaces).isEmpty)
             }
-            .font(.caption)
-            Text(t("左边可以写几种错法，用顿号或斜杠隔开。正确写法也会当作这次用的词放进提示。", "List several wrong spellings with a slash. The right spelling also counts as a term for this job."))
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -398,19 +398,34 @@ public struct SessionTermsEditor: View {
     private func budgetBlock(_ lines: [SessionBudgetLine]) -> some View {
         let promptLines = lines.filter(\.takesPrompt)
         let shown = state.showAllBudgets ? lines : Array(promptLines.prefix(1))
-        return VStack(alignment: .leading, spacing: 8) {
+        let pct = Int(((lexiconStore?.sessionShare ?? 0.4) * 100).rounded())
+        return VStack(alignment: .leading, spacing: DS.Space.m) {
             HStack {
-                Text(t("提示名额", "Prompt room"))
-                    .font(.caption.weight(.semibold))
+                groupHeader(
+                    t("提示名额", "Prompt room"),
+                    info: t("每个模型的提示只放得下有限的词。条上的竖线是这次用的词最多能占的份额（现在 \(pct)%），剩下的留给常用领域词；领域词用不完时，多出的名额会还给这次用的词。放不进提示的词不会丢，识别完以后用来自动纠错。", "Each model's prompt holds a limited number of terms. The tick is the most this job's terms may take (now \(pct)%); the rest is kept for domain terms, and room they leave free comes back. Terms that don't fit still correct the output afterwards.")
+                )
                 Spacer()
                 Button(state.showAllBudgets ? t("只看字幕转写", "Transcription only") : t("看全部模型", "All models")) {
                     state.showAllBudgets.toggle()
                 }
                 .buttonStyle(.link)
-                .font(.caption2)
+                .font(.caption)
             }
             ForEach(shown) { line in
                 budgetRow(line)
+            }
+            if let lexiconStore {
+                SettingsRow(t("这次用的词最多占", "This job's terms may take up to")) {
+                    HStack(spacing: DS.Space.s) {
+                        Slider(value: Binding(get: { lexiconStore.sessionShare }, set: { lexiconStore.setSessionShare(($0 * 20).rounded() / 20) }), in: 0.1...1)
+                            .frame(width: 180)
+                        Text("\(pct)%")
+                            .font(.callout.monospacedDigit())
+                            .frame(width: 40, alignment: .trailing)
+                    }
+                }
+                .padding(.top, DS.Space.xs)
             }
         }
     }
@@ -421,66 +436,43 @@ public struct SessionTermsEditor: View {
         let overShare = line.sessionUsed > line.shareLimit
         let hasDropped = !line.dropped.isEmpty
         let color: Color = hasDropped ? LexiconPalette.terracotta : (overShare ? LexiconPalette.ochre : LexiconPalette.slate)
+        let approx = line.spec.unit == .tokens ? t("约 ", "≈ ") : ""
 
-        return VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 6) {
-                Text(line.label).font(.caption)
-                Spacer()
-                if line.takesPrompt {
-                    let approx = line.spec.unit == .tokens ? t("约 ", "≈ ") : ""
-                    Text("\(approx)\(line.sessionUsed) / \(line.spec.capacity) \(unit)")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(color)
-                }
-            }
+        return Group {
             if line.takesPrompt {
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(LexiconPalette.track)
-                        Capsule().fill(color)
-                            .frame(width: max(2, geo.size.width * CGFloat(min(1, Double(line.sessionUsed) / Double(capacity)))))
-                        Rectangle()
-                            .fill(Color.primary.opacity(0.45))
-                            .frame(width: 1.5, height: 10)
-                            .offset(x: geo.size.width * CGFloat(Double(line.shareLimit) / Double(capacity)) - 0.75)
+                VStack(alignment: .leading, spacing: DS.captionGap) {
+                    QuotaBar(
+                        title: line.label,
+                        fraction: Double(line.sessionUsed) / Double(capacity),
+                        marker: Double(line.shareLimit) / Double(capacity),
+                        valueText: "\(approx)\(line.sessionUsed) / \(line.spec.capacity) \(unit)",
+                        color: color
+                    )
+                    if let note = budgetNote(line, unit: unit) {
+                        StatusLine(note, kind: hasDropped ? .warning : .info)
                     }
                 }
-                .frame(height: 6)
-                Text(budgetNote(line, unit: unit))
-                    .font(.caption2)
-                    .foregroundStyle(hasDropped ? LexiconPalette.terracotta : Color.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text(line.spec.isPerSegment
-                    ? t("按段落带入：每段只带这一段里出现的词，不占固定名额。", "Per segment: each segment carries only the terms it mentions.")
-                    : t("这个模型不用提示词，这些词只用于识别后的自动纠错。", "This model takes no prompt; terms are used for correction only."))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                SettingsRow(line.label) {
+                    Text(line.spec.isPerSegment ? t("每段只带用到的词", "Per segment") : t("只用于纠错", "Correction only"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
     }
 
-    private func budgetNote(_ line: SessionBudgetLine, unit: String) -> String {
-        let pct = Int(((lexiconStore?.sessionShare ?? 0.4) * 100).rounded())
+    /// A line under the bar only when something needs attention.
+    private func budgetNote(_ line: SessionBudgetLine, unit: String) -> String? {
         if !line.dropped.isEmpty {
-            let names = line.dropped.prefix(6).joined(separator: "、")
-            let more = line.dropped.count > 6 ? t(" 等", " …") : ""
-            return t(
-                "有 \(line.dropped.count) 个词放不下：\(names)\(more)。它们不会放进提示，只用于识别后的自动纠错；把重要的词拖到前面，或删掉不常出现的词。",
-                "\(line.dropped.count) terms do not fit: \(names)\(more). They are used for correction only; drag important ones forward."
-            )
+            let names = line.dropped.prefix(4).joined(separator: "、")
+            let more = line.dropped.count > 4 ? t(" 等", " …") : ""
+            return t("\(line.dropped.count) 个词放不下：\(names)\(more)", "\(line.dropped.count) don't fit: \(names)\(more)")
         }
         if line.sessionUsed > line.shareLimit {
-            return t(
-                "已超过这次用的词的份额（\(pct)%，约 \(line.shareLimit) \(unit)），多出的部分借用了其他词没用完的名额，暂时都放得下。",
-                "Over this layer's \(pct)% share (\(line.shareLimit)); the extra borrows room other layers left free."
-            )
+            return t("超过份额，暂时借用了领域词的空位", "Over its share, borrowing free room")
         }
-        return t(
-            "竖线是这次用的词的份额（\(pct)%，约 \(line.shareLimit) \(unit)），剩下的名额留给常用领域词。",
-            "The tick marks this layer's \(pct)% share (\(line.shareLimit)); the rest is left for domain terms."
-        )
+        return nil
     }
 
     // MARK: Mutations

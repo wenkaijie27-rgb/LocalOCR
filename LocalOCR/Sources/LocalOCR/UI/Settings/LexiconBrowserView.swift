@@ -136,6 +136,7 @@ final class LexiconBrowserState {
 
     // ① / presets
     var newPresetName: String = ""
+    var showNewSceneField = false
     var newPresetIncludesSelection: Bool = false
     var editingPresetID: UUID?
     var presetDraftName: String = ""
@@ -205,7 +206,7 @@ struct LexiconBrowserView: View {
             if let notice = lexiconStore.lastNotice {
                 noticeBanner(notice)
             }
-            HStack(alignment: .top, spacing: 14) {
+            HStack(alignment: .top, spacing: 16) {
                 sectionList
                     .frame(width: 196)
                 VStack(alignment: .leading, spacing: 12) {
@@ -270,7 +271,7 @@ struct LexiconBrowserView: View {
             Button(t("知道了", "Got it")) { lexiconStore.lastNotice = nil }
                 .controlSize(.small)
         }
-        .padding(10)
+        .padding(12)
         .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
@@ -294,8 +295,12 @@ struct LexiconBrowserView: View {
         let alloc = lexiconStore.previewAllocation(for: current.spec, scope: scope, sessionTerms: session)
         let showBar = current.spec.capacity > 0 && !current.spec.isPerSegment
 
-        return card(title: t("每个模型能放进提示里的词（点色块或图例跳到对应层）", "What each model gets in front (click a segment to open its layer)")) {
-            VStack(alignment: .leading, spacing: 8) {
+        return SettingsCard(
+            t("每个模型的提示名额", "Prompt room per model"),
+            info: t("识别前，模型的提示里只放得下有限的词（Whisper 约 224 token）。条上每段颜色是一类词占的名额；鼠标移到色块上看具体是哪些词，点色块或图例打开那一类。放不下的勾选词不会浪费，识别完以后会用来自动纠错。",
+                    "Before recognition a model's prompt holds a limited number of terms (Whisper about 224 tokens). Each colour is one kind of term; hover a segment to see its terms, click it or the legend to open that kind. Checked terms that don't fit are used to correct the output afterwards.")
+        ) {
+            VStack(alignment: .leading, spacing: DS.Space.m) {
                 Picker("", selection: Binding(get: { state.budgetTarget }, set: { state.budgetTarget = $0 })) {
                     ForEach(budgetSpecs, id: \.id) { item in
                         Text(item.label).tag(item.id)
@@ -309,10 +314,10 @@ struct LexiconBrowserView: View {
                     budgetLegend(alloc)
                 }
 
-                Text(budgetSummary(current.spec, alloc))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: DS.Space.xs) {
+                    HelpText(budgetSummary(current.spec, alloc))
+                    InfoButton(budgetDetail(current.spec, alloc))
+                }
             }
         }
     }
@@ -322,23 +327,23 @@ struct LexiconBrowserView: View {
         let capacity = max(1, alloc.capacity)
         let unit = unitLabel(alloc.spec.unit)
         let tiers = LexiconTier.allCases.filter { (usage[$0] ?? 0) > 0 }
-        return VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 8) {
+        return VStack(alignment: .leading, spacing: DS.captionGap) {
+            HStack(spacing: DS.Space.s) {
                 GeometryReader { geo in
-                    HStack(spacing: 2) {
+                    HStack(spacing: 2) { // ui-lint: allow hairline gap between bar segments
                         ForEach(tiers, id: \.self) { tier in
                             let used = usage[tier] ?? 0
                             let hovered = state.hoveredTier == tier
-                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            RoundedRectangle(cornerRadius: DS.Radius.small, style: .continuous)
                                 .fill(Self.tierColor(tier).opacity(state.hoveredTier == nil || hovered ? 1 : 0.45))
-                                .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous).stroke(Color.primary.opacity(hovered ? 0.55 : 0), lineWidth: 1))
+                                .overlay(RoundedRectangle(cornerRadius: DS.Radius.small, style: .continuous).stroke(Color.primary.opacity(hovered ? 0.55 : 0), lineWidth: 1))
                                 .frame(width: max(4, (geo.size.width - CGFloat(tiers.count) * 2) * CGFloat(min(1, Double(used) / Double(capacity)))))
                                 .onHover { inside in
                                     if inside { state.hoveredTier = tier } else if state.hoveredTier == tier { state.hoveredTier = nil }
                                 }
                                 .onTapGesture { openTier(tier) }
                         }
-                        RoundedRectangle(cornerRadius: 3, style: .continuous).fill(LexiconPalette.track)
+                        RoundedRectangle(cornerRadius: DS.Radius.small, style: .continuous).fill(LexiconPalette.track)
                     }
                 }
                 .frame(height: 12)
@@ -358,7 +363,7 @@ struct LexiconBrowserView: View {
             if let tier = state.hoveredTier, let used = alloc.usageByTier[tier] {
                 let terms = alloc.terms(in: tier)
                 let pct = Int((Double(used) / Double(capacity) * 100).rounded())
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
                     Circle().fill(Self.tierColor(tier)).frame(width: 8, height: 8)
                     Text(LexiconPalette.plainTitle(tier, lang)).font(.caption.weight(.semibold))
                     Text(t("\(terms.count) 个词 · 约 \(used) \(unit) · 占 \(pct)%", "\(terms.count) terms · ≈\(used) \(unit) · \(pct)%"))
@@ -370,8 +375,8 @@ struct LexiconBrowserView: View {
                         .truncationMode(.tail)
                 }
             } else {
-                Text(t("把鼠标移到色块上查看这一段是哪些词；点色块打开对应的设置。", "Hover a segment to see its terms; click to open it."))
-                    .font(.caption2)
+                Text(t("鼠标移到色块上看是哪些词", "Hover a segment to see its terms"))
+                    .font(.caption)
                     .foregroundStyle(.tertiary)
             }
         }
@@ -380,23 +385,23 @@ struct LexiconBrowserView: View {
 
     private func budgetLegend(_ alloc: LexiconAllocation) -> some View {
         let usage = alloc.usageByTier
-        return HStack(spacing: 12) {
+        return HStack(spacing: DS.Space.m) {
             ForEach(LexiconTier.allCases, id: \.self) { tier in
                 Button {
                     openTier(tier)
                 } label: {
-                    HStack(spacing: 4) {
+                    HStack(spacing: DS.Space.xs) {
                         Circle().fill(Self.tierColor(tier)).frame(width: 8, height: 8)
                         Text("\(state.showAllLayers ? LexiconSection.forTier(tier).title(lang) : LexiconPalette.plainTitle(tier, lang)) \(usage[tier] ?? 0)")
-                            .font(.caption2)
+                            .font(.caption)
                     }
                 }
                 .buttonStyle(.plain)
             }
-            HStack(spacing: 4) {
+            HStack(spacing: DS.Space.xs) {
                 Circle().fill(Color.primary.opacity(0.15)).frame(width: 8, height: 8)
                 Text(t("剩余 \(max(0, alloc.capacity - alloc.used))", "Free \(max(0, alloc.capacity - alloc.used))"))
-                    .font(.caption2)
+                    .font(.caption)
             }
             Spacer()
         }
@@ -410,24 +415,37 @@ struct LexiconBrowserView: View {
         }
     }
 
+    /// One line under the bar.
     private func budgetSummary(_ spec: TermInjectionSpec, _ alloc: LexiconAllocation) -> String {
+        switch spec.channel {
+        case .none:
+            return t("这个模型不用提示词，勾选的词只用于纠错", "No prompt; checked terms only correct the output")
+        case .mtTermTemplate, .llmGlossary:
+            return t("每段只带这一段里出现的词", "Each segment carries only the terms it mentions")
+        case .whisperPrompt, .vlmPromptHint, .visionCustomWords:
+            return t("提示里 \(alloc.frontTerms.count) 个词，另外 \(alloc.rearEntries.count) 个用于纠错", "\(alloc.frontTerms.count) in the prompt, \(alloc.rearEntries.count) for correction")
+        }
+    }
+
+    /// The full explanation behind the ⓘ next to that line.
+    private func budgetDetail(_ spec: TermInjectionSpec, _ alloc: LexiconAllocation) -> String {
         let name = spec.displayName
-        let rear = alloc.rearEntries.count
+        let unit = unitLabel(spec.unit)
         switch spec.channel {
         case .none:
             return t(
-                "\(name) 不接受提示词：已选的 \(alloc.selectedCount) 个词全部只用来在识别后自动纠错\(spec.modelID == "google" || spec.modelID == "microsoft" ? "；翻译前会把原文里的术语先替换成指定译法" : "")。",
-                "\(name) takes no prompt: all \(alloc.selectedCount) selected terms are only used to correct the output."
+                "\(name) 不接受提示词：已勾选的 \(alloc.selectedCount) 个词只在识别完以后用来自动纠错\(spec.modelID == "google" || spec.modelID == "microsoft" ? "；翻译前会先把原文里的术语换成指定译法" : "")。",
+                "\(name) takes no prompt: all \(alloc.selectedCount) checked terms are only used to correct the output."
             )
         case .mtTermTemplate, .llmGlossary:
             return t(
-                "\(name) 每段只带这一段里出现的词（每段最多 \(spec.capacity) \(unitLabel(spec.unit))），所以没有固定的前置名单；可用的词 \(alloc.selectedCount) 个。译文漏掉术语时会自动重译。",
-                "\(name) gets only the terms each segment mentions (≤\(spec.capacity) \(unitLabel(spec.unit)) per segment); \(alloc.selectedCount) usable terms. Missing terms trigger a retry."
+                "\(name) 每段只带这一段里出现的词，每段最多 \(spec.capacity) \(unit)，所以没有固定名单。可用的词 \(alloc.selectedCount) 个。译文漏掉术语时会自动重译。",
+                "\(name) gets only the terms each segment mentions (≤\(spec.capacity) \(unit) per segment); \(alloc.selectedCount) usable terms. Missing terms trigger a retry."
             )
         case .whisperPrompt, .vlmPromptHint, .visionCustomWords:
             return t(
-                "已选 \(alloc.selectedCount) 个词，其中 \(alloc.frontTerms.count) 个放在提示里（\(alloc.used)/\(alloc.capacity) \(unitLabel(spec.unit))），其余 \(rear) 个在识别完以后用来自动纠错（不限数量）。「命中的词」只在识别真实内容时才有，这里预览时为 0。",
-                "\(alloc.selectedCount) selected: \(alloc.frontTerms.count) in front (\(alloc.used)/\(alloc.capacity) \(unitLabel(spec.unit))), \(rear) used for correction afterwards (unlimited). Live hits only appear on real content."
+                "已勾选 \(alloc.selectedCount) 个词，其中 \(alloc.frontTerms.count) 个放在提示里（\(alloc.used)/\(alloc.capacity) \(unit)），其余 \(alloc.rearEntries.count) 个在识别完以后用来自动纠错，不限数量。「自动挑的相关词」只在识别真实内容时才有，这里预览为 0。",
+                "\(alloc.selectedCount) checked: \(alloc.frontTerms.count) in the prompt (\(alloc.used)/\(alloc.capacity) \(unit)), \(alloc.rearEntries.count) used for correction afterwards (unlimited). Live hits only appear on real content."
             )
         }
     }
@@ -435,26 +453,26 @@ struct LexiconBrowserView: View {
     // MARK: - Section list
 
     private var sectionList: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
             Text(state.showAllLayers ? t("词经过的六层（从先到后）", "The six layers, in order") : t("词库做三件事", "What the lexicon does"))
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.secondary)
-                .padding(.leading, 6)
-                .padding(.bottom, 2)
+                .padding(.leading, 8)
+                .padding(.bottom, 4)
             ForEach(state.showAllLayers ? LexiconSection.allCases.filter(\.isLayer) : LexiconSection.simpleLayers) { section in
                 sectionRow(section)
             }
-            Divider().padding(.vertical, 6)
+            Divider().padding(.vertical, 8)
             Text(t("词从哪里来", "Where terms come from"))
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.secondary)
-                .padding(.leading, 6)
-                .padding(.bottom, 2)
+                .padding(.leading, 8)
+                .padding(.bottom, 4)
             ForEach(LexiconSection.allCases.filter { !$0.isLayer }) { section in
                 sectionRow(section)
             }
-            Divider().padding(.vertical, 6)
-            VStack(alignment: .leading, spacing: 7) {
+            Divider().padding(.vertical, 8)
+            VStack(alignment: .leading, spacing: 8) {
                 Toggle(t("显示全部六层", "Show all six layers"), isOn: Binding(
                     get: { state.showAllLayers },
                     set: { on in
@@ -485,7 +503,7 @@ struct LexiconBrowserView: View {
                 .foregroundStyle(.tint)
                 .help(lexiconStore.libraryURL.path)
             }
-            .padding(.leading, 6)
+            .padding(.leading, 8)
         }
     }
 
@@ -508,7 +526,7 @@ struct LexiconBrowserView: View {
         return Button {
             state.section = section
         } label: {
-            HStack(spacing: 7) {
+            HStack(spacing: 8) {
                 Image(systemName: section.systemImage)
                     .font(.system(size: 11))
                     .frame(width: 16)
@@ -523,7 +541,7 @@ struct LexiconBrowserView: View {
             }
             .padding(.horizontal, 8)
             .frame(height: 28)
-            .background(selected ? Color.accentColor : Color.clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .background(selected ? Color.accentColor : Color.clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .foregroundStyle(selected ? Color.white : Color.primary)
             .contentShape(Rectangle())
         }
@@ -533,31 +551,61 @@ struct LexiconBrowserView: View {
     // MARK: - ① Session terms
 
     private var sessionSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            sessionEditorCard
-            sessionShareCard
-        }
+        sessionEditorCard
     }
 
     private var sessionEditorCard: some View {
         let active = lexiconStore.activeScenePreset
 
-        return card(title: t("这次用的词：这次会议、视频或文档里特有的人名和名称", "Terms for this job: names specific to this meeting, video or document")) {
-            VStack(alignment: .leading, spacing: 9) {
-                HStack(spacing: 8) {
-                    Text(t("当前场景", "Scene")).font(.callout)
+        return card(title: t("这次用的词", "This job's terms"), info: t("这次会议、视频或文档里特有的人名、产品名和缩写。它们排在提示的最前面，模型听到或看到时更容易写对。可以存成场景，下次一键切换。", "Names, products and abbreviations specific to this meeting, video or document. They go first in the prompt. Save them as a scene to switch back later.")) {
+            VStack(alignment: .leading, spacing: DS.Space.l) {
+                HStack(spacing: DS.Space.s) {
+                    Text(t("场景", "Scene"))
                     scenePresetMenu
                     if let active {
-                        Button(t("把改动存回「\(active.name)」", "Save into \"\(active.name)\"")) {
+                        Button(t("存回「\(active.name)」", "Save into \"\(active.name)\"")) {
                             lexiconStore.overwriteScenePreset(active.id, sessionTerms: settings.subtitleCustomHotwords)
                             actions.note(t("已更新场景「\(active.name)」", "Updated \"\(active.name)\""))
                         }
-                        .controlSize(.small)
                         .disabled(active.sessionTerms == settings.subtitleCustomHotwords.trimmingCharacters(in: .whitespacesAndNewlines) && active.selection == nil)
                     }
                     Spacer()
-                    Button(t("管理场景预设…", "Manage presets…")) { state.section = .presets }
-                        .controlSize(.small)
+                    Menu {
+                        Button(t("存为新场景…", "Save as new scene…")) { state.showNewSceneField = true }
+                        Button(t("管理场景…", "Manage scenes…")) { state.section = .presets }
+                        Divider()
+                        Button(t("清空这次用的词", "Clear this job's terms")) {
+                            let previous = settings.subtitleCustomHotwords
+                            settings.subtitleCustomHotwords = ""
+                            actions.offerUndo(UndoableDeletion(message: t("已清空这次用的词", "Cleared this job's terms")) {
+                                settings.subtitleCustomHotwords = previous
+                                return true
+                            })
+                        }
+                        .disabled(settings.subtitleCustomHotwords.isEmpty)
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help(t("更多场景操作", "More scene actions"))
+                }
+
+                if state.showNewSceneField {
+                    HStack(spacing: DS.Space.s) {
+                        TextField(t("新场景名称（如 产品周会）", "New scene name"), text: Binding(get: { state.newPresetName }, set: { state.newPresetName = $0 }))
+                            .textFieldStyle(.roundedBorder)
+                            .frame(maxWidth: 220)
+                            .onSubmit { saveNewScene() }
+                        Toggle(t("连同领域词的勾选", "With domain checks"), isOn: Binding(get: { state.newPresetIncludesSelection }, set: { state.newPresetIncludesSelection = $0 }))
+                            .toggleStyle(.checkbox)
+                        Spacer()
+                        Button(t("取消", "Cancel")) { state.showNewSceneField = false }
+                        Button(t("保存", "Save")) { saveNewScene() }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(state.newPresetName.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
                 }
 
                 SessionTermsEditor(
@@ -566,53 +614,15 @@ struct LexiconBrowserView: View {
                     settings: settings,
                     lexiconStore: lexiconStore
                 )
-
-                HStack(spacing: 8) {
-                    TextField(t("新场景名称（如 产品周会）", "New scene name"), text: Binding(get: { state.newPresetName }, set: { state.newPresetName = $0 }))
-                        .textFieldStyle(.roundedBorder)
-                        .frame(maxWidth: 220)
-                    Toggle(t("连同领域词的勾选一起保存", "Include domain checks"), isOn: Binding(get: { state.newPresetIncludesSelection }, set: { state.newPresetIncludesSelection = $0 }))
-                        .toggleStyle(.checkbox)
-                        .font(.caption)
-                    Button(t("存为新场景", "Save as scene")) {
-                        let preset = lexiconStore.createScenePreset(name: state.newPresetName, sessionTerms: settings.subtitleCustomHotwords, includeSelection: state.newPresetIncludesSelection)
-                        state.newPresetName = ""
-                        actions.note(t("已保存场景「\(preset.name)」（文件在 资料库/Scene Presets）", "Saved \"\(preset.name)\""))
-                    }
-                    .controlSize(.small)
-                    Spacer()
-                    Button(t("清空", "Clear")) {
-                        let previous = settings.subtitleCustomHotwords
-                        settings.subtitleCustomHotwords = ""
-                        actions.offerUndo(UndoableDeletion(message: t("已清空本次专属词", "Cleared session terms")) {
-                            settings.subtitleCustomHotwords = previous
-                            return true
-                        })
-                    }
-                    .controlSize(.small)
-                    .disabled(settings.subtitleCustomHotwords.isEmpty)
-                }
             }
         }
     }
 
-    private var sessionShareCard: some View {
-        let whisperCap = Int(Double(TermInjectionSpec.whisper(modelID: settings.subtitleModel).capacity) * lexiconStore.sessionShare)
-        return card(title: t("这一层最多占多少名额", "How much of the budget this layer may take")) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Slider(value: Binding(get: { lexiconStore.sessionShare }, set: { lexiconStore.setSessionShare(($0 * 20).rounded() / 20) }), in: 0.1...1)
-                        .frame(maxWidth: 320)
-                    Text("\(Int((lexiconStore.sessionShare * 100).rounded()))%")
-                        .font(.callout.monospacedDigit())
-                        .frame(width: 44, alignment: .trailing)
-                }
-                Text(t("本次专属词排在最前面，但最多占每个模型提示名额的这个比例（Whisper 约 \(whisperCap) token），剩下的留给钉住的词、命中的词和勾选的领域词；其他层用不完时，多出的名额再还给本次专属词。默认 40%。", "Session terms go first but take at most this share (Whisper ≈ \(whisperCap) tokens); leftover room goes back to them. Default 40%."))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
+    private func saveNewScene() {
+        let preset = lexiconStore.createScenePreset(name: state.newPresetName, sessionTerms: settings.subtitleCustomHotwords, includeSelection: state.newPresetIncludesSelection)
+        state.newPresetName = ""
+        state.showNewSceneField = false
+        actions.note(t("已保存场景「\(preset.name)」", "Saved \"\(preset.name)\""))
     }
 
     var scenePresetMenu: some View {
@@ -653,12 +663,8 @@ struct LexiconBrowserView: View {
 
     private var pinnedSection: some View {
         let pinned = lexiconStore.pinnedEntries.sorted { $0.term.localizedStandardCompare($1.term) == .orderedAscending }
-        return card(title: t("钉住的词：每次都保证放进提示里", "Pinned: always placed in front")) {
+        return card(title: t("钉住的词", "Pinned"), info: t("钉住的词每次都会放进提示里，排在命中的词和勾选的领域词前面，会挤占它们的位置。语音转文字建议少钉或不钉。在常用领域词的词表里点图钉或右键即可钉住。", "Pinned terms always go into the prompt, before live hits and domain terms, and take their room. For speech, pin few or none. Pin from the domain term list (pin icon or right-click).")) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(t("钉住的词排在命中的词和勾选的领域词前面，会挤占它们的位置。语音转文字建议少钉或不钉，把名额留给命中的词。在常用领域词的词表里点词条右边的图钉即可钉住，也可以右键选「钉住」。", "Pinned terms come before live hits and domain terms and take their room. For speech, pin few or none. Pin from the domain term list (pin icon or right-click)."))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
                 if pinned.isEmpty {
                     emptyNote(t("现在没有钉住的词。", "Nothing pinned."))
                 } else {
@@ -676,7 +682,7 @@ struct LexiconBrowserView: View {
                         }
                         .controlSize(.small)
                     }
-                    VStack(spacing: 2) {
+                    VStack(spacing: 4) {
                         ForEach(pinned) { entry in
                             pinnedRow(entry)
                         }
@@ -718,16 +724,12 @@ struct LexiconBrowserView: View {
     private var hitsSection: some View {
         var seen = Set<String>()
         let unique = lexiconStore.recentHits.filter { seen.insert($0.entryID).inserted }
-        return card(title: t("命中的词：在正在识别的内容里真的出现过的已勾选词", "Live hits: selected terms found in the content being processed")) {
+        return card(title: t("自动挑的相关词", "Live hits"), info: t("识别时，在已经识别出来的内容里真的出现过的勾选词。它们和当前内容最相关，所以优先放进提示。只在识别真实内容时才有。", "Checked terms that actually appear in what has been recognised so far. They are the most relevant, so they go into the prompt first. Only present during real recognition.")) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(t("截图 OCR 会先快速扫一遍，翻译会逐段检索，命中的词会被临时提到前面。这里列出本次打开 App 以来最近命中的词，可以把常用的钉住，或者把不该出现的取消勾选。", "OCR does a fast first pass and translation searches each segment; hit terms move to the front. Recent hits since launch are listed here."))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
                 if unique.isEmpty {
                     emptyNote(t("还没有命中记录：做一次截图识别或翻译后再来看。", "No hits yet: run an OCR or translation first."))
                 } else {
-                    VStack(spacing: 2) {
+                    VStack(spacing: 4) {
                         ForEach(unique.prefix(150)) { hit in
                             hitRow(hit)
                         }
@@ -776,12 +778,8 @@ struct LexiconBrowserView: View {
     }
 
     private var poolOverviewCard: some View {
-        card(title: t("自动纠错：识别完以后，把读音或字形相近的错写改成词库里的写法", "Automatic correction: fixing look-alike and sound-alike mistakes after recognition")) {
+        card(title: t("自动纠错", "Automatic correction"), info: t("识别完以后，把读音或字形相近的错写改成词库里的写法。所有勾选的词都参与，不限数量，也不占提示名额。", "After recognition, look-alike and sound-alike mistakes are changed to the lexicon's spelling. Every checked term takes part, without limit and without using prompt room.")) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(t("所有已勾选的词都在这里，不受提示名额限制。字幕按读音相近改（拼音模糊匹配），截图 OCR 按字形相近改，翻译检查术语有没有按指定译法翻。只有把握很大的才会直接改，其余只标记。", "Every checked term is here, with no budget. Subtitles are fixed by sound, OCR by shape, translation is checked for required renderings. Only high-confidence fixes are applied."))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
                 ForEach(budgetSpecs, id: \.id) { item in
                     let alloc = lexiconStore.previewAllocation(for: item.spec, scope: LexiconStore.scope(for: item.spec))
                     HStack {
@@ -792,19 +790,17 @@ struct LexiconBrowserView: View {
                         Spacer()
                     }
                 }
-                Divider().opacity(0.3)
+                Divider()
                 Toggle(t("字幕与会议转写：按读音自动纠错", "Subtitles & meetings: fix by sound"), isOn: $settings.subtitlePhoneticCorrectionEnabled)
                     .toggleStyle(.checkbox)
-                Text(t("截图 OCR 的字形纠错和翻译的术语检查总是开启（只改把握很大的）。", "OCR shape correction and translation term checks are always on (high confidence only)."))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                HelpText(t("截图和翻译的纠错一直开启，只改把握很大的", "OCR and translation checks are always on, high confidence only"))
             }
         }
     }
 
     private var recentFixesCard: some View {
         card(title: t("最近自动改过的地方", "Recent automatic fixes")) {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 if lexiconStore.recentCorrections.isEmpty {
                     emptyNote(t("本次打开 App 以来还没有自动改过的地方。", "No automatic fixes since launch."))
                 } else {
@@ -841,7 +837,7 @@ struct LexiconBrowserView: View {
                                 .buttonStyle(.plain)
                             }
                             .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
+                            .padding(.vertical, 4)
                             .background(Color.primary.opacity(0.06), in: Capsule())
                         }
                     }
@@ -854,13 +850,11 @@ struct LexiconBrowserView: View {
 
     private var learnedSection: some View {
         let rows = lexiconStore.learnedCorrections
-        return card(title: t("学到的纠错：你改过的错写，以后所有模型都会自动改对", "Learned: mistakes you corrected, fixed automatically from now on")) {
-            VStack(alignment: .leading, spacing: 9) {
+        return card(title: t("学到的纠错", "Learned corrections"), info: t("你在字幕校对里改过的错写会记在这里，以后所有模型识别出同样的错写都会自动改对。可以编辑、删除或导出。", "Mistakes you fixed while proofreading. From now on every model's output gets them corrected automatically. Edit, delete or export them here.")) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    Text(t("来自字幕校对窗口、本次专属词里的「错=>对」和下面的手动添加。文件：资料库/\(UserLibrary.learnedFileName)，在 Finder 里改了会自动重新读取。", "From proofreading, \"wrong=>right\" session terms and manual entries. File: Library/\(UserLibrary.learnedFileName)."))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    HelpText(t("来自字幕校对和手动添加", "From proofreading and manual entries"))
+                    InfoButton(t("来自字幕校对窗口、这次用的词里的「错 → 对」和下面的手动添加。文件在资料库的 \(UserLibrary.learnedFileName)，在 Finder 里改了会自动重新读取。", "From proofreading, wrong → right session terms and manual entries. File: Library/\(UserLibrary.learnedFileName); edits in Finder are reloaded."))
                     Spacer()
                     Button(t("在 Finder 中显示", "Reveal")) { UserLibrary.reveal(lexiconStore.learnedFileURL) }
                         .controlSize(.small)
@@ -869,7 +863,7 @@ struct LexiconBrowserView: View {
                         .disabled(rows.isEmpty)
                 }
 
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     TextField(t("识别错的写法（如 温凯街）", "Wrong form"), text: Binding(get: { state.learnWrong }, set: { state.learnWrong = $0 }))
                         .textFieldStyle(.roundedBorder)
                     Image(systemName: "arrow.right").font(.caption).foregroundStyle(.secondary)
@@ -891,7 +885,7 @@ struct LexiconBrowserView: View {
                 if rows.isEmpty {
                     emptyNote(t("还没有学到的纠错。在字幕校对里改一个词并勾选「同时记进领域词库」，就会出现在这里。", "Nothing learned yet."))
                 } else {
-                    VStack(spacing: 3) {
+                    VStack(spacing: 4) {
                         ForEach(rows) { row in
                             learnedRow(row)
                         }
@@ -922,7 +916,7 @@ struct LexiconBrowserView: View {
                     .controlSize(.small)
             }
             .padding(.horizontal, 8)
-            .padding(.vertical, 5)
+            .padding(.vertical, 4)
             .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
         } else {
             HStack(spacing: 8) {
@@ -932,7 +926,7 @@ struct LexiconBrowserView: View {
                 Image(systemName: "arrow.right").font(.caption).foregroundStyle(.secondary)
                 Text(row.right).fontWeight(.medium)
                 if row.isNewTerm {
-                    Text(t("新词", "new term")).font(.caption2).padding(.horizontal, 5).padding(.vertical, 1).background(Color.accentColor.opacity(0.15), in: Capsule())
+                    Text(t("新词", "new term")).font(.caption2).padding(.horizontal, 4).padding(.vertical, 0).background(Color.accentColor.opacity(0.15), in: Capsule())
                 }
                 Spacer()
                 Text(row.updatedAt.formatted(date: .abbreviated, time: .omitted)).font(.caption2).foregroundStyle(.secondary)
@@ -956,7 +950,7 @@ struct LexiconBrowserView: View {
             }
             .font(.callout)
             .padding(.horizontal, 8)
-            .padding(.vertical, 5)
+            .padding(.vertical, 4)
             .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 6))
         }
     }
@@ -976,25 +970,13 @@ struct LexiconBrowserView: View {
 
     // MARK: - Shared helpers
 
-    func card<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            content()
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    func card<Content: View>(title: String, info: String? = nil, @ViewBuilder content: () -> Content) -> some View {
+        SettingsCard(title, info: info, content: content)
     }
 
     func emptyNote(_ text: String) -> some View {
-        Text(text)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .padding(.vertical, 6)
-            .fixedSize(horizontal: false, vertical: true)
+        HelpText(text)
+            .padding(.vertical, DS.Space.xs)
     }
 
     /// 18,749 → 1.9万 / 18.7k.

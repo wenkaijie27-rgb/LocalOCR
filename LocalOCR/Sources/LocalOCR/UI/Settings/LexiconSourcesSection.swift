@@ -59,7 +59,7 @@ extension LexiconBrowserView {
         let categories = TermPackCategory.allCases.filter { $0 != .custom }
         let preferred = preferredSourceLanguages
         return card(title: t("筛选", "Filter")) {
-            VStack(alignment: .leading, spacing: 9) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").font(.caption).foregroundStyle(.secondary)
                     TextField(t("搜索名称、说明、文件夹或仓库…", "Search name, description, folder or repo…"), text: Binding(get: { state.sourceSearch }, set: { state.sourceSearch = $0 }))
@@ -73,7 +73,7 @@ extension LexiconBrowserView {
                 }
                 .font(.caption)
 
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     Text(t("语言", "Language")).font(.caption).foregroundStyle(.secondary)
                     ForEach(TermPackCatalog.languageOrder, id: \.self) { code in
                         let on = activeSourceLanguages.contains(code)
@@ -89,14 +89,13 @@ extension LexiconBrowserView {
                             .font(.caption)
                     }
                 }
-                Text(t("默认只显示你用到的语言（\(preferred.map { TermPackCatalog.languageName($0, lang) }.joined(separator: "、"))）：取自界面语言、视频字幕语言和翻译目标语言。语音转写、截图识别和翻译这几个模型都支持这 10 种语言。",
-                       "Shows the languages you work in by default (\(preferred.map { TermPackCatalog.languageName($0, lang) }.joined(separator: ", "))), from the app, subtitle and translation languages. All models in the app handle these 10 languages."))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: DS.Space.xs) {
+                    HelpText(t("默认只显示你用到的语言", "Shows the languages you use by default"))
+                    InfoButton(t("默认语言来自界面语言、视频字幕语言和翻译目标语言，现在是\(preferred.map { TermPackCatalog.languageName($0, lang) }.joined(separator: "、"))。语音转写、截图识别和翻译模型都支持这 10 种语言。", "Defaults come from the app, subtitle and translation languages: \(preferred.map { TermPackCatalog.languageName($0, lang) }.joined(separator: ", ")). All models handle these 10 languages."))
+                }
 
                 ScrollView(.horizontal) {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         ForEach(categories) { category in
                             filterChip(category.localizedTitle(lang), on: state.sourceCategory == category) {
                                 state.sourceCategory = category
@@ -142,8 +141,8 @@ extension LexiconBrowserView {
         Button(action: action) {
             Text(title)
                 .font(.caption)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 3)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
                 .background(on ? LexiconPalette.slate.opacity(0.22) : Color.primary.opacity(0.05), in: Capsule())
                 .overlay(Capsule().strokeBorder(on ? LexiconPalette.slate.opacity(0.55) : Color.clear, lineWidth: 1))
                 .foregroundStyle(on ? Color.primary : Color.secondary)
@@ -170,13 +169,8 @@ extension LexiconBrowserView {
 
     private var curatedCard: some View {
         let domains = curatedDomains
-        return card(title: t("LocalOCR 整理的分层词库：按领域分好文件夹，装好后只勾你需要的文件夹", "Curated layered lexicons: sorted into folders; check only the folders you need")) {
+        return card(title: t("LocalOCR 整理的分层词库", "Curated layered lexicons"), info: t("按领域分好文件夹的词库，每种语言单独安装，来自 Wikidata 和 Disease Ontology（CC0）。装好后一个词都不勾，在常用领域词里只勾你需要的文件夹。更新来自 GitHub 仓库 LocalOCR-Lexicons，不用等 App 更新。", "Lexicons sorted into folders, one install per language, from Wikidata and the Disease Ontology (CC0). Nothing is checked after install; check only the folders you need. Updates come from the LocalOCR-Lexicons repository, independent of app releases.")) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(t("取自公开许可（CC0）的资料：疾病本体（Disease Ontology）和 Wikidata。词库放在单独的仓库里，更新不用等 App 发版。",
-                       "Built from CC0 data (Disease Ontology, Wikidata). Kept in its own repository, so lexicons update without an app release."))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
                 if domains.isEmpty {
                     emptyNote(t("没有符合筛选的分层词库。点「更新目录」获取最新目录，或放宽语言和分类。", "No curated lexicon matches the filters. Refresh the catalog or widen the filters."))
                 }
@@ -213,14 +207,14 @@ extension LexiconBrowserView {
         let shownLanguages = items.filter { languageMatches($0.language) }
         let reference = items.first { $0.language == (lang == .en ? "en" : "zh") } ?? items[0]
         let expanded = state.expandedDomain == domain
-        return VStack(alignment: .leading, spacing: 7) {
-            HStack(alignment: .top, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 12) {
                 Image(systemName: reference.category.systemImage)
                     .foregroundStyle(LexiconPalette.slate)
                     .frame(width: 18)
-                    .padding(.top, 2)
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
+                    .padding(.top, 4)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
                         Text(domainTitle(reference)).font(.callout.weight(.medium))
                         tag(t("分层", "Folders"), color: LexiconPalette.slate)
                         tag(t("许可：\(reference.license)", "License: \(reference.license)"))
@@ -240,15 +234,15 @@ extension LexiconBrowserView {
                 ForEach(topFolders(reference), id: \.0) { folder in
                     Text("\(folder.0) \(compactCount(folder.1))")
                         .font(.caption2)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
                         .background(Color.primary.opacity(0.05), in: Capsule())
                         .foregroundStyle(.secondary)
                 }
             }
-            .padding(.leading, 28)
+            .padding(.leading, 24)
             if expanded {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 4) {
                     ForEach(reference.folders, id: \.path) { folder in
                         HStack {
                             Text(folder.path).font(.caption)
@@ -258,23 +252,23 @@ extension LexiconBrowserView {
                     }
                 }
                 .padding(8)
-                .padding(.leading, 20)
-                .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 7))
+                .padding(.leading, 24)
+                .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 6))
             }
             VStack(spacing: 4) {
                 ForEach(shownLanguages) { item in
                     curatedLanguageRow(item)
                 }
             }
-            .padding(.leading, 28)
+            .padding(.leading, 24)
             if shownLanguages.count < items.count {
                 Text(t("另有 \(items.count - shownLanguages.count) 种语言没显示（在上面的语言筛选里打开）。", "\(items.count - shownLanguages.count) more languages hidden by the language filter."))
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
-                    .padding(.leading, 28)
+                    .padding(.leading, 24)
             }
         }
-        .padding(10)
+        .padding(12)
         .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 10))
     }
 
@@ -311,7 +305,7 @@ extension LexiconBrowserView {
                     .disabled(termPackManager.downloadingPackID != nil)
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 4)
     }
 
     // MARK: - Official sources downloaded on this Mac
@@ -319,13 +313,13 @@ extension LexiconBrowserView {
     private var officialDownloadsCard: some View {
         let mesh = termPackManager.installedPack(for: TermPackManager.meshPackID)
         let busy = termPackManager.downloadingPackID == TermPackManager.meshPackID
-        return card(title: t("从官方网站下载到本机整理（这些来源不允许转发，所以由你的 Mac 自己下载）", "Download from the official site and build on this Mac (these sources may not be redistributed)")) {
+        return card(title: t("从官方网站下载到本机", "Download from the official site"), info: t("这些来源的许可不允许转发，所以由你的 Mac 直接从官方地址下载，再在本机整理成分层词库，只供自己使用。", "These sources may not be redistributed, so your Mac downloads them from the official address and builds the lexicon locally, for your own use.")) {
             VStack(alignment: .leading, spacing: 8) {
                 officialRow(
                     icon: "cross.case.fill",
                     title: t("MeSH 医学主题词（英文）", "MeSH (English)"),
-                    detail: t("美国国家医学图书馆的主题词表，约 3 万个主题词，按解剖、疾病、药物、检查与治疗等分好文件夹；同义词会用来纠错。下载约 300 MB，整理完只留词表。",
-                              "NLM's subject headings, ~30k descriptors in folders (anatomy, diseases, drugs, techniques…); entry terms feed correction. ~300 MB download."),
+                    detail: t("约 3 万个英文主题词，下载约 300 MB", "About 30,000 English headings, ~300 MB download"),
+                    info: t("美国国家医学图书馆的主题词表，按解剖、疾病、药物、检查与治疗等分好文件夹，同义词会用来纠错。下载完在本机整理，只留下词表。", "The US National Library of Medicine's subject headings, in folders (anatomy, diseases, drugs, techniques…); entry terms feed correction. Built on this Mac; only the word list is kept."),
                     status: mesh.map { t("已生成 \($0.termCount.formatted()) 个词 · \($0.updatedAt.formatted(date: .abbreviated, time: .omitted))", "Built \($0.termCount.formatted()) terms") }
                 ) {
                     if busy {
@@ -343,8 +337,8 @@ extension LexiconBrowserView {
                 officialRow(
                     icon: "building.columns",
                     title: t("IATE 欧盟术语库（欧盟 24 种语言）", "IATE (EU term base, 24 languages)"),
-                    detail: t("欧盟机构共用的术语库，法律、金融、医学等领域都有。需要先在官网用 EU Login 登录、选好领域和语言后导出 TBX 文件（每次最多 5000 条），再把文件导入到这里，会按语言各生成一份，按领域分文件夹。",
-                              "The EU institutions' term base. Sign in with EU Login, export a TBX file for your domains and languages (5,000 entries per export), then import it here."),
+                    detail: t("先在官网导出 TBX，再导入到这里", "Export a TBX file on the site, then import it"),
+                    info: t("欧盟机构共用的术语库，法律、金融、医学等领域都有。在官网用 EU Login 登录，选好领域和语言后导出 TBX 文件（每次最多 5,000 条），再导入到这里。每种语言各生成一份，按领域分文件夹。", "The EU institutions' term base. Sign in with EU Login, export a TBX file for your domains and languages (5,000 entries per export), then import it here: one lexicon per language, in folders by domain."),
                     status: nil
                 ) {
                     Button(t("打开下载页", "Open download page")) {
@@ -361,18 +355,21 @@ extension LexiconBrowserView {
         }
     }
 
-    private func officialRow<Buttons: View>(icon: String, title: String, detail: String, status: String?, @ViewBuilder buttons: () -> Buttons) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: icon).foregroundStyle(LexiconPalette.slate).frame(width: 18).padding(.top, 2)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.callout.weight(.medium))
-                Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                if let status { Text(status).font(.caption2).foregroundStyle(.tertiary) }
+    private func officialRow<Buttons: View>(icon: String, title: String, detail: String, info: String, status: String?, @ViewBuilder buttons: () -> Buttons) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: icon).foregroundStyle(LexiconPalette.slate).frame(width: 18).padding(.top, 4)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: DS.Space.xs) {
+                    Text(title).font(.callout.weight(.medium))
+                    InfoButton(info)
+                }
+                HelpText(detail)
+                if let status { Text(status).font(.caption).foregroundStyle(.secondary) }
             }
             Spacer(minLength: 6)
-            HStack(spacing: 6) { buttons() }
+            HStack(spacing: 8) { buttons() }
         }
-        .padding(10)
+        .padding(12)
         .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 10))
     }
 
@@ -387,8 +384,8 @@ extension LexiconBrowserView {
     // MARK: - GitHub repository scan
 
     private var repoScanBlock: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
                 TextField(t("GitHub 仓库地址，例如 github.com/iDvel/rime-ice", "GitHub repository, e.g. github.com/iDvel/rime-ice"), text: Binding(get: { state.repoURL }, set: { state.repoURL = $0 }))
                     .textFieldStyle(.roundedBorder)
                 Button(state.repoScanning ? t("查找中…", "Scanning…") : t("找出词典文件", "Find dictionary files")) {
@@ -422,7 +419,7 @@ extension LexiconBrowserView {
                     Button(t("全不选", "None")) { state.repoSelected = [] }.buttonStyle(.link).font(.caption2)
                 }
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 4) {
                         ForEach(state.repoFiles) { file in
                             Toggle(isOn: Binding(
                                 get: { state.repoSelected.contains(file.path) },
@@ -437,7 +434,7 @@ extension LexiconBrowserView {
                             .toggleStyle(.checkbox)
                         }
                     }
-                    .padding(.trailing, 14)
+                    .padding(.trailing, 16)
                 }
                 .frame(maxHeight: 180)
                 .macOSScrollGutter()
@@ -460,15 +457,13 @@ extension LexiconBrowserView {
 
     private var catalogCard: some View {
         let items = filteredCatalog
-        return card(title: t("其他开源词表（别人整理的现成词表，未分文件夹）", "Other open word lists (made by others, no folders)")) {
-            VStack(alignment: .leading, spacing: 9) {
-                Text(t("共 \(termPackManager.catalog.filter { !$0.isCurated }.count) 个\(termPackManager.catalogUpdated.map { "，目录更新于 \($0)" } ?? "")；当前显示 \(items.count) 个。同一个词出现在多个来源时只算一次。", "\(termPackManager.catalog.filter { !$0.isCurated }.count) lists\(termPackManager.catalogUpdated.map { ", catalog updated \($0)" } ?? ""); showing \(items.count)."))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+        return card(title: t("其他开源词表", "Other open word lists"), info: t("别人整理的现成词表，没有分文件夹，装好后整份参与。许可证见每一行。", "Ready-made lists by others, without folders; the whole list takes part once installed. Licences are on each row.")) {
+            VStack(alignment: .leading, spacing: 8) {
+                HelpText(t("显示 \(items.count) / \(termPackManager.catalog.filter { !$0.isCurated }.count) 个，同一个词只算一次", "Showing \(items.count) of \(termPackManager.catalog.filter { !$0.isCurated }.count); duplicates count once"))
                 if items.isEmpty {
                     emptyNote(t("没有符合筛选的词表。", "No list matches the filters."))
                 }
-                VStack(spacing: 6) {
+                VStack(spacing: 8) {
                     ForEach(items) { item in
                         catalogRow(item)
                     }
@@ -484,14 +479,14 @@ extension LexiconBrowserView {
         let previewing = termPackManager.previewingID == item.id
         let preview = termPackManager.preview.flatMap { $0.id == item.id ? $0 : nil }
 
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .top, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 12) {
                 Image(systemName: item.category.systemImage)
                     .foregroundStyle(.tint)
                     .frame(width: 18)
-                    .padding(.top, 2)
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
+                    .padding(.top, 4)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
                         Text(item.localizedName(lang)).font(.callout.weight(.medium))
                         tag(item.localizedLanguage(lang))
                         tag(item.isFrequencyList ? t("词频表", "Frequency list") : t("词典", "Dictionary"))
@@ -506,7 +501,7 @@ extension LexiconBrowserView {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 10) {
+                    HStack(spacing: 12) {
                         Text(t("约 \(compactCount(item.estimatedTermCount)) 词", "≈\(compactCount(item.estimatedTermCount)) terms"))
                         Text(item.estimatedSizeText)
                         Text(t("许可：\(item.license)", "License: \(item.license)"))
@@ -528,12 +523,12 @@ extension LexiconBrowserView {
                     }
                 }
                 Spacer(minLength: 6)
-                VStack(alignment: .trailing, spacing: 5) {
+                VStack(alignment: .trailing, spacing: 4) {
                     if downloading {
                         ProgressView(value: min(1, max(0, termPackManager.downloadProgress)))
                             .frame(width: 90)
                     } else if let installed {
-                        HStack(spacing: 6) {
+                        HStack(spacing: 8) {
                             if upgradable {
                                 Button(t("更新", "Update")) { termPackManager.downloadPack(item, useChinaMirror: settings.useHFMirror) }
                                     .controlSize(.small)
@@ -543,7 +538,7 @@ extension LexiconBrowserView {
                             sourceMenu(installed)
                         }
                     } else {
-                        HStack(spacing: 6) {
+                        HStack(spacing: 8) {
                             Button(previewing ? t("读取中…", "Loading…") : (preview == nil ? t("预览", "Preview") : t("收起", "Hide"))) {
                                 if preview != nil {
                                     termPackManager.clearPreview()
@@ -562,7 +557,7 @@ extension LexiconBrowserView {
                 }
             }
             if let preview {
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(t("实际共 \(preview.total.formatted()) 个词，前 \(preview.sample.count) 个：", "\(preview.total.formatted()) terms; first \(preview.sample.count):"))
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -571,25 +566,23 @@ extension LexiconBrowserView {
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                     if item.isFrequencyList {
-                        Text(t("这是词频表：安装后只默认勾选最专业的 \(LexiconStore.defaultInstallSelectionCap.formatted()) 个词，日常词不勾选。", "Frequency list: only the \(LexiconStore.defaultInstallSelectionCap.formatted()) most term-like words are checked by default."))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                        HelpText(t("词频表：只默认勾选最专业的 \(LexiconStore.defaultInstallSelectionCap.formatted()) 个词", "Frequency list: only the top \(LexiconStore.defaultInstallSelectionCap.formatted()) term-like words are checked"))
                     }
                 }
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 7))
+                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 6))
             }
         }
-        .padding(10)
+        .padding(12)
         .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 10))
     }
 
     private func tag(_ text: String, color: Color = .secondary) -> some View {
         Text(text)
             .font(.caption2)
-            .padding(.horizontal, 5)
-            .padding(.vertical, 1)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 0)
             .background(color.opacity(0.14), in: Capsule())
             .foregroundStyle(color == .secondary ? Color.secondary : color)
     }
@@ -626,6 +619,7 @@ extension LexiconBrowserView {
             Image(systemName: "ellipsis.circle")
         }
         .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
         .fixedSize()
     }
 
@@ -644,11 +638,11 @@ extension LexiconBrowserView {
     }
 
     private var linkInstallCard: some View {
-        card(title: t("从 GitHub 仓库、链接或文件安装", "Install from a GitHub repository, a link or a file")) {
+        card(title: t("从 GitHub、链接或文件安装", "Install from GitHub, a link or a file"), info: t("填 GitHub 仓库地址会列出里面所有词典文件（.dict.yaml、.txt、.csv、.json、.scel、.tbx 等），勾选后一起装。也可以填单个文件的链接，或从本机选择文件。", "A GitHub repository lists all its dictionary files (.dict.yaml, .txt, .csv, .json, .scel, .tbx…) to install together. A link to one file or a local file works too.")) {
             VStack(alignment: .leading, spacing: 8) {
                 repoScanBlock
                 Divider()
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     TextField("https://github.com/…/terms.txt", text: Binding(get: { state.linkURL }, set: { state.linkURL = $0 }))
                         .textFieldStyle(.roundedBorder)
                     TextField(t("名称（可选）", "Name (optional)"), text: Binding(get: { state.linkName }, set: { state.linkName = $0 }))
@@ -675,10 +669,6 @@ extension LexiconBrowserView {
                     .controlSize(.small)
                     .disabled(state.linkURL.trimmingCharacters(in: .whitespaces).isEmpty || termPackManager.downloadingPackID != nil)
                 }
-                Text(t("单个文件的链接也可以：GitHub 文件页会自动换成原始文件地址。认得 rime 词典（.dict.yaml）、THUOCL 词频表、每行一个词的 .txt、CSV、JSON 和搜狗细胞词库（.scel）。", "Single-file links work too. Reads rime .dict.yaml, THUOCL lists, one-term-per-line .txt, CSV, JSON and Sogou .scel."))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
                     Button(t("从文件导入…", "Import file…")) { importSourceFile() }
                         .controlSize(.small)
@@ -692,10 +682,10 @@ extension LexiconBrowserView {
                         .textFieldStyle(.roundedBorder)
                         .frame(maxWidth: 220)
                     TextEditor(text: Binding(get: { state.pasteContent }, set: { state.pasteContent = $0 }))
-                        .font(.system(size: 12))
+                        .font(.callout.monospaced())
                         .frame(height: 80)
-                        .padding(5)
-                        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 7))
+                        .padding(4)
+                        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 6))
                     Button(t("创建", "Create")) {
                         do {
                             try termPackManager.importFromPastedText(state.pasteContent, customName: state.pasteName, category: .custom)
@@ -717,12 +707,12 @@ extension LexiconBrowserView {
         let extra = termPackManager.installedPacks.filter { pack in termPackManager.catalogItem(for: pack.id) == nil }
         return Group {
             if !extra.isEmpty {
-                card(title: t("你自己装的来源（不在目录里）", "Sources you added (not in the catalog)")) {
-                    VStack(spacing: 5) {
+                card(title: t("你自己装的来源", "Sources you added")) {
+                    VStack(spacing: 4) {
                         ForEach(extra) { pack in
                             HStack(spacing: 8) {
                                 Image(systemName: pack.category.systemImage).foregroundStyle(.tint)
-                                VStack(alignment: .leading, spacing: 2) {
+                                VStack(alignment: .leading, spacing: 4) {
                                     Text(pack.name).font(.callout)
                                     Text("\(pack.termCount.formatted()) \(t("词", "terms")) · \(pack.formattedSize) · \(pack.sourceRepo)")
                                         .font(.caption2)
@@ -735,7 +725,7 @@ extension LexiconBrowserView {
                                 sourceMenu(pack)
                             }
                             .padding(8)
-                            .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 8))
+                            .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 10))
                         }
                     }
                 }

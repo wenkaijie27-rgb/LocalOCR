@@ -15,7 +15,7 @@ extension LexiconBrowserView {
         let leafKey = state.columnPath.last
 
         return VStack(alignment: .leading, spacing: 12) {
-            card(title: t("常用领域词：只勾你需要的文件夹；放不进提示的勾选词，会在识别完以后用来自动纠错", "Domain terms: check only the folders you need; checked terms that don't fit in front are used to correct the output")) {
+            card(title: t("常用领域词", "Domain terms"), info: t("只勾你需要的文件夹。每次识别前，App 从勾选的词里挑和当前内容最相关的放进提示；放不下的会在识别完以后用来自动纠错。←→ 切换层级，↑↓ 选文件夹，空格勾选，右键有更多操作。", "Check only the folders you need. Before each run the app picks the most relevant checked terms for the prompt; the rest correct the output afterwards. ← → change level, ↑ ↓ move, space checks, right-click for more.")) {
                 VStack(alignment: .leading, spacing: 8) {
                     if tree.entries.isEmpty {
                         HStack(spacing: 8) {
@@ -63,7 +63,7 @@ extension LexiconBrowserView {
                     }
                     .frame(height: 420)
 
-                    HStack(spacing: 10) {
+                    HStack(spacing: 12) {
                         Text(t("已选 \(lexiconStore.selectedCount().formatted()) / \(tree.entries.count.formatted()) 词 · 钉住 \(lexiconStore.selection.pinned.count)", "Selected \(lexiconStore.selectedCount().formatted()) / \(tree.entries.count.formatted()) · Pinned \(lexiconStore.selection.pinned.count)"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
@@ -127,8 +127,8 @@ extension LexiconBrowserView {
     }
 
     private var termnessCard: some View {
-        card(title: t("专业程度：自动把「精神、医院、检查」这类日常词排除在外", "Termness: leave everyday words such as 医院 or 检查 out")) {
-            VStack(alignment: .leading, spacing: 6) {
+        card(title: t("专业程度", "Termness"), info: t("自动把「精神、医院、检查」这类日常词排除在外：它们模型本来就会写，放进提示只会占名额。门槛越高，留下的词越专业。分层词库里的词都算专业词。", "Leaves everyday words such as 医院 or 检查 out: models already know them and they only take room. A higher threshold keeps more specialised terms. Terms from layered lexicons always count as specialised.")) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text(t("日常词门槛", "Everyday-word threshold")).font(.callout)
                     Slider(value: Binding(get: { state.termnessDraft }, set: { state.termnessDraft = ($0 * 20).rounded() / 20 }), in: 0...0.9)
@@ -141,17 +141,13 @@ extension LexiconBrowserView {
                     .controlSize(.small)
                     .disabled(abs(state.termnessDraft - lexiconStore.termnessThreshold) < 0.001)
                 }
-                Text(t("每个词按它在日常中文里有多常见打分（0 = 最日常，1 = 只在专业里出现；参考 jieba 通用词频表的前 4 万词）。新装的来源只默认勾选分数高于门槛的词；词频表类来源（如 THUOCL）还只勾最专业的前 \(LexiconStore.defaultInstallSelectionCap.formatted()) 个。所有被筛掉的词都还在，随时可以在上面的工具栏里重新勾选。", "Each word is scored by how common it is in everyday Chinese (0 = everyday, 1 = specialist only). New sources only check words above the threshold; frequency lists also only the top \(LexiconStore.defaultInstallSelectionCap.formatted())."))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
     private func nodeColumn(_ nodes: [LexiconTreeNode], depth: Int) -> some View {
         ScrollView(.vertical) {
-            LazyVStack(alignment: .leading, spacing: 2) {
+            LazyVStack(alignment: .leading, spacing: 4) {
                 ForEach(nodes) { node in
                     nodeRow(node, depth: depth)
                 }
@@ -168,7 +164,7 @@ extension LexiconBrowserView {
         let isOpen = state.columnPath.count > depth && state.columnPath[depth] == node.id
         let hasChildren = !node.childKeys.isEmpty
 
-        return HStack(spacing: 6) {
+        return HStack(spacing: 8) {
             Button {
                 lexiconStore.setNode(node.path, selected: nodeState != .all)
                 onLexiconChanged()
@@ -197,7 +193,7 @@ extension LexiconBrowserView {
                     .foregroundStyle(.tertiary)
             }
         }
-        .padding(.horizontal, 6)
+        .padding(.horizontal, 8)
         .padding(.vertical, 4)
         .background(isOpen ? Color.accentColor.opacity(0.16) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
         .contentShape(Rectangle())
@@ -262,8 +258,8 @@ extension LexiconBrowserView {
         let hasQuery = !state.searchText.trimmingCharacters(in: .whitespaces).isEmpty
         let folderPath = nodeKey.flatMap { lexiconStore.tree.node($0)?.path }
 
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.caption).foregroundStyle(.secondary)
                 TextField(t("搜索词条…", "Search terms…"), text: Binding(get: { state.searchText }, set: { state.searchText = $0; state.page = 0 }))
                     .textFieldStyle(.plain)
@@ -278,9 +274,9 @@ extension LexiconBrowserView {
                 .fixedSize()
             }
             .padding(.horizontal, 8)
-            .padding(.top, 6)
+            .padding(.top, 8)
 
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Toggle(t("只看已选", "Selected only"), isOn: Binding(get: { state.onlySelected }, set: { state.onlySelected = $0; state.page = 0 }))
                     .toggleStyle(.checkbox)
                 Toggle(t("隐藏日常词", "Hide everyday words"), isOn: Binding(get: { state.hideCommonWords }, set: { state.hideCommonWords = $0; state.page = 0 }))
@@ -303,7 +299,7 @@ extension LexiconBrowserView {
             }
 
             ScrollView(.vertical) {
-                LazyVStack(alignment: .leading, spacing: 1) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(shown) { entry in
                         entryRow(entry, maxFreq: maxFreq, visible: filtered)
                     }
@@ -335,7 +331,7 @@ extension LexiconBrowserView {
                 }
                 .controlSize(.small)
                 .padding(.horizontal, 8)
-                .padding(.bottom, 6)
+                .padding(.bottom, 8)
             }
         }
         .background {
@@ -357,7 +353,7 @@ extension LexiconBrowserView {
 
     private func bulkToolbar(filtered: [LexiconEntry], folderPath: [String]?, hasQuery: Bool) -> some View {
         let filtersActive = hasQuery || state.onlySelected || state.hideCommonWords
-        return HStack(spacing: 6) {
+        return HStack(spacing: 8) {
             Button(filtersActive ? t("勾选结果", "Check results") : t("全选", "All")) {
                 bulk(filtered, selected: true, label: filtersActive ? t("勾选了筛选结果", "Checked results") : t("全选", "Checked all"))
             }
@@ -412,7 +408,7 @@ extension LexiconBrowserView {
         let sources = lexiconStore.sourceCount(of: entry)
         let common = entry.termness < lexiconStore.termnessThreshold
 
-        return HStack(spacing: 6) {
+        return HStack(spacing: 8) {
             Image(systemName: selected ? "checkmark.square.fill" : "square")
                 .foregroundStyle(selected ? Color.accentColor : Color.secondary)
                 .contentShape(Rectangle())
@@ -464,8 +460,8 @@ extension LexiconBrowserView {
             .help(t("钉住：每次都放进提示里", "Pin: always in front"))
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 3)
-        .background(state.anchorEntryID == entry.id ? Color.accentColor.opacity(0.08) : Color.clear, in: RoundedRectangle(cornerRadius: 5))
+        .padding(.vertical, 4)
+        .background(state.anchorEntryID == entry.id ? Color.accentColor.opacity(0.08) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
         .contentShape(Rectangle())
         .contextMenu {
             Button(selected ? t("取消勾选", "Uncheck") : t("勾选", "Check")) {

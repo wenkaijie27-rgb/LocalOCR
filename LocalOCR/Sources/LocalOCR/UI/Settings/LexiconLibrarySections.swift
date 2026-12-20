@@ -9,13 +9,11 @@ extension LexiconBrowserView {
 
     var presetsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            card(title: t("场景预设：一次切换「这次用的词」（也可以连同领域词的勾选）", "Scene presets: switch this job's terms (and optionally domain checks) at once")) {
-                VStack(alignment: .leading, spacing: 9) {
+            card(title: t("场景预设", "Scene presets"), info: t("一个场景保存一组「这次用的词」，也可以连同领域词的勾选一起保存。换会议或项目时切换场景即可。", "A scene saves a set of this job's terms, optionally with the domain checks. Switch scenes when you change meeting or project.")) {
+                VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
-                        Text(t("每个预设是 资料库/Scene Presets 里的一个 JSON 文件，可以在 Finder 里复制、发给别人或直接编辑，回到 App 时自动重新读取。", "Each preset is one JSON file in Library/Scene Presets; edit or share it in Finder and the app reloads it."))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        HelpText(t("每个场景是资料库里的一个文件", "Each scene is one file in the library"))
+                        InfoButton(t("每个场景是资料库「Scene Presets」里的一个 JSON 文件，可以在 Finder 里复制、发给别人或直接编辑，回到 App 时自动重新读取。", "Each scene is one JSON file in Library/Scene Presets; copy, share or edit it in Finder and the app reloads it."))
                         Spacer()
                         Button(t("导入…", "Import…")) { importScenePreset() }
                             .controlSize(.small)
@@ -51,7 +49,7 @@ extension LexiconBrowserView {
                     if lexiconStore.scenePresets.isEmpty {
                         emptyNote(t("还没有场景预设。把一次会议或一个项目常用的人名、产品名写进「这次用的词」，然后在这里新建。", "No presets yet."))
                     } else {
-                        VStack(spacing: 6) {
+                        VStack(spacing: 8) {
                             ForEach(lexiconStore.scenePresets) { preset in
                                 presetRow(preset)
                             }
@@ -73,7 +71,7 @@ extension LexiconBrowserView {
     private func presetRow(_ preset: ScenePreset) -> some View {
         let active = lexiconStore.activeScenePresetID == preset.id
         if state.editingPresetID == preset.id {
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     TextField(t("名称", "Name"), text: Binding(get: { state.presetDraftName }, set: { state.presetDraftName = $0 }))
                         .textFieldStyle(.roundedBorder)
@@ -82,10 +80,10 @@ extension LexiconBrowserView {
                         .textFieldStyle(.roundedBorder)
                 }
                 TextEditor(text: Binding(get: { state.presetDraftTerms }, set: { state.presetDraftTerms = $0 }))
-                    .font(.system(size: 12.5))
+                    .font(.callout)
                     .frame(height: 90)
-                    .padding(5)
-                    .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 7))
+                    .padding(4)
+                    .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 6))
                 HStack(spacing: 8) {
                     if preset.selection != nil {
                         Button(t("去掉保存的勾选", "Drop saved checks")) {
@@ -110,18 +108,18 @@ extension LexiconBrowserView {
                     .controlSize(.small)
                 }
             }
-            .padding(10)
-            .background(Color.accentColor.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
+            .padding(12)
+            .background(Color.accentColor.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
         } else {
-            HStack(alignment: .top, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
                 Image(systemName: active ? "checkmark.circle.fill" : "square.stack.3d.up")
                     .foregroundStyle(active ? Color.accentColor : Color.secondary)
-                    .padding(.top, 2)
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
+                    .padding(.top, 4)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
                         Text(preset.name).font(.callout.weight(.medium))
                         if active {
-                            Text(t("正在使用", "Active")).font(.caption2).padding(.horizontal, 5).background(Color.accentColor.opacity(0.15), in: Capsule())
+                            Text(t("正在使用", "Active")).font(.caption2).padding(.horizontal, 4).background(Color.accentColor.opacity(0.15), in: Capsule())
                         }
                         if preset.selection != nil {
                             Text(t("含领域词勾选", "with domain checks")).font(.caption2).foregroundStyle(.secondary)
@@ -166,10 +164,11 @@ extension LexiconBrowserView {
                     Image(systemName: "ellipsis.circle")
                 }
                 .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
                 .fixedSize()
             }
-            .padding(10)
-            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 9))
+            .padding(12)
+            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
         }
     }
 
@@ -209,8 +208,8 @@ extension LexiconBrowserView {
         let current = state.selectedGlossaryID.flatMap { glossaryStore.profile($0) } ?? profiles.first
 
         return VStack(alignment: .leading, spacing: 12) {
-            card(title: t("我的词库：自己整理的术语表（可带指定译法），每张表是 资料库/My Lexicons 里的一个文件", "My lexicons: your own term tables, one file each in Library/My Lexicons")) {
-                VStack(alignment: .leading, spacing: 9) {
+            card(title: t("我的词库", "My lexicons"), info: t("自己整理的术语表，可以带指定译法。每张表是资料库「My Lexicons」文件夹里的一个文件，可以在 Finder 里直接编辑。", "Your own term tables, optionally with fixed translations. Each is a file in the library's My Lexicons folder and can be edited in Finder.")) {
+                VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
                         TextField(t("新词表名称", "New table name"), text: Binding(get: { state.newGlossaryName }, set: { state.newGlossaryName = $0 }))
                             .textFieldStyle(.roundedBorder)
@@ -238,7 +237,7 @@ extension LexiconBrowserView {
                         emptyNote(t("还没有自己的词表。新建一张，或导入 CSV（两列：术语, 译法）。", "No tables yet. Create one or import a CSV (term, translation)."))
                     } else {
                         HStack(alignment: .top, spacing: 12) {
-                            VStack(spacing: 3) {
+                            VStack(spacing: 4) {
                                 ForEach(profiles) { profile in
                                     glossaryListRow(profile, selected: profile.id == current?.id)
                                 }
@@ -256,7 +255,7 @@ extension LexiconBrowserView {
     }
 
     private func glossaryListRow(_ profile: GlossaryProfile, selected: Bool) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             Toggle("", isOn: Binding(
                 get: { lexiconStore.isGlossarySelected(profile.id) },
                 set: { lexiconStore.setGlossary(profile.id, selected: $0); onLexiconChanged() }
@@ -271,7 +270,7 @@ extension LexiconBrowserView {
         .font(.callout)
         .padding(.horizontal, 8)
         .frame(height: 28)
-        .background(selected ? Color.accentColor : Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 7))
+        .background(selected ? Color.accentColor : Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 6))
         .foregroundStyle(selected ? Color.white : Color.primary)
         .contentShape(Rectangle())
         .onTapGesture { state.selectedGlossaryID = profile.id }
@@ -332,7 +331,7 @@ extension LexiconBrowserView {
                 .fixedSize()
             }
 
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 TextField(t("术语（原文）", "Term"), text: Binding(get: { state.newTermSource }, set: { state.newTermSource = $0 }))
                     .textFieldStyle(.roundedBorder)
                 TextField(t("指定译法（可留空）", "Translation (optional)"), text: Binding(get: { state.newTermTarget }, set: { state.newTermTarget = $0 }))
@@ -343,7 +342,7 @@ extension LexiconBrowserView {
                     .disabled(state.newTermSource.trimmingCharacters(in: .whitespaces).isEmpty)
             }
 
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.caption).foregroundStyle(.secondary)
                 TextField(t("在这张表里搜索…", "Search this table…"), text: Binding(get: { state.glossarySearch }, set: { state.glossarySearch = $0 }))
                     .textFieldStyle(.plain)
@@ -361,7 +360,7 @@ extension LexiconBrowserView {
             }
 
             ScrollView(.vertical) {
-                LazyVStack(spacing: 2) {
+                LazyVStack(spacing: 4) {
                     ForEach(rows.prefix(500)) { entry in
                         glossaryEntryRow(profile, entry)
                     }
@@ -375,7 +374,7 @@ extension LexiconBrowserView {
     @ViewBuilder
     private func glossaryEntryRow(_ profile: GlossaryProfile, _ entry: GlossaryEntry) -> some View {
         if state.editingGlossaryEntryID == entry.id {
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 TextField("", text: Binding(get: { state.entryDraftSource }, set: { state.entryDraftSource = $0 }))
                     .textFieldStyle(.roundedBorder)
                 TextField("", text: Binding(get: { state.entryDraftTarget }, set: { state.entryDraftTarget = $0 }))
@@ -386,8 +385,8 @@ extension LexiconBrowserView {
                 Button(t("取消", "Cancel")) { state.editingGlossaryEntryID = nil }
                     .controlSize(.small)
             }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
         } else {
             HStack(spacing: 8) {
                 Text(entry.source).lineLimit(1)
