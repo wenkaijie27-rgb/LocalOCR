@@ -411,8 +411,7 @@ def runtime_diagnostics() -> dict:
 def _get_comic_vision_status() -> dict:
     try:
         from comic_translator import get_comic_vision_status
-        models_dir = Path(os.environ.get("HF_HOME", str(BASE_DIR / "models"))).expanduser()
-        return get_comic_vision_status(models_dir)
+        return get_comic_vision_status(_runtime_text_regions_model, _runtime_inpaint_model)
     except Exception:
         return {"detector_installed": False, "lama_installed": False, "onnx_coreml_available": False}
 
@@ -715,6 +714,9 @@ _runtime_byok_api_key: str = ""
 _runtime_comic_sfx_strategy: str = "side_note"
 _runtime_comic_vertical_typesetting: bool = True
 _runtime_comic_pdf_compression: bool = True
+# Files of the models selected for the text-region and inpaint roles ("" = step off), set by the app.
+_runtime_text_regions_model: str = ""
+_runtime_inpaint_model: str = ""
 _batch_jobs: dict[str, dict] = {}
 _batch_lock = threading.Lock()
 _subtitle_jobs: dict[str, dict] = {}
@@ -734,6 +736,8 @@ class ServerConfigUpdate(BaseModel):
     comic_sfx_strategy: Optional[str] = None
     comic_vertical_typesetting: Optional[bool] = None
     comic_pdf_compression: Optional[bool] = None
+    text_regions_model: Optional[str] = None
+    inpaint_model: Optional[str] = None
 
 
 @app.post("/config")
@@ -742,6 +746,7 @@ def update_server_config(cfg: ServerConfigUpdate) -> dict:
     global _runtime_translation_persona, _runtime_custom_persona_prompt, _runtime_translation_glossary
     global _runtime_byok_base_url, _runtime_byok_model, _runtime_byok_api_key
     global _runtime_comic_sfx_strategy, _runtime_comic_vertical_typesetting, _runtime_comic_pdf_compression
+    global _runtime_text_regions_model, _runtime_inpaint_model
     if cfg.web_save_dir:
         _runtime_web_save_dir = Path(cfg.web_save_dir).expanduser().resolve()
     if cfg.transcribe_base_dir:
@@ -766,6 +771,10 @@ def update_server_config(cfg: ServerConfigUpdate) -> dict:
         _runtime_comic_vertical_typesetting = cfg.comic_vertical_typesetting
     if cfg.comic_pdf_compression is not None:
         _runtime_comic_pdf_compression = cfg.comic_pdf_compression
+    if cfg.text_regions_model is not None:
+        _runtime_text_regions_model = cfg.text_regions_model
+    if cfg.inpaint_model is not None:
+        _runtime_inpaint_model = cfg.inpaint_model
     return {
         "web_save_dir": str(_runtime_web_save_dir),
         "transcribe_base_dir": str(_runtime_transcribe_dir),
@@ -804,6 +813,8 @@ class BatchLocalRequest(BaseModel):
     comic_sfx_strategy: Optional[str] = None
     comic_vertical_typesetting: Optional[bool] = None
     comic_pdf_compression: Optional[bool] = None
+    text_regions_model: Optional[str] = None
+    inpaint_model: Optional[str] = None
 
 
 def _sanitize_formats(formats: List[str]) -> List[str]:
@@ -1013,6 +1024,8 @@ def _run_batch_worker(
     comic_sfx_strategy: Optional[str] = None,
     comic_vertical_typesetting: Optional[bool] = None,
     comic_pdf_compression: Optional[bool] = None,
+    text_regions_model: Optional[str] = None,
+    inpaint_model: Optional[str] = None,
 ) -> None:
     job_t0 = time.perf_counter()
     try:
@@ -1127,6 +1140,8 @@ def _run_batch_worker(
                             vertical_typesetting=eff_vert,
                             compress_jpeg=eff_compress,
                             export_cbz_path=tr_cbz_path,
+                            text_regions_model=text_regions_model if text_regions_model is not None else _runtime_text_regions_model,
+                            inpaint_model=inpaint_model if inpaint_model is not None else _runtime_inpaint_model,
                             compute_device=_runtime_compute_device,
                             progress_cb=_on_tr_pdf_progress,
                             cancel_check=_tr_cancelled,
@@ -1296,6 +1311,8 @@ def start_batch_local(req: BatchLocalRequest) -> dict:
             req.comic_sfx_strategy,
             req.comic_vertical_typesetting,
             req.comic_pdf_compression,
+            req.text_regions_model,
+            req.inpaint_model,
         ),
         daemon=True,
     )

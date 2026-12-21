@@ -177,7 +177,9 @@ public final class OCRCoordinator {
             entry.isTranslating = true
         }
 
-        let engine = settings.translationEngine
+        // The on-device translation role falls back like any role: previous version, then Apple translation.
+        let localModel = settings.translationEngine == .localMLX ? ModelResolver.resolve(.translateLocal, settings: settings) : nil
+        let engine: TranslationEngine = localModel?.isSystem == true ? .appleOffline : settings.translationEngine
         let targetLang = settings.translationTargetLang
         let mlxManager = self.mlxManager
         let service = self.translationService
@@ -186,7 +188,7 @@ public final class OCRCoordinator {
             persona: settings.translationPersona,
             customPersonaPrompt: settings.customPersonaPrompt,
             glossary: glossary.isEmpty ? nil : glossary,
-            mlxModel: settings.selectedTranslationModel,
+            mlxModel: ModelResolver.modelArgument(.translateLocal, settings: settings),
             apiBaseURL: settings.customAPIBaseURL,
             apiKey: KeychainStore.loadAPIKey() ?? "",
             apiModel: settings.customAPIModel,
@@ -432,16 +434,36 @@ public final class OCRCoordinator {
         visionClipboardChangeCount: Int?
     ) async {
         do {
+            // Chain layout -> fineOCR, each from its role's current model (with the fallback chain).
+            let vlmModel = ModelResolver.modelArgument(.fineOCR, settings: settings)
+            guard !vlmModel.isEmpty else {
+                throw ModelFetchError(L10n.t("精细识别模型用不了，已用系统识字", "The recognition model is unavailable; used Apple Vision", settings.appLanguage))
+            }
+            let layoutModel = ModelResolver.modelArgument(.layout, settings: settings)
             let baseURL = try await mlxManager.ensureRunning()
             try Task.checkCancellation()
             let hints = lexiconStore?.vlmPromptHints(modelID: settings.selectedVLMModel, contextText: visionText) ?? []
-            let rawResult = try await mlxClient.recognize(
-                fileURL: fileURL,
-                serverBaseURL: baseURL,
-                vlmModel: settings.selectedVLMModel,
-                layoutModel: settings.selectedLayoutModel,
-                termHints: hints
-            )
+            let rawResult: MLXOCRResult
+            do {
+                rawResult = try await mlxClient.recognize(
+                    fileURL: fileURL,
+                    serverBaseURL: baseURL,
+                    vlmModel: vlmModel,
+                    layoutModel: layoutModel,
+                    termHints: hints
+                )
+            } catch let error where !(error is CancellationError) && !(error is URLError) {
+                // The model was there but did not run: try the previous version once, else Vision takes over below.
+                guard let next = ModelResolver.reportLoadFailure(.fineOCR, failedID: vlmModel, reason: String(error.localizedDescription.prefix(80)), settings: settings),
+                      next.origin == .previousVersion, let path = next.path else { throw error }
+                rawResult = try await mlxClient.recognize(
+                    fileURL: fileURL,
+                    serverBaseURL: baseURL,
+                    vlmModel: path.path,
+                    layoutModel: layoutModel,
+                    termHints: hints
+                )
+            }
             mlxManager.touchActivity()
             try Task.checkCancellation()
             let result = lexiconReconciled(rawResult, visionText: visionText)

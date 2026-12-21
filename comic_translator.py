@@ -48,53 +48,17 @@ def _natural_sort_key(name: str) -> List[Any]:
     return [int(tok) if tok.isdigit() else tok.lower() for tok in re.split(r"(\d+)", name)]
 
 
-def _iter_model_dirs(models_dir: Optional[Path] = None) -> List[Tuple[str, Path]]:
-    root = (models_dir or Path(os.environ.get("HF_HOME", str(DEFAULT_MODELS_DIR)))).expanduser()
-    candidates: List[Tuple[str, Path]] = []
-    hub_dir = root / "hub"
-    if hub_dir.is_dir():
-        for entry in sorted(hub_dir.iterdir()):
-            if not entry.is_dir() or not entry.name.startswith("models--"):
-                continue
-            snaps_dir = entry / "snapshots"
-            if not snaps_dir.is_dir():
-                continue
-            snaps = [s for s in snaps_dir.iterdir() if s.is_dir()]
-            if not snaps:
-                continue
-            latest = max(snaps, key=lambda s: s.stat().st_mtime)
-            repo_id = entry.name[len("models--"):].replace("--", "/", 1)
-            candidates.append((repo_id, latest))
-
-    custom_dir = root / "custom"
-    if custom_dir.is_dir():
-        for child in sorted(custom_dir.iterdir()):
-            if child.is_dir():
-                candidates.append((child.name, child))
-    return candidates
+def _existing(path: Optional[str]) -> Optional[Path]:
+    """The app passes the file of the model selected for each role; "" or a missing path means the step is off."""
+    if not path:
+        return None
+    p = Path(path).expanduser()
+    return p if p.exists() else None
 
 
-def find_comic_detector_model(models_dir: Optional[Path] = None) -> Optional[Path]:
-    for _, folder in _iter_model_dirs(models_dir):
-        for fname in ("detector_int8.onnx", "detector.onnx", "comic-text-detector.onnx"):
-            cand = folder / fname
-            if cand.is_file():
-                return cand
-    return None
-
-
-def find_lama_coreml_model(models_dir: Optional[Path] = None) -> Optional[Path]:
-    for _, folder in _iter_model_dirs(models_dir):
-        for dname in ("LaMa.mlpackage", "LaMa.mlmodelc"):
-            cand = folder / dname
-            if cand.exists():
-                return cand
-    return None
-
-
-def get_comic_vision_status(models_dir: Optional[Path] = None) -> dict:
-    det = find_comic_detector_model(models_dir)
-    lama = find_lama_coreml_model(models_dir)
+def get_comic_vision_status(text_regions_model: Optional[str] = None, inpaint_model: Optional[str] = None) -> dict:
+    det = _existing(text_regions_model)
+    lama = _existing(inpaint_model)
     coreml_ort = False
     try:
         import onnxruntime as ort
@@ -215,10 +179,11 @@ def create_worker_comic_detector(onnx_path: Path, compute_device: str = "auto") 
 
 
 def get_comic_detector(
-    models_dir: Optional[Path] = None,
+    model_path: Optional[str] = None,
     compute_device: Optional[str] = None,
 ) -> Optional[ComicBubbleDetector]:
-    model_path = find_comic_detector_model(models_dir)
+    """Detector for the selected text-region model, cached per file and device (None = step skipped)."""
+    model_path = _existing(model_path)
     if not model_path:
         return None
     eff_device = "cpu" if (compute_device or os.environ.get("LOCALOCR_COMPUTE_DEVICE", "auto")).strip().lower() == "cpu" else "auto"

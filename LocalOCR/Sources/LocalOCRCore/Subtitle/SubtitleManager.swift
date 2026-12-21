@@ -207,20 +207,20 @@ public final class SubtitleManager {
     private func runQueueLoop(box: ActiveProcessBox) async {
         let jobStart = CFAbsoluteTimeGetCurrent()
         let basePath = (settings.transcribeBasePath as NSString).expandingTildeInPath
-        let baseURL = URL(fileURLWithPath: basePath, isDirectory: true)
         let whisperBinOpt = LocalModelScanner.findWhisperCLI(transcribeBasePath: basePath)
-        let modelName = settings.subtitleModel
-        let modelPath = baseURL.appendingPathComponent("models").appendingPathComponent(modelName).path
         let ffmpegBin = LocalModelScanner.findExecutable("ffmpeg")
 
         guard let whisperBin = whisperBinOpt else {
             setJobState(.failed("未找到 whisper-cli，请在设置或引导向导中安装视频字幕引擎"))
             return
         }
-        guard FileManager.default.fileExists(atPath: modelPath) else {
-            setJobState(.failed("未找到 Whisper 模型: \(modelPath)"))
+        // Chain voiceActivity -> transcribe: each step reads its role's current model, with the fallback
+        // chain (previous version) when the selected one is missing or damaged.
+        guard let modelPath = ModelResolver.loadablePath(.transcribe, settings: settings)?.path else {
+            setJobState(.failed("未找到可用的转写模型：\(settings.subtitleModel)（在设置 › 模型里下载或换一个）"))
             return
         }
+        let vadModel = await WhisperVADSupport.resolvedModel(settings: settings)
         guard let ffmpegBin else {
             setJobState(.failed("未找到 ffmpeg，请检查 Homebrew 环境 (/opt/homebrew/bin/ffmpeg)"))
             return
@@ -269,7 +269,7 @@ public final class SubtitleManager {
             persona: settings.translationPersona == .general ? .subtitle : settings.translationPersona,
             customPersonaPrompt: settings.customPersonaPrompt,
             glossary: glossaryPrompt.isEmpty ? nil : glossaryPrompt,
-            mlxModel: settings.selectedTranslationModel,
+            mlxModel: ModelResolver.modelArgument(.translateLocal, settings: settings),
             apiBaseURL: settings.customAPIBaseURL,
             apiKey: apiKey,
             apiModel: settings.customAPIModel,
@@ -379,6 +379,7 @@ public final class SubtitleManager {
                         ffmpegBin: ffmpegBin,
                         whisperBin: whisperBin,
                         modelPath: modelPath,
+                        vadModel: vadModel,
                         language: language.rawValue,
                         formats: effectiveFormats,
                         forceInternalSRT: needsInternalSRT,
@@ -640,13 +641,11 @@ public final class SubtitleManager {
         onProgress: ((Int, Int) -> Void)? = nil
     ) async throws -> [String] {
         let basePath = (settings.transcribeBasePath as NSString).expandingTildeInPath
-        let modelPath = URL(fileURLWithPath: basePath, isDirectory: true)
-            .appendingPathComponent("models").appendingPathComponent(settings.subtitleModel).path
         guard let whisperBin = LocalModelScanner.findWhisperCLI(transcribeBasePath: basePath) else {
             throw SubtitleRunnerError.message("未找到 whisper-cli")
         }
-        guard FileManager.default.fileExists(atPath: modelPath) else {
-            throw SubtitleRunnerError.message("未找到 Whisper 模型: \(modelPath)")
+        guard let modelPath = ModelResolver.loadablePath(.transcribe, settings: settings)?.path else {
+            throw SubtitleRunnerError.message("未找到可用的转写模型：\(settings.subtitleModel)")
         }
         guard let ffmpegBin = LocalModelScanner.findExecutable("ffmpeg") else {
             throw SubtitleRunnerError.message("未找到 ffmpeg")
@@ -792,6 +791,7 @@ public final class SubtitleManager {
         ffmpegBin: String,
         whisperBin: String,
         modelPath: String,
+        vadModel: URL?,
         language: String,
         formats: [SubtitleExportFormat],
         forceInternalSRT: Bool,
@@ -850,7 +850,7 @@ public final class SubtitleManager {
         }
         let outPrefix = outDirURL.appendingPathComponent(effectiveStem).path
         onStageProgress(10, cpuOnly ? "CPU 软解语音识别中" : "CoreML 加速语音识别中")
-        let vadArgs = await WhisperVADSupport.arguments(whisperBin: whisperBin, whisperModelPath: modelPath)
+        let vadArgs = WhisperVADSupport.arguments(whisperBin: whisperBin, vadModel: vadModel)
 
         try await runWhisperCLI(
             whisperBin: whisperBin,

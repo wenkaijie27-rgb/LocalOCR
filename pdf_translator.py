@@ -18,8 +18,6 @@ from PIL import Image
 from comic_translator import (
     classify_page_blocks,
     create_worker_comic_detector,
-    find_comic_detector_model,
-    find_lama_coreml_model,
     get_comic_detector,
     pack_pages_to_cbz,
     prepare_comic_translation_payload,
@@ -176,7 +174,8 @@ def export_translated_pdf(
     vertical_typesetting: bool = True,
     compress_jpeg: bool = True,
     export_cbz_path: Optional[Path] = None,
-    models_dir: Optional[Path] = None,
+    text_regions_model: Optional[str] = None,
+    inpaint_model: Optional[str] = None,
     compute_device: Optional[str] = None,
     comic_workers: Optional[int] = None,
     lama_workers: Optional[int] = None,
@@ -205,9 +204,11 @@ def export_translated_pdf(
     if cancel_check and cancel_check():
         raise RuntimeError("任务已停止")
 
-    detector_model_path = find_comic_detector_model(models_dir)
-    detector = get_comic_detector(models_dir, compute_device=eff_compute)
-    lama_path = find_lama_coreml_model(models_dir)
+    # Chain textRegions -> recognizeText -> translate -> inpaint: the app passes the model selected for each
+    # optional role; a missing one skips its step (text lines instead of regions, fill instead of inpainting).
+    detector = get_comic_detector(text_regions_model, compute_device=eff_compute)
+    detector_model_path = Path(text_regions_model) if detector is not None and text_regions_model else None
+    lama_path = Path(inpaint_model).expanduser() if inpaint_model and Path(inpaint_model).expanduser().exists() else None
 
     with tempfile.TemporaryDirectory(prefix="localocr_tr_pdf_") as tmp_str:
         tmp_dir = Path(tmp_str)

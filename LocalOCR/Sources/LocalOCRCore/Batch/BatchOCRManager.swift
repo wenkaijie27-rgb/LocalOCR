@@ -24,6 +24,9 @@ private struct BatchStartPayload: Encodable {
     let comic_sfx_strategy: String?
     let comic_vertical_typesetting: Bool?
     let comic_pdf_compression: Bool?
+    /// Paths of the models the comic / PDF translation chain uses (nil = step skipped, simpler fallback).
+    let text_regions_model: String?
+    let inpaint_model: String?
 }
 
 private struct BatchStartResponse: Decodable {
@@ -194,8 +197,10 @@ public final class BatchOCRManager {
             let baseURL = try await mlxManager.ensureRunning()
             mlxManager.touchActivity()
 
-            let effectiveLayout = settings.selectedLayoutModel.trimmingCharacters(in: .whitespacesAndNewlines)
+            // Each step of the chain reads its role's current model (fallbacks included).
+            let effectiveLayout = ModelResolver.modelArgument(.layout, settings: settings)
             let mode = effectiveLayout.isEmpty ? "fullpage" : "layout"
+            let vlmModel = ModelResolver.modelArgument(.fineOCR, settings: settings)
             let outDir: String? = settings.batchUseCustomOutputDir ? settings.batchCustomOutputDir : nil
             let formats = BatchExportFormat.allCases
                 .filter { settings.batchFormats.contains($0) }
@@ -207,7 +212,7 @@ public final class BatchOCRManager {
                 inputs: items.map { $0.sourceURL.path },
                 formats: formats.isEmpty ? ["searchable_pdf", "md"] : formats,
                 out_dir: outDir,
-                model: settings.selectedVLMModel,
+                model: vlmModel.isEmpty ? settings.selectedVLMModel : vlmModel,
                 layout_model: effectiveLayout.isEmpty ? nil : effectiveLayout,
                 mode: mode,
                 engine_mode: settings.batchEngineMode.rawValue,
@@ -216,7 +221,7 @@ public final class BatchOCRManager {
                 translate_enabled: settings.batchTranslateEnabled,
                 translate_target_lang: settings.translationTargetLang.rawValue,
                 translate_engine: settings.translationEngine.backendKey,
-                translate_model: settings.selectedTranslationModel,
+                translate_model: ModelResolver.modelArgument(.translateLocal, settings: settings),
                 translate_persona: settings.translationPersona.rawValue,
                 custom_persona_prompt: settings.customPersonaPrompt,
                 glossary: activeGlossary.isEmpty ? nil : activeGlossary,
@@ -225,7 +230,9 @@ public final class BatchOCRManager {
                 api_model: settings.customAPIModel,
                 comic_sfx_strategy: settings.comicSFXStrategy.rawValue,
                 comic_vertical_typesetting: settings.comicVerticalTypesetting,
-                comic_pdf_compression: settings.comicPDFCompressionEnabled
+                comic_pdf_compression: settings.comicPDFCompressionEnabled,
+                text_regions_model: ModelResolver.loadablePath(.textRegions, settings: settings)?.path ?? "",
+                inpaint_model: ModelResolver.loadablePath(.inpaint, settings: settings)?.path ?? ""
             )
 
             var req = URLRequest(url: baseURL.appendingPathComponent("api/batch_local"))
