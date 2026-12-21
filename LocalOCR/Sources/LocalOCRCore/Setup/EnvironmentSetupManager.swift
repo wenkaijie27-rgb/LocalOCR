@@ -132,6 +132,7 @@ public final class EnvironmentSetupManager {
                 "subtitle_worker.py",
                 "download_model.py",
                 "model_smoke.py",
+                "onnx_inpaint.py",
                 "web_ui.html",
                 "requirements.txt",
                 "requirements.lock",
@@ -358,8 +359,8 @@ public final class EnvironmentSetupManager {
                 // Step 3: Install requirements.txt with automatic mirror/self-heal fallback
                 let reqURL = baseURL.appendingPathComponent("requirements.txt")
                 self.statusMessage = useChinaMirror
-                    ? "正在通过国内镜像安装 MLX 与 CoreML 依赖（首次约 1–2 分钟）…"
-                    : "正在安装 MLX 与 CoreML 依赖（首次约 1–2 分钟）…"
+                    ? "正在通过国内镜像安装识别和翻译需要的组件（首次约 1–2 分钟）…"
+                    : "正在安装识别和翻译需要的组件（首次约 1–2 分钟）…"
 
                 // Pin to the known-good versions when the bundled constraints file is present.
                 let lockURL = baseURL.appendingPathComponent("requirements.lock")
@@ -394,7 +395,7 @@ public final class EnvironmentSetupManager {
                 }
 
                 self.progress = 0.88
-                self.statusMessage = "正在校验 MLX / ONNX CoreML / FastAPI 模块…"
+                self.statusMessage = "正在检查组件是否装好…"
                 let verifyRes = try await self.runStreamingCommand(
                     executable: pyURL.path,
                     arguments: ["-c", "import mlx, mlx_lm, mlx_vlm, onnxruntime, fastapi; print('ENV_OK')"],

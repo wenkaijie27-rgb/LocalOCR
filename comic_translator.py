@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Comic/Manga Translation Pipeline 2.0 (CoreML GPU/NPU detection + LaMa + CBZ + SFX strategies)."""
+"""Comic/Manga Translation Pipeline 2.0 (text-region detection + inpainting + CBZ + SFX strategies)."""
 
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ _VALID_OCR_CHAR_RE = re.compile(r"[A-Za-z0-9\u4E00-\u9FFF\u3400-\u4DBF\u3040-\u3
 _VISION_BIN = BASE_DIR / "bin" / "vision-ocr"
 
 _DETECTOR_LOCK = threading.Lock()
-_DETECTOR_CACHE: dict[tuple[str, str], "ComicBubbleDetector"] = {}
+_DETECTOR_CACHE: dict[tuple[str, str], Any] = {}
 
 
 def _natural_sort_key(name: str) -> List[Any]:
@@ -85,43 +85,59 @@ def _coreml_ep_cache_dir(onnx_path: Path) -> Optional[Path]:
         return None
 
 
+def _onnx_session(onnx_path: Path, compute_device: str):
+    """ONNX Runtime session on the GPU/Neural Engine when available, else the CPU."""
+    import onnxruntime as ort
+
+    opts = ort.SessionOptions()
+    opts.log_severity_level = 3
+    available = ort.get_available_providers()
+    attempts: List[List[Any]] = []
+    if compute_device != "cpu" and "CoreMLExecutionProvider" in available:
+        base_opts = {"ModelFormat": "MLProgram", "MLComputeUnits": "ALL"}
+        cache_dir = _coreml_ep_cache_dir(onnx_path)
+        if cache_dir is not None:
+            # Without ModelCacheDirectory the CoreML EP recompiles the graph on every session load
+            # (seconds to minutes). The cache dir name carries size+mtime, so an updated model never
+            # reuses a stale compiled artefact (ORT does not detect model changes itself).
+            tuned = dict(base_opts)
+            tuned["ModelCacheDirectory"] = str(cache_dir)
+            tuned["SpecializationStrategy"] = "FastPrediction"
+            attempts.append([("CoreMLExecutionProvider", tuned), "CPUExecutionProvider"])
+        attempts.append([("CoreMLExecutionProvider", base_opts), "CPUExecutionProvider"])
+    attempts.append(["CPUExecutionProvider"])
+
+    last_exc: Optional[Exception] = None
+    for providers in attempts:
+        try:
+            return ort.InferenceSession(str(onnx_path), sess_options=opts, providers=providers)
+        except Exception as exc:  # older ORT may reject newer provider options; try the next set
+            last_exc = exc
+    raise last_exc or RuntimeError("无法创建漫画检测器推理会话")
+
+
+def _norm_box(x1: float, y1: float, x2: float, y2: float, w: int, h: int) -> Optional[List[float]]:
+    """Pixel box -> [y1, x1, y2, x2] on a 0–1000 scale (the layout the pipeline uses), or None if empty."""
+    norm = [
+        max(0.0, min(1000.0, y1 / max(1, h) * 1000.0)),
+        max(0.0, min(1000.0, x1 / max(1, w) * 1000.0)),
+        max(0.0, min(1000.0, y2 / max(1, h) * 1000.0)),
+        max(0.0, min(1000.0, x2 / max(1, w) * 1000.0)),
+    ]
+    if norm[2] <= norm[0] or norm[3] <= norm[1]:
+        return None
+    return norm
+
+
 class ComicBubbleDetector:
-    """RT-DETRv2 comic bubble & floating text detector running on ONNX Runtime + CoreML GPU/NPU (or CPU)."""
+    """RT-DETR style detector (labels / boxes / scores outputs, original size as a second input)."""
 
-    def __init__(self, onnx_path: Path, compute_device: str = "auto"):
-        import onnxruntime as ort
+    family = "rtdetr"
 
+    def __init__(self, onnx_path: Path, compute_device: str = "auto", session: Any = None):
         self.onnx_path = onnx_path
         self.compute_device = "cpu" if str(compute_device).strip().lower() == "cpu" else "auto"
-        opts = ort.SessionOptions()
-        opts.log_severity_level = 3
-        available = ort.get_available_providers()
-        attempts: List[List[Any]] = []
-        if self.compute_device != "cpu" and "CoreMLExecutionProvider" in available:
-            base_opts = {"ModelFormat": "MLProgram", "MLComputeUnits": "ALL"}
-            cache_dir = _coreml_ep_cache_dir(onnx_path)
-            if cache_dir is not None:
-                # Without ModelCacheDirectory the CoreML EP recompiles the graph on every session load
-                # (seconds to minutes). The cache dir name carries size+mtime, so an updated model never
-                # reuses a stale compiled artefact (ORT does not detect model changes itself).
-                tuned = dict(base_opts)
-                tuned["ModelCacheDirectory"] = str(cache_dir)
-                tuned["SpecializationStrategy"] = "FastPrediction"
-                attempts.append([("CoreMLExecutionProvider", tuned), "CPUExecutionProvider"])
-            attempts.append([("CoreMLExecutionProvider", base_opts), "CPUExecutionProvider"])
-        attempts.append(["CPUExecutionProvider"])
-
-        last_exc: Optional[Exception] = None
-        self.session = None
-        for providers in attempts:
-            try:
-                self.session = ort.InferenceSession(str(onnx_path), sess_options=opts, providers=providers)
-                break
-            except Exception as exc:  # older ORT may reject newer provider options; try the next set
-                last_exc = exc
-        if self.session is None:
-            raise last_exc or RuntimeError("无法创建漫画检测器推理会话")
-
+        self.session = session if session is not None else _onnx_session(onnx_path, self.compute_device)
         inputs = self.session.get_inputs()
         self.image_input_name = inputs[0].name
         self.sizes_input_name = inputs[1].name if len(inputs) > 1 else None
@@ -142,31 +158,173 @@ class ComicBubbleDetector:
         boxes = np.asarray(outputs[1]).reshape(-1, 4)
         scores = np.asarray(outputs[2]).reshape(-1)
 
-        bubbles: List[List[float]] = []
-        text_bubbles: List[List[float]] = []
-        text_free: List[List[float]] = []
-
+        result: Dict[str, List[List[float]]] = {"bubbles": [], "text_bubbles": [], "text_free": []}
+        keys = {0: "bubbles", 1: "text_bubbles", 2: "text_free"}
         for lbl, box, sc in zip(labels, boxes, scores):
-            if float(sc) < score_thresh:
+            if float(sc) < score_thresh or int(lbl) not in keys:
                 continue
-            x1, y1, x2, y2 = [float(v) for v in box]
-            norm = [
-                max(0.0, min(1000.0, y1 / max(1, orig_h) * 1000.0)),
-                max(0.0, min(1000.0, x1 / max(1, orig_w) * 1000.0)),
-                max(0.0, min(1000.0, y2 / max(1, orig_h) * 1000.0)),
-                max(0.0, min(1000.0, x2 / max(1, orig_w) * 1000.0)),
-            ]
-            if norm[2] <= norm[0] or norm[3] <= norm[1]:
-                continue
-            cls_id = int(lbl)
-            if cls_id == 0:
-                bubbles.append(norm)
-            elif cls_id == 1:
-                text_bubbles.append(norm)
-            elif cls_id == 2:
-                text_free.append(norm)
+            norm = _norm_box(*[float(v) for v in box], orig_w, orig_h)
+            if norm:
+                result[keys[int(lbl)]].append(norm)
+        return result
 
-        return {"bubbles": bubbles, "text_bubbles": text_bubbles, "text_free": text_free}
+
+# Class names of YOLO-style exports -> the three region kinds the pipeline uses (None = ignored).
+def _region_kind(name: str) -> Optional[str]:
+    low = name.strip().lower()
+    if any(k in low for k in ("frame", "panel")):
+        return None
+    if any(k in low for k in ("onomatopoeia", "sfx", "free", "effect")):
+        return "text_free"
+    if any(k in low for k in ("bubble", "balloon")) and "text" not in low:
+        return "bubbles"
+    if "text" in low or "dialog" in low:
+        return "text_bubbles"
+    return None
+
+
+def _parse_names(raw: str) -> Dict[int, str]:
+    """Ultralytics stores class names in the ONNX metadata as a Python dict literal."""
+    import ast
+
+    try:
+        val = ast.literal_eval(raw)
+    except Exception:
+        return {}
+    if isinstance(val, dict):
+        return {int(k): str(v) for k, v in val.items()}
+    if isinstance(val, (list, tuple)):
+        return {i: str(v) for i, v in enumerate(val)}
+    return {}
+
+
+def _nms(boxes: np.ndarray, scores: np.ndarray, iou: float = 0.5) -> List[int]:
+    order = np.argsort(-scores)
+    keep: List[int] = []
+    while order.size:
+        i = int(order[0])
+        keep.append(i)
+        if order.size == 1:
+            break
+        rest = order[1:]
+        xx1 = np.maximum(boxes[i, 0], boxes[rest, 0])
+        yy1 = np.maximum(boxes[i, 1], boxes[rest, 1])
+        xx2 = np.minimum(boxes[i, 2], boxes[rest, 2])
+        yy2 = np.minimum(boxes[i, 3], boxes[rest, 3])
+        inter = np.clip(xx2 - xx1, 0, None) * np.clip(yy2 - yy1, 0, None)
+        area_i = (boxes[i, 2] - boxes[i, 0]) * (boxes[i, 3] - boxes[i, 1])
+        area_r = (boxes[rest, 2] - boxes[rest, 0]) * (boxes[rest, 3] - boxes[rest, 1])
+        ovr = inter / np.maximum(area_i + area_r - inter, 1e-6)
+        order = rest[ovr <= iou]
+    return keep
+
+
+class YOLORegionDetector:
+    """YOLO-style exports: one letterboxed image in, one box tensor out.
+
+    Handles the three layouts seen in manga detectors:
+      * YOLOv5 style [1, N, 5 + classes] (cx, cy, w, h, objectness, class scores), e.g. comic-text-detector;
+      * YOLOv8/11 raw [1, 4 + classes (+ mask coeffs), N] (cx, cy, w, h, class scores);
+      * end-to-end exports [1, N, 6 (+ mask coeffs)] (x1, y1, x2, y2, score, class), e.g. YOLO26.
+    Class names come from the ONNX metadata when present.
+    """
+
+    family = "yolo"
+
+    # comic-text-detector has no names in its metadata; its block classes are both text.
+    _FALLBACK_NAMES = {0: "text", 1: "text"}
+
+    def __init__(self, onnx_path: Path, compute_device: str = "auto", session: Any = None):
+        self.onnx_path = onnx_path
+        self.compute_device = "cpu" if str(compute_device).strip().lower() == "cpu" else "auto"
+        self.session = session if session is not None else _onnx_session(onnx_path, self.compute_device)
+        inp = self.session.get_inputs()[0]
+        self.input_name = inp.name
+        shape = list(inp.shape)
+        self.size = int(shape[2]) if len(shape) == 4 and isinstance(shape[2], int) else 1024
+        meta = self.session.get_modelmeta().custom_metadata_map or {}
+        self.names = _parse_names(meta.get("names", "")) or dict(self._FALLBACK_NAMES)
+        self.mask_coeffs = 32 if len(self.session.get_outputs()) > 1 and any(
+            len(o.shape) == 4 and o.shape[1] == 32 for o in self.session.get_outputs()[1:]
+        ) else 0
+
+    def _letterbox(self, rgb: Image.Image) -> Tuple[np.ndarray, float, int, int]:
+        w, h = rgb.size
+        scale = min(self.size / w, self.size / h)
+        nw, nh = max(1, round(w * scale)), max(1, round(h * scale))
+        canvas = Image.new("RGB", (self.size, self.size), (114, 114, 114))
+        pad_x, pad_y = (self.size - nw) // 2, (self.size - nh) // 2
+        canvas.paste(rgb.resize((nw, nh), Image.Resampling.BILINEAR), (pad_x, pad_y))
+        arr = np.asarray(canvas, dtype=np.float32) / 255.0
+        return np.transpose(arr, (2, 0, 1))[None, ...], scale, pad_x, pad_y
+
+    def _decode(self, out: np.ndarray, score_thresh: float) -> List[Tuple[List[float], float, int]]:
+        """Rows of (x1, y1, x2, y2) in letterboxed pixels, score, class."""
+        a = np.asarray(out)[0]
+        nc = len(self.names)
+        rows: List[Tuple[List[float], float, int]] = []
+        if a.ndim != 2:
+            return rows
+        # YOLOv8/11 raw output is channels-first: [4 + nc (+32), anchors].
+        if a.shape[0] < a.shape[1] and a.shape[0] in (4 + nc, 4 + nc + self.mask_coeffs):
+            a = a.T
+            cls = a[:, 4:4 + nc]
+            ids = cls.argmax(1)
+            scores = cls.max(1)
+            xyxy = np.stack([a[:, 0] - a[:, 2] / 2, a[:, 1] - a[:, 3] / 2, a[:, 0] + a[:, 2] / 2, a[:, 1] + a[:, 3] / 2], 1)
+            sel = scores >= score_thresh
+            return self._nms_rows(xyxy[sel], scores[sel], ids[sel])
+        width = a.shape[1] - self.mask_coeffs
+        if width == 6:
+            # End-to-end export: already filtered, no NMS needed.
+            for r in a:
+                if float(r[4]) >= score_thresh:
+                    rows.append(([float(v) for v in r[:4]], float(r[4]), int(r[5])))
+            return rows
+        if width >= 6:
+            obj = a[:, 4]
+            cls = a[:, 5:width]
+            ids = cls.argmax(1)
+            scores = obj * cls.max(1)
+            xyxy = np.stack([a[:, 0] - a[:, 2] / 2, a[:, 1] - a[:, 3] / 2, a[:, 0] + a[:, 2] / 2, a[:, 1] + a[:, 3] / 2], 1)
+            sel = scores >= score_thresh
+            return self._nms_rows(xyxy[sel], scores[sel], ids[sel])
+        return rows
+
+    @staticmethod
+    def _nms_rows(xyxy: np.ndarray, scores: np.ndarray, ids: np.ndarray) -> List[Tuple[List[float], float, int]]:
+        rows: List[Tuple[List[float], float, int]] = []
+        for c in np.unique(ids):
+            idx = np.where(ids == c)[0]
+            for k in _nms(xyxy[idx], scores[idx]):
+                i = idx[k]
+                rows.append(([float(v) for v in xyxy[i]], float(scores[i]), int(c)))
+        return rows
+
+    def detect(self, image: Image.Image, score_thresh: float = 0.35) -> dict:
+        rgb = image.convert("RGB")
+        w, h = rgb.size
+        tensor, scale, pad_x, pad_y = self._letterbox(rgb)
+        outputs = self.session.run(None, {self.input_name: tensor})
+        result: Dict[str, List[List[float]]] = {"bubbles": [], "text_bubbles": [], "text_free": []}
+        for (x1, y1, x2, y2), _score, cls in self._decode(outputs[0], score_thresh):
+            kind = _region_kind(self.names.get(cls, ""))
+            if kind is None:
+                continue
+            norm = _norm_box((x1 - pad_x) / scale, (y1 - pad_y) / scale, (x2 - pad_x) / scale, (y2 - pad_y) / scale, w, h)
+            if norm:
+                result[kind].append(norm)
+        return result
+
+
+def create_region_detector(onnx_path: Path, compute_device: str = "auto"):
+    """The detector class that reads this export, chosen from its inputs and outputs."""
+    device = "cpu" if str(compute_device).strip().lower() == "cpu" else "auto"
+    session = _onnx_session(Path(onnx_path), device)
+    names = {o.name.lower() for o in session.get_outputs()}
+    if len(session.get_inputs()) > 1 or {"labels", "boxes", "scores"} <= names:
+        return ComicBubbleDetector(Path(onnx_path), device, session=session)
+    return YOLORegionDetector(Path(onnx_path), device, session=session)
 
 
 def clear_comic_detector_cache() -> None:
@@ -174,14 +332,14 @@ def clear_comic_detector_cache() -> None:
         _DETECTOR_CACHE.clear()
 
 
-def create_worker_comic_detector(onnx_path: Path, compute_device: str = "auto") -> ComicBubbleDetector:
-    return ComicBubbleDetector(onnx_path, compute_device=compute_device)
+def create_worker_comic_detector(onnx_path: Path, compute_device: str = "auto"):
+    return create_region_detector(onnx_path, compute_device=compute_device)
 
 
 def get_comic_detector(
     model_path: Optional[str] = None,
     compute_device: Optional[str] = None,
-) -> Optional[ComicBubbleDetector]:
+):
     """Detector for the selected text-region model, cached per file and device (None = step skipped)."""
     model_path = _existing(model_path)
     if not model_path:
@@ -190,7 +348,7 @@ def get_comic_detector(
     key = (str(model_path), eff_device)
     with _DETECTOR_LOCK:
         if key not in _DETECTOR_CACHE:
-            _DETECTOR_CACHE[key] = ComicBubbleDetector(model_path, compute_device=eff_device)
+            _DETECTOR_CACHE[key] = create_region_detector(model_path, compute_device=eff_device)
         return _DETECTOR_CACHE[key]
 
 
@@ -480,7 +638,7 @@ def _deduplicate_blocks(blocks: List[dict]) -> List[dict]:
 def classify_page_blocks(
     raw_blocks: List[dict],
     page_image: Optional[Image.Image] = None,
-    detector: Optional[ComicBubbleDetector] = None,
+    detector: Any = None,
     raw_lines: Optional[List[dict]] = None,
 ) -> List[dict]:
     """Merge Vision OCR lines cleanly into ogkalu bubbles/containers & classify bubble/narration/sfx."""

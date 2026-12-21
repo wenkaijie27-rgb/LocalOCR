@@ -74,10 +74,23 @@ def smoke_text_model(path: str) -> None:
 
 
 def smoke_text_regions(path: str) -> None:
-    from comic_translator import ComicBubbleDetector
+    from comic_translator import create_region_detector
 
-    detector = ComicBubbleDetector(Path(path), compute_device="cpu")
+    detector = create_region_detector(Path(path), compute_device="cpu")
     detector.detect(_sample_image(None), score_thresh=0.3)
+
+
+def smoke_inpaint(path: str) -> None:
+    import numpy as np
+
+    from onnx_inpaint import OnnxInpainter
+
+    rgb = np.asarray(_sample_image(None).convert("RGB").resize((256, 256)))
+    hole = np.zeros(rgb.shape[:2], dtype=bool)
+    hole[96:160, 64:192] = True
+    out = OnnxInpainter(Path(path), compute_device="cpu").inpaint(rgb, hole)
+    if out.shape != rgb.shape:
+        raise ValueError("输出尺寸不对")
 
 
 def smoke_onnx_generic(path: str) -> None:
@@ -106,7 +119,9 @@ def main() -> int:
         return 0
     try:
         role = args.role
-        if args.runtime == "onnx" and role != "recognizeText.textRegions":
+        if args.runtime == "onnx" and role == "imageRepair.inpaint":
+            smoke_inpaint(args.path)
+        elif args.runtime == "onnx" and role != "recognizeText.textRegions":
             smoke_onnx_generic(args.path)
         elif role == "recognizeText.fineOCR":
             smoke_vlm(args.path, args.image)

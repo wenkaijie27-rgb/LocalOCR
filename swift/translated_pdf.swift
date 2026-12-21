@@ -39,6 +39,8 @@ struct CLIOptions {
     let jsonURL: URL
     let outputURL: URL
     let lamaModelURL: URL?
+    let inpaintPython: String?
+    let inpaintScript: String?
     let compressJPEG: Double?
     let renderPagesDir: URL?
     let computeDevice: String
@@ -49,6 +51,8 @@ func parseCLIOptions() -> CLIOptions? {
     let args = CommandLine.arguments
     guard args.count >= 4 else { return nil }
     var lamaPath: String? = nil
+    var inpaintPython: String? = nil
+    var inpaintScript: String? = nil
     var compressJPEG: Double? = nil
     var renderPagesPath: String? = nil
     var computeDevice: String = "auto"
@@ -59,6 +63,12 @@ func parseCLIOptions() -> CLIOptions? {
         let flag = args[idx]
         if flag == "--lama-model", idx + 1 < args.count {
             lamaPath = args[idx + 1]
+            idx += 2
+        } else if flag == "--inpaint-python", idx + 1 < args.count {
+            inpaintPython = args[idx + 1]
+            idx += 2
+        } else if flag == "--inpaint-script", idx + 1 < args.count {
+            inpaintScript = args[idx + 1]
             idx += 2
         } else if flag == "--compress-jpeg", idx + 1 < args.count {
             if let q = Double(args[idx + 1]), q > 0.05 && q <= 1.0 {
@@ -87,6 +97,8 @@ func parseCLIOptions() -> CLIOptions? {
         jsonURL: URL(fileURLWithPath: args[2]),
         outputURL: URL(fileURLWithPath: args[3]),
         lamaModelURL: lamaPath.map { URL(fileURLWithPath: $0) },
+        inpaintPython: inpaintPython,
+        inpaintScript: inpaintScript,
         compressJPEG: compressJPEG,
         renderPagesDir: renderPagesPath.map { URL(fileURLWithPath: $0, isDirectory: true) },
         computeDevice: computeDevice,
@@ -184,9 +196,111 @@ func cgColorFromRGB(_ rgb: [Double]?, defaultVals: (CGFloat, CGFloat, CGFloat)) 
     return CGColor(red: r, green: g, blue: b, alpha: 1.0)
 }
 
-// MARK: - Native CoreML LaMa GPU / ANE Inpainter
+// MARK: - Inpainters
 
-final class LaMaCoreMLInpainter {
+/// One inpainting model behind the 擦字补画 role: fills the masked pixels of an RGBA crop.
+protocol ImageInpainter: AnyObject {
+    func inpaint(cropRGBA: [UInt8], width cw: Int, height ch: Int, mask: [Bool]) -> [UInt8]?
+}
+
+/// ONNX inpainting models (LaMa ONNX, MI-GAN) run by `onnx_inpaint.py --serve`, kept alive for the whole render.
+final class OnnxServerInpainter: ImageInpainter {
+    private let process = Process()
+    private let input = Pipe()
+    private let output = Pipe()
+    private let lock = NSLock()
+    private let workDir: URL
+    private var buffer = Data()
+    private var counter = 0
+
+    init?(python: String, script: String, model: URL, computeDevice: String) {
+        workDir = FileManager.default.temporaryDirectory.appendingPathComponent("localocr-inpaint-\(UUID().uuidString)", isDirectory: true)
+        do { try FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true) } catch { return nil }
+        process.executableURL = URL(fileURLWithPath: python)
+        process.arguments = ["-I", script, "--serve", "--model", model.path, "--compute-device", computeDevice]
+        process.standardInput = input
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        do { try process.run() } catch { return nil }
+        guard let ready = readLine(), (ready["ok"] as? Bool) == true else {
+            process.terminate()
+            return nil
+        }
+    }
+
+    deinit {
+        try? input.fileHandleForWriting.close()
+        if process.isRunning { process.terminate() }
+        try? FileManager.default.removeItem(at: workDir)
+    }
+
+    private func readLine() -> [String: Any]? {
+        while true {
+            if let nl = buffer.firstIndex(of: 0x0A) {
+                let line = buffer[buffer.startIndex..<nl]
+                buffer.removeSubrange(buffer.startIndex...nl)
+                return (try? JSONSerialization.jsonObject(with: Data(line))) as? [String: Any]
+            }
+            let chunk = output.fileHandleForReading.availableData
+            if chunk.isEmpty { return nil }
+            buffer.append(chunk)
+        }
+    }
+
+    private static func writePNG(_ rgba: [UInt8], width: Int, height: Int, to url: URL) -> Bool {
+        guard let provider = CGDataProvider(data: Data(rgba) as CFData),
+              let img = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                                provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent),
+              let dest = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) else { return false }
+        CGImageDestinationAddImage(dest, img, nil)
+        return CGImageDestinationFinalize(dest)
+    }
+
+    func inpaint(cropRGBA: [UInt8], width cw: Int, height ch: Int, mask: [Bool]) -> [UInt8]? {
+        guard cw >= 8, ch >= 8, cropRGBA.count == cw * ch * 4, mask.count == cw * ch else { return nil }
+        lock.lock()
+        defer { lock.unlock() }
+        guard process.isRunning else { return nil }
+        counter += 1
+        let img = workDir.appendingPathComponent("\(counter)-img.png")
+        let msk = workDir.appendingPathComponent("\(counter)-mask.png")
+        let out = workDir.appendingPathComponent("\(counter)-out.png")
+        defer { for u in [img, msk, out] { try? FileManager.default.removeItem(at: u) } }
+        var maskRGBA = [UInt8](repeating: 0, count: cw * ch * 4)
+        for i in 0..<(cw * ch) where mask[i] {
+            maskRGBA[i * 4] = 255; maskRGBA[i * 4 + 1] = 255; maskRGBA[i * 4 + 2] = 255
+        }
+        guard Self.writePNG(cropRGBA, width: cw, height: ch, to: img),
+              Self.writePNG(maskRGBA, width: cw, height: ch, to: msk) else { return nil }
+        let req: [String: String] = ["image": img.path, "mask": msk.path, "out": out.path]
+        guard var line = try? JSONSerialization.data(withJSONObject: req) else { return nil }
+        line.append(0x0A)
+        input.fileHandleForWriting.write(line)
+        guard let reply = readLine(), (reply["ok"] as? Bool) == true,
+              let src = CGImageSourceCreateWithURL(out as CFURL, nil),
+              let cg = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return nil }
+        var buf = [UInt8](repeating: 255, count: cw * ch * 4)
+        let ok: Bool = buf.withUnsafeMutableBytes { ptr in
+            guard let ctx = CGContext(data: ptr.baseAddress, width: cw, height: ch, bitsPerComponent: 8, bytesPerRow: cw * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: cw, height: ch))
+            return true
+        }
+        return ok ? buf : nil
+    }
+}
+
+func makeInpainter(_ options: CLIOptions) -> (any ImageInpainter)? {
+    guard let url = options.lamaModelURL else { return nil }
+    if url.pathExtension.lowercased() == "onnx" {
+        guard let py = options.inpaintPython, let script = options.inpaintScript else { return nil }
+        return OnnxServerInpainter(python: py, script: script, model: url, computeDevice: options.computeDevice)
+    }
+    return LaMaCoreMLInpainter(packageURL: url, computeDevice: options.computeDevice)
+}
+
+final class LaMaCoreMLInpainter: ImageInpainter {
     private let model: MLModel
     private let imageInputName: String
     private let maskInputName: String
@@ -622,7 +736,7 @@ struct BitmapCanvas {
         bbox: [Double],
         forceInpaint: Bool = false,
         isBubble: Bool = false,
-        lamaInpainter: LaMaCoreMLInpainter? = nil
+        lamaInpainter: (any ImageInpainter)? = nil
     ) -> AnalyzedBlockAppearance {
         let y0 = bbox.count > 0 ? max(0.0, min(1000.0, bbox[0])) : 0.0
         let x0 = bbox.count > 1 ? max(0.0, min(1000.0, bbox[1])) : 0.0
@@ -1111,7 +1225,7 @@ func prepareAndDrawErasures(
     _ blocks: [TranslatedBlockJSON],
     pageRect: CGRect,
     verticalEnabled: Bool,
-    lamaInpainter: LaMaCoreMLInpainter?,
+    lamaInpainter: (any ImageInpainter)?,
     in ctx: CGContext,
     canvasProvider: () -> BitmapCanvas?
 ) -> [PreparedTextDraw] {
@@ -1418,7 +1532,7 @@ func renderCompositeBitmap(
     drawBackground: (CGContext) -> Void,
     blocks: [TranslatedBlockJSON],
     verticalEnabled: Bool,
-    lamaInpainter: LaMaCoreMLInpainter?,
+    lamaInpainter: (any ImageInpainter)?,
     canvasProvider: () -> BitmapCanvas?,
     includeText: Bool
 ) -> (image: CGImage, texts: [PreparedTextDraw])? {
@@ -1469,7 +1583,7 @@ func buildTranslatedPDF(options: CLIOptions) throws {
     let jsonData = try Data(contentsOf: jsonURL)
     let docJSON = try JSONDecoder().decode(TranslatedDocumentJSON.self, from: jsonData)
     let verticalEnabled = docJSON.vertical_typesetting ?? true
-    let lamaInpainter = options.lamaModelURL.flatMap { LaMaCoreMLInpainter(packageURL: $0, computeDevice: options.computeDevice) }
+    let lamaInpainter = makeInpainter(options)
     let ext = sourceURL.pathExtension.lowercased()
 
     let fm = FileManager.default
@@ -1499,9 +1613,10 @@ func buildTranslatedPDF(options: CLIOptions) throws {
         }
 
         if options.workers >= 2, options.computeDevice != "cpu", let jpegQuality = options.compressJPEG, pdfDoc.pageCount >= 4 {
-            let workerInpainters: [LaMaCoreMLInpainter?] = [
+            // An ONNX server is shared (it serialises requests); a CoreML model gets one instance per worker.
+            let workerInpainters: [(any ImageInpainter)?] = [
                 lamaInpainter,
-                options.lamaModelURL.flatMap { LaMaCoreMLInpainter(packageURL: $0, computeDevice: options.computeDevice) },
+                lamaInpainter is OnnxServerInpainter ? lamaInpainter : makeInpainter(options),
             ]
             struct ChunkJob {
                 let pageIdx: Int
@@ -1765,7 +1880,7 @@ func buildTranslatedPDF(options: CLIOptions) throws {
 }
 
 guard let opts = parseCLIOptions() else {
-    fputs("Usage: translated-pdf <source_pdf_or_image> <translation_layout_json> <output_pdf_path> [--lama-model <path>] [--compress-jpeg <q>] [--render-pages-dir <dir>] [--compute-device <auto|cpu>] [--workers <1|2>]\n", stderr)
+    fputs("Usage: translated-pdf <source_pdf_or_image> <translation_layout_json> <output_pdf_path> [--lama-model <path> [--inpaint-python <python> --inpaint-script <onnx_inpaint.py>]] [--compress-jpeg <q>] [--render-pages-dir <dir>] [--compute-device <auto|cpu>] [--workers <1|2>]\n", stderr)
     exit(1)
 }
 

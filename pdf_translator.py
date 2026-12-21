@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -182,7 +183,7 @@ def export_translated_pdf(
     progress_cb: Optional[Callable[[str, int, int], None]] = None,
     cancel_check: Optional[Callable[[], bool]] = None,
 ) -> Path:
-    """Detect bubbles/SFX via CoreML GPU/NPU (or CPU), context-translate with tone tags, and composite compressed PDF / CBZ."""
+    """Find bubbles/SFX with the text-region model, context-translate with tone tags, and composite compressed PDF / CBZ."""
     bin_path = _ensure_translated_pdf_bin()
     src_path = Path(doc_res.file)
     total_pages = max(1, len(doc_res.pages))
@@ -221,8 +222,7 @@ def export_translated_pdf(
         )
 
         if progress_cb and detector is not None:
-            mode_tag = "CPU" if eff_compute == "cpu" else "GPU/NPU"
-            progress_cb(f"正在 {mode_tag} 检测漫画面板与气泡", 0, total_pages)
+            progress_cb("正在找漫画里的气泡和文字", 0, total_pages)
 
         classified_pages: List[list[dict]]
         if detector is not None and detector_model_path is not None and eff_comic_workers >= 2 and total_pages >= 4:
@@ -307,6 +307,9 @@ def export_translated_pdf(
         ]
         if lama_path is not None:
             cmd.extend(["--lama-model", str(lama_path)])
+            if lama_path.suffix.lower() == ".onnx":
+                # ONNX inpainting runs in Python (onnx_inpaint.py), driven by the renderer.
+                cmd.extend(["--inpaint-python", sys.executable, "--inpaint-script", str(Path(__file__).resolve().parent / "onnx_inpaint.py")])
         if compress_jpeg:
             cmd.extend(["--compress-jpeg", "0.86"])
         cbz_pages_dir = tmp_dir / "cbz_pages"
