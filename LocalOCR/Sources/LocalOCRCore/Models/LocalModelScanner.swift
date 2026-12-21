@@ -269,7 +269,7 @@ public enum LocalModelScanner {
         if let hit = ModelCatalog.downloadableEntries.first(where: { $0.id.lowercased() == lowRepo }) {
             return (hit.role, hit.runtime)
         }
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+        let names = ModelRuntimeAdapters.fileNames(in: dir)
         guard let runtime = ModelRuntimeAdapters.detectRuntime(fileNames: names) else { return nil }
 
         var hint = lowRepo

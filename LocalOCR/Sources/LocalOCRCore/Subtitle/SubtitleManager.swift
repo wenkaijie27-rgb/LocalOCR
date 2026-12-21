@@ -849,7 +849,7 @@ public final class SubtitleManager {
             effectiveStem = name.hasSuffix(suffix) ? String(name.dropLast(suffix.count)) : rawStem
         }
         let outPrefix = outDirURL.appendingPathComponent(effectiveStem).path
-        onStageProgress(10, cpuOnly ? "CPU 软解语音识别中" : "CoreML 加速语音识别中")
+        onStageProgress(10, cpuOnly ? "正在用处理器识别语音" : "正在加速识别语音")
         let vadArgs = WhisperVADSupport.arguments(whisperBin: whisperBin, vadModel: vadModel)
 
         try await runWhisperCLI(

@@ -55,8 +55,8 @@ enum OnboardingStep: Int, CaseIterable, Identifiable {
             )
         case .translationAndManga:
             L10n.t(
-                "内置 Google/Bing 免密钥翻译与自定义 API；下载本地精翻与 CoreML 漫画视觉模型后可完全离线精翻漫画面板。",
-                "Built-in Google/Bing & BYOK work immediately; download local MLX MT and CoreML manga models for 100% offline manga translation.",
+                "自带 Google / Bing 翻译，也可以填自己的 API；下载本机翻译模型和漫画模型后，漫画可以完全离线翻译。",
+                "Google and Bing translation work right away, or add your own API; download an on-device translator and the comic models to translate comics fully offline.",
                 lang
             )
         case .subtitleModels:
@@ -123,7 +123,7 @@ struct OnboardingView: View {
     }
 
     private var translationAndMangaCatalogItems: [ModelEntry] {
-        ModelCatalog.recommendedItems.filter { $0.role == .translateLocal || $0.capability == .imageRepair || $0.role == .textRegions }
+        ModelCatalog.recommendedItems.filter { ($0.role == .translateLocal || $0.capability == .imageRepair || $0.role == .textRegions) && $0.licenseNotice == nil }
     }
 
     private var missingSelectedTranslationMangaRepos: [ModelEntry] {

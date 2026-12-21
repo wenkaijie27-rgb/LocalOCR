@@ -387,6 +387,9 @@ struct ModelsSettingsPage: View {
                     if compat == .recommended && !entry.isSystem {
                         TagLabel(t("本机推荐", "Recommended"), color: .accentColor)
                     }
+                    if let notice = entry.licenseNotice {
+                        TagLabel(t("需自行下载 · \(notice)", "Download yourself · \(notice)"), color: .orange)
+                    }
                     if entry.isLiveDiscovered {
                         TagLabel(t("在线找到", "Found online"), color: .cyan)
                     }
@@ -636,6 +639,7 @@ struct ModelsSettingsPage: View {
     }
 
     private func download(_ entry: ModelEntry) {
+        if let notice = entry.licenseNotice, !confirmLicense(entry, notice: notice) { return }
         if entry.role == .transcribe && !uiState.envStatusWhisperOK {
             // No transcription engine yet: the setup step installs it together with the model.
             setupManager.setupSubtitleEngineAndModel(
@@ -652,6 +656,29 @@ struct ModelsSettingsPage: View {
         installer.start([entry], settings: settings) { _ in
             refreshInstalled()
             onSelectionChanged()
+        }
+    }
+
+    /// Models whose license limits use (AGPL, unclear) are only downloaded after the user has read why.
+    private func confirmLicense(_ entry: ModelEntry, notice: String) -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .informational
+        alert.messageText = t("下载「\(entry.localizedName(lang))」？", "Download \"\(entry.localizedName(lang))\"?")
+        alert.informativeText = t(
+            "这个模型的许可证：\(notice)。App 不会默认使用它，下载前请先在模型页面看清许可证，确认你的用途符合要求。",
+            "This model's license: \(notice). The app never uses it by default; check the license on the model page and make sure your use is allowed before downloading."
+        )
+        alert.addButton(withTitle: t("下载", "Download"))
+        alert.addButton(withTitle: t("打开模型页面", "Open Model Page"))
+        alert.addButton(withTitle: t("取消", "Cancel"))
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            return true
+        case .alertSecondButtonReturn:
+            if let url = URL(string: "https://huggingface.co/\(entry.id)") { NSWorkspace.shared.open(url) }
+            return false
+        default:
+            return false
         }
     }
 

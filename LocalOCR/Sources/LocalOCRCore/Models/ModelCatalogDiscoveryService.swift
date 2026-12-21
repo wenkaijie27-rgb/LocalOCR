@@ -176,11 +176,11 @@ public final class ModelCatalogDiscoveryService {
             let sizeText: String = {
                 if sizeMB >= 1024 {
                     let gb = String(format: "%.1f GB", Double(sizeMB) / 1024.0)
-                    return matchedEncoder != nil ? "~\(gb) + ANE" : "~\(gb)"
+                    return matchedEncoder != nil ? "~\(gb) ⚡︎" : "~\(gb)"
                 } else if sizeMB > 0 {
-                    return matchedEncoder != nil ? "~\(sizeMB) MB + ANE" : "~\(sizeMB) MB"
+                    return matchedEncoder != nil ? "~\(sizeMB) MB ⚡︎" : "~\(sizeMB) MB"
                 }
-                return matchedEncoder != nil ? "HF + ANE" : "HF"
+                return matchedEncoder != nil ? "HF ⚡︎" : "HF"
             }()
 
             let (minRAM, recRAM): (Int, Int) = {
@@ -196,8 +196,8 @@ public final class ModelCatalogDiscoveryService {
                 englishDisplayName: shortTitle,
                 encoderZipName: matchedEncoder,
                 sizeDescription: sizeText,
-                description: "来自 ggerganov/whisper.cpp 官方仓库的 ggml 权重\(matchedEncoder != nil ? "（含 CoreML ANE 编码器）" : "")。",
-                englishDescription: "Official ggerganov/whisper.cpp weights\(matchedEncoder != nil ? " with CoreML ANE encoder" : "").",
+                description: "来自 ggerganov/whisper.cpp 官方仓库的 ggml 权重\(matchedEncoder != nil ? "（附带加速文件）" : "")。",
+                englishDescription: "Official ggerganov/whisper.cpp weights\(matchedEncoder != nil ? " with its accelerator file" : "").",
                 minimumMemoryGB: minRAM,
                 recommendedMinMemoryGB: recRAM,
                 isLiveDiscovered: true

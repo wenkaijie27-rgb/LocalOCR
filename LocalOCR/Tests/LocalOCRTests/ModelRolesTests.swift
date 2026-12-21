@@ -286,4 +286,53 @@ struct ModelRolesTests {
         #expect(suggestion?.candidateID == "ggml-silero-v6.2.0.bin")
         #expect(suggestion?.role == .voiceActivity)
     }
+
+    // MARK: Second choices for the comic roles
+
+    @Test("Every role with downloads has at least two choices; license-limited ones are never recommended")
+    func secondChoices() {
+        for role in [ModelRole.fineOCR, .layout, .textRegions, .translateLocal, .transcribe, .voiceActivity, .inpaint] where role != .layout {
+            let count = ModelCatalog.entries(for: role).count + (role.systemFallbackID == nil ? 0 : 1)
+            #expect(count >= 2, "\(role.rawValue) has \(count) choices")
+        }
+        let limited = ModelCatalog.downloadableEntries.filter { $0.licenseNotice != nil }
+        #expect(limited.map(\.id).sorted() == ["Kiuyha/Manga-Bubble-YOLO", "mayocream/comic-text-detector-onnx"])
+        let hardware = HardwareProfile(brandString: "Apple M4 Max", architecture: "arm64", chipFamily: .m4, chipTier: .max, memoryGB: 128, performanceCores: 12, efficiencyCores: 4)
+        for entry in limited {
+            #expect(!entry.isRecommendedDefault)
+            #expect(ModelCatalog.compatibility(for: entry, hardware: hardware) != .recommended)
+        }
+        #expect(ModelCatalog.defaultModelID(for: .textRegions) == "ogkalu/comic-text-and-bubble-detector")
+        #expect(ModelCatalog.defaultModelID(for: .inpaint) == "mlboydaisuke/LaMa-CoreML")
+        #expect(ModelCatalog.entry(id: "andraniksargsyan/migan")?.runtime == .onnx)
+        #expect(ModelRole.inpaint.runtimes.contains(.onnx))
+        #expect(ModelCatalog.inferRole(fromRepoID: "someone/migan-onnx", runtime: .onnx) == .inpaint)
+        #expect(ModelCatalog.inferRole(fromRepoID: "someone/lama-manga-onnx", runtime: .onnx) == .inpaint)
+        #expect(ModelCatalog.inferRole(fromRepoID: "someone/manga-bubble-yolo", runtime: .onnx) == .textRegions)
+    }
+
+    @Test("Catalog descriptions use plain words, not chip or framework names")
+    func plainDescriptions() {
+        let jargon = ["CoreML", "Core ML", "ANE", "NPU", "GPU", "MLX", "神经网络引擎"]
+        for entry in ModelCatalog.systemEntries + ModelCatalog.downloadableEntries {
+            for word in jargon {
+                #expect(!entry.description.contains(word), "\(entry.id): \(word)")
+                #expect(!entry.sizeDescription.contains(word), "\(entry.id): \(word)")
+            }
+        }
+    }
+
+    @Test("ONNX exports one folder down are found, classified and loadable")
+    func onnxInSubfolder() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("onnx-sub-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let sub = root.appendingPathComponent("onnx", isDirectory: true)
+        try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 4096).write(to: sub.appendingPathComponent("yolo26s.onnx"))
+        #expect(ModelRuntimeAdapters.hasLoadableFiles(at: root))
+        #expect(ONNXRuntimeAdapter().loadablePath(in: root)?.lastPathComponent == "yolo26s.onnx")
+        #expect(ONNXRuntimeAdapter().validate(root).ok)
+        #expect(LocalModelScanner.classify(at: root, nameHint: "Kiuyha/Manga-Bubble-YOLO")?.0 == .textRegions)
+        #expect(LocalModelScanner.classify(at: root, nameHint: "someone/migan")?.0 == .inpaint)
+    }
 }

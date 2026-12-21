@@ -78,8 +78,23 @@ public enum ModelRuntimeAdapters {
     }
 
     public static func hasLoadableFiles(at folder: URL) -> Bool {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        return detectRuntime(fileNames: names) != nil
+        detectRuntime(fileNames: fileNames(in: folder)) != nil
+    }
+
+    /// Files at the top of a model folder plus those one folder down ("onnx/model.onnx").
+    public static func fileNames(in folder: URL) -> [String] {
+        let fm = FileManager.default
+        var names: [String] = []
+        for name in (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [] {
+            names.append(name)
+            let sub = folder.appendingPathComponent(name)
+            var isDir: ObjCBool = false
+            if fm.fileExists(atPath: sub.path, isDirectory: &isDir), isDir.boolValue, !name.lowercased().hasSuffix(".mlpackage"),
+               let inner = try? fm.contentsOfDirectory(atPath: sub.path) {
+                names += inner.map { "\(name)/\($0)" }
+            }
+        }
+        return names
     }
 
     /// The path a pipeline should load for an installed model, or nil when its files are not usable.
@@ -282,7 +297,15 @@ public struct ONNXRuntimeAdapter: ModelRuntimeAdapter {
     public func loadablePath(in installed: URL) -> URL? {
         if installed.pathExtension.lowercased() == "onnx" { return installed }
         let fm = FileManager.default
-        let names = ((try? fm.contentsOfDirectory(atPath: installed.path)) ?? []).filter { $0.lowercased().hasSuffix(".onnx") }
+        // Exports sit at the top of the repo or one folder down (e.g. onnx/model.onnx).
+        var names: [String] = []
+        for name in (try? fm.contentsOfDirectory(atPath: installed.path)) ?? [] {
+            if name.lowercased().hasSuffix(".onnx") {
+                names.append(name)
+            } else if let inner = try? fm.contentsOfDirectory(atPath: installed.appendingPathComponent(name).path) {
+                names += inner.filter { $0.lowercased().hasSuffix(".onnx") }.map { "\(name)/\($0)" }
+            }
+        }
         // Several exports in one repo: the quantized one is smaller and is what the app downloads.
         let ranked = names.sorted { lhs, rhs in
             let lq = lhs.lowercased().contains("int8") || lhs.lowercased().contains("quant")
