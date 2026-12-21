@@ -1307,7 +1307,6 @@ private struct ScrollCaptureReviewView: View {
                 }
             }
         }
-        .macOSScrollGutter(leading: 0, trailing: 12)
         .macOSScrollGutter(leading: 14, trailing: 18, top: 14, bottom: 16, indicatorTrailing: 3, indicatorVertical: 6)
     }
 

@@ -295,7 +295,7 @@ struct SettingsView: View {
                     }
                 }
             }
-            .macOSScrollGutter(leading: 0, trailing: 8)
+            .macOSScrollGutter(leading: 0, trailing: 8) // ui-lint: allow the sidebar already insets its rows
         }
     }
 
@@ -406,35 +406,35 @@ struct SettingsView: View {
                     generalTab
                         .padding(.bottom, 8)
                 }
-                .macOSScrollGutter(leading: 20, trailing: 22, top: 2, bottom: 20, indicatorTrailing: 4, indicatorVertical: 6)
+                .pageScrollGutter(bottom: 20)
                 .scrollIndicators(.automatic)
             case .appearance:
                 ScrollView(.vertical) {
                     appearanceAndPopoverTab
                         .padding(.bottom, 8)
                 }
-                .macOSScrollGutter(leading: 20, trailing: 22, top: 2, bottom: 20, indicatorTrailing: 4, indicatorVertical: 6)
+                .pageScrollGutter(bottom: 20)
                 .scrollIndicators(.automatic)
             case .ocr:
                 ScrollView(.vertical) {
                     ocrTab
                         .padding(.bottom, 8)
                 }
-                .macOSScrollGutter(leading: 20, trailing: 22, top: 2, bottom: 20, indicatorTrailing: 4, indicatorVertical: 6)
+                .pageScrollGutter(bottom: 20)
                 .scrollIndicators(.automatic)
             case .translation:
                 ScrollView(.vertical) {
                     translationTab
                         .padding(.bottom, 8)
                 }
-                .macOSScrollGutter(leading: 20, trailing: 22, top: 2, bottom: 20, indicatorTrailing: 4, indicatorVertical: 6)
+                .pageScrollGutter(bottom: 20)
                 .scrollIndicators(.automatic)
             case .subtitle:
                 ScrollView(.vertical) {
                     subtitleTab
                         .padding(.bottom, 8)
                 }
-                .macOSScrollGutter(leading: 20, trailing: 22, top: 2, bottom: 20, indicatorTrailing: 4, indicatorVertical: 6)
+                .pageScrollGutter(bottom: 20)
                 .scrollIndicators(.automatic)
             case .lexicon:
                 ScrollView(.vertical) {
@@ -449,7 +449,7 @@ struct SettingsView: View {
                     )
                     .padding(.bottom, 8)
                 }
-                .macOSScrollGutter(leading: 20, trailing: 22, top: 2, bottom: 20, indicatorTrailing: 4, indicatorVertical: 6)
+                .pageScrollGutter(bottom: 20)
                 .scrollIndicators(.automatic)
             case .models:
                 modelsTab
@@ -461,7 +461,7 @@ struct SettingsView: View {
                     lanTab
                         .padding(.bottom, 8)
                 }
-                .macOSScrollGutter(leading: 20, trailing: 22, top: 2, bottom: 20, indicatorTrailing: 4, indicatorVertical: 6)
+                .pageScrollGutter(bottom: 20)
                 .scrollIndicators(.automatic)
             }
             }
@@ -2313,7 +2313,7 @@ struct SettingsView: View {
             }
             .padding(.bottom, (uiState.selectedModelCategory == .subtitle && !setupManager.isConfiguringSubtitle && setupManager.subtitleStatusMessage.isEmpty) ? 14 : (uiState.selectedModelCategory != .subtitle && !downloadManager.isDownloading && downloadManager.statusMessage.isEmpty ? 14 : 2))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .cardSurface()
         }
     }
 

@@ -283,7 +283,7 @@ struct OnboardingView: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .cardSurface()
 
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                 featureCard(
@@ -322,7 +322,7 @@ struct OnboardingView: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .cardSurface()
         }
     }
 
@@ -341,7 +341,7 @@ struct OnboardingView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, minHeight: 86, alignment: .topLeading)
-        .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .cardSurface()
     }
 
     private var environmentStepBody: some View {
@@ -364,7 +364,7 @@ struct OnboardingView: View {
                 )
             }
             .padding(12)
-            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .cardSurface()
 
             Toggle(t("中国大陆网络优化（使用清华 PyPI 与国内下载镜像）", "China Network Mirror (Tsinghua PyPI & hf-mirror)"), isOn: $settings.useHFMirror)
                 .font(.callout)
@@ -422,7 +422,7 @@ struct OnboardingView: View {
                         .foregroundStyle(setupManager.lastError != nil ? Color.red : Color.secondary)
                 }
                 .padding(12)
-                .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .cardSurface()
             }
 
             if let diag = setupManager.diagnostic {
@@ -453,7 +453,7 @@ struct OnboardingView: View {
                     }
                 }
                 .padding(12)
-                .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .cardSurface()
             }
 
             if uiState.onboardingShowSetupLogs && !setupManager.logLines.isEmpty {
@@ -467,7 +467,7 @@ struct OnboardingView: View {
                 .macOSInnerTextScrollGutter()
                 .frame(height: 110)
                 .padding(12)
-                .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .cardSurface()
             }
         }
     }
@@ -542,7 +542,7 @@ struct OnboardingView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(12)
-            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .cardSurface()
 
             ForEach(translationAndMangaCatalogItems) { item in
                 selectableModelRow(item, selection: $uiState.selectedTranslationAndMangaRepos)
@@ -597,7 +597,7 @@ struct OnboardingView: View {
                 )
             }
             .padding(12)
-            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .cardSurface()
 
             Toggle(t("使用国内镜像加速下载 Whisper 模型 (hf-mirror.com)", "Use China Mirror for Whisper (hf-mirror.com)"), isOn: $settings.useHFMirror)
                 .font(.callout)
@@ -644,7 +644,7 @@ struct OnboardingView: View {
                         .foregroundStyle(setupManager.subtitleError != nil ? Color.red : Color.secondary)
                 }
                 .padding(12)
-                .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .cardSurface()
             }
         }
     }
@@ -713,7 +713,7 @@ struct OnboardingView: View {
                 }
             }
             .padding(12)
-            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .cardSurface()
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
@@ -752,7 +752,7 @@ struct OnboardingView: View {
                 }
             }
             .padding(12)
-            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .cardSurface()
         }
     }
 
@@ -800,7 +800,7 @@ struct OnboardingView: View {
                     .foregroundStyle(isInstalled ? Color.green : Color.secondary)
             }
             .padding(12)
-            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .cardSurface()
         }
         .buttonStyle(.plain)
     }
@@ -824,7 +824,7 @@ struct OnboardingView: View {
                     .lineLimit(2)
             }
             .padding(12)
-            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .cardSurface()
         }
     }
 

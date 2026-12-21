@@ -110,6 +110,42 @@ struct DesignSystemLayoutTests {
         }
     }
 
+    /// A page title and the cards in the page's scroll view start at the same x, away from the window edge.
+    @Test(arguments: [440.0, 900.0])
+    func pageTitleAndScrolledCardsShareOneEdge(width: Double) throws {
+        let probe = LayoutProbe()
+        let page = VStack(alignment: .leading, spacing: DS.Space.m) {
+            Text("会议录制").font(.title3).padding(.horizontal, DS.Space.page).probe("page.title")
+            ScrollView {
+                VStack(spacing: DS.Space.s) {
+                    ForEach(0..<2) { i in
+                        Text("Meeting-\(i).m4a").frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(DS.Space.m).cardSurface().probe("page.row")
+                    }
+                    SettingsCard("卡片") { Text("内容") }.probe("page.card")
+                }
+            }
+            .pageScrollGutter()
+            .frame(height: 300)
+        }
+        .frame(width: width)
+        .coordinateSpace(.named(LayoutProbe.space))
+        .environment(\.layoutProbe, probe)
+        let host = NSHostingView(rootView: page)
+        host.frame = CGRect(origin: .zero, size: host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        host.layoutSubtreeIfNeeded()
+
+        let title = try #require(probe.frames("page.title").first)
+        let rows = probe.frames("page.row") + probe.frames("page.card")
+        #expect(rows.count == 3)
+        for r in rows {
+            #expect(abs(r.minX - (title.minX + DS.Space.page)) < 0.5, "content at \(r.minX), title text at \(title.minX + DS.Space.page)")
+            #expect(width - r.maxX >= DS.Space.page - 0.5)
+        }
+    }
+
     @Test func helpCopyLimitsMatchTheLint() {
         #expect(DS.helpMaxCharactersZH == 40)
         for lang in Lang.allCases {

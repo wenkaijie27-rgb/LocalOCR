@@ -62,7 +62,7 @@ struct SubtitleWindowView: View {
                     queueSection
                 }
             }
-            .macOSScrollGutter(leading: 20, trailing: 22, top: 2, bottom: 14, indicatorTrailing: 4, indicatorVertical: 6)
+            .pageScrollGutter(bottom: 14)
             .clipped()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 

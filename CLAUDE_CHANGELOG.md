@@ -6,6 +6,26 @@
 
 ---
 
+## 2026-12-21 · 会话 11：页面对齐彻查、设置卡片改为平面样式（分支 `claude/project-thread-97htsx`，已合入 main）
+
+**动机**：用户指出主窗口「会议录像与录音」列表和侧边栏贴在一起，要求彻查是小 bug 还是整体问题；并建议设置里的 Liquid Glass 卡片改成主窗口那种更顺眼的样式（参考 ~/HY 的 Playfolio 设置预览）。模型整顿和说话人分离选型由另一个任务负责，这里没有运行 FluidAudio。
+
+### 原因
+- 会议列表：B4 时批量脚本给这个 ScrollView 又加了一层 `.macOSScrollGutter(leading: 0, trailing: 12)`，叠在原来的 `leading: 20` 之前；SwiftUI 里内层的 contentMargins 生效，左边距变成 0。长截屏预览窗口（`ScrollCaptureController`）有同样的叠加；Lite 设置页原本就叠了两层。lint 只检查「有没有」留白，没检查「有几层」，布局测试只测组件不测页面，所以都没抓到。
+- 整体：页面标题用 24pt 边距、滚动内容用 20pt，所有页面的卡片都比标题左移 4pt。
+
+### 改动
+| 文件 | 改动 |
+|---|---|
+| `LocalOCRCore/UI/DesignSystem.swift` | `DS.Space.page = 24`；`DS.Surface`（fill 0.05 / stroke 0.08）；`.cardSurface()` 平面卡片；`.pageScrollGutter(bottom:)` 页面滚动边距（左右 24，与标题对齐）；`SettingsCard` 从 `.glassEffect(.clear)` 改为 `.cardSurface()`。 |
+| 设置、主窗口、批量、字幕、会议录制、首次引导、Lite（主窗口和设置） | 页面滚动视图统一用 `.pageScrollGutter`；删除三处叠加的留白；手写的「0.05 底色 + 0.08 描边 + 14 圆角」换成 `.cardSurface()`；设置模型页、首次引导、Lite 设置里的静态玻璃面板改成平面卡片。 |
+| `scripts/ui_lint.py` | 新规则：`gutter-stacked`（同一视图连续两个滚动留白）、`gutter-zero-leading`（左边距 0）、`glass-static`（玻璃只允许在 HUD、菜单栏弹窗、提示条、截屏浮层等 `GLASS_OK` 文件里）；`pageScrollGutter` 视为合格留白。设置侧边栏搜索结果的 0 边距加了 allow（侧边栏自己有内边距）。 |
+| `Tests/DesignSystemLayoutTests.swift` | 新测试 `pageTitleAndScrolledCardsShareOneEdge`：440/900 宽下，页面标题文字和滚动区里的列表行、设置卡片左边缘一致，右侧留 24pt；8 张截图重录为平面卡片。 |
+| `.agents/rules/macos-swiftui-hig.md` §5 | 写明页面边距和卡片表面规则。 |
+
+### 验证
+- `swift test` 120 个测试通过；`ui_lint` 0 处；`build.sh` 安装。实机：会议录制页列表与上方卡片左边对齐；设置各页卡片为平面样式。
+
 ## 2026-12-20 · 会话 10（续 2）：用户确认的医学纠错写入词库
 
 - 用户确认会议字幕里的错字，通过 `LexiconStore.learnCorrection` 写入「学到的纠错」（资料库 `Learned Corrections.json`）：造膜→造模、超生→超声、传戴→传代、心试→心室、HU→HE、小米→小鼠、大米→大鼠。写入时 App 已退出，避免状态被覆盖；写入前备份了资料库和 `lexicon_state.json`（本机临时目录）。验证：截图识别纠错器把测试句全部改对；字幕纠错条目里都带上了错写。

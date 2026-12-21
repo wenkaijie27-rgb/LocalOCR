@@ -183,7 +183,7 @@ struct LiteMainWindowView: View {
                         }
                     }
                 }
-                .macOSScrollGutter(leading: 20, trailing: 22, top: 2, bottom: 20, indicatorTrailing: 4, indicatorVertical: 6)
+                .pageScrollGutter(bottom: 20)
                 .clipped()
             }
         }
@@ -639,11 +639,7 @@ struct LiteMainWindowView: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-            }
+            .cardSurface()
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
@@ -713,11 +709,7 @@ struct LiteMainWindowView: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-            }
+            .cardSurface()
         }
     }
 

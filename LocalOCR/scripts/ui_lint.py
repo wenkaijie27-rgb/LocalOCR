@@ -33,6 +33,14 @@ ZH_STRING = re.compile(r'\bt\("((?:[^"\\]|\\.)*)"')
 ALLOW = re.compile(r"//\s*ui-lint:\s*allow\b")
 
 
+# Glass is for things that float over other content; cards on a page use .cardSurface().
+GLASS_OK = (
+    "UI/HUD/HUDView.swift", "MenuBar/StatusPopoverView.swift", "UI/DestructiveActionCenter.swift",
+    "UI/ColorPickedHUDController.swift", "UI/ScrollCaptureController.swift",
+    "LiteHUDController.swift", "LitePopoverView.swift",
+)
+
+
 def is_view_file(rel: str, text: str) -> bool:
     return "import SwiftUI" in text and ("UI/" in rel or rel.endswith("View.swift"))
 
@@ -114,8 +122,16 @@ def scan_file(path: Path, rel: str) -> list[tuple[str, int, str]]:
             out.append(("state", i, line.strip()))
         if re.search(r"\bScrollView\s*(\(|\{)", code):
             window = "\n".join(lines[i - 1:scroll_end(lines, i) + 4])
-            if "macOSScrollGutter" not in window and "macOSInnerTextScrollGutter" not in window:
+            if not re.search(r"macOSScrollGutter|macOSInnerTextScrollGutter|pageScrollGutter", window):
                 out.append(("scroll-gutter", i, line.strip()))
+        # Two gutters on one scroll view: the inner one wins and the outer margins are silently lost
+        # (this is how the meeting list ended up touching the sidebar).
+        if re.search(r"ScrollGutter\(", code) and re.search(r"ScrollGutter\(", prev):
+            out.append(("gutter-stacked", i, line.strip()))
+        if re.search(r"\.macOSScrollGutter\(leading:\s*0\b", code):
+            out.append(("gutter-zero-leading", i, line.strip()))
+        if re.search(r"\.glassEffect\(", code) and not any(rel.endswith(f) for f in GLASS_OK):
+            out.append(("glass-static", i, line.strip()))
     return out
 
 

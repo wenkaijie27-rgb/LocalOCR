@@ -770,8 +770,7 @@ struct LiteSettingsView: View {
                 }
             }
         }
-        .macOSScrollGutter(leading: 20, trailing: 22, top: 2, bottom: 20, indicatorTrailing: 4, indicatorVertical: 6)
-        .macOSScrollGutter(leading: 20, trailing: 22, top: 20, bottom: 20, indicatorTrailing: 4, indicatorVertical: 8)
+        .pageScrollGutter(bottom: 20)
         .background(Color(nsColor: .windowBackgroundColor))
         .preferredColorScheme(settings.appAppearanceMode.colorScheme)
         .onAppear {
@@ -874,7 +873,7 @@ struct LiteSettingsView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .cardSurface()
     }
 }
 
@@ -968,7 +967,7 @@ struct LiteOnboardingView: View {
                 .font(.caption.weight(.medium))
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .cardSurface()
 
             VStack(alignment: .leading, spacing: 8) {
                 Label(t("Apple Vision 即时截图 OCR（支持中/英/竖排日文）", "Instant Apple Vision Screenshot OCR (CJK / Vertical JP / EN)"), systemImage: "camera.viewfinder")
@@ -978,7 +977,7 @@ struct LiteOnboardingView: View {
             .font(.callout)
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .cardSurface()
         }
     }
 
@@ -1011,7 +1010,7 @@ struct LiteOnboardingView: View {
                 }
             }
             .padding(12)
-            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .cardSurface()
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
@@ -1051,7 +1050,7 @@ struct LiteOnboardingView: View {
                 }
             }
             .padding(12)
-            .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .cardSurface()
         }
     }
 }

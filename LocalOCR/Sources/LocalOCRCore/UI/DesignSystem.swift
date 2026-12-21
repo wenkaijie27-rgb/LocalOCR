@@ -15,6 +15,14 @@ public enum DS {
         /// Groups inside a card, cards on a page, card padding.
         public static let l: CGFloat = 16
         public static let xl: CGFloat = 24
+        /// Left and right edge of every page (titles, cards and scrolling content share it).
+        public static let page: CGFloat = 24
+    }
+
+    /// Flat card surface: the main window's look. Glass is kept for things that float (HUD, popover, toasts).
+    public enum Surface {
+        public static let fill: Double = 0.05
+        public static let stroke: Double = 0.08
     }
 
     /// Corner radii: tags and small buttons, panels inside a card, cards.
@@ -261,7 +269,23 @@ public struct SettingsCard<Content: View, Accessory: View>: View {
         }
         .padding(DS.Space.l)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.clear, in: RoundedRectangle(cornerRadius: DS.Radius.large, style: .continuous))
+        .cardSurface()
+    }
+}
+
+public extension View {
+    /// A card on a page: flat fill and a hairline edge, same in Settings and the main window.
+    func cardSurface(cornerRadius: CGFloat = DS.Radius.large) -> some View {
+        background(Color.primary.opacity(DS.Surface.fill), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(DS.Surface.stroke), lineWidth: 1)
+            }
+    }
+
+    /// Margins of a page's main scroll view, so scrolled content lines up with the page title.
+    func pageScrollGutter(bottom: CGFloat = DS.Space.l) -> some View {
+        macOSScrollGutter(leading: DS.Space.page, trailing: DS.Space.page, top: 2, bottom: bottom, indicatorTrailing: 4, indicatorVertical: 6)
     }
 }
 

@@ -262,11 +262,7 @@ public struct MeetingRecorderWorkbenchView: View {
             }
         }
         .padding(16)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-        }
+        .cardSurface()
     }
 
     private var recordingsListSection: some View {
@@ -401,16 +397,11 @@ public struct MeetingRecorderWorkbenchView: View {
                             }
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
-                            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-                            }
+                            .cardSurface()
                         }
                     }
                 }
-                .macOSScrollGutter(leading: 0, trailing: 12)
-                .macOSScrollGutter(leading: 20, trailing: 22, top: 2, bottom: 18, indicatorTrailing: 4, indicatorVertical: 6)
+                .pageScrollGutter(bottom: 18)
                 .clipped()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
