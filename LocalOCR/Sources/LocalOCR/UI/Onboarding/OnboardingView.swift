@@ -88,7 +88,7 @@ enum OnboardingStep: Int, CaseIterable, Identifiable {
 
 struct OnboardingView: View {
     @Bindable var settings: AppSettings
-    let downloadManager: ModelDownloadManager
+    let modelInstaller: ModelInstaller
     let setupManager: EnvironmentSetupManager
     @Bindable var uiState: UIInteractionState
     let onRefreshAll: () -> Void
@@ -110,32 +110,25 @@ struct OnboardingView: View {
     }
 
     private var installedRepoIDs: Set<String> {
-        Set(
-            uiState.discoveredModels.vlmModels.map(\.id)
-                + uiState.discoveredModels.layoutModels.map(\.id)
-                + uiState.discoveredModels.translationModels.map(\.id)
-                + uiState.discoveredModels.comicVisionModels.map(\.id)
-        )
+        Set(uiState.installedModels.all.map(\.id))
     }
 
-    private var ocrCatalogItems: [CatalogModelItem] {
-        ModelCatalog.recommendedItems.filter { $0.kind == .vlm || $0.kind == .layout }
+    private var ocrCatalogItems: [ModelEntry] {
+        ModelCatalog.recommendedItems.filter { $0.capability == .recognizeText }
     }
 
-    private var missingSelectedOCRRepos: [String] {
+    private var missingSelectedOCRRepos: [ModelEntry] {
         ocrCatalogItems
-            .map(\.id)
-            .filter { uiState.selectedOnboardingRepos.contains($0) && !installedRepoIDs.contains($0) }
+            .filter { uiState.selectedOnboardingRepos.contains($0.id) && !installedRepoIDs.contains($0.id) }
     }
 
-    private var translationAndMangaCatalogItems: [CatalogModelItem] {
-        ModelCatalog.recommendedItems.filter { $0.kind == .translation || $0.kind == .comicVision }
+    private var translationAndMangaCatalogItems: [ModelEntry] {
+        ModelCatalog.recommendedItems.filter { $0.role == .translateLocal || $0.capability == .imageRepair || $0.role == .textRegions }
     }
 
-    private var missingSelectedTranslationMangaRepos: [String] {
+    private var missingSelectedTranslationMangaRepos: [ModelEntry] {
         translationAndMangaCatalogItems
-            .map(\.id)
-            .filter { uiState.selectedTranslationAndMangaRepos.contains($0) && !installedRepoIDs.contains($0) }
+            .filter { uiState.selectedTranslationAndMangaRepos.contains($0.id) && !installedRepoIDs.contains($0.id) }
     }
 
     var body: some View {
@@ -173,7 +166,7 @@ struct OnboardingView: View {
                 let isDone = stepCompleteState(step)
                 let isSkipped = uiState.skippedOnboardingStepsRaw.contains(step.rawValue)
                 Button {
-                    guard !downloadManager.isDownloading && !setupManager.isWorking && !setupManager.isConfiguringSubtitle else {
+                    guard !modelInstaller.isWorking && !setupManager.isWorking && !setupManager.isConfiguringSubtitle else {
                         return
                     }
                     setStep(step)
@@ -210,9 +203,11 @@ struct OnboardingView: View {
         case .environment:
             return health.runtimeSynced && health.helpersReady && health.pythonReady && health.mlxReady
         case .ocrModels:
-            return !uiState.discoveredModels.vlmModels.isEmpty
+            return !uiState.installedModels.models(for: .fineOCR).isEmpty
         case .translationAndManga:
-            return !uiState.discoveredModels.translationModels.isEmpty || !uiState.discoveredModels.comicVisionModels.isEmpty
+            return !uiState.installedModels.models(for: .translateLocal).isEmpty
+                || !uiState.installedModels.models(for: .textRegions).isEmpty
+                || !uiState.installedModels.models(for: .inpaint).isEmpty
         case .subtitleModels:
             return health.ffmpegReady && health.whisperReady && health.whisperModelReady
         case .permissions:
@@ -503,16 +498,12 @@ struct OnboardingView: View {
             downloadProgressBox
 
             HStack {
-                if downloadManager.isDownloading {
-                    Button(t("取消下载", "Cancel")) { downloadManager.cancel() }
+                if modelInstaller.isWorking {
+                    Button(t("取消下载", "Cancel")) { modelInstaller.cancel() }
                         .buttonStyle(.glass)
                 } else if !missingSelectedOCRRepos.isEmpty {
                     Button {
-                        downloadManager.download(
-                            repoIDs: missingSelectedOCRRepos,
-                            ocrBasePath: settings.ocrBasePath,
-                            useMirror: settings.useHFMirror
-                        ) {
+                        modelInstaller.start(missingSelectedOCRRepos, settings: settings) { _ in
                             onRefreshAll()
                             refreshHealth()
                         }
@@ -554,16 +545,12 @@ struct OnboardingView: View {
             downloadProgressBox
 
             HStack {
-                if downloadManager.isDownloading {
-                    Button(t("取消下载", "Cancel")) { downloadManager.cancel() }
+                if modelInstaller.isWorking {
+                    Button(t("取消下载", "Cancel")) { modelInstaller.cancel() }
                         .buttonStyle(.glass)
                 } else if !missingSelectedTranslationMangaRepos.isEmpty {
                     Button {
-                        downloadManager.download(
-                            repoIDs: missingSelectedTranslationMangaRepos,
-                            ocrBasePath: settings.ocrBasePath,
-                            useMirror: settings.useHFMirror
-                        ) {
+                        modelInstaller.start(missingSelectedTranslationMangaRepos, settings: settings) { _ in
                             onRefreshAll()
                             refreshHealth()
                         }
@@ -758,12 +745,12 @@ struct OnboardingView: View {
 
     // MARK: - Shared Rows & Progress
 
-    private func selectableModelRow(_ item: CatalogModelItem, selection: Binding<Set<String>>) -> some View {
+    private func selectableModelRow(_ item: ModelEntry, selection: Binding<Set<String>>) -> some View {
         let isInstalled = installedRepoIDs.contains(item.id)
         let isSelected = selection.wrappedValue.contains(item.id)
 
         return Button {
-            guard !isInstalled && !downloadManager.isDownloading else { return }
+            guard !isInstalled && !modelInstaller.isWorking else { return }
             if isSelected {
                 selection.wrappedValue.remove(item.id)
             } else {
@@ -807,9 +794,9 @@ struct OnboardingView: View {
 
     @ViewBuilder
     private var downloadProgressBox: some View {
-        if downloadManager.isDownloading || !downloadManager.statusMessage.isEmpty {
+        if modelInstaller.isWorking || !modelInstaller.statusMessage.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                if let progress = downloadManager.progress {
+                if let progress = modelInstaller.progress {
                     HStack {
                         ProgressView(value: progress, total: 1.0)
                             .tint(progress >= 0.99 ? .green : .accentColor)
@@ -818,9 +805,9 @@ struct OnboardingView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                Text(downloadManager.statusMessage)
+                Text(modelInstaller.statusMessage)
                     .font(.caption)
-                    .foregroundStyle(downloadManager.lastError != nil ? Color.red : Color.secondary)
+                    .foregroundStyle(modelInstaller.lastError != nil ? Color.red : Color.secondary)
                     .lineLimit(2)
             }
             .padding(12)
@@ -842,7 +829,7 @@ struct OnboardingView: View {
                     Label(t("上一步", "Back"), systemImage: "chevron.left")
                 }
                 .buttonStyle(.glass)
-                .disabled(downloadManager.isDownloading || setupManager.isWorking || setupManager.isConfiguringSubtitle)
+                .disabled(modelInstaller.isWorking || setupManager.isWorking || setupManager.isConfiguringSubtitle)
             }
 
             Spacer()
@@ -856,7 +843,7 @@ struct OnboardingView: View {
                     }
                 }
                 .buttonStyle(.glass)
-                .disabled(downloadManager.isDownloading || setupManager.isWorking || setupManager.isConfiguringSubtitle)
+                .disabled(modelInstaller.isWorking || setupManager.isWorking || setupManager.isConfiguringSubtitle)
             }
 
             if currentStep == .permissions {
@@ -880,7 +867,7 @@ struct OnboardingView: View {
                     )
                 }
                 .buttonStyle(.glassProminent)
-                .disabled(downloadManager.isDownloading || setupManager.isWorking || setupManager.isConfiguringSubtitle)
+                .disabled(modelInstaller.isWorking || setupManager.isWorking || setupManager.isConfiguringSubtitle)
             }
         }
     }

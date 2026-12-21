@@ -122,8 +122,8 @@ final class UIInteractionState {
     var skippedOnboardingStepsRaw: Set<Int> = []
     var onboardingShowSetupLogs: Bool = false
     var onboardingHealth: EnvironmentHealthReport = .placeholder
-    var discoveredModels: DiscoveredModels
-    var discoveredWhisperModels: [DiscoveredWhisperModel] = []
+    /// Every installed model of every role (HF cache, local folders, kept previous versions, speech folder).
+    var installedModels: InstalledModels
     var selectedMainTab: MainWindowTab = .capture
     var selectedSettingsTab: SettingsTab = .general
     /// ⌘F in Settings: the query, the card to scroll to, and the card briefly outlined after a jump.
@@ -131,9 +131,10 @@ final class UIInteractionState {
     var settingsSearchSelection: Int = 0
     var settingsScrollTarget: String?
     var settingsHighlight: String?
-    var selectedModelCategory: ModelDownloadCategory = .ocr
+    var selectedModelCapability: ModelCapability = .recognizeText
+    /// Group filters are keyed by role, shown only when a role group has more than eight models.
+    var modelFilters: [ModelRole: ModelFilterCriteria] = [:]
     let catalogDiscovery = ModelCatalogDiscoveryService()
-    var modelFilter = ModelFilterCriteria()
     var modelUninstallMessage: String? = nil
     let hardwareProfile: HardwareProfile = HardwareProfile.detect()
     let parallaxStore = ParallaxHoverStore()
@@ -186,27 +187,16 @@ final class UIInteractionState {
         ocrBasePath: String,
         transcribeBasePath: String = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Transcribe", isDirectory: true).path
     ) {
-        let baseURL = URL(fileURLWithPath: (ocrBasePath as NSString).expandingTildeInPath, isDirectory: true)
-        let modelsDir = baseURL.appendingPathComponent("models", isDirectory: true)
-        let customDir = modelsDir.appendingPathComponent("custom", isDirectory: true)
-        self.discoveredModels = DiscoveredModels(
-            modelsDirectory: modelsDir,
-            customDirectory: customDir,
-            vlmModels: [],
-            layoutModels: [],
-            translationModels: []
-        )
+        self.installedModels = InstalledModels.empty(ocrBasePath: ocrBasePath)
     }
 
     func applyScannedState(
-        models: DiscoveredModels,
-        whisperModels: [DiscoveredWhisperModel],
+        models: InstalledModels,
         pythonOK: Bool,
         whisperOK: Bool,
         ffmpegOK: Bool
     ) {
-        discoveredModels = models
-        discoveredWhisperModels = whisperModels
+        installedModels = models
         envStatusPythonOK = pythonOK
         envStatusWhisperOK = whisperOK
         envStatusFFmpegOK = ffmpegOK
@@ -214,11 +204,19 @@ final class UIInteractionState {
     }
 
     func refreshModels(ocrBasePath: String) {
-        discoveredModels = LocalModelScanner.scan(ocrBasePath: ocrBasePath)
+        installedModels = installedModels.replacingFolderModels(with: LocalModelScanner.scan(ocrBasePath: ocrBasePath))
     }
 
-    func refreshWhisperModels(transcribeBasePath: String) {
-        discoveredWhisperModels = LocalModelScanner.scanWhisperModels(transcribeBasePath: transcribeBasePath)
+    func refreshSpeechModels(transcribeBasePath: String) {
+        installedModels = installedModels.replacingSpeechModels(LocalModelScanner.scanSpeechModels(transcribeBasePath: transcribeBasePath))
+    }
+
+    func refreshAllModels(ocrBasePath: String, transcribeBasePath: String) {
+        installedModels = LocalModelScanner.scanAll(ocrBasePath: ocrBasePath, transcribeBasePath: transcribeBasePath)
+    }
+
+    func filter(for role: ModelRole) -> ModelFilterCriteria {
+        modelFilters[role] ?? ModelFilterCriteria()
     }
 
     func refreshEnvironmentStatus(ocrBasePath: String, transcribeBasePath: String) {

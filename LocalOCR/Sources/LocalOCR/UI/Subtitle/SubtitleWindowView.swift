@@ -30,16 +30,17 @@ struct SubtitleWindowView: View {
 
     private var isDropTargeted: Bool { uiState.subtitleDropTargeted }
 
-    private var whisperChoices: [DiscoveredWhisperModel] {
-        var list = uiState.discoveredWhisperModels
+    private var whisperChoices: [DiscoveredModel] {
+        var list = uiState.installedModels.models(for: .transcribe)
         if !list.contains(where: { $0.id == settings.subtitleModel }) {
             list.insert(
-                DiscoveredWhisperModel(
+                DiscoveredModel(
                     id: settings.subtitleModel,
                     displayName: settings.subtitleModel,
+                    role: .transcribe,
+                    location: .speechFolder,
                     path: settings.whisperModelsDirectoryURL.appendingPathComponent(settings.subtitleModel).path,
-                    sizeMB: 0,
-                    hasCoreML: false
+                    sizeMB: 0
                 ),
                 at: 0
             )

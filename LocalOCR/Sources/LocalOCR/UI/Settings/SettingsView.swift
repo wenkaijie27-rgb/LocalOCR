@@ -19,7 +19,7 @@ struct SettingsView: View {
     let hotKeyManager: HotKeyManager
     let colorPickerService: ScreenColorPickerService
     let lanProxy: LANProxyServer
-    let downloadManager: ModelDownloadManager
+    let modelInstaller: ModelInstaller
     let setupManager: EnvironmentSetupManager
     let updateChecker: ModelUpdateChecker
     let appUpdater: AppUpdateManager
@@ -37,101 +37,17 @@ struct SettingsView: View {
     private var lang: AppLanguage { settings.appLanguage }
     private func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
 
-    private var vlmChoices: [DiscoveredModel] {
-        var list = uiState.discoveredModels.vlmModels
-        if !list.contains(where: { $0.id == settings.selectedVLMModel }) {
-            list.insert(
-                DiscoveredModel(
-                    id: settings.selectedVLMModel,
-                    displayName: URL(fileURLWithPath: settings.selectedVLMModel).lastPathComponent,
-                    kind: .vlm,
-                    source: t("当前配置", "Current"),
-                    path: settings.selectedVLMModel,
-                    sizeMB: 0
-                ),
-                at: 0
-            )
-        }
-        return list
-    }
-
-    private var layoutChoices: [DiscoveredModel] {
-        var list = uiState.discoveredModels.layoutModels
-        if !settings.selectedLayoutModel.isEmpty && !list.contains(where: { $0.id == settings.selectedLayoutModel }) {
-            list.insert(
-                DiscoveredModel(
-                    id: settings.selectedLayoutModel,
-                    displayName: URL(fileURLWithPath: settings.selectedLayoutModel).lastPathComponent,
-                    kind: .layout,
-                    source: t("当前配置", "Current"),
-                    path: settings.selectedLayoutModel,
-                    sizeMB: 0
-                ),
-                at: 0
-            )
-        }
-        return list
-    }
-
-    private var translationModelChoices: [DiscoveredModel] {
-        var list = uiState.discoveredModels.translationModels
-        if !list.contains(where: { $0.id == settings.selectedTranslationModel }) {
-            list.insert(
-                DiscoveredModel(
-                    id: settings.selectedTranslationModel,
-                    displayName: URL(fileURLWithPath: settings.selectedTranslationModel).lastPathComponent,
-                    kind: .translation,
-                    source: t("推荐预设", "Preset"),
-                    path: settings.selectedTranslationModel,
-                    sizeMB: 0
-                ),
-                at: 0
-            )
-        }
-        return list
-    }
-
-    private var whisperChoices: [DiscoveredWhisperModel] {
-        var list = uiState.discoveredWhisperModels
-        if !list.contains(where: { $0.id == settings.subtitleModel }) {
-            list.insert(
-                DiscoveredWhisperModel(
-                    id: settings.subtitleModel,
-                    displayName: settings.subtitleModel,
-                    path: settings.whisperModelsDirectoryURL.appendingPathComponent(settings.subtitleModel).path,
-                    sizeMB: 0,
-                    hasCoreML: false
-                ),
-                at: 0
-            )
-        }
-        return list
-    }
-
-    private var installedIDs: Set<String> {
-        Set(
-            uiState.discoveredModels.vlmModels.map(\.id)
-                + uiState.discoveredModels.layoutModels.map(\.id)
-                + uiState.discoveredModels.translationModels.map(\.id)
-                + uiState.discoveredModels.comicVisionModels.map(\.id)
-        )
+    /// Name of the model a role uses now, for the read-only rows on other pages.
+    private func currentModelLabel(_ role: ModelRole) -> String {
+        let id = settings.selectedModelID(for: role)
+        guard !id.isEmpty else { return role.localizedOffTitle(lang) }
+        if let entry = ModelCatalog.entry(id: id) { return entry.localizedName(lang) }
+        if let model = uiState.installedModels.model(id: id) { return model.displayName }
+        return URL(fileURLWithPath: id).lastPathComponent
     }
 
     private var installedLowerIDs: Set<String> {
-        Set(installedIDs.map { $0.lowercased() })
-    }
-
-    private func installedDiscoveredModel(for repoID: String) -> DiscoveredModel? {
-        let low = repoID.lowercased()
-        let all = uiState.discoveredModels.vlmModels
-            + uiState.discoveredModels.layoutModels
-            + uiState.discoveredModels.translationModels
-            + uiState.discoveredModels.comicVisionModels
-        return all.first { $0.id.lowercased() == low }
-    }
-
-    private var installedWhisperIDs: Set<String> {
-        Set(uiState.discoveredWhisperModels.map(\.id))
+        Set(uiState.installedModels.all.map { $0.id.lowercased() })
     }
 
     var body: some View {
@@ -452,10 +368,20 @@ struct SettingsView: View {
                 .pageScrollGutter(bottom: 20)
                 .scrollIndicators(.automatic)
             case .models:
-                modelsTab
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 24)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                ScrollView(.vertical) {
+                    ModelsSettingsPage(
+                        settings: settings,
+                        uiState: uiState,
+                        installer: modelInstaller,
+                        updateChecker: updateChecker,
+                        setupManager: setupManager,
+                        noticeCenter: ModelNoticeCenter.shared,
+                        onSelectionChanged: { coordinator.notifyModelSelectionChanged() }
+                    )
+                    .padding(.bottom, 8)
+                }
+                .pageScrollGutter(bottom: 20)
+                .scrollIndicators(.automatic)
             case .lan:
                 ScrollView(.vertical) {
                     lanTab
@@ -717,7 +643,7 @@ struct SettingsView: View {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 8) {
                         envRow(t("系统文字识别（含竖排日文）", "System text recognition (incl. vertical Japanese)"), ok: uiState.envStatusVisionOK, detail: t("系统内置", "Built-in"))
                         envRow(t("本地识别与翻译模型", "Local recognition & translation models"), ok: uiState.envStatusPythonOK, detail: coordinator.mlxManager.status.localizedDisplayText(lang))
-                        envRow(t("语音转写（Whisper）", "Speech to text (Whisper)"), ok: uiState.envStatusWhisperOK, detail: t("\(uiState.discoveredWhisperModels.count) 个模型", "\(uiState.discoveredWhisperModels.count) models"))
+                        envRow(t("语音转写（Whisper）", "Speech to text (Whisper)"), ok: uiState.envStatusWhisperOK, detail: t("\(uiState.installedModels.models(for: .transcribe).count) 个模型", "\(uiState.installedModels.models(for: .transcribe).count) models"))
                         envRow(t("音轨提取（FFmpeg）", "Audio extraction (FFmpeg)"), ok: uiState.envStatusFFmpegOK, detail: uiState.envStatusFFmpegOK ? t("已就绪", "Ready") : t("缺失", "Missing"))
                     }
 
@@ -747,7 +673,7 @@ struct SettingsView: View {
                             .textFieldStyle(.roundedBorder)
                             .font(.callout.monospaced())
                             .onChange(of: settings.transcribeBasePath) { _, newPath in
-                                uiState.refreshWhisperModels(transcribeBasePath: newPath)
+                                uiState.refreshSpeechModels(transcribeBasePath: newPath)
                                 uiState.refreshEnvironmentStatus(ocrBasePath: settings.ocrBasePath, transcribeBasePath: newPath)
                             }
                         Button(t("浏览…", "Browse…")) { chooseDirectory { settings.transcribeBasePath = $0 } }
@@ -1495,7 +1421,7 @@ struct SettingsView: View {
                 Divider()
 
                 settingRow(title: t("本机翻译模型", "Local translation model")) {
-                    currentModelLink(translationModelChoices.first { $0.id == settings.selectedTranslationModel }?.pickerLabel ?? settings.selectedTranslationModel)
+                    currentModelLink(currentModelLabel(.translateLocal), capability: .translate)
                 }
 
                 HelpText(settings.translationEngine.localizedTierDescription(lang))
@@ -1631,12 +1557,7 @@ struct SettingsView: View {
     }
 
     private var comicTranslationCard: some View {
-        let hasDetector = installedIDs.contains("ogkalu/comic-text-and-bubble-detector")
-            || LocalModelScanner.findComicDetectorONNX(ocrBasePath: settings.ocrBasePath) != nil
-        let hasLaMa = installedIDs.contains("mlboydaisuke/LaMa-CoreML")
-            || LocalModelScanner.findLaMaCoreMLPackage(ocrBasePath: settings.ocrBasePath) != nil
-
-        return settingsCard(title: t("漫画翻译", "Manga translation")) {
+        settingsCard(title: t("漫画翻译", "Manga translation")) {
             VStack(alignment: .leading, spacing: 12) {
                 settingRow(title: t("拟声词怎么处理", "Sound effects")) {
                     Picker("", selection: $settings.comicSFXStrategy) {
@@ -1667,91 +1588,13 @@ struct SettingsView: View {
 
                 Divider()
 
-                HStack(spacing: 16) {
-                    HStack(spacing: 8) {
-                        Image(systemName: hasDetector ? "checkmark.circle.fill" : "cpu")
-                            .foregroundStyle(hasDetector ? .green : .secondary)
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(t("气泡和文字检测", "Bubble & text detection")).font(.caption.weight(.semibold))
-                            Text(hasDetector
-                                ? t("已安装，硬件加速", "Installed, accelerated")
-                                : t("约 44 MB；没装时用较粗的检测", "~44 MB; a rougher detector is used without it"))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        if !hasDetector {
-                            Button(t("下载 (~44 MB)", "Download")) {
-                                downloadManager.download(
-                                    repoIDs: ["ogkalu/comic-text-and-bubble-detector"],
-                                    ocrBasePath: settings.ocrBasePath,
-                                    useMirror: settings.useHFMirror
-                                ) {
-                                    uiState.refreshModels(ocrBasePath: settings.ocrBasePath)
-                                }
-                            }
-                            .controlSize(.small)
-                            .disabled(downloadManager.isDownloading)
-                        }
-                    }
-                    .padding(8)
-                    .frame(maxWidth: .infinity)
-                    .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
-
-                    HStack(spacing: 8) {
-                        Image(systemName: hasLaMa ? "checkmark.circle.fill" : "wand.and.stars")
-                            .foregroundStyle(hasLaMa ? .green : .secondary)
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(t("擦除原文、补背景", "Erase source text & fill background")).font(.caption.weight(.semibold))
-                            Text(hasLaMa
-                                ? t("已安装，硬件加速", "Installed, accelerated")
-                                : t("约 216 MB；没装时用简单的填色", "~216 MB; simple fill is used without it"))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        if !hasLaMa {
-                            Button(t("下载 (~216 MB)", "Download")) {
-                                downloadManager.download(
-                                    repoIDs: ["mlboydaisuke/LaMa-CoreML"],
-                                    ocrBasePath: settings.ocrBasePath,
-                                    useMirror: settings.useHFMirror
-                                ) {
-                                    uiState.refreshModels(ocrBasePath: settings.ocrBasePath)
-                                }
-                            }
-                            .controlSize(.small)
-                            .disabled(downloadManager.isDownloading)
-                        }
-                    }
-                    .padding(8)
-                    .frame(maxWidth: .infinity)
-                    .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
+                settingRow(title: t("找文字区域", "Find text regions")) {
+                    currentModelLink(currentModelLabel(.textRegions), capability: .recognizeText)
                 }
-
-                if downloadManager.isDownloading || !downloadManager.statusMessage.isEmpty {
-                    let clamped = min(1.0, max(0.0, downloadManager.progress ?? 0.0))
-                    VStack(alignment: .leading, spacing: 4) {
-                        if downloadManager.progress != nil {
-                            ProgressView(value: clamped, total: 1.0)
-                                .tint(clamped >= 0.999 ? .green : .accentColor)
-                        }
-                        HStack(spacing: 8) {
-                            Text(downloadManager.statusMessage)
-                                .font(.caption2)
-                                .foregroundStyle(downloadManager.lastError != nil ? Color.red : (clamped >= 0.999 ? Color.green : Color.secondary))
-                            Spacer()
-                            if downloadManager.progress != nil {
-                                Text("\(Int((clamped * 100).rounded()))%")
-                                    .font(.caption2.monospacedDigit())
-                                    .foregroundStyle(.secondary)
-                            }
-                            if downloadManager.isDownloading {
-                                Button(t("取消", "Cancel")) { downloadManager.cancel() }.controlSize(.mini)
-                            }
-                        }
-                    }
+                settingRow(title: t("擦字补画", "Erase text")) {
+                    currentModelLink(currentModelLabel(.inpaint), capability: .imageRepair)
                 }
+                HelpText(t("这两项不用也能翻译，只是排版和去字会粗一些", "Both are optional; without them layout and text removal are rougher"))
             }
         }
     }
@@ -1823,7 +1666,7 @@ struct SettingsView: View {
             settingsCard(title: t("语音识别", "Speech recognition")) {
                 VStack(alignment: .leading, spacing: 12) {
                     settingRow(title: t("语音识别模型", "Speech model")) {
-                        currentModelLink(whisperChoices.first { $0.id == settings.subtitleModel }?.pickerLabel ?? settings.subtitleModel)
+                        currentModelLink(currentModelLabel(.transcribe), capability: .speechToText)
                     }
 
                     Divider()
@@ -1923,7 +1766,7 @@ struct SettingsView: View {
             rows.append((id, "\(URL(fileURLWithPath: id).lastPathComponent)\(suffix)"))
             seen.insert(id.lowercased())
         }
-        for model in uiState.discoveredModels.translationModels where !seen.contains(model.id.lowercased()) {
+        for model in uiState.installedModels.models(for: .translateLocal) where model.location != .previousVersion && !seen.contains(model.id.lowercased()) {
             rows.append((model.id, "\(model.displayName) · \(t("已安装", "Installed"))"))
             seen.insert(model.id.lowercased())
         }
@@ -1990,7 +1833,7 @@ struct SettingsView: View {
                             Spacer()
                             Button {
                                 uiState.selectedSettingsTab = .models
-                                uiState.selectedModelCategory = .translation
+                                uiState.selectedModelCapability = .translate
                             } label: {
                                 Label(t("去模型管理下载校对模型", "Get proofreading models"), systemImage: "cpu.fill")
                             }
@@ -2065,946 +1908,9 @@ struct SettingsView: View {
         }
     }
 
-    private var modelsTab: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if !updateChecker.availableUpgrades.isEmpty {
-                settingsCard(title: t("有新版本可升级", "Upgrades available")) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(updateChecker.availableUpgrades) { upg in
-                            HStack(spacing: 8) {
-                                Circle().fill(Color.red).frame(width: 7, height: 7)
-                                Text(upg.summaryText).font(.caption).lineLimit(1)
-                                Spacer()
-                                Button(t("忽略", "Dismiss")) { updateChecker.dismiss(upg, settings: settings) }.font(.caption)
-                                Button(t("升级下载", "Upgrade")) {
-                                    downloadManager.download(
-                                        repoIDs: [upg.candidateID],
-                                        ocrBasePath: settings.ocrBasePath,
-                                        useMirror: settings.useHFMirror
-                                    ) {
-                                        uiState.refreshModels(ocrBasePath: settings.ocrBasePath)
-                                        if upg.kind == .translation { settings.selectedTranslationModel = upg.candidateID }
-                                        else if upg.kind == .vlm { settings.selectedVLMModel = upg.candidateID }
-                                        updateChecker.dismiss(upg, settings: settings)
-                                    }
-                                }
-                                .font(.caption)
-                                .disabled(downloadManager.isDownloading)
-                            }
-                        }
-                    }
-                }
-            }
-
-            settingsCard(title: t("正在使用的模型", "Models in use")) {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 12) {
-                        Text(t("精识别", "Fine OCR")).font(.caption).foregroundStyle(.secondary).frame(width: 44, alignment: .leading)
-                        Picker("", selection: $settings.selectedVLMModel) {
-                            ForEach(vlmChoices) { model in
-                                Text(model.pickerLabel).tag(model.id)
-                            }
-                        }
-                        .labelsHidden()
-                        .onChange(of: settings.selectedVLMModel) { _, _ in coordinator.notifyModelSelectionChanged() }
-
-                        Text(t("版面", "Layout")).font(.caption).foregroundStyle(.secondary)
-                        Picker("", selection: $settings.selectedLayoutModel) {
-                            ForEach(layoutChoices) { model in
-                                Text(model.pickerLabel).tag(model.id)
-                            }
-                            Text(t("不分块，整页识别", "Whole page, no layout split")).tag("")
-                        }
-                        .labelsHidden()
-                        .onChange(of: settings.selectedLayoutModel) { _, _ in coordinator.notifyModelSelectionChanged() }
-                    }
-
-                    HStack(spacing: 8) {
-                        Text(t("翻译", "MT")).font(.caption).foregroundStyle(.secondary).frame(width: 44, alignment: .leading)
-                        Picker("", selection: $settings.selectedTranslationModel) {
-                            ForEach(translationModelChoices) { model in
-                                Text(model.pickerLabel).tag(model.id)
-                            }
-                        }
-                        .labelsHidden()
-                        .onChange(of: settings.selectedTranslationModel) { _, _ in coordinator.notifyModelSelectionChanged() }
-
-                        Spacer()
-
-                        Button {
-                            uiState.refreshModels(ocrBasePath: settings.ocrBasePath)
-                            uiState.refreshWhisperModels(transcribeBasePath: settings.transcribeBasePath)
-                            Task {
-                                await uiState.catalogDiscovery.refreshLiveCatalog(
-                                    useMirror: settings.useHFMirror,
-                                    installedOCR: uiState.discoveredModels,
-                                    installedWhisper: uiState.discoveredWhisperModels,
-                                    updateChecker: updateChecker,
-                                    settings: settings
-                                )
-                            }
-                        } label: {
-                            Label(
-                                uiState.catalogDiscovery.isRefreshing ? t("同步中…", "Syncing…") : t("刷新模型列表", "Refresh list"),
-                                systemImage: "arrow.clockwise.icloud"
-                            )
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
-                        .disabled(uiState.catalogDiscovery.isRefreshing)
-
-                        Button(updateChecker.isChecking ? t("检查中…", "Checking…") : t("检查模型更新", "Check for updates")) {
-                            uiState.refreshModels(ocrBasePath: settings.ocrBasePath)
-                            Task {
-                                await updateChecker.checkForUpdates(
-                                    installedOCR: uiState.discoveredModels,
-                                    installedWhisper: uiState.discoveredWhisperModels,
-                                    settings: settings,
-                                    force: true
-                                )
-                            }
-                        }
-                        .controlSize(.small)
-                        .disabled(updateChecker.isChecking || uiState.catalogDiscovery.isRefreshing)
-
-                        Menu {
-                            Button(t("下载的模型", "Downloaded models")) {
-                                openModelFolder(settings.hubModelsDirectoryURL)
-                            }
-                            Button(t("自己放的模型", "My own models")) {
-                                openModelFolder(settings.customModelsDirectoryURL)
-                            }
-                            Button(t("语音模型", "Speech models")) {
-                                openModelFolder(settings.whisperModelsDirectoryURL)
-                            }
-                            Divider()
-                            Button(t("模型总文件夹", "All models")) {
-                                openModelFolder(settings.modelsDirectoryURL)
-                            }
-                        } label: {
-                            Label(t("模型文件夹", "Model folders"), systemImage: "folder")
-                        }
-                        .menuStyle(.borderedButton)
-                        .controlSize(.small)
-                        .fixedSize()
-                    }
-
-                    if let statusLine = uiState.modelUninstallMessage ?? uiState.catalogDiscovery.lastStatusMessage ?? updateChecker.lastCheckMessage {
-                        Text(statusLine)
-                            .font(.caption2)
-                            .foregroundStyle(uiState.catalogDiscovery.lastError != nil ? Color.orange : Color.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            }
-
-            // Full-Height Hardware-Sorted + Filterable Model Center
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 12) {
-                    Text(t(
-                        "全部模型（按这台 \(uiState.hardwareProfile.memoryGB) GB 内存的 Mac 排序）",
-                        "All models (sorted for this \(uiState.hardwareProfile.memoryGB) GB Mac)"
-                    ))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    Spacer()
-                    Toggle(t("使用国内镜像下载", "Download via China mirror"), isOn: $settings.useHFMirror)
-                        .font(.caption)
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 16)
-
-                // 4 Category Tabs
-                HStack(spacing: 8) {
-                    ForEach(ModelDownloadCategory.allCases) { category in
-                        let selected = uiState.selectedModelCategory == category
-                        let countBadge = categoryCountBadge(for: category)
-                        Button {
-                            uiState.selectedModelCategory = category
-                            uiState.modelFilter.vendor = .all
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: category.systemImage)
-                                    .font(.system(size: 12, weight: .semibold))
-                                Text(category.localizedTitle(lang))
-                                    .font(.callout.weight(selected ? .semibold : .medium))
-                                if let badge = countBadge {
-                                    Text(badge)
-                                        .font(.caption2.monospaced().weight(.semibold))
-                                        .padding(.horizontal, 4)
-                                        .padding(.vertical, 0)
-                                        .background(selected ? Color.primary.opacity(0.18) : Color.primary.opacity(0.08), in: Capsule())
-                                }
-                            }
-                            .foregroundStyle(selected ? .white : .primary)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .frame(maxWidth: .infinity)
-                            .background(
-                                selected ? Color.accentColor : Color.primary.opacity(0.06),
-                                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            )
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .strokeBorder(selected ? Color.accentColor.opacity(0.65) : Color.primary.opacity(0.08), lineWidth: 1)
-                            }
-                            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 16)
-
-                modelFilterBar
-                    .padding(.horizontal, 16)
-
-                // Edge-to-edge ScrollView with HIG gutter so scrollbars never touch buttons
-                ScrollView(.vertical) {
-                    VStack(spacing: 8) {
-                        if uiState.selectedModelCategory == .subtitle {
-                            whisperCategoryContent
-                        } else {
-                            let items = filteredCatalogItems(for: uiState.selectedModelCategory)
-                            if items.isEmpty {
-                                Text(t("没有符合筛选的模型", "No models match the filters"))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .frame(maxWidth: .infinity, minHeight: 110)
-                            } else {
-                                ForEach(items) { item in
-                                    modelCatalogRow(item)
-                                }
-                            }
-                        }
-                    }
-                    .padding(.vertical, 4)
-                }
-                .macOSScrollGutter(leading: 14, trailing: 18, top: 2, bottom: 4, indicatorTrailing: 3, indicatorVertical: 4)
-                .scrollIndicators(.automatic)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                if uiState.selectedModelCategory != .subtitle {
-                    HStack(spacing: 8) {
-                        TextField(t("Hugging Face 仓库名，如 org/model", "Hugging Face repo, e.g. org/model"), text: Binding(
-                            get: { uiState.customRepoInput },
-                            set: { uiState.customRepoInput = $0 }
-                        ))
-                        .textFieldStyle(.roundedBorder)
-                        Button(t("下载这个仓库", "Download repo")) {
-                            let repo = uiState.customRepoInput.trimmingCharacters(in: .whitespacesAndNewlines)
-                            guard !repo.isEmpty else { return }
-                            downloadManager.download(
-                                repoIDs: [repo],
-                                ocrBasePath: settings.ocrBasePath,
-                                useMirror: settings.useHFMirror
-                            ) {
-                                uiState.refreshModels(ocrBasePath: settings.ocrBasePath)
-                            }
-                        }
-                        .disabled(downloadManager.isDownloading || uiState.customRepoInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
-                    .padding(.horizontal, 16)
-                }
-
-                modelDownloadProgressFooter
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, uiState.selectedModelCategory != .subtitle && !downloadManager.isDownloading && downloadManager.statusMessage.isEmpty ? 0 : 12)
-            }
-            .padding(.bottom, (uiState.selectedModelCategory == .subtitle && !setupManager.isConfiguringSubtitle && setupManager.subtitleStatusMessage.isEmpty) ? 14 : (uiState.selectedModelCategory != .subtitle && !downloadManager.isDownloading && downloadManager.statusMessage.isEmpty ? 14 : 2))
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .cardSurface()
-        }
-    }
-
-    private func filteredCatalogItems(for category: ModelDownloadCategory) -> [CatalogModelItem] {
-        ModelCatalog.mergedAndSortedItems(
-            for: category,
-            hardware: uiState.hardwareProfile,
-            installedModels: uiState.discoveredModels,
-            liveItems: uiState.catalogDiscovery.liveItems,
-            upgrades: updateChecker.availableUpgrades,
-            criteria: uiState.modelFilter
-        )
-    }
-
-    private var vendorOptionsForActiveCategory: [ModelVendor] {
-        switch uiState.selectedModelCategory {
-        case .ocr: return [.all, .paddleOCR, .qwen, .deepSeek, .glm, .other]
-        case .translation: return [.all, .tencentHYMT, .qwen, .googleGemma, .other]
-        case .manga: return [.all, .comicVision]
-        case .subtitle: return [.all]
-        }
-    }
-
-    private var modelFilterBar: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                HStack(spacing: 4) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    TextField(
-                        t("搜索模型名、厂商或仓库名", "Search name, vendor or repo"),
-                        text: Binding(
-                            get: { uiState.modelFilter.searchText },
-                            set: { uiState.modelFilter.searchText = $0 }
-                        )
-                    )
-                    .textFieldStyle(.plain)
-                    .font(.caption)
-                    if !uiState.modelFilter.searchText.isEmpty {
-                        Button {
-                            uiState.modelFilter.searchText = ""
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-                Toggle(t("仅本机可运行", "Fits RAM Only"), isOn: Binding(
-                    get: { uiState.modelFilter.onlyCompatible },
-                    set: { uiState.modelFilter.onlyCompatible = $0 }
-                ))
-                .font(.caption)
-                .fixedSize()
-
-                if uiState.modelFilter.isActive {
-                    Button(t("重置筛选", "Reset")) {
-                        uiState.modelFilter.reset()
-                    }
-                    .controlSize(.small)
-                }
-            }
-
-            HStack(spacing: 8) {
-                Picker("", selection: Binding(
-                    get: { uiState.modelFilter.source },
-                    set: { uiState.modelFilter.source = $0 }
-                )) {
-                    ForEach(ModelSourceFilter.allCases) { src in
-                        Text(src.localizedTitle(lang)).tag(src)
-                    }
-                }
-                .labelsHidden()
-                .controlSize(.small)
-
-                if uiState.selectedModelCategory != .subtitle {
-                    Picker("", selection: Binding(
-                        get: { uiState.modelFilter.vendor },
-                        set: { uiState.modelFilter.vendor = $0 }
-                    )) {
-                        ForEach(vendorOptionsForActiveCategory) { v in
-                            Text(v.localizedTitle(lang)).tag(v)
-                        }
-                    }
-                    .labelsHidden()
-                    .controlSize(.small)
-                }
-
-                if uiState.selectedModelCategory == .ocr || uiState.selectedModelCategory == .translation {
-                    Picker("", selection: Binding(
-                        get: { uiState.modelFilter.paramBucket },
-                        set: { uiState.modelFilter.paramBucket = $0 }
-                    )) {
-                        ForEach(ModelParamBucket.allCases) { p in
-                            Text(p.localizedTitle(lang)).tag(p)
-                        }
-                    }
-                    .labelsHidden()
-                    .controlSize(.small)
-                }
-
-                Picker("", selection: Binding(
-                    get: { uiState.modelFilter.diskBucket },
-                    set: { uiState.modelFilter.diskBucket = $0 }
-                )) {
-                    ForEach(ModelDiskBucket.allCases) { d in
-                        Text(d.localizedTitle(lang)).tag(d)
-                    }
-                }
-                .labelsHidden()
-                .controlSize(.small)
-
-                Spacer(minLength: 0)
-            }
-        }
-    }
-
-    private func categoryCountBadge(for category: ModelDownloadCategory) -> String? {
-        if category == .subtitle {
-            let total = Set(ModelCatalog.whisperItems.map(\.id) + uiState.catalogDiscovery.liveWhisperItems.map(\.id) + uiState.discoveredWhisperModels.map(\.id)).count
-            return "\(uiState.discoveredWhisperModels.count)/\(total)"
-        }
-        let unfiltered = ModelCatalog.mergedAndSortedItems(
-            for: category,
-            hardware: uiState.hardwareProfile,
-            installedModels: uiState.discoveredModels,
-            liveItems: uiState.catalogDiscovery.liveItems,
-            upgrades: updateChecker.availableUpgrades,
-            criteria: ModelFilterCriteria()
-        )
-        let installedCount = unfiltered.filter { installedLowerIDs.contains($0.id.lowercased()) }.count
-        return "\(installedCount)/\(unfiltered.count)"
-    }
-
-    private func isModelActive(_ item: CatalogModelItem) -> Bool {
-        let low = item.id.lowercased()
-        switch item.kind {
-        case .vlm: return settings.selectedVLMModel.lowercased() == low
-        case .layout: return settings.selectedLayoutModel.lowercased() == low
-        case .translation: return settings.selectedTranslationModel.lowercased() == low
-        case .comicVision: return false
-        }
-    }
-
-    private func activateModel(_ item: CatalogModelItem) {
-        switch item.kind {
-        case .vlm:
-            settings.selectedVLMModel = item.id
-            coordinator.notifyModelSelectionChanged()
-        case .layout:
-            settings.selectedLayoutModel = item.id
-            coordinator.notifyModelSelectionChanged()
-        case .translation:
-            settings.selectedTranslationModel = item.id
-            coordinator.notifyModelSelectionChanged()
-        case .comicVision:
-            break
-        }
-    }
-
-    private func formatDownloadsCount(_ count: Int) -> String {
-        if count >= 1_000_000 { return String(format: "%.1fM", Double(count) / 1_000_000.0) }
-        if count >= 1_000 { return String(format: "%.1fk", Double(count) / 1_000.0) }
-        return "\(count)"
-    }
-
-    private func modelCatalogRow(_ item: CatalogModelItem) -> some View {
-        let lowID = item.id.lowercased()
-        let installed = installedLowerIDs.contains(lowID)
-        let discovered = installed ? installedDiscoveredModel(for: item.id) : nil
-        let isActive = installed && isModelActive(item)
-        let upgradeForThis = installed ? updateChecker.availableUpgrades.first(where: { $0.installedID.lowercased() == lowID }) : nil
-        let compat = ModelCatalog.compatibility(for: item, hardware: uiState.hardwareProfile)
-        let isBlocked = !compat.isInstallable && !installed
-
-        return HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Text(item.localizedName(lang))
-                        .font(.callout.weight(.semibold))
-                        .foregroundStyle(isBlocked ? .secondary : .primary)
-
-                    if !item.parameterLabel.isEmpty {
-                        Text(item.parameterLabel)
-                            .font(.caption2.monospaced())
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Color.primary.opacity(0.06), in: Capsule())
-                            .foregroundStyle(.secondary)
-                    }
-
-                    Text(item.sizeDescription)
-                        .font(.caption2.monospacedDigit())
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.primary.opacity(0.07), in: Capsule())
-                        .foregroundStyle(.secondary)
-
-                    switch compat {
-                    case .recommended:
-                        Text(t("本机推荐", "Recommended"))
-                            .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Color.accentColor.opacity(0.18), in: Capsule())
-                            .foregroundStyle(.tint)
-                    case .compatible:
-                        Text("\(t("需", "Min")) \(item.minimumMemoryGB)GB+")
-                            .font(.caption2.weight(.medium))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Color.primary.opacity(0.06), in: Capsule())
-                            .foregroundStyle(.secondary)
-                    case .insufficientMemory(let reqGB, let curGB):
-                        Text(t("需要 \(reqGB) GB 内存（这台 \(curGB) GB）", "Needs \(reqGB) GB memory (this Mac \(curGB) GB)"))
-                            .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Color.orange.opacity(0.18), in: Capsule())
-                            .foregroundStyle(Color.orange)
-                    }
-
-                    if item.isLiveDiscovered {
-                        Text(t("在线同步", "Live HF"))
-                            .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Color.cyan.opacity(0.16), in: Capsule())
-                            .foregroundStyle(Color.cyan)
-                    }
-
-                    if let dl = item.downloadsCount, dl > 0 {
-                        Text("↓ \(formatDownloadsCount(dl))")
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                Text(item.localizedDescription(lang))
-                    .font(.caption)
-                    .foregroundStyle(isBlocked ? .tertiary : .secondary)
-                    .lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                HStack(spacing: 8) {
-                    Text(item.id)
-                        .font(.caption2.monospaced())
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
-                    if let reason = compat.localizedReason(lang) {
-                        Text("· \(reason)")
-                            .font(.caption2)
-                            .foregroundStyle(Color.orange.opacity(0.9))
-                    }
-                }
-            }
-
-            Spacer(minLength: 8)
-
-            if installed {
-                HStack(spacing: 8) {
-                    if let upgradeForThis {
-                        Button(t("升级 → \(upgradeForThis.candidateDisplayName)", "Upgrade")) {
-                            downloadManager.download(
-                                repoIDs: [upgradeForThis.candidateID],
-                                ocrBasePath: settings.ocrBasePath,
-                                useMirror: settings.useHFMirror
-                            ) {
-                                uiState.refreshModels(ocrBasePath: settings.ocrBasePath)
-                                if upgradeForThis.kind == .translation { settings.selectedTranslationModel = upgradeForThis.candidateID }
-                                else if upgradeForThis.kind == .vlm { settings.selectedVLMModel = upgradeForThis.candidateID }
-                                updateChecker.dismiss(upgradeForThis, settings: settings)
-                            }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.orange)
-                        .controlSize(.small)
-                        .disabled(downloadManager.isDownloading)
-                    }
-
-                    if isActive {
-                        HStack(spacing: 4) {
-                            Image(systemName: "checkmark.circle.fill")
-                            Text(t("当前激活", "Active"))
-                        }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.green)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.green.opacity(0.14), in: Capsule())
-                    } else if item.kind != .comicVision {
-                        Button(t("启用", "Use")) {
-                            activateModel(item)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    } else {
-                        HStack(spacing: 4) {
-                            Image(systemName: "checkmark.circle.fill")
-                            Text(t("已安装", "Installed"))
-                        }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.green)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.green.opacity(0.14), in: Capsule())
-                    }
-
-                    if let discovered, let target = ModelStorageManager.resolveTarget(for: discovered, ocrBasePath: settings.ocrBasePath) {
-                        Button {
-                            NSWorkspace.shared.activateFileViewerSelecting([target.revealURL])
-                        } label: {
-                            Image(systemName: "folder")
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .help(t("在 Finder 中显示", "Show in Finder"))
-
-                        Button(role: .destructive) {
-                            confirmAndUninstallModel(discovered, displayName: item.localizedName(lang), isActive: isActive)
-                        } label: {
-                            Image(systemName: "trash")
-                        }
-                        .buttonStyle(.bordered)
-                        .tint(.red)
-                        .controlSize(.small)
-                        .help(t("卸载并清理磁盘空间", "Uninstall model & reclaim disk space"))
-                    }
-                }
-            } else if isBlocked {
-                Label(t("内存不足", "Low RAM"), systemImage: "lock.fill")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 4)
-                    .background(Color.primary.opacity(0.06), in: Capsule())
-            } else {
-                Button(t("下载", "Download")) {
-                    downloadManager.download(
-                        repoIDs: [item.id],
-                        ocrBasePath: settings.ocrBasePath,
-                        useMirror: settings.useHFMirror,
-                        allowPatternsByRepo: item.allowPatterns.isEmpty ? [:] : [item.id: item.allowPatterns]
-                    ) {
-                        uiState.refreshModels(ocrBasePath: settings.ocrBasePath)
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .disabled(downloadManager.isDownloading)
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(isBlocked ? 0.02 : 0.045), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(Color.primary.opacity(isBlocked ? 0.05 : 0.09), lineWidth: 1)
-        }
-        .opacity(isBlocked ? 0.60 : 1.0)
-    }
-
-    private var whisperCategoryContent: some View {
-        let sortedWhisper = ModelCatalog.mergedAndSortedWhisperItems(
-            hardware: uiState.hardwareProfile,
-            installedWhisper: uiState.discoveredWhisperModels,
-            liveWhisper: uiState.catalogDiscovery.liveWhisperItems,
-            criteria: uiState.modelFilter
-        )
-
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                envPill(label: "whisper-cli", ok: uiState.envStatusWhisperOK)
-                envPill(label: "ffmpeg", ok: uiState.envStatusFFmpegOK)
-                envPill(
-                    label: t("加速编码器", "Accelerated encoder"),
-                    ok: uiState.discoveredWhisperModels.contains(where: \.hasCoreML)
-                )
-                Spacer()
-                Button(t("打开字幕模型目录", "Open Subtitle Models")) {
-                    openModelFolder(settings.whisperModelsDirectoryURL)
-                }
-                .controlSize(.small)
-            }
-
-            if sortedWhisper.isEmpty {
-                Text(t("没有符合筛选的语音模型", "No speech models match the filter"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 90)
-            } else {
-                ForEach(sortedWhisper) { item in
-                    let discovered = uiState.discoveredWhisperModels.first(where: { $0.id == item.id })
-                    let installed = discovered != nil
-                    let isActive = installed && settings.subtitleModel == item.id
-                    let compat = ModelCatalog.compatibility(forWhisper: item, hardware: uiState.hardwareProfile)
-                    let isBlocked = !compat.isInstallable && !installed
-                    let hasANE = discovered?.hasCoreML ?? false
-
-                    HStack(alignment: .center, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 8) {
-                                Text(item.localizedName(lang))
-                                    .font(.callout.weight(.semibold))
-                                    .foregroundStyle(isBlocked ? .secondary : .primary)
-
-                                Text(item.sizeDescription)
-                                    .font(.caption2.monospacedDigit())
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(Color.primary.opacity(0.07), in: Capsule())
-                                    .foregroundStyle(.secondary)
-
-                                if compat == .recommended {
-                                    Text(t("本机推荐", "Recommended"))
-                                        .font(.caption2.weight(.semibold))
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 4)
-                                        .background(Color.accentColor.opacity(0.18), in: Capsule())
-                                        .foregroundStyle(.tint)
-                                } else if case .insufficientMemory(let req, let cur) = compat {
-                                    Text(t("需要 \(req) GB 内存（这台 \(cur) GB）", "Needs \(req) GB (this Mac \(cur) GB)"))
-                                        .font(.caption2.weight(.semibold))
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 4)
-                                        .background(Color.orange.opacity(0.18), in: Capsule())
-                                        .foregroundStyle(Color.orange)
-                                }
-
-                                if hasANE {
-                                    Text(t("已加速", "Accelerated"))
-                                        .font(.caption2.weight(.semibold))
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 4)
-                                        .background(Color.green.opacity(0.16), in: Capsule())
-                                        .foregroundStyle(.green)
-                                }
-                            }
-
-                            Text(item.localizedDescription(lang))
-                                .font(.caption)
-                                .foregroundStyle(isBlocked ? .tertiary : .secondary)
-                                .lineSpacing(2)
-
-                            Text(item.id)
-                                .font(.caption2.monospaced())
-                                .foregroundStyle(.tertiary)
-                        }
-
-                        Spacer(minLength: 8)
-
-                        if let discovered {
-                            HStack(spacing: 8) {
-                                if isActive {
-                                    HStack(spacing: 4) {
-                                        Image(systemName: "checkmark.circle.fill")
-                                        Text(t("当前激活", "Active"))
-                                    }
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.green)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(Color.green.opacity(0.14), in: Capsule())
-                                } else {
-                                    Button(t("启用", "Use")) {
-                                        settings.subtitleModel = item.id
-                                    }
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.small)
-                                }
-
-                                if let target = ModelStorageManager.resolveWhisperTarget(for: discovered, transcribeBasePath: settings.transcribeBasePath) {
-                                    Button {
-                                        NSWorkspace.shared.activateFileViewerSelecting([target.revealURL])
-                                    } label: {
-                                        Image(systemName: "folder")
-                                    }
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.small)
-                                    .help(t("在 Finder 中显示", "Show in Finder"))
-
-                                    Button(role: .destructive) {
-                                        confirmAndUninstallWhisperModel(discovered, displayName: item.localizedName(lang), isActive: isActive)
-                                    } label: {
-                                        Image(systemName: "trash")
-                                    }
-                                    .buttonStyle(.bordered)
-                                    .tint(.red)
-                                    .controlSize(.small)
-                                    .help(t("删除这个语音模型（共用的编码器会保留）", "Delete this speech model (the shared encoder is kept)"))
-                                }
-                            }
-                        } else if isBlocked {
-                            Label(t("内存不足", "Low RAM"), systemImage: "lock.fill")
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(.secondary)
-                        } else {
-                            Button(setupManager.isConfiguringSubtitle ? t("下载中…", "Downloading…") : t("下载模型", "Download")) {
-                                setupManager.setupSubtitleEngineAndModel(
-                                    transcribeBasePath: settings.transcribeBasePath,
-                                    useMirror: settings.useHFMirror,
-                                    whisperItem: item
-                                ) { _ in
-                                    uiState.refreshWhisperModels(transcribeBasePath: settings.transcribeBasePath)
-                                    uiState.refreshEnvironmentStatus(
-                                        ocrBasePath: settings.ocrBasePath,
-                                        transcribeBasePath: settings.transcribeBasePath
-                                    )
-                                }
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.small)
-                            .disabled(setupManager.isConfiguringSubtitle)
-                        }
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 12)
-                    .background(Color.primary.opacity(isBlocked ? 0.02 : 0.045), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(isBlocked ? 0.05 : 0.09), lineWidth: 1)
-                    }
-                    .opacity(isBlocked ? 0.60 : 1.0)
-                }
-            }
-        }
-    }
-
     private func openModelFolder(_ url: URL) {
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         NSWorkspace.shared.open(url)
-    }
-
-    private func confirmAndUninstallModel(_ model: DiscoveredModel, displayName: String, isActive: Bool) {
-        guard let target = ModelStorageManager.resolveTarget(for: model, ocrBasePath: settings.ocrBasePath) else {
-            uiState.modelUninstallMessage = t("未找到可卸载的模型文件：\(model.id)", "Model files not found on disk: \(model.id)")
-            return
-        }
-
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = t("删除模型「\(displayName)」？", "Delete model \"\(displayName)\"?")
-        let activeNote = isActive
-            ? t("\n\n这个模型正在使用，删除后会改用其他已安装的模型。", "\n\n⚠️ This model is currently active. Another installed model will be selected automatically.")
-            : ""
-        let hfNote = target.isHFCache
-            ? t("\n\n只被这个模型用到的文件会一起删掉。", "\n\nUnshared HuggingFace weight blobs will also be safely garbage-collected.")
-            : ""
-        alert.informativeText = t(
-            "Repo / 目录：\(model.id)\n预计释放空间：约 \(target.formattedSize)\n磁盘路径：\(target.deleteRootURL.path)\(activeNote)\(hfNote)",
-            "Repo / Folder: \(model.id)\nDisk space to reclaim: ~\(target.formattedSize)\nPath: \(target.deleteRootURL.path)\(activeNote)\(hfNote)"
-        )
-        let deleteBtn = alert.addButton(withTitle: t("永久删除并释放空间", "Delete Permanently"))
-        deleteBtn.hasDestructiveAction = true
-        alert.addButton(withTitle: t("移到废纸篓", "Move to Trash"))
-        alert.addButton(withTitle: t("取消", "Cancel"))
-
-        let resp = alert.runModal()
-        guard resp == .alertFirstButtonReturn || resp == .alertSecondButtonReturn else { return }
-        let mode: ModelRemovalMode = (resp == .alertFirstButtonReturn) ? .permanentDelete : .moveToTrash
-
-        do {
-            let result = try ModelStorageManager.uninstallModel(model, ocrBasePath: settings.ocrBasePath, mode: mode)
-            uiState.refreshModels(ocrBasePath: settings.ocrBasePath)
-
-            // Fallback active model selection if the removed model was active
-            if settings.selectedVLMModel.lowercased() == model.id.lowercased() {
-                settings.selectedVLMModel = uiState.discoveredModels.vlmModels.first?.id ?? AppSettings.defaultVLMModel
-                coordinator.notifyModelSelectionChanged()
-            }
-            if settings.selectedLayoutModel.lowercased() == model.id.lowercased() {
-                settings.selectedLayoutModel = uiState.discoveredModels.layoutModels.first?.id ?? ""
-                coordinator.notifyModelSelectionChanged()
-            }
-            if settings.selectedTranslationModel.lowercased() == model.id.lowercased() {
-                settings.selectedTranslationModel = uiState.discoveredModels.translationModels.first?.id ?? AppSettings.defaultTranslationModel
-                coordinator.notifyModelSelectionChanged()
-            }
-
-            let verb = result.movedToTrash ? t("已移至废纸篓", "Moved to Trash") : t("已永久卸载", "Uninstalled")
-            uiState.modelUninstallMessage = "\(verb)：\(displayName)（释放 \(result.formattedReclaimedSize)）"
-        } catch {
-            uiState.modelUninstallMessage = t("卸载失败：\(error.localizedDescription)", "Uninstall failed: \(error.localizedDescription)")
-        }
-    }
-
-    private func confirmAndUninstallWhisperModel(_ model: DiscoveredWhisperModel, displayName: String, isActive: Bool) {
-        guard let target = ModelStorageManager.resolveWhisperTarget(for: model, transcribeBasePath: settings.transcribeBasePath) else {
-            uiState.modelUninstallMessage = t("未找到可卸载的 Whisper 模型：\(model.id)", "Whisper model not found: \(model.id)")
-            return
-        }
-
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = t("删除语音模型「\(displayName)」？", "Delete speech model \"\(displayName)\"?")
-        let activeNote = isActive
-            ? t("\n\n字幕正在用这个模型，删除后会改用其他已安装的模型。", "\n\n⚠️ Currently active for subtitles. Another installed model will be selected.")
-            : ""
-        alert.informativeText = t(
-            "文件：\(model.id)\n体积：约 \(target.formattedSize)\n路径：\(target.deleteRootURL.path)\n\n若没有其他 Whisper 量化版共用同一 CoreML ANE 编码器，将一并清理。\(activeNote)",
-            "File: \(model.id)\nSize: ~\(target.formattedSize)\nPath: \(target.deleteRootURL.path)\n\nMatching CoreML ANE encoder is removed only if no sibling model uses it.\(activeNote)"
-        )
-        let deleteBtn = alert.addButton(withTitle: t("永久删除并释放空间", "Delete Permanently"))
-        deleteBtn.hasDestructiveAction = true
-        alert.addButton(withTitle: t("移到废纸篓", "Move to Trash"))
-        alert.addButton(withTitle: t("取消", "Cancel"))
-
-        let resp = alert.runModal()
-        guard resp == .alertFirstButtonReturn || resp == .alertSecondButtonReturn else { return }
-        let mode: ModelRemovalMode = (resp == .alertFirstButtonReturn) ? .permanentDelete : .moveToTrash
-
-        do {
-            let result = try ModelStorageManager.uninstallWhisperModel(model, transcribeBasePath: settings.transcribeBasePath, mode: mode)
-            uiState.refreshWhisperModels(transcribeBasePath: settings.transcribeBasePath)
-            if settings.subtitleModel == model.id {
-                settings.subtitleModel = uiState.discoveredWhisperModels.first?.id ?? AppSettings.defaultWhisperModel
-            }
-            let verb = result.movedToTrash ? t("已移至废纸篓", "Moved to Trash") : t("已永久卸载", "Uninstalled")
-            let aneNote = result.removedEncoder ? t("（包括不再共用的编码器）", " (incl. the unused encoder)") : ""
-            uiState.modelUninstallMessage = "\(verb)：\(displayName)（释放 \(result.formattedReclaimedSize)\(aneNote)）"
-        } catch {
-            uiState.modelUninstallMessage = t("卸载失败：\(error.localizedDescription)", "Uninstall failed: \(error.localizedDescription)")
-        }
-    }
-
-    private func envPill(label: String, ok: Bool) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                .foregroundStyle(ok ? Color.green : Color.orange)
-                .font(.caption2)
-            Text(label)
-                .font(.caption2.weight(.medium))
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background((ok ? Color.green : Color.orange).opacity(0.12), in: Capsule())
-    }
-
-    @ViewBuilder
-    private var modelDownloadProgressFooter: some View {
-        if uiState.selectedModelCategory == .subtitle {
-            if setupManager.isConfiguringSubtitle || !setupManager.subtitleStatusMessage.isEmpty {
-                let clamped = min(1.0, max(0.0, setupManager.subtitleProgress ?? 0.0))
-                VStack(alignment: .leading, spacing: 4) {
-                    if setupManager.subtitleProgress != nil {
-                        ProgressView(value: clamped, total: 1.0)
-                            .tint(clamped >= 0.999 ? .green : .accentColor)
-                    }
-                    HStack {
-                        Text(setupManager.subtitleStatusMessage)
-                            .font(.caption2)
-                            .foregroundStyle(setupManager.subtitleError != nil ? Color.red : (clamped >= 0.999 ? Color.green : Color.secondary))
-                        Spacer()
-                        if setupManager.subtitleProgress != nil {
-                            Text("\(Int((clamped * 100).rounded()))%")
-                                .font(.caption2.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-            }
-        } else if downloadManager.isDownloading || !downloadManager.statusMessage.isEmpty {
-            let clamped = min(1.0, max(0.0, downloadManager.progress ?? 0.0))
-            VStack(alignment: .leading, spacing: 4) {
-                if downloadManager.progress != nil {
-                    ProgressView(value: clamped, total: 1.0)
-                        .tint(clamped >= 0.999 ? .green : .accentColor)
-                }
-                HStack {
-                    Text(downloadManager.statusMessage)
-                        .font(.caption2)
-                        .foregroundStyle(downloadManager.lastError != nil ? Color.red : (clamped >= 0.999 ? Color.green : Color.secondary))
-                    Spacer()
-                    if downloadManager.progress != nil {
-                        Text("\(Int((clamped * 100).rounded()))%")
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-                    if downloadManager.isDownloading {
-                        Button(t("取消", "Cancel")) { downloadManager.cancel() }
-                    }
-                }
-            }
-        }
     }
 
     // MARK: - Tab 7: LAN Web Service
@@ -3192,15 +2098,18 @@ struct SettingsView: View {
     }
 
     /// Shows the model in use; models are chosen in one place, the model manager.
-    private func currentModelLink(_ label: String) -> some View {
+    private func currentModelLink(_ label: String, capability: ModelCapability) -> some View {
         HStack(spacing: 8) {
             Text(label.isEmpty ? t("未选择", "None") : label)
                 .font(.callout)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .help(label)
-            Button(t("在模型管理中更换…", "Change in Models…")) { uiState.selectedSettingsTab = .models }
-                .controlSize(.small)
+            Button(t("在模型管理中更换…", "Change in Models…")) {
+                uiState.selectedModelCapability = capability
+                uiState.selectedSettingsTab = .models
+            }
+            .controlSize(.small)
         }
     }
 

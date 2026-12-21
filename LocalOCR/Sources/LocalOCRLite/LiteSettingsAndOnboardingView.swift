@@ -625,6 +625,10 @@ struct LiteSettingsView: View {
                     }
                 }
 
+                card(title: t("使用的模型", "Models in use")) {
+                    liteModelsInUse
+                }
+
                 card(title: t("本机硬件与持久化授权", "Hardware & Persistent Permissions")) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(uiState.hardwareProfile.summaryBadge(lang: lang))
@@ -859,6 +863,38 @@ struct LiteSettingsView: View {
                 await MainActor.run {
                     uiState.translationTestOutput = error.localizedDescription
                     uiState.isTestingTranslation = false
+                }
+            }
+        }
+    }
+
+    /// Same roles as the full app's Models page; Lite runs only what macOS has built in.
+    private var liteModelsInUse: some View {
+        VStack(alignment: .leading, spacing: DS.Space.m) {
+            ForEach(Array(ModelCapability.allCases.enumerated()), id: \.element) { index, capability in
+                if index > 0 { GroupDivider() }
+                Label(capability.localizedTitle(lang), systemImage: capability.systemImage)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                ForEach(capability.roles) { role in
+                    SettingsRow(role.localizedTitle(lang)) {
+                        if let system = ModelCatalog.systemEntry(for: role) {
+                            HStack(spacing: DS.Space.s) {
+                                Text(system.localizedName(lang)).font(.callout)
+                                TagLabel(system.runtime.tagTitle(lang), color: .green)
+                                if system.id == ModelCatalog.appleTranslationID {
+                                    Button(t("系统设置…", "System Settings…")) {
+                                        if let url = URL(string: "x-apple.systempreferences:com.apple.Localization-Settings.extension") {
+                                            NSWorkspace.shared.open(url)
+                                        }
+                                    }
+                                    .controlSize(.small)
+                                }
+                            }
+                        } else {
+                            TagLabel(role.isComingSoon ? t("即将推出", "Coming soon") : t("完整版可用", "In the full app"))
+                        }
+                    }
                 }
             }
         }

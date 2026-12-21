@@ -11,7 +11,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     let batchManager: BatchOCRManager
     let subtitleManager: SubtitleManager
     let lanProxy: LANProxyServer
-    let downloadManager = ModelDownloadManager()
+    let modelInstaller = ModelInstaller()
     let setupManager = EnvironmentSetupManager()
     let updateChecker = ModelUpdateChecker()
     let appUpdater = AppUpdateManager(edition: .full)
@@ -163,12 +163,11 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
             guard let self else { return }
-            if self.uiState.discoveredModels.vlmModels.isEmpty {
+            if self.uiState.installedModels.all.isEmpty {
                 await self.refreshAllScannedStateAsync()
             }
             await self.updateChecker.checkForUpdates(
-                installedOCR: self.uiState.discoveredModels,
-                installedWhisper: self.uiState.discoveredWhisperModels,
+                installed: self.uiState.installedModels,
                 settings: self.settings,
                 force: false
             )
@@ -206,7 +205,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         hotKeyManager.unregister()
         subtitleManager.cancel()
         lanProxy.stop()
-        downloadManager.cancel()
+        modelInstaller.cancel()
         mlxManager.shutdownSynchronously()
     }
 
@@ -293,9 +292,8 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     private func refreshAllScannedStateAsync() async {
         let ocrPath = settings.ocrBasePath
         let transPath = settings.transcribeBasePath
-        let scanned = await Task.detached(priority: .utility) { () -> (DiscoveredModels, [DiscoveredWhisperModel], Bool, Bool, Bool) in
-            let models = LocalModelScanner.scan(ocrBasePath: ocrPath)
-            let whisper = LocalModelScanner.scanWhisperModels(transcribeBasePath: transPath)
+        let scanned = await Task.detached(priority: .utility) { () -> (InstalledModels, Bool, Bool, Bool) in
+            let models = LocalModelScanner.scanAll(ocrBasePath: ocrPath, transcribeBasePath: transPath)
 
             let ocrBase = (ocrPath as NSString).expandingTildeInPath
             let py = URL(fileURLWithPath: ocrBase, isDirectory: true).appendingPathComponent(".venv/bin/python").path
@@ -303,15 +301,14 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
 
             let whisperOK = LocalModelScanner.findWhisperCLI(transcribeBasePath: transPath) != nil
             let ffmpegOK = LocalModelScanner.findExecutable("ffmpeg") != nil
-            return (models, whisper, pythonOK, whisperOK, ffmpegOK)
+            return (models, pythonOK, whisperOK, ffmpegOK)
         }.value
 
         uiState.applyScannedState(
             models: scanned.0,
-            whisperModels: scanned.1,
-            pythonOK: scanned.2,
-            whisperOK: scanned.3,
-            ffmpegOK: scanned.4
+            pythonOK: scanned.1,
+            whisperOK: scanned.2,
+            ffmpegOK: scanned.3
         )
     }
 
@@ -350,9 +347,10 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         let transPath = settings.transcribeBasePath
         Task { [weak self] in
             let scanned = await Task.detached(priority: .utility) {
-                LocalModelScanner.scanWhisperModels(transcribeBasePath: transPath)
+                LocalModelScanner.scanSpeechModels(transcribeBasePath: transPath)
             }.value
-            self?.uiState.discoveredWhisperModels = scanned
+            guard let self else { return }
+            self.uiState.installedModels = self.uiState.installedModels.replacingSpeechModels(scanned)
         }
         openSubtitleWindowAction?()
         NSApp.activate(ignoringOtherApps: true)

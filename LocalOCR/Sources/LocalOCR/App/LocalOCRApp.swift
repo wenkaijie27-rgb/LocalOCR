@@ -72,7 +72,7 @@ struct LocalOCRApp: App {
         Window("欢迎使用 LocalOCR / Welcome", id: "onboarding") {
             OnboardingView(
                 settings: lifecycle.settings,
-                downloadManager: lifecycle.downloadManager,
+                modelInstaller: lifecycle.modelInstaller,
                 setupManager: lifecycle.setupManager,
                 uiState: lifecycle.uiState,
                 onRefreshAll: {
@@ -102,7 +102,7 @@ struct LocalOCRApp: App {
                 hotKeyManager: lifecycle.hotKeyManager,
                 colorPickerService: lifecycle.colorPickerService,
                 lanProxy: lifecycle.lanProxy,
-                downloadManager: lifecycle.downloadManager,
+                modelInstaller: lifecycle.modelInstaller,
                 setupManager: lifecycle.setupManager,
                 updateChecker: lifecycle.updateChecker,
                 appUpdater: lifecycle.appUpdater,
@@ -281,8 +281,7 @@ private struct LocalOCRMenuCommands: Commands {
                 lifecycle.showSettingsWindow(tab: .models)
                 Task {
                     await lifecycle.updateChecker.checkForUpdates(
-                        installedOCR: lifecycle.uiState.discoveredModels,
-                        installedWhisper: lifecycle.uiState.discoveredWhisperModels,
+                        installed: lifecycle.uiState.installedModels,
                         settings: lifecycle.settings,
                         force: true
                     )
