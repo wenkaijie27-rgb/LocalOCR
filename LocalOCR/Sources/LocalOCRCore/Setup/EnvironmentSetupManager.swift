@@ -131,6 +131,7 @@ public final class EnvironmentSetupManager {
                 "pdf_translator.py",
                 "subtitle_worker.py",
                 "download_model.py",
+                "model_smoke.py",
                 "web_ui.html",
                 "requirements.txt",
                 "requirements.lock",
@@ -259,8 +260,7 @@ public final class EnvironmentSetupManager {
 
         let ffmpegReady = LocalModelScanner.findExecutable("ffmpeg") != nil
         let whisperReady = LocalModelScanner.findWhisperCLI(transcribeBasePath: transURL.path) != nil
-        let whisperModels = LocalModelScanner.scanWhisperModels(transcribeBasePath: transURL.path)
-        let whisperModelReady = !whisperModels.isEmpty
+        let whisperModelReady = LocalModelScanner.scanSpeechModels(transcribeBasePath: transURL.path).contains { $0.role == .transcribe }
 
         let screenOK = isScreenRecordingGranted()
         let axOK = isAccessibilityGranted()
@@ -542,7 +542,8 @@ public final class EnvironmentSetupManager {
     public func setupSubtitleEngineAndModel(
         transcribeBasePath: String,
         useMirror: Bool,
-        whisperItem: WhisperCatalogItem? = nil,
+        ocrBasePath: String? = nil,
+        whisperItem: ModelEntry? = nil,
         onFinished: (@MainActor (Bool) -> Void)? = nil
     ) {
         guard !isConfiguringSubtitle else { return }
@@ -598,35 +599,28 @@ public final class EnvironmentSetupManager {
                 }
 
                 self.subtitleProgress = 0.40
-                let host = useMirror ? "https://hf-mirror.com" : "https://huggingface.co"
-
                 let binURL = modelsDir.appendingPathComponent(selectedItem.id)
                 if !fm.fileExists(atPath: binURL.path) {
+                    // Same path as every model install: staging folder, test run, then moved into place.
                     self.subtitleStatusMessage = "正在下载 \(selectedItem.displayName) (\(selectedItem.sizeDescription))…"
-                    let remoteURL = URL(string: "\(host)/ggerganov/whisper.cpp/resolve/main/\(selectedItem.id)")!
-                    try await self.downloadFile(from: remoteURL, to: binURL, onProgress: { [weak self] pct in
-                        self?.subtitleProgress = 0.40 + pct * 0.48
-                    })
-                }
-
-                if let zipName = selectedItem.encoderZipName {
-                    let dirName = zipName.replacingOccurrences(of: ".zip", with: "")
-                    let encDir = modelsDir.appendingPathComponent(dirName, isDirectory: true)
-                    if !fm.fileExists(atPath: encDir.path) {
-                        self.subtitleStatusMessage = "正在下载 CoreML ANE 编码器加速包…"
-                        let zipURL = modelsDir.appendingPathComponent(zipName)
-                        let remoteZip = URL(string: "\(host)/ggerganov/whisper.cpp/resolve/main/\(zipName)")!
-                        try? await self.downloadFile(from: remoteZip, to: zipURL, onProgress: { [weak self] pct in
-                            self?.subtitleProgress = 0.88 + pct * 0.10
-                        })
-                        if fm.fileExists(atPath: zipURL.path) {
-                            _ = try? await self.runStreamingCommand(
-                                executable: "/usr/bin/ditto",
-                                arguments: ["-xk", zipURL.path, modelsDir.path],
-                                workingDirectory: modelsDir
-                            )
-                            try? fm.removeItem(at: zipURL)
+                    let paths = ModelInstallPaths(ocrBasePath: ocrBasePath ?? "~/OCR", transcribeBasePath: transBase.path)
+                    let environment = ModelSmokeEnvironment(whisperCLI: LocalModelScanner.findWhisperCLI(transcribeBasePath: transBase.path))
+                    let outcome = await ModelInstallPipeline.run(
+                        selectedItem,
+                        paths: paths,
+                        fetcher: HuggingFaceModelFetcher(),
+                        useMirror: useMirror,
+                        smokeTest: { staged in
+                            await WhisperCppRuntimeAdapter().smokeTest(staged, role: selectedItem.role, environment: environment)
+                        },
+                        progress: { [weak self] frac, _ in
+                            Task { @MainActor in self?.subtitleProgress = 0.40 + frac * 0.58 }
                         }
+                    )
+                    guard outcome.isSuccess else {
+                        throw NSError(domain: "LocalOCRSubtitleSetup", code: -30, userInfo: [
+                            NSLocalizedDescriptionKey: outcome.localizedMessage(name: selectedItem.displayName, .zhHans),
+                        ])
                     }
                 }
 

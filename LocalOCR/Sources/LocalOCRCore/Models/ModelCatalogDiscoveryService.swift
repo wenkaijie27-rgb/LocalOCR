@@ -15,15 +15,14 @@ private struct HFLiveQuerySpec: Sendable {
     let search: String
     let author: String?
     let limit: Int
-    let category: ModelDownloadCategory
-    let preferredKind: ModelKind
+    let role: ModelRole
 }
 
 @MainActor
 @Observable
 public final class ModelCatalogDiscoveryService {
-    public private(set) var liveItems: [CatalogModelItem] = []
-    public private(set) var liveWhisperItems: [WhisperCatalogItem] = []
+    /// Models found online, every role (whisper files included).
+    public private(set) var liveItems: [ModelEntry] = []
     public private(set) var isRefreshing = false
     public private(set) var lastRefreshedAt: Date?
     public private(set) var lastStatusMessage: String?
@@ -33,8 +32,7 @@ public final class ModelCatalogDiscoveryService {
 
     public func refreshLiveCatalog(
         useMirror: Bool,
-        installedOCR: DiscoveredModels,
-        installedWhisper: [DiscoveredWhisperModel],
+        installed: InstalledModels,
         updateChecker: ModelUpdateChecker,
         settings: AppSettings
     ) async {
@@ -48,42 +46,39 @@ public final class ModelCatalogDiscoveryService {
         let endpointBase = useMirror ? "https://hf-mirror.com" : "https://huggingface.co"
         let queries: [HFLiveQuerySpec] = [
             // Document OCR
-            HFLiveQuerySpec(search: "PaddleOCR-VL", author: "mlx-community", limit: 20, category: .ocr, preferredKind: .vlm),
-            HFLiveQuerySpec(search: "PaddleOCR-VL", author: "PaddlePaddle", limit: 10, category: .ocr, preferredKind: .vlm),
-            HFLiveQuerySpec(search: "DeepSeek-OCR", author: "mlx-community", limit: 20, category: .ocr, preferredKind: .vlm),
-            HFLiveQuerySpec(search: "GLM-OCR", author: "mlx-community", limit: 15, category: .ocr, preferredKind: .vlm),
-            HFLiveQuerySpec(search: "Qwen3-VL", author: "mlx-community", limit: 25, category: .ocr, preferredKind: .vlm),
-            HFLiveQuerySpec(search: "Qwen2.5-VL", author: "mlx-community", limit: 20, category: .ocr, preferredKind: .vlm),
-            HFLiveQuerySpec(search: "pp-doclayout", author: nil, limit: 10, category: .ocr, preferredKind: .layout),
+            HFLiveQuerySpec(search: "PaddleOCR-VL", author: "mlx-community", limit: 20, role: .fineOCR),
+            HFLiveQuerySpec(search: "PaddleOCR-VL", author: "PaddlePaddle", limit: 10, role: .fineOCR),
+            HFLiveQuerySpec(search: "DeepSeek-OCR", author: "mlx-community", limit: 20, role: .fineOCR),
+            HFLiveQuerySpec(search: "GLM-OCR", author: "mlx-community", limit: 15, role: .fineOCR),
+            HFLiveQuerySpec(search: "Qwen3-VL", author: "mlx-community", limit: 25, role: .fineOCR),
+            HFLiveQuerySpec(search: "Qwen2.5-VL", author: "mlx-community", limit: 20, role: .fineOCR),
+            HFLiveQuerySpec(search: "pp-doclayout", author: nil, limit: 10, role: .layout),
 
             // Local Translation (including Hy-MT2, HY-MT1.5, TranslateGemma, Qwen3, Gemma-3)
-            HFLiveQuerySpec(search: "Hy-MT2", author: "mlx-community", limit: 20, category: .translation, preferredKind: .translation),
-            HFLiveQuerySpec(search: "HY-MT1.5", author: "mlx-community", limit: 20, category: .translation, preferredKind: .translation),
-            HFLiveQuerySpec(search: "translategemma", author: "mlx-community", limit: 20, category: .translation, preferredKind: .translation),
-            HFLiveQuerySpec(search: "Qwen3-", author: "mlx-community", limit: 30, category: .translation, preferredKind: .translation),
-            HFLiveQuerySpec(search: "gemma-3-", author: "mlx-community", limit: 20, category: .translation, preferredKind: .translation),
+            HFLiveQuerySpec(search: "Hy-MT2", author: "mlx-community", limit: 20, role: .translateLocal),
+            HFLiveQuerySpec(search: "HY-MT1.5", author: "mlx-community", limit: 20, role: .translateLocal),
+            HFLiveQuerySpec(search: "translategemma", author: "mlx-community", limit: 20, role: .translateLocal),
+            HFLiveQuerySpec(search: "Qwen3-", author: "mlx-community", limit: 30, role: .translateLocal),
+            HFLiveQuerySpec(search: "gemma-3-", author: "mlx-community", limit: 20, role: .translateLocal),
 
-            // Manga Vision
-            HFLiveQuerySpec(search: "comic-text", author: nil, limit: 10, category: .manga, preferredKind: .comicVision),
-            HFLiveQuerySpec(search: "LaMa-CoreML", author: nil, limit: 10, category: .manga, preferredKind: .comicVision),
+            // Text regions (ONNX) and inpainting (Core ML)
+            HFLiveQuerySpec(search: "comic-text", author: nil, limit: 10, role: .textRegions),
+            HFLiveQuerySpec(search: "LaMa-CoreML", author: nil, limit: 10, role: .inpaint),
         ]
 
-        async let fetchedModelsTask: ([CatalogModelItem], Int) = fetchLiveHFModels(endpointBase: endpointBase, queries: queries)
-        async let fetchedWhisperTask: [WhisperCatalogItem] = fetchLiveWhisperModels(endpointBase: endpointBase)
+        async let fetchedModelsTask: ([ModelEntry], Int) = fetchLiveHFModels(endpointBase: endpointBase, queries: queries)
+        async let fetchedWhisperTask: [ModelEntry] = fetchLiveWhisperModels(endpointBase: endpointBase)
         async let updatesTask: Void = updateChecker.checkForUpdates(
-            installedOCR: installedOCR,
-            installedWhisper: installedWhisper,
+            installed: installed,
             settings: settings,
             force: true
         )
 
         let ((models, failedQueries), whispers, _) = await (fetchedModelsTask, fetchedWhisperTask, updatesTask)
 
-        if !models.isEmpty {
-            liveItems = models
-        }
-        if !whispers.isEmpty {
-            liveWhisperItems = whispers
+        if !models.isEmpty || !whispers.isEmpty {
+            liveItems = (models.isEmpty ? liveItems.filter { $0.role != .transcribe } : models)
+                + (whispers.isEmpty ? liveItems.filter { $0.role == .transcribe } : whispers)
         }
         lastRefreshedAt = Date()
 
@@ -106,8 +101,8 @@ public final class ModelCatalogDiscoveryService {
         }
     }
 
-    private func fetchLiveHFModels(endpointBase: String, queries: [HFLiveQuerySpec]) async -> ([CatalogModelItem], Int) {
-        var collected: [String: CatalogModelItem] = [:]
+    private func fetchLiveHFModels(endpointBase: String, queries: [HFLiveQuerySpec]) async -> ([ModelEntry], Int) {
+        var collected: [String: ModelEntry] = [:]
         var failures = 0
 
         await withTaskGroup(of: (HFLiveQuerySpec, [HFLiveModelEntry]?).self) { group in
@@ -123,12 +118,12 @@ public final class ModelCatalogDiscoveryService {
                     failures += 1
                     continue
                 }
-                for entry in entries where Self.shouldIncludeLiveModel(repoID: entry.id, downloads: entry.downloads, preferredKind: spec.preferredKind) {
+                for entry in entries where Self.shouldIncludeLiveModel(repoID: entry.id, downloads: entry.downloads, role: spec.role) {
                     let key = entry.id.lowercased()
-                    let item = ModelCatalog.inferCatalogItem(
+                    let item = ModelCatalog.inferEntry(
                         fromRepoID: entry.id,
                         downloads: entry.downloads,
-                        preferredKind: spec.preferredKind,
+                        role: spec.role,
                         isLiveDiscovered: true
                     )
                     if let existing = collected[key] {
@@ -148,7 +143,7 @@ public final class ModelCatalogDiscoveryService {
         return (sorted, failures)
     }
 
-    private func fetchLiveWhisperModels(endpointBase: String) async -> [WhisperCatalogItem] {
+    private func fetchLiveWhisperModels(endpointBase: String) async -> [ModelEntry] {
         guard let url = URL(string: "\(endpointBase)/api/models/ggerganov/whisper.cpp/tree/main") else {
             return []
         }
@@ -161,7 +156,7 @@ public final class ModelCatalogDiscoveryService {
         }
 
         let encoderZips = Set(tree.map(\.path).filter { $0.hasSuffix("-encoder.mlmodelc.zip") })
-        var items: [WhisperCatalogItem] = []
+        var items: [ModelEntry] = []
 
         for entry in tree where entry.path.hasPrefix("ggml-") && entry.path.hasSuffix(".bin") {
             let fileName = entry.path
@@ -195,7 +190,7 @@ public final class ModelCatalogDiscoveryService {
             }()
 
             let shortTitle = "Whisper " + stem.replacingOccurrences(of: "ggml-", with: "")
-            items.append(WhisperCatalogItem(
+            items.append(ModelEntry.whisper(
                 id: fileName,
                 displayName: shortTitle,
                 englishDisplayName: shortTitle,
@@ -204,7 +199,8 @@ public final class ModelCatalogDiscoveryService {
                 description: "来自 ggerganov/whisper.cpp 官方仓库的 ggml 权重\(matchedEncoder != nil ? "（含 CoreML ANE 编码器）" : "")。",
                 englishDescription: "Official ggerganov/whisper.cpp weights\(matchedEncoder != nil ? " with CoreML ANE encoder" : "").",
                 minimumMemoryGB: minRAM,
-                recommendedMinMemoryGB: recRAM
+                recommendedMinMemoryGB: recRAM,
+                isLiveDiscovered: true
             ))
         }
 
@@ -233,7 +229,7 @@ public final class ModelCatalogDiscoveryService {
         return try? JSONDecoder().decode([HFLiveModelEntry].self, from: data)
     }
 
-    nonisolated static func shouldIncludeLiveModel(repoID: String, downloads: Int?, preferredKind: ModelKind) -> Bool {
+    nonisolated static func shouldIncludeLiveModel(repoID: String, downloads: Int?, role: ModelRole) -> Bool {
         let low = repoID.lowercased()
         // Exclude irrelevant variants that clutter OCR/MT lists
         let blockedTokens = ["abliterated", "gguf", "awq", "gptq", "exl2", "fp8", "heretic", "uncensored", "base-4bit", "base-8bit"]
@@ -241,7 +237,7 @@ public final class ModelCatalogDiscoveryService {
             return false
         }
         // Keep VLM vs LLM cleanly separated even under general queries
-        if preferredKind == .translation {
+        if role == .translateLocal {
             if low.contains("-vl") || low.contains("_vl") || low.contains("-ocr") || low.contains("vision") || low.contains("coder") || low.contains("embedding") || low.contains("reranker") {
                 return false
             }
@@ -251,13 +247,13 @@ public final class ModelCatalogDiscoveryService {
                     return false
                 }
             }
-        } else if preferredKind == .vlm {
+        } else if role == .fineOCR {
             let looksOCRorVLM = low.contains("ocr") || low.contains("-vl") || low.contains("_vl")
             if !looksOCRorVLM { return false }
             if low.contains("mxfp4") || low.contains("fp4") || low.contains("thinking") {
                 return false
             }
-        } else if preferredKind == .comicVision {
+        } else if role == .textRegions || role == .inpaint {
             let allowed = low.contains("comic-text-and-bubble-detector") || low.contains("lama-coreml")
             if !allowed { return false }
         }

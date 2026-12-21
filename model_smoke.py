@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""Load a freshly downloaded model and run it once on a tiny input, before the app switches to it.
+
+  model_smoke.py --role recognizeText.fineOCR --path <snapshot dir> [--image sample.png]
+  model_smoke.py --role recognizeText.layout --path <snapshot dir>
+  model_smoke.py --role translate.local --path <snapshot dir>
+  model_smoke.py --role recognizeText.textRegions --path <file.onnx>
+  model_smoke.py --role <any> --runtime onnx --path <file.onnx>
+
+Prints one JSON line {"ok": true} or {"ok": false, "error": "..."}; the exit code is 0 either way unless the
+arguments are wrong. The check runs on the CPU where it can so it does not compete with a running job.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import traceback
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
+
+
+def _emit(ok: bool, error: str | None = None, **extra) -> None:
+    payload = {"ok": ok, **extra}
+    if error:
+        payload["error"] = error[-600:]
+    print(json.dumps(payload, ensure_ascii=False), flush=True)
+
+
+def _sample_image(path: str | None):
+    from PIL import Image, ImageDraw
+
+    if path and Path(path).is_file():
+        return Image.open(path).convert("RGB")
+    img = Image.new("RGB", (256, 96), "white")
+    ImageDraw.Draw(img).text((12, 36), "Test 123", fill="black")
+    return img
+
+
+def smoke_vlm(path: str, image_path: str | None) -> None:
+    from mlx_vlm import generate, load
+    from mlx_vlm.prompt_utils import apply_chat_template
+    from mlx_vlm.utils import load_config
+
+    model, processor = load(path)
+    config = load_config(path)
+    prompt = apply_chat_template(processor, config, "OCR:", num_images=1)
+    img = _sample_image(image_path)
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="localocr_smoke_") as d:
+        png = Path(d) / "sample.png"
+        img.save(png)
+        generate(model, processor, prompt, image=[str(png)], max_tokens=8, verbose=False)
+
+
+def smoke_layout(path: str) -> None:
+    from mlx_vlm.utils import load_model
+
+    model = load_model(Path(path))
+    if hasattr(model, "eval"):
+        model.eval()
+
+
+def smoke_text_model(path: str) -> None:
+    from mlx_lm import generate, load
+
+    model, tokenizer = load(path)
+    generate(model, tokenizer, prompt="Hello", max_tokens=4, verbose=False)
+
+
+def smoke_text_regions(path: str) -> None:
+    from comic_translator import ComicBubbleDetector
+
+    detector = ComicBubbleDetector(Path(path), compute_device="cpu")
+    detector.detect(_sample_image(None), score_thresh=0.3)
+
+
+def smoke_onnx_generic(path: str) -> None:
+    import numpy as np
+    import onnxruntime as ort
+
+    session = ort.InferenceSession(path, providers=["CPUExecutionProvider"])
+    feed = {}
+    for inp in session.get_inputs():
+        shape = [d if isinstance(d, int) and d > 0 else 64 for d in inp.shape]
+        dtype = np.int64 if "int64" in inp.type else (np.int32 if "int32" in inp.type else np.float32)
+        feed[inp.name] = np.zeros(shape, dtype=dtype)
+    session.run(None, feed)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--role", required=True)
+    parser.add_argument("--path", required=True)
+    parser.add_argument("--runtime", default="")
+    parser.add_argument("--image", default=None)
+    args = parser.parse_args()
+
+    if not Path(args.path).exists():
+        _emit(False, f"找不到模型文件：{args.path}")
+        return 0
+    try:
+        role = args.role
+        if args.runtime == "onnx" and role != "recognizeText.textRegions":
+            smoke_onnx_generic(args.path)
+        elif role == "recognizeText.fineOCR":
+            smoke_vlm(args.path, args.image)
+        elif role == "recognizeText.layout":
+            smoke_layout(args.path)
+        elif role == "translate.local":
+            smoke_text_model(args.path)
+        elif role == "recognizeText.textRegions":
+            smoke_text_regions(args.path)
+        else:
+            _emit(False, f"没有这个角色的检查：{role}")
+            return 0
+        _emit(True)
+    except Exception as exc:  # report, the app decides
+        _emit(False, f"{type(exc).__name__}: {exc}", trace=traceback.format_exc(limit=3)[-400:])
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

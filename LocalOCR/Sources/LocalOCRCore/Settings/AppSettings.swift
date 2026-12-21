@@ -74,6 +74,11 @@ public final class AppSettings {
         static let meetingCaptureSystemAudio = "localocr.meetingCaptureSystemAudio"
         static let meetingCaptureMicrophone = "localocr.meetingCaptureMicrophone"
         static let meetingAutoTranscribe = "localocr.meetingAutoTranscribe"
+        static let selectedTextRegionsModel = "localocr.selectedTextRegionsModel"
+        static let selectedInpaintModel = "localocr.selectedInpaintModel"
+        static let selectedVADModel = "localocr.selectedVADModel"
+        static let selectedSpeakersModel = "localocr.selectedSpeakersModel"
+        static let previousModelByRole = "localocr.previousModelByRole"
         static let meetingOutputDir = "localocr.meetingOutputDir"
         static let appAppearanceMode = "localocr.appAppearanceMode"
         static let buttonHoverStyle = "localocr.buttonHoverStyle"
@@ -425,6 +430,31 @@ public final class AppSettings {
     /// After a meeting recording is saved, queue it for subtitles right away. On by default; the full app only (Lite has no speech recognition).
     public var meetingAutoTranscribe: Bool {
         didSet { defaults.set(meetingAutoTranscribe, forKey: Keys.meetingAutoTranscribe) }
+    }
+
+    /// Text region detector for comic and PDF translation ("" = off, lay out by text lines).
+    public var selectedTextRegionsModel: String {
+        didSet { defaults.set(selectedTextRegionsModel, forKey: Keys.selectedTextRegionsModel) }
+    }
+
+    /// Inpainting model that erases text from images ("" = off, fill with the background colour).
+    public var selectedInpaintModel: String {
+        didSet { defaults.set(selectedInpaintModel, forKey: Keys.selectedInpaintModel) }
+    }
+
+    /// Voice activity model run before transcription ("" = off, transcribe everything).
+    public var selectedVADModel: String {
+        didSet { defaults.set(selectedVADModel, forKey: Keys.selectedVADModel) }
+    }
+
+    /// Speaker separation (declared; no model can be installed yet).
+    public var selectedSpeakersModel: String {
+        didSet { defaults.set(selectedSpeakersModel, forKey: Keys.selectedSpeakersModel) }
+    }
+
+    /// For each role (`ModelRole.rawValue`), the model it used before the last update or switch.
+    public var previousModelByRole: [String: String] {
+        didSet { defaults.set(previousModelByRole, forKey: Keys.previousModelByRole) }
     }
 
     public var meetingOutputDir: String {
@@ -852,6 +882,11 @@ public final class AppSettings {
         }
 
         self.meetingAutoTranscribe = defaults.object(forKey: Keys.meetingAutoTranscribe) as? Bool ?? true
+        self.selectedTextRegionsModel = defaults.string(forKey: Keys.selectedTextRegionsModel) ?? ModelCatalog.defaultModelID(for: .textRegions)
+        self.selectedInpaintModel = defaults.string(forKey: Keys.selectedInpaintModel) ?? ModelCatalog.defaultModelID(for: .inpaint)
+        self.selectedVADModel = defaults.string(forKey: Keys.selectedVADModel) ?? ModelCatalog.defaultModelID(for: .voiceActivity)
+        self.selectedSpeakersModel = defaults.string(forKey: Keys.selectedSpeakersModel) ?? ""
+        self.previousModelByRole = (defaults.dictionary(forKey: Keys.previousModelByRole) as? [String: String]) ?? [:]
         if defaults.object(forKey: Keys.meetingCaptureMicrophone) != nil {
             self.meetingCaptureMicrophone = defaults.bool(forKey: Keys.meetingCaptureMicrophone)
         } else {

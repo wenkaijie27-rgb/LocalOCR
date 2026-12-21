@@ -66,30 +66,6 @@ public enum SubtitleLanguage: String, CaseIterable, Codable, Hashable, Sendable,
     }
 }
 
-public struct DiscoveredWhisperModel: Identifiable, Equatable, Hashable, Sendable {
-    public let id: String
-    public let displayName: String
-    public let path: String
-    public let sizeMB: Int
-    public let hasCoreML: Bool
-
-    public init(id: String, displayName: String, path: String, sizeMB: Int, hasCoreML: Bool) {
-        self.id = id
-        self.displayName = displayName
-        self.path = path
-        self.sizeMB = sizeMB
-        self.hasCoreML = hasCoreML
-    }
-
-    public var pickerLabel: String {
-        let accel = hasCoreML ? " · CoreML" : ""
-        if sizeMB > 0 {
-            return "\(displayName) (\(sizeMB) MB\(accel))"
-        }
-        return "\(displayName)\(accel)"
-    }
-}
-
 public enum SubtitleFileStatus: Equatable, Sendable {
     case queued
     case extractingAudio

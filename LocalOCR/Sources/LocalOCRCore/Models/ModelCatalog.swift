@@ -1,32 +1,5 @@
 import Foundation
 
-public enum ModelDownloadCategory: String, CaseIterable, Identifiable, Sendable {
-    case ocr
-    case translation
-    case manga
-    case subtitle
-
-    public var id: String { rawValue }
-
-    public var systemImage: String {
-        switch self {
-        case .ocr: "doc.text.viewfinder"
-        case .translation: "character.bubble"
-        case .manga: "sparkles.rectangle.stack"
-        case .subtitle: "captions.bubble"
-        }
-    }
-
-    public func localizedTitle(_ lang: AppLanguage) -> String {
-        switch self {
-        case .ocr: L10n.t("文档 OCR", "Document OCR", lang)
-        case .translation: L10n.t("本地翻译", "Local MT", lang)
-        case .manga: L10n.t("漫画视觉", "Manga Vision", lang)
-        case .subtitle: L10n.t("视频字幕", "Subtitles", lang)
-        }
-    }
-}
-
 public enum ModelCompatibilityStatus: Equatable, Sendable {
     case recommended
     case compatible
@@ -69,7 +42,7 @@ public enum ModelVendor: String, CaseIterable, Identifiable, Sendable {
     case deepSeek
     case glm
     case googleGemma
-    case comicVision
+    case openAIWhisper
     case other
 
     public var id: String { rawValue }
@@ -83,7 +56,7 @@ public enum ModelVendor: String, CaseIterable, Identifiable, Sendable {
         case .deepSeek: "DeepSeek"
         case .glm: L10n.t("智谱 (GLM-OCR)", "Zhipu (GLM)", lang)
         case .googleGemma: "Google (Gemma)"
-        case .comicVision: L10n.t("漫画视觉 (LaMa/DETR)", "Comic Vision", lang)
+        case .openAIWhisper: "OpenAI (Whisper)"
         case .other: L10n.t("其他 / 自定义", "Other / Custom", lang)
         }
     }
@@ -108,8 +81,8 @@ public enum ModelVendor: String, CaseIterable, Identifiable, Sendable {
         if low.contains("gemma") {
             return .googleGemma
         }
-        if low.contains("comic-text") || low.contains("bubble-detector") || low.contains("lama") {
-            return .comicVision
+        if low.contains("whisper") || low.hasPrefix("ggml-") && !low.contains("silero") {
+            return .openAIWhisper
         }
         return .other
     }
@@ -270,13 +243,17 @@ public struct ModelFilterCriteria: Equatable, Sendable {
         self = ModelFilterCriteria()
     }
 }
-
-public struct CatalogModelItem: Identifiable, Hashable, Sendable {
+/// One model the app knows about: in the curated catalog, found online, found on disk, or built into macOS.
+/// The same type serves every role and runtime, so the page, the installer and the update check treat
+/// an OCR model, a speech model and an inpainting model the same way.
+public struct ModelEntry: Identifiable, Hashable, Sendable {
     public let id: String
     public let displayName: String
     public let englishDisplayName: String
-    public let kind: ModelKind
-    public let sizeDescription: String
+    public let role: ModelRole
+    public let runtime: ModelRuntime
+    public let source: ModelSource
+    public var sizeDescription: String
     public let description: String
     public let englishDescription: String
     public let isRecommendedDefault: Bool
@@ -286,15 +263,17 @@ public struct CatalogModelItem: Identifiable, Hashable, Sendable {
     public let tierLabelZH: String
     public let tierLabelEN: String
     public let allowPatterns: [String]
-    public let isLiveDiscovered: Bool
-    public let isLocalCustomOnly: Bool
-    public let downloadsCount: Int?
+    public var isLiveDiscovered: Bool
+    public var isLocalCustomOnly: Bool
+    public var downloadsCount: Int?
 
     public init(
         id: String,
         displayName: String,
         englishDisplayName: String? = nil,
-        kind: ModelKind,
+        role: ModelRole,
+        runtime: ModelRuntime? = nil,
+        source: ModelSource = .hfRepo,
         sizeDescription: String,
         description: String,
         englishDescription: String? = nil,
@@ -312,7 +291,9 @@ public struct CatalogModelItem: Identifiable, Hashable, Sendable {
         self.id = id
         self.displayName = displayName
         self.englishDisplayName = englishDisplayName ?? displayName
-        self.kind = kind
+        self.role = role
+        self.runtime = runtime ?? (source == .system ? .system : role.defaultRuntime)
+        self.source = source
         self.sizeDescription = sizeDescription
         self.description = description
         self.englishDescription = englishDescription ?? description
@@ -328,26 +309,63 @@ public struct CatalogModelItem: Identifiable, Hashable, Sendable {
         self.downloadsCount = downloadsCount
     }
 
-    public var category: ModelDownloadCategory {
-        switch kind {
-        case .vlm, .layout: return .ocr
-        case .translation: return .translation
-        case .comicVision: return .manga
+    /// A whisper.cpp ggml file from the official repository (transcription).
+    public static func whisper(
+        id: String,
+        displayName: String,
+        englishDisplayName: String? = nil,
+        encoderZipName: String?,
+        sizeDescription: String,
+        description: String,
+        englishDescription: String? = nil,
+        minimumMemoryGB: Int = 8,
+        recommendedMinMemoryGB: Int = 8,
+        isRecommendedDefault: Bool = false,
+        isLiveDiscovered: Bool = false
+    ) -> ModelEntry {
+        ModelEntry(
+            id: id,
+            displayName: displayName,
+            englishDisplayName: englishDisplayName,
+            role: .transcribe,
+            runtime: .whisperCpp,
+            source: .hfFile(repo: ModelCatalog.whisperRepo, file: id, companionZip: encoderZipName),
+            sizeDescription: sizeDescription,
+            description: description,
+            englishDescription: englishDescription,
+            isRecommendedDefault: isRecommendedDefault,
+            minimumMemoryGB: minimumMemoryGB,
+            recommendedMinMemoryGB: recommendedMinMemoryGB,
+            isLiveDiscovered: isLiveDiscovered
+        )
+    }
+
+    public var capability: ModelCapability { role.capability }
+    public var isSystem: Bool { runtime == .system }
+
+    /// The CoreML encoder archive that speeds up a whisper model, if it has one.
+    public var encoderZipName: String? {
+        if case .hfFile(_, _, let zip) = source { return zip }
+        return nil
+    }
+
+    /// Family and version, used to find newer models of the same line.
+    public var lineage: ModelIdentity? { ModelLineageMatcher.parseIdentity(from: id) }
+
+    public var vendor: ModelVendor { ModelVendor.detect(from: id) }
+
+    public var organization: String {
+        switch source {
+        case .system: return "apple"
+        case .hfFile(let repo, _, _): return repo.split(separator: "/").first.map(String.init) ?? repo
+        case .hfRepo:
+            if id.hasPrefix("/") { return "local" }
+            return id.split(separator: "/").first.map(String.init) ?? "huggingface"
         }
     }
 
-    public var vendor: ModelVendor {
-        ModelVendor.detect(from: id)
-    }
-
-    public var organization: String {
-        if id.hasPrefix("/") { return "local" }
-        return id.split(separator: "/").first.map(String.init) ?? "huggingface"
-    }
-
     public var paramBillions: Double? {
-        ModelParamBucket.parseBillions(from: parameterLabel)
-            ?? ModelParamBucket.parseBillions(from: id)
+        ModelParamBucket.parseBillions(from: parameterLabel) ?? ModelParamBucket.parseBillions(from: id)
     }
 
     public var estimatedDiskGB: Double? {
@@ -366,26 +384,11 @@ public struct CatalogModelItem: Identifiable, Hashable, Sendable {
         L10n.isEnglish(lang) ? tierLabelEN : tierLabelZH
     }
 
-    public func withUpdatedSize(_ newSizeDescription: String, isLocalCustomOnly: Bool? = nil) -> CatalogModelItem {
-        CatalogModelItem(
-            id: id,
-            displayName: displayName,
-            englishDisplayName: englishDisplayName,
-            kind: kind,
-            sizeDescription: newSizeDescription,
-            description: description,
-            englishDescription: englishDescription,
-            isRecommendedDefault: isRecommendedDefault,
-            minimumMemoryGB: minimumMemoryGB,
-            recommendedMinMemoryGB: recommendedMinMemoryGB,
-            parameterLabel: parameterLabel,
-            tierLabelZH: tierLabelZH,
-            tierLabelEN: tierLabelEN,
-            allowPatterns: allowPatterns,
-            isLiveDiscovered: isLiveDiscovered,
-            isLocalCustomOnly: isLocalCustomOnly ?? self.isLocalCustomOnly,
-            downloadsCount: downloadsCount
-        )
+    public func withUpdatedSize(_ newSizeDescription: String, isLocalCustomOnly: Bool? = nil) -> ModelEntry {
+        var copy = self
+        copy.sizeDescription = newSizeDescription
+        if let isLocalCustomOnly { copy.isLocalCustomOnly = isLocalCustomOnly }
+        return copy
     }
 
     public func matches(
@@ -432,59 +435,49 @@ public struct CatalogModelItem: Identifiable, Hashable, Sendable {
     }
 }
 
-public struct WhisperCatalogItem: Identifiable, Hashable, Sendable {
-    public let id: String // .bin filename
-    public let displayName: String
-    public let englishDisplayName: String
-    public let encoderZipName: String?
-    public let sizeDescription: String
-    public let description: String
-    public let englishDescription: String
-    public let minimumMemoryGB: Int
-    public let recommendedMinMemoryGB: Int
-    public let isRecommendedDefault: Bool
-
-    public init(
-        id: String,
-        displayName: String,
-        englishDisplayName: String? = nil,
-        encoderZipName: String?,
-        sizeDescription: String,
-        description: String,
-        englishDescription: String? = nil,
-        minimumMemoryGB: Int = 8,
-        recommendedMinMemoryGB: Int = 8,
-        isRecommendedDefault: Bool = false
-    ) {
-        self.id = id
-        self.displayName = displayName
-        self.englishDisplayName = englishDisplayName ?? displayName
-        self.encoderZipName = encoderZipName
-        self.sizeDescription = sizeDescription
-        self.description = description
-        self.englishDescription = englishDescription ?? description
-        self.minimumMemoryGB = minimumMemoryGB
-        self.recommendedMinMemoryGB = recommendedMinMemoryGB
-        self.isRecommendedDefault = isRecommendedDefault
-    }
-
-    public func localizedName(_ lang: AppLanguage) -> String {
-        L10n.isEnglish(lang) ? englishDisplayName : displayName
-    }
-
-    public func localizedDescription(_ lang: AppLanguage) -> String {
-        L10n.isEnglish(lang) ? englishDescription : description
-    }
-}
-
 public enum ModelCatalog {
-    public static let recommendedItems: [CatalogModelItem] = [
+    public static let appleVisionID = "system.appleVision"
+    public static let appleTranslationID = "system.appleTranslation"
+    public static let whisperRepo = "ggerganov/whisper.cpp"
+    public static let vadRepo = "ggml-org/whisper-vad"
+
+    /// Models that come with macOS. They are always present, need no download and cannot be deleted.
+    public static let systemEntries: [ModelEntry] = [
+        ModelEntry(
+            id: appleVisionID,
+            displayName: "Apple Vision 文字识别",
+            englishDisplayName: "Apple Vision text recognition",
+            role: .fineOCR,
+            source: .system,
+            sizeDescription: "0 MB",
+            description: "macOS 自带，截图先用它；下载的识别模型都用不了时也由它接手。",
+            englishDescription: "Built into macOS. Screenshots start with it, and it takes over when no downloaded model works.",
+            recommendedMinMemoryGB: 4
+        ),
+        ModelEntry(
+            id: appleTranslationID,
+            displayName: "Apple 离线翻译",
+            englishDisplayName: "Apple on-device translation",
+            role: .translateLocal,
+            source: .system,
+            sizeDescription: "0 MB",
+            description: "macOS 自带，语言包在「系统设置 › 通用 › 语言与地区 › 翻译语言」里管理。",
+            englishDescription: "Built into macOS. Manage languages in System Settings › General › Language & Region › Translation Languages.",
+            recommendedMinMemoryGB: 4
+        ),
+    ]
+
+    public static func systemEntry(for role: ModelRole) -> ModelEntry? {
+        systemEntries.first { $0.role == role }
+    }
+
+    public static let recommendedItems: [ModelEntry] = [
         // MARK: Document OCR (VLM & Layout) — 8GB Entry to 128GB Flagship
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/PaddleOCR-VL-1.6-5bit",
             displayName: "PaddleOCR-VL-1.6-5bit (主力识别)",
             englishDisplayName: "PaddleOCR-VL-1.6-5bit (Default OCR)",
-            kind: .vlm,
+            role: .fineOCR,
             sizeDescription: "~774 MB",
             description: "默认主力 OCR 模型：中英日混排、复杂表格、公式识别与推理速度最均衡。",
             englishDescription: "Default flagship VLM OCR: best speed/accuracy balance for CJK/EN/JP text, tables, and formulas.",
@@ -495,11 +488,11 @@ public enum ModelCatalog {
             tierLabelZH: "轻量主力",
             tierLabelEN: "Balanced"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "HashNuke/pp-doclayout-v3-mlx",
             displayName: "PP-DocLayoutV3 (版面分析)",
             englishDisplayName: "PP-DocLayoutV3 (Layout Analysis)",
-            kind: .layout,
+            role: .layout,
             sizeDescription: "~127 MB",
             description: "默认版面切块与阅读顺序模型：多栏论文、表格定位与防重叠必备组件。",
             englishDescription: "Default layout detector & reading-order model: essential for multi-column PDFs and tables.",
@@ -510,11 +503,11 @@ public enum ModelCatalog {
             tierLabelZH: "版面必需",
             tierLabelEN: "Layout Core"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "PaddlePaddle/PaddleOCR-VL-1.6",
             displayName: "PaddleOCR-VL-1.6 (bf16 全精度原版)",
             englishDisplayName: "PaddleOCR-VL-1.6 (bf16 Full Precision)",
-            kind: .vlm,
+            role: .fineOCR,
             sizeDescription: "~1.9 GB",
             description: "未量化原版高精度权重：适合极小字号、古籍文献与模糊学术论文扫描件。",
             englishDescription: "Unquantized bf16 precision: ideal for tiny fonts, archival scans, and dense academic papers.",
@@ -524,11 +517,11 @@ public enum ModelCatalog {
             tierLabelZH: "无损高精度",
             tierLabelEN: "Full Precision"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/PaddleOCR-VL-1.8-bf16",
             displayName: "PaddleOCR-VL-1.8 (bf16 新一代 MLX)",
             englishDisplayName: "PaddleOCR-VL-1.8 (bf16 Latest MLX)",
-            kind: .vlm,
+            role: .fineOCR,
             sizeDescription: "~1.9 GB",
             description: "PaddleOCR-VL 1.8 代 MLX 原精度权重：进一步提升多语混排与公式/印章细节召回率。",
             englishDescription: "PaddleOCR-VL 1.8 MLX full-precision weights with improved formula & stamp recognition.",
@@ -538,11 +531,11 @@ public enum ModelCatalog {
             tierLabelZH: "新版原精",
             tierLabelEN: "Latest v1.8"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/GLM-OCR-4bit",
             displayName: "GLM-OCR-4bit (轻量多语 OCR)",
             englishDisplayName: "GLM-OCR-4bit (Compact Multilingual OCR)",
-            kind: .vlm,
+            role: .fineOCR,
             sizeDescription: "~1.1 GB",
             description: "4-bit 量化轻量多语言文档模型：8GB–16GB Mac 网页长截图与笔记识别流畅。",
             englishDescription: "Quantized compact multilingual document OCR tailored for 8–16 GB Macs.",
@@ -552,11 +545,11 @@ public enum ModelCatalog {
             tierLabelZH: "轻量快速",
             tierLabelEN: "Compact"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/GLM-OCR-8bit",
             displayName: "GLM-OCR-8bit (高精量化多语 OCR)",
             englishDisplayName: "GLM-OCR-8bit (High Precision GLM-OCR)",
-            kind: .vlm,
+            role: .fineOCR,
             sizeDescription: "~1.5 GB",
             description: "8-bit 高精量化多语文档模型：体积仅 1.5 GB 却保留接近 bf16 的细小文字识别率。",
             englishDescription: "8-bit GLM-OCR balancing a compact 1.5 GB footprint with near-bf16 text fidelity.",
@@ -566,11 +559,11 @@ public enum ModelCatalog {
             tierLabelZH: "8-bit 高精",
             tierLabelEN: "8-bit High"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/GLM-OCR-bf16",
             displayName: "GLM-OCR (bf16 多语言原版)",
             englishDisplayName: "GLM-OCR (bf16 Multilingual)",
-            kind: .vlm,
+            role: .fineOCR,
             sizeDescription: "~2.2 GB",
             description: "未量化多语言文档识别候选模型：适合多语种混排网页截图与高保真版面。",
             englishDescription: "Unquantized multilingual document OCR for mixed-language screenshots and notes.",
@@ -580,11 +573,11 @@ public enum ModelCatalog {
             tierLabelZH: "全精候选",
             tierLabelEN: "Full Precision"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/DeepSeek-OCR-4bit",
             displayName: "DeepSeek-OCR-4bit (轻量版)",
             englishDisplayName: "DeepSeek-OCR-4bit (Compact)",
-            kind: .vlm,
+            role: .fineOCR,
             sizeDescription: "~2.0 GB",
             description: "DeepSeek-OCR 4-bit 量化版本：16GB Mac 可整页直出复杂公式与英文长文档。",
             englishDescription: "4-bit quantized DeepSeek-OCR: full-page recognition for formulas and documents on 16 GB Macs.",
@@ -594,11 +587,11 @@ public enum ModelCatalog {
             tierLabelZH: "进阶整页",
             tierLabelEN: "Compact VLM"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/DeepSeek-OCR-8bit",
             displayName: "DeepSeek-OCR-8bit (高精版)",
             englishDisplayName: "DeepSeek-OCR-8bit (High Precision)",
-            kind: .vlm,
+            role: .fineOCR,
             sizeDescription: "~3.6 GB",
             description: "DeepSeek-OCR 8-bit 高精度量化：兼顾内存占用与接近原版的整页 Markdown 输出质量。",
             englishDescription: "8-bit DeepSeek-OCR balancing memory footprint with near-bf16 Markdown fidelity.",
@@ -608,11 +601,11 @@ public enum ModelCatalog {
             tierLabelZH: "高精整页",
             tierLabelEN: "High Precision"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/DeepSeek-OCR-2-4bit",
             displayName: "DeepSeek-OCR-2-4bit (二代轻量整页)",
             englishDisplayName: "DeepSeek-OCR-2-4bit (2nd-Gen Compact)",
-            kind: .vlm,
+            role: .fineOCR,
             sizeDescription: "~2.1 GB",
             description: "DeepSeek-OCR 二代 4-bit 版本：仅 2.1 GB 即可享受新一代整页版面理解与 LaTeX 公式还原。",
             englishDescription: "2nd-gen DeepSeek-OCR quantized to 4-bit: 2.1 GB footprint with upgraded layout & LaTeX.",
@@ -622,11 +615,11 @@ public enum ModelCatalog {
             tierLabelZH: "二代轻量",
             tierLabelEN: "Gen-2 4-bit"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/DeepSeek-OCR-2-8bit",
             displayName: "DeepSeek-OCR-2-8bit (二代高精整页)",
             englishDisplayName: "DeepSeek-OCR-2-8bit (2nd-Gen 8-bit)",
-            kind: .vlm,
+            role: .fineOCR,
             sizeDescription: "~3.8 GB",
             description: "DeepSeek-OCR 二代 8-bit 版本：比 bf16 节省近半内存，复杂图表与论文 Markdown 精度极高。",
             englishDescription: "8-bit 2nd-gen DeepSeek-OCR offering near-bf16 document & table accuracy at half the RAM.",
@@ -636,11 +629,11 @@ public enum ModelCatalog {
             tierLabelZH: "二代 8-bit",
             tierLabelEN: "Gen-2 8-bit"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/DeepSeek-OCR-2-bf16",
             displayName: "DeepSeek-OCR-2 (bf16 原版整页大模型)",
             englishDisplayName: "DeepSeek-OCR-2 (bf16 Full-Page VLM)",
-            kind: .vlm,
+            role: .fineOCR,
             sizeDescription: "~6.5 GB",
             description: "二代整页直出原版大模型：无需版面切块即可直接理解超复杂混合排版与公式。",
             englishDescription: "2nd-gen unquantized full-page VLM handling complex mixed layouts without crop segmentation.",
@@ -650,11 +643,11 @@ public enum ModelCatalog {
             tierLabelZH: "原版重型",
             tierLabelEN: "Full-Page Pro"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/Qwen2.5-VL-7B-Instruct-4bit",
             displayName: "Qwen2.5-VL-7B-4bit (全能视觉理解)",
             englishDisplayName: "Qwen2.5-VL-7B-Instruct-4bit",
-            kind: .vlm,
+            role: .fineOCR,
             sizeDescription: "~4.8 GB",
             description: "通义千问 7B 视觉语言大模型：适合手写体、发票表单、多语种截图与复杂语义理解。",
             englishDescription: "Versatile 7B VLM excelling at handwriting, forms, invoices, and complex visual layouts.",
@@ -664,11 +657,11 @@ public enum ModelCatalog {
             tierLabelZH: "中大型 VLM",
             tierLabelEN: "Mid-Tier VLM"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/Qwen3-VL-8B-Instruct-4bit",
             displayName: "Qwen3-VL-8B-4bit (新一代视觉主力)",
             englishDisplayName: "Qwen3-VL-8B-Instruct-4bit",
-            kind: .vlm,
+            role: .fineOCR,
             sizeDescription: "~5.5 GB",
             description: "Qwen3 新一代 8B 视觉大模型：细小印刷字、日文竖排、图表与公式 OCR 精度大幅提升。",
             englishDescription: "Next-gen Qwen3 8B VLM with strong tiny-font OCR, vertical CJK, and chart comprehension.",
@@ -678,11 +671,11 @@ public enum ModelCatalog {
             tierLabelZH: "新一代主力",
             tierLabelEN: "Next-Gen VLM"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/Qwen2.5-VL-7B-Instruct-8bit",
             displayName: "Qwen2.5-VL-7B-8bit (高精无损量化)",
             englishDisplayName: "Qwen2.5-VL-7B-Instruct-8bit",
-            kind: .vlm,
+            role: .fineOCR,
             sizeDescription: "~8.8 GB",
             description: "8-bit 高精度 7B 视觉大模型：为 24GB+ Mac 提供更低的密集数字/符号错识率。",
             englishDescription: "8-bit precision 7B VLM for 24 GB+ Macs seeking lower character error rates on dense scans.",
@@ -692,11 +685,11 @@ public enum ModelCatalog {
             tierLabelZH: "高精 8-bit",
             tierLabelEN: "8-bit Precision"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/Qwen3-VL-30B-A3B-Instruct-4bit",
             displayName: "Qwen3-VL-30B-A3B-4bit (MoE 旗舰)",
             englishDisplayName: "Qwen3-VL-30B-A3B-4bit (MoE Flagship)",
-            kind: .vlm,
+            role: .fineOCR,
             sizeDescription: "~17 GB",
             description: "30B 混合专家视觉旗舰（每次仅激活 3B 参数）：M3/M4/M5 Pro & Max 上兼得超大知识量与高帧速。",
             englishDescription: "30B MoE VLM (3B active params): massive OCR & diagram reasoning at high throughput on 36 GB+ Macs.",
@@ -706,11 +699,11 @@ public enum ModelCatalog {
             tierLabelZH: "Pro/Max 旗舰",
             tierLabelEN: "MoE Flagship"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/Qwen2.5-VL-32B-Instruct-4bit",
             displayName: "Qwen2.5-VL-32B-4bit (工作站重器)",
             englishDisplayName: "Qwen2.5-VL-32B-Instruct-4bit",
-            kind: .vlm,
+            role: .fineOCR,
             sizeDescription: "~19 GB",
             description: "32B 稠密视觉大模型：针对 48GB–64GB Pro/Max 工作站的多栏科研文献与手写古籍精识。",
             englishDescription: "32B dense VLM built for 48–64 GB workstations handling complex scientific papers and manuscripts.",
@@ -720,11 +713,11 @@ public enum ModelCatalog {
             tierLabelZH: "工作站 32B",
             tierLabelEN: "Workstation 32B"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/Qwen3-VL-32B-Instruct-4bit",
             displayName: "Qwen3-VL-32B-4bit (新一代 32B 旗舰)",
             englishDisplayName: "Qwen3-VL-32B-Instruct-4bit",
-            kind: .vlm,
+            role: .fineOCR,
             sizeDescription: "~20 GB",
             description: "Qwen3 32B 稠密视觉旗舰：超密集表格、微缩文字、手写日漫拟声词与复杂工程图纸顶级识别。",
             englishDescription: "Qwen3 32B dense flagship for extreme micro-text, handwritten manga SFX, and dense schematics.",
@@ -734,11 +727,11 @@ public enum ModelCatalog {
             tierLabelZH: "工作站旗舰",
             tierLabelEN: "Dense Flagship"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/Qwen2.5-VL-72B-Instruct-4bit",
             displayName: "Qwen2.5-VL-72B-4bit (Ultra 128GB 终极版)",
             englishDisplayName: "Qwen2.5-VL-72B-Instruct-4bit (Ultra 72B)",
-            kind: .vlm,
+            role: .fineOCR,
             sizeDescription: "~42 GB",
             description: "72B 终极开源视觉大模型：专为 64GB–128GB+ Max / Ultra 芯片设计，顶配本地文档与视觉理解上限。",
             englishDescription: "72B ultimate open VLM for 64–128 GB+ Max / Ultra systems — ceiling-grade local OCR accuracy.",
@@ -750,11 +743,11 @@ public enum ModelCatalog {
         ),
 
         // MARK: Local Translation Models (MLX) — Hy-MT2, HY-MT1.5, Qwen3, TranslateGemma, Gemma-3
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/Hy-MT2-1.8B-4bit",
             displayName: "Hy-MT2-1.8B-4bit (最新二代推荐翻译)",
             englishDisplayName: "Hy-MT2-1.8B-4bit (Latest Gen-2 Recommended)",
-            kind: .translation,
+            role: .translateLocal,
             sizeDescription: "~1.0 GB",
             description: "腾讯混元翻译 2.0 轻量旗舰：相比 1.5 代显著提升上下文连贯度、中英日俚语及 Markdown/SRT 结构保真。",
             englishDescription: "Tencent Hunyuan-MT 2.0 specialist model: upgraded context coherence, idiom fidelity & format preservation.",
@@ -765,11 +758,11 @@ public enum ModelCatalog {
             tierLabelZH: "二代首选",
             tierLabelEN: "Gen-2 Default"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/Hy-MT2-1.8B-8bit",
             displayName: "Hy-MT2-1.8B-8bit (二代轻量高精)",
             englishDisplayName: "Hy-MT2-1.8B-8bit (Gen-2 High Precision)",
-            kind: .translation,
+            role: .translateLocal,
             sizeDescription: "~1.9 GB",
             description: "混元翻译 2.0 8-bit 高精量化：在 1.8B 超快响应基础上大幅降低专业词汇与小语种量化误差。",
             englishDescription: "8-bit Hy-MT2 1.8B preserving full term precision with minimal memory footprint.",
@@ -779,11 +772,11 @@ public enum ModelCatalog {
             tierLabelZH: "二代 8-bit",
             tierLabelEN: "Gen-2 8-bit"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/HY-MT1.5-1.8B-4bit",
             displayName: "HY-MT1.5-1.8B-4bit (经典轻量翻译)",
             englishDisplayName: "HY-MT1.5-1.8B-4bit (Classic Specialist)",
-            kind: .translation,
+            role: .translateLocal,
             sizeDescription: "~1.1 GB",
             description: "混元 1.5 经典轻量专项翻译模型：M1–M6 都能流畅运行，可以通过「检查模型更新」升级到 Hy-MT2。",
             englishDescription: "Classic HY-MT1.5 1.8B specialist translator — upgradable to Hy-MT2 via Update Check.",
@@ -794,11 +787,11 @@ public enum ModelCatalog {
             tierLabelZH: "经典轻量",
             tierLabelEN: "Classic Fast"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/HY-MT1.5-1.8B-8bit",
             displayName: "HY-MT1.5-1.8B-8bit (轻量高精版)",
             englishDisplayName: "HY-MT1.5-1.8B-8bit (High Precision)",
-            kind: .translation,
+            role: .translateLocal,
             sizeDescription: "~2.0 GB",
             description: "混元翻译 1.5 8-bit 量化版：兼容旧版流程的轻量高精专项模型。",
             englishDescription: "8-bit quantized HY-MT1.5 1.8B delivering steady terminology precision.",
@@ -808,11 +801,11 @@ public enum ModelCatalog {
             tierLabelZH: "轻量高精",
             tierLabelEN: "8-bit Fast"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/Hy-MT2-7B-4bit",
             displayName: "Hy-MT2-7B-4bit (二代旗舰专项翻译)",
             englishDisplayName: "Hy-MT2-7B-4bit (Gen-2 Flagship 7B)",
-            kind: .translation,
+            role: .translateLocal,
             sizeDescription: "~4.2 GB",
             description: "腾讯混元 2.0 7B 旗舰翻译模型：论文 PDF、复杂技术文档与双语长字幕翻译质量远超 1.8B 与 1.5 代。",
             englishDescription: "Tencent Hy-MT2 7B flagship translator for scholarly PDFs, manuals, and long subtitles.",
@@ -822,11 +815,11 @@ public enum ModelCatalog {
             tierLabelZH: "二代 7B",
             tierLabelEN: "Gen-2 7B"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/Hy-MT2-7B-8bit",
             displayName: "Hy-MT2-7B-8bit (二代无损量化顶配)",
             englishDisplayName: "Hy-MT2-7B-8bit (Gen-2 Near-Lossless)",
-            kind: .translation,
+            role: .translateLocal,
             sizeDescription: "~7.8 GB",
             description: "混元 2.0 7B 8-bit 精度版：适合 24GB+ Pro/Max 设备零妥协高精度本地专业翻译。",
             englishDescription: "8-bit Hy-MT2 7B for 24 GB+ Pro/Max Macs demanding near-lossless specialist translation.",
@@ -836,11 +829,11 @@ public enum ModelCatalog {
             tierLabelZH: "二代顶配",
             tierLabelEN: "Gen-2 8-bit"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/Qwen3-1.7B-4bit",
             displayName: "Qwen3-1.7B-4bit （快速字幕校对和轻量翻译）",
             englishDisplayName: "Qwen3-1.7B-4bit (Fast Proofread & Compact LLM)",
-            kind: .translation,
+            role: .translateLocal,
             sizeDescription: "~1.1 GB",
             description: "超轻量 Qwen3 指令小模型（8GB 内存秒跑）：专为「字幕同音错词与人名上下文精校」及轻量翻译打造，低延迟几乎不拖慢转写。",
             englishDescription: "Ultra-fast 1.7B Qwen3 LLM ideal for low-latency Whisper subtitle terminology proofreading and compact translation.",
@@ -850,11 +843,11 @@ public enum ModelCatalog {
             tierLabelZH: "快速校对小模型",
             tierLabelEN: "Fast Proofread"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/Qwen2.5-3B-Instruct-4bit",
             displayName: "Qwen2.5-3B-4bit (稳健字幕精校 & 译)",
             englishDisplayName: "Qwen2.5-3B-Instruct-4bit (Proofread & MT)",
-            kind: .translation,
+            role: .translateLocal,
             sizeDescription: "~1.9 GB",
             description: "3B 指令模型：严格遵守格式编号不输出多余废话，适合 8–16GB Mac 做字幕专业术语精校与中英日互译。",
             englishDescription: "Deterministic 3B instruction model for clean numbered subtitle proofreading and CJK/EN translation.",
@@ -864,11 +857,11 @@ public enum ModelCatalog {
             tierLabelZH: "精校/翻译 3B",
             tierLabelEN: "Proofread 3B"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/Qwen3-4B-4bit",
             displayName: "Qwen3-4B-4bit (字幕精校 & 轻量精翻)",
             englishDisplayName: "Qwen3-4B-4bit (Proofread & Compact LLM MT)",
-            kind: .translation,
+            role: .translateLocal,
             sizeDescription: "~2.4 GB",
             description: "新一代轻量全能模型：8GB Mac 也可驾驭「字幕专业术语上下文精校」、人设风格化漫画对白与多语互译。",
             englishDescription: "Compact Qwen3 LLM enabling subtitle terminology proofreading, persona-driven manga & subtitle localization on 8–16 GB Macs.",
@@ -878,11 +871,11 @@ public enum ModelCatalog {
             tierLabelZH: "轻量全能/精校",
             tierLabelEN: "Compact LLM"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/translategemma-4b-it-4bit",
             displayName: "TranslateGemma-4B-4bit (55 语种)",
             englishDisplayName: "TranslateGemma-4B-4bit (55 Languages)",
-            kind: .translation,
+            role: .translateLocal,
             sizeDescription: "~2.5 GB",
             description: "Google TranslateGemma MLX 4-bit：专为 55 种语言互译优化，小语种覆盖广。",
             englishDescription: "Google TranslateGemma MLX 4-bit supporting high-quality translation across 55 languages.",
@@ -892,11 +885,11 @@ public enum ModelCatalog {
             tierLabelZH: "55 语专项",
             tierLabelEN: "55-Lang MT"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/HY-MT1.5-7B-4bit",
             displayName: "HY-MT1.5-7B-4bit (旗舰高精翻译)",
             englishDisplayName: "HY-MT1.5-7B-4bit (Flagship Specialist MT)",
-            kind: .translation,
+            role: .translateLocal,
             sizeDescription: "~4.2 GB",
             description: "混元 7B 专项翻译大模型：长篇学术论文 PDF、专业培训视频与严谨商业文本首选。",
             englishDescription: "High-precision 7B specialist translator for scholarly PDFs and professional training videos.",
@@ -906,11 +899,11 @@ public enum ModelCatalog {
             tierLabelZH: "专项精翻",
             tierLabelEN: "Specialist 7B"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/Qwen3-8B-4bit",
             displayName: "Qwen3-8B-4bit (漫画/多语精翻)",
             englishDisplayName: "Qwen3-8B-4bit (Manga & Multilingual LLM)",
-            kind: .translation,
+            role: .translateLocal,
             sizeDescription: "~4.5 GB",
             description: "通义千问 8B 多语模型：日漫俚语、语气词、文化梗本地化与滑动窗口上下文表现优异。",
             englishDescription: "Versatile 8B LLM excelling at Japanese manga slang, tone localization, and subtitle context.",
@@ -920,11 +913,11 @@ public enum ModelCatalog {
             tierLabelZH: "漫画人设",
             tierLabelEN: "Manga Tone"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/HY-MT1.5-7B-8bit",
             displayName: "HY-MT1.5-7B-8bit (无损量化专项)",
             englishDisplayName: "HY-MT1.5-7B-8bit (Near-Lossless MT)",
-            kind: .translation,
+            role: .translateLocal,
             sizeDescription: "~7.8 GB",
             description: "7B 专项翻译模型 8-bit 精度版：适合 24GB+ Mac 跑大型专业学术文献零失真翻译。",
             englishDescription: "8-bit specialist 7B translator for 24 GB+ Macs prioritizing terminology accuracy.",
@@ -934,11 +927,11 @@ public enum ModelCatalog {
             tierLabelZH: "专项 8-bit",
             tierLabelEN: "8-bit MT"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/translategemma-12b-it-4bit",
             displayName: "TranslateGemma-12B-4bit (高阶多语)",
             englishDisplayName: "TranslateGemma-12B-4bit (Pro Multilingual)",
-            kind: .translation,
+            role: .translateLocal,
             sizeDescription: "~7.0 GB",
             description: "Google 12B 专项多语翻译模型：日/韩/欧亚全语种长句文风显著优于 4B 版本。",
             englishDescription: "12B Google specialist translator delivering markedly stronger fluency across 55 languages.",
@@ -948,11 +941,11 @@ public enum ModelCatalog {
             tierLabelZH: "12B 专项",
             tierLabelEN: "12B Specialist"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/gemma-3-12b-it-4bit",
             displayName: "Gemma-3-12B-4bit (140 语种文风润色)",
             englishDisplayName: "Gemma-3-12B-Instruct-4bit",
-            kind: .translation,
+            role: .translateLocal,
             sizeDescription: "~7.2 GB",
             description: "Google Gemma 3 12B 指令模型：擅长英文和欧洲语言的润色，以及口语化的字幕翻译。",
             englishDescription: "Gemma 3 12B offering crisp literary prose and natural conversational subtitle localization.",
@@ -962,11 +955,11 @@ public enum ModelCatalog {
             tierLabelZH: "多语润色",
             tierLabelEN: "Pro Fluency"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/Qwen3-14B-4bit",
             displayName: "Qwen3-14B-4bit (中英日主力旗舰)",
             englishDisplayName: "Qwen3-14B-4bit (CJK Flagship LLM)",
-            kind: .translation,
+            role: .translateLocal,
             sizeDescription: "~8.5 GB",
             description: "14B 中英日高阶翻译模型：在 24GB–36GB Mac 上完美兼顾长句语序、专有名词与人物性格一致。",
             englishDescription: "14B CJK/EN powerhouse ideal for 24–36 GB Macs with rich persona & terminology adherence.",
@@ -976,11 +969,11 @@ public enum ModelCatalog {
             tierLabelZH: "24G 黄金档",
             tierLabelEN: "14B Sweet Spot"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/Qwen2.5-14B-Instruct-4bit",
             displayName: "Qwen2.5-14B-4bit (经典稳定版)",
             englishDisplayName: "Qwen2.5-14B-Instruct-4bit",
-            kind: .translation,
+            role: .translateLocal,
             sizeDescription: "~8.5 GB",
             description: "极稳定输出格式的 14B 指令模型：Markdown/LaTeX 复杂技术文档批处理零跑偏。",
             englishDescription: "Rock-solid structured output translator for technical docs with LaTeX and Markdown.",
@@ -990,11 +983,11 @@ public enum ModelCatalog {
             tierLabelZH: "工程文档",
             tierLabelEN: "Structured 14B"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/translategemma-27b-it-4bit",
             displayName: "TranslateGemma-27B-4bit (专业专项顶配)",
             englishDisplayName: "TranslateGemma-27B-4bit (Flagship Specialist)",
-            kind: .translation,
+            role: .translateLocal,
             sizeDescription: "~15.5 GB",
             description: "27B 专项翻译天花板：针对 32GB–128GB Pro/Max 机型，55 国语言出版级翻译水准。",
             englishDescription: "27B dedicated translation powerhouse for 36 GB+ Macs — publication-grade across 55 languages.",
@@ -1004,11 +997,11 @@ public enum ModelCatalog {
             tierLabelZH: "32G+ 专项王",
             tierLabelEN: "27B Specialist"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/gemma-3-27b-it-4bit",
             displayName: "Gemma-3-27B-4bit (文学与字幕顶配)",
             englishDisplayName: "Gemma-3-27B-Instruct-4bit",
-            kind: .translation,
+            role: .translateLocal,
             sizeDescription: "~15.8 GB",
             description: "Google Gemma 3 旗舰 27B：长对话影视字幕与文学漫画译文自然度接近母语译者。",
             englishDescription: "Flagship Gemma 3 27B approaching human-level idiom and stylistic nuance in subtitles and books.",
@@ -1018,11 +1011,11 @@ public enum ModelCatalog {
             tierLabelZH: "文学级 27B",
             tierLabelEN: "Literary 27B"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/Qwen3-30B-A3B-4bit",
             displayName: "Qwen3-30B-A3B-4bit （MoE，大而快）",
             englishDisplayName: "Qwen3-30B-A3B-4bit (MoE High-Speed)",
-            kind: .translation,
+            role: .translateLocal,
             sizeDescription: "~17 GB",
             description: "30B 混合专家模型（仅激活 3B 参数）：大内存芯片上拥有极高的生成 tokens/s 与整本漫画一致性。",
             englishDescription: "30B MoE (3B active params) achieving blistering generation speed alongside flagship 30B quality.",
@@ -1032,11 +1025,11 @@ public enum ModelCatalog {
             tierLabelZH: "MoE 高速大杯",
             tierLabelEN: "MoE Flagship"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/Qwen3-32B-4bit",
             displayName: "Qwen3-32B-4bit (工作站日漫/学术王牌)",
             englishDisplayName: "Qwen3-32B-4bit (Workstation Flagship)",
-            kind: .translation,
+            role: .translateLocal,
             sizeDescription: "~18.5 GB",
             description: "32B 稠密大模型：M3/M4/M5/M6 Max 标配，精准拿捏双关语、古文典故与前沿跨学科术语。",
             englishDescription: "32B dense flagship for Pro/Max Macs — handles wordplay, classical idioms, and dense papers.",
@@ -1046,11 +1039,11 @@ public enum ModelCatalog {
             tierLabelZH: "工作站 32B",
             tierLabelEN: "Dense 32B"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/Qwen2.5-32B-Instruct-4bit",
             displayName: "Qwen2.5-32B-4bit (高稳定 32B)",
             englishDisplayName: "Qwen2.5-32B-Instruct-4bit",
-            kind: .translation,
+            role: .translateLocal,
             sizeDescription: "~18.5 GB",
             description: "无冗余思考输出的 32B 指令翻译引擎，适合 48GB+ 大内存主机批量翻译超长 PDF 与字幕。",
             englishDescription: "Direct, deterministic 32B instruction model ideal for unattended batch PDF & subtitle pipelines.",
@@ -1060,11 +1053,11 @@ public enum ModelCatalog {
             tierLabelZH: "批处理 32B",
             tierLabelEN: "Batch 32B"
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlx-community/Qwen2.5-72B-Instruct-4bit",
             displayName: "Qwen2.5-72B-4bit (Ultra 128GB 终极精翻)",
             englishDisplayName: "Qwen2.5-72B-Instruct-4bit (Ultra 72B)",
-            kind: .translation,
+            role: .translateLocal,
             sizeDescription: "~41 GB",
             description: "72B 开源翻译模型顶峰：专为 64GB–128GB+ Max / Ultra 打造，本地离线可媲美顶级云端商用模型。",
             englishDescription: "72B pinnacle offline translator for 64–128 GB+ Max / Ultra systems, rivaling frontier cloud APIs.",
@@ -1075,12 +1068,12 @@ public enum ModelCatalog {
             tierLabelEN: "Ultra 72B"
         ),
 
-        // MARK: Manga Vision Models (CoreML / ONNX)
-        CatalogModelItem(
+        // MARK: Text regions (ONNX) and inpainting (Core ML)
+        ModelEntry(
             id: "ogkalu/comic-text-and-bubble-detector",
             displayName: "Comic Text & Bubble Detector (GPU/NPU)",
             englishDisplayName: "Comic Text & Bubble Detector (GPU/NPU)",
-            kind: .comicVision,
+            role: .textRegions,
             sizeDescription: "~44 MB",
             description: "漫画气泡与浮字实例分割（RT-DETRv2 · CoreML GPU/NPU 加速）：精确区分对话气泡与背景拟声词。",
             englishDescription: "RT-DETRv2 comic bubble & floating text detector via CoreML GPU/NPU for speech/SFX separation.",
@@ -1092,11 +1085,11 @@ public enum ModelCatalog {
             tierLabelEN: "Bubble Seg",
             allowPatterns: ["detector_int8.onnx", "config.json", "preprocessor_config.json"]
         ),
-        CatalogModelItem(
+        ModelEntry(
             id: "mlboydaisuke/LaMa-CoreML",
             displayName: "LaMa-CoreML (无损背景修补)",
             englishDisplayName: "LaMa-CoreML (Neural Inpainting)",
-            kind: .comicVision,
+            role: .inpaint,
             sizeDescription: "~216 MB",
             description: "LaMa 傅里叶卷积神经网络修补（原生 CoreML · GPU/ANE 加速）：无痕抹除画外文字与网点背景。",
             englishDescription: "Fourier-convolution LaMa neural inpainter on CoreML GPU/ANE for seamless manga text removal.",
@@ -1110,8 +1103,8 @@ public enum ModelCatalog {
         ),
     ]
 
-    public static let whisperItems: [WhisperCatalogItem] = [
-        WhisperCatalogItem(
+    public static let whisperItems: [ModelEntry] = [
+        ModelEntry.whisper(
             id: "ggml-large-v3-turbo-q5_0.bin",
             displayName: "Whisper large-v3-turbo-q5_0 (主力推荐)",
             englishDisplayName: "Whisper large-v3-turbo-q5_0 (Recommended)",
@@ -1123,7 +1116,7 @@ public enum ModelCatalog {
             recommendedMinMemoryGB: 8,
             isRecommendedDefault: true
         ),
-        WhisperCatalogItem(
+        ModelEntry.whisper(
             id: "ggml-large-v3-turbo-q8_0.bin",
             displayName: "Whisper large-v3-turbo-q8_0 (高精量化)",
             englishDisplayName: "Whisper large-v3-turbo-q8_0 (High Precision)",
@@ -1134,7 +1127,7 @@ public enum ModelCatalog {
             minimumMemoryGB: 8,
             recommendedMinMemoryGB: 16
         ),
-        WhisperCatalogItem(
+        ModelEntry.whisper(
             id: "ggml-large-v3-turbo.bin",
             displayName: "Whisper large-v3-turbo (fp16 全精原版)",
             englishDisplayName: "Whisper large-v3-turbo (Full fp16)",
@@ -1145,7 +1138,7 @@ public enum ModelCatalog {
             minimumMemoryGB: 16,
             recommendedMinMemoryGB: 24
         ),
-        WhisperCatalogItem(
+        ModelEntry.whisper(
             id: "ggml-large-v3-q5_0.bin",
             displayName: "Whisper large-v3-q5_0 (完整大模型量化)",
             englishDisplayName: "Whisper large-v3-q5_0 (Full Architecture)",
@@ -1156,7 +1149,7 @@ public enum ModelCatalog {
             minimumMemoryGB: 16,
             recommendedMinMemoryGB: 16
         ),
-        WhisperCatalogItem(
+        ModelEntry.whisper(
             id: "ggml-large-v3.bin",
             displayName: "Whisper large-v3 (fp16 终极完全体)",
             englishDisplayName: "Whisper large-v3 (Ultimate Full fp16)",
@@ -1167,7 +1160,7 @@ public enum ModelCatalog {
             minimumMemoryGB: 16,
             recommendedMinMemoryGB: 24
         ),
-        WhisperCatalogItem(
+        ModelEntry.whisper(
             id: "ggml-medium-q5_0.bin",
             displayName: "Whisper medium-q5_0 (均衡轻量)",
             englishDisplayName: "Whisper medium-q5_0 (Compact)",
@@ -1178,7 +1171,7 @@ public enum ModelCatalog {
             minimumMemoryGB: 8,
             recommendedMinMemoryGB: 8
         ),
-        WhisperCatalogItem(
+        ModelEntry.whisper(
             id: "ggml-medium.bin",
             displayName: "Whisper medium (fp16 原版)",
             englishDisplayName: "Whisper medium (Full fp16)",
@@ -1189,7 +1182,7 @@ public enum ModelCatalog {
             minimumMemoryGB: 8,
             recommendedMinMemoryGB: 16
         ),
-        WhisperCatalogItem(
+        ModelEntry.whisper(
             id: "ggml-small-q5_1.bin",
             displayName: "Whisper small-q5_1 (超快轻量)",
             englishDisplayName: "Whisper small-q5_1 (Fast Lightweight)",
@@ -1200,7 +1193,7 @@ public enum ModelCatalog {
             minimumMemoryGB: 4,
             recommendedMinMemoryGB: 8
         ),
-        WhisperCatalogItem(
+        ModelEntry.whisper(
             id: "ggml-small.bin",
             displayName: "Whisper small (fp16 原版)",
             englishDisplayName: "Whisper small (Full fp16)",
@@ -1211,7 +1204,7 @@ public enum ModelCatalog {
             minimumMemoryGB: 8,
             recommendedMinMemoryGB: 8
         ),
-        WhisperCatalogItem(
+        ModelEntry.whisper(
             id: "ggml-base-q5_1.bin",
             displayName: "Whisper base-q5_1 （快速草稿）",
             englishDisplayName: "Whisper base-q5_1 (Ultra-Fast Draft)",
@@ -1222,7 +1215,7 @@ public enum ModelCatalog {
             minimumMemoryGB: 4,
             recommendedMinMemoryGB: 8
         ),
-        WhisperCatalogItem(
+        ModelEntry.whisper(
             id: "ggml-tiny-q5_1.bin",
             displayName: "Whisper tiny-q5_1 (极微测试版)",
             englishDisplayName: "Whisper tiny-q5_1 (Tiny Test)",
@@ -1235,17 +1228,72 @@ public enum ModelCatalog {
         ),
     ]
 
-    public static func items(for category: ModelDownloadCategory) -> [CatalogModelItem] {
-        recommendedItems.filter { $0.category == category }
+    /// Silero voice activity models for whisper.cpp (`--vad`): only the parts with speech are transcribed.
+    public static let voiceActivityItems: [ModelEntry] = [
+        ModelEntry(
+            id: "ggml-silero-v6.2.0.bin",
+            displayName: "Silero VAD v6.2.0",
+            role: .voiceActivity,
+            runtime: .whisperCpp,
+            source: .hfFile(repo: vadRepo, file: "ggml-silero-v6.2.0.bin", companionZip: nil),
+            sizeDescription: "~0.9 MB",
+            description: "只把有人说话的片段送去转写：静音和音乐多的视频更快，空白处不会冒出字幕。",
+            englishDescription: "Sends only the stretches with speech to transcription: faster on silence or music, no phantom subtitles.",
+            isRecommendedDefault: true,
+            recommendedMinMemoryGB: 4,
+            parameterLabel: "VAD"
+        ),
+        ModelEntry(
+            id: "ggml-silero-v5.1.2.bin",
+            displayName: "Silero VAD v5.1.2",
+            role: .voiceActivity,
+            runtime: .whisperCpp,
+            source: .hfFile(repo: vadRepo, file: "ggml-silero-v5.1.2.bin", companionZip: nil),
+            sizeDescription: "~0.9 MB",
+            description: "上一代 Silero 模型，新版切分有问题时可以换回它。",
+            englishDescription: "The previous Silero model, for when the newer one splits speech badly.",
+            recommendedMinMemoryGB: 4,
+            parameterLabel: "VAD"
+        ),
+    ]
+
+    /// Every curated downloadable entry, all roles.
+    public static var downloadableEntries: [ModelEntry] {
+        recommendedItems + whisperItems + voiceActivityItems
     }
 
-    public static func compatibility(for item: CatalogModelItem, hardware: HardwareProfile) -> ModelCompatibilityStatus {
+    public static func entries(for role: ModelRole) -> [ModelEntry] {
+        downloadableEntries.filter { $0.role == role }
+    }
+
+    public static func entry(id: String) -> ModelEntry? {
+        let low = id.lowercased()
+        return (systemEntries + downloadableEntries).first { $0.id.lowercased() == low }
+    }
+
+    /// The model a role uses before the user picks one.
+    public static func defaultModelID(for role: ModelRole) -> String {
+        switch role {
+        case .fineOCR: AppSettings.defaultVLMModel
+        case .layout: AppSettings.defaultLayoutModel
+        case .translateLocal: AppSettings.defaultTranslationModel
+        case .transcribe: AppSettings.defaultWhisperModel
+        case .speakers: ""
+        case .textRegions, .voiceActivity, .inpaint:
+            entries(for: role).first(where: \.isRecommendedDefault)?.id ?? ""
+        }
+    }
+
+    public static func compatibility(for item: ModelEntry, hardware: HardwareProfile) -> ModelCompatibilityStatus {
         let mem = max(4, hardware.memoryGB)
         if mem < item.minimumMemoryGB {
             return .insufficientMemory(requiredGB: item.minimumMemoryGB, currentGB: mem)
         }
         if item.isRecommendedDefault {
             return .recommended
+        }
+        if item.runtime == .whisperCpp {
+            return mem >= 24 && item.recommendedMinMemoryGB >= 24 ? .recommended : .compatible
         }
         if mem >= 64 && item.recommendedMinMemoryGB >= 48 {
             return .recommended
@@ -1259,15 +1307,13 @@ public enum ModelCatalog {
         return .compatible
     }
 
-    public static func sortedItems(for category: ModelDownloadCategory, hardware: HardwareProfile) -> [CatalogModelItem] {
-        let base = items(for: category)
-        return base.enumerated().sorted { lhs, rhs in
+    public static func sortedItems(for role: ModelRole, hardware: HardwareProfile) -> [ModelEntry] {
+        entries(for: role).enumerated().sorted { lhs, rhs in
             let lCompat = compatibility(for: lhs.element, hardware: hardware)
             let rCompat = compatibility(for: rhs.element, hardware: hardware)
             if lCompat.sortRank != rCompat.sortRank {
                 return lCompat.sortRank < rCompat.sortRank
             }
-            // Within recommended: defaults first, then higher recommendedMinMemoryGB
             if lCompat == .recommended {
                 if lhs.element.isRecommendedDefault != rhs.element.isRecommendedDefault {
                     return lhs.element.isRecommendedDefault
@@ -1276,34 +1322,8 @@ public enum ModelCatalog {
                     return lhs.element.recommendedMinMemoryGB > rhs.element.recommendedMinMemoryGB
                 }
             }
-            // Within compatible/insufficient: sort smaller required memory first
             if lhs.element.minimumMemoryGB != rhs.element.minimumMemoryGB {
                 return lhs.element.minimumMemoryGB < rhs.element.minimumMemoryGB
-            }
-            return lhs.offset < rhs.offset
-        }.map(\.element)
-    }
-
-    public static func compatibility(forWhisper item: WhisperCatalogItem, hardware: HardwareProfile) -> ModelCompatibilityStatus {
-        let mem = max(4, hardware.memoryGB)
-        if mem < item.minimumMemoryGB {
-            return .insufficientMemory(requiredGB: item.minimumMemoryGB, currentGB: mem)
-        }
-        if item.isRecommendedDefault {
-            return .recommended
-        }
-        if mem >= 24 && item.recommendedMinMemoryGB >= 24 {
-            return .recommended
-        }
-        return .compatible
-    }
-
-    public static func sortedWhisperItems(hardware: HardwareProfile) -> [WhisperCatalogItem] {
-        whisperItems.enumerated().sorted { lhs, rhs in
-            let lCompat = compatibility(forWhisper: lhs.element, hardware: hardware)
-            let rCompat = compatibility(forWhisper: rhs.element, hardware: hardware)
-            if lCompat.sortRank != rCompat.sortRank {
-                return lCompat.sortRank < rCompat.sortRank
             }
             return lhs.offset < rhs.offset
         }.map(\.element)
@@ -1322,27 +1342,47 @@ public enum ModelCatalog {
         "HashNuke/pp-doclayout-v3-mlx",
     ]
 
-    /// Infers rich `CatalogModelItem` metadata for any HuggingFace Repo ID or installed model ID
-    /// not yet in the static catalog (e.g. live HF refreshes, `Hy-MT2` upgrades, or custom downloads).
-    public static func inferCatalogItem(
+    /// Guesses the role of a repository from its name, among the roles that accept `runtime`.
+    public static func inferRole(fromRepoID rawID: String, runtime: ModelRuntime? = nil) -> ModelRole? {
+        let low = rawID.lowercased()
+        let guess: ModelRole = {
+            if low.contains("silero") || low.contains("-vad") || low.contains("_vad") { return .voiceActivity }
+            if low.contains("whisper") || (low.hasPrefix("ggml-") && low.hasSuffix(".bin")) { return .transcribe }
+            if low.contains("diariz") || low.contains("speaker") || low.contains("pyannote") { return .speakers }
+            if low.contains("lama") || low.contains("inpaint") { return .inpaint }
+            if low.contains("comic-text") || low.contains("bubble") || low.contains("text-detect") || low.contains("textdet") { return .textRegions }
+            if low.contains("doclayout") || low.contains("layout") { return .layout }
+            if low.contains("-vl") || low.contains("_vl") || low.contains("ocr") || low.contains("vlm") { return .fineOCR }
+            return .translateLocal
+        }()
+        guard let runtime else { return guess }
+        if guess.runtimes.contains(runtime) { return guess }
+        // The name and the format disagree: take the first role this format can fill.
+        switch runtime {
+        case .onnx: return .textRegions
+        case .coreML: return .inpaint
+        case .whisperCpp: return .transcribe
+        case .mlx: return guess.runtimes.contains(.mlx) ? guess : .translateLocal
+        case .system: return nil
+        }
+    }
+
+    /// Builds an entry for a repository or installed model that is not in the curated catalog.
+    public static func inferEntry(
         fromRepoID rawID: String,
         downloads: Int? = nil,
         sizeMB: Int? = nil,
-        preferredKind: ModelKind? = nil,
+        role preferredRole: ModelRole? = nil,
+        runtime: ModelRuntime? = nil,
         isLiveDiscovered: Bool = false,
         isLocalCustomOnly: Bool = false
-    ) -> CatalogModelItem {
+    ) -> ModelEntry {
         let low = rawID.lowercased()
         let leaf = rawID.hasPrefix("/")
             ? URL(fileURLWithPath: rawID).lastPathComponent
             : (rawID.split(separator: "/").last.map(String.init) ?? rawID)
 
-        let kind: ModelKind = preferredKind ?? {
-            if low.contains("doclayout") || low.contains("layout") { return .layout }
-            if low.contains("comic-text") || low.contains("bubble-detector") || low.contains("lama") { return .comicVision }
-            if low.contains("-vl") || low.contains("_vl") || low.contains("ocr") || low.contains("vlm") { return .vlm }
-            return .translation
-        }()
+        let role = preferredRole ?? inferRole(fromRepoID: rawID, runtime: runtime) ?? .translateLocal
 
         let quant: String? = {
             for token in ["4bit", "5bit", "6bit", "8bit", "bf16", "bfloat16", "fp16"] {
@@ -1373,7 +1413,7 @@ public enum ModelCatalog {
             if let sizeMB, sizeMB > 0 {
                 return Double(sizeMB) / 1024.0
             }
-            let b = paramB ?? (kind == .layout ? 0.15 : 2.0)
+            let b = paramB ?? (role == .layout ? 0.15 : 2.0)
             let bytesPerParam: Double
             switch quant {
             case "4bit": bytesPerParam = 0.56
@@ -1415,11 +1455,20 @@ public enum ModelCatalog {
             ? "Locally installed model discovered on disk — ready to activate, reveal, or uninstall."
             : "Live-discovered HuggingFace model with hardware memory check and one-click install."
 
-        return CatalogModelItem(
+        let source: ModelSource = {
+            if role.storesInSpeechFolder && !rawID.hasPrefix("/") && !rawID.contains("/") {
+                return .hfFile(repo: role == .voiceActivity ? vadRepo : whisperRepo, file: rawID, companionZip: nil)
+            }
+            return .hfRepo
+        }()
+
+        return ModelEntry(
             id: rawID,
             displayName: leaf,
             englishDisplayName: leaf,
-            kind: kind,
+            role: role,
+            runtime: runtime ?? role.defaultRuntime,
+            source: source,
             sizeDescription: sizeDesc,
             description: descZH,
             englishDescription: descEN,
@@ -1435,42 +1484,27 @@ public enum ModelCatalog {
         )
     }
 
+    /// The downloadable models of one role: curated, installed on disk, offered as upgrades and found online,
+    /// filtered and sorted for this Mac. System models are not included (the page shows them first).
     public static func mergedAndSortedItems(
-        for category: ModelDownloadCategory,
+        for role: ModelRole,
         hardware: HardwareProfile,
-        installedModels: DiscoveredModels,
-        liveItems: [CatalogModelItem],
+        installedModels: InstalledModels,
+        liveItems: [ModelEntry],
         upgrades: [ModelUpgradeSuggestion],
         criteria: ModelFilterCriteria
-    ) -> [CatalogModelItem] {
-        var byLowerID: [String: CatalogModelItem] = [:]
+    ) -> [ModelEntry] {
+        var byLowerID: [String: ModelEntry] = [:]
         var orderedKeys: [String] = []
 
-        func upsert(_ item: CatalogModelItem, preferIncoming: Bool = false) {
+        func upsert(_ item: ModelEntry) {
             let key = item.id.lowercased()
             if let existing = byLowerID[key] {
-                if preferIncoming {
-                    byLowerID[key] = item
-                } else if existing.downloadsCount == nil, let dl = item.downloadsCount {
-                    byLowerID[key] = CatalogModelItem(
-                        id: existing.id,
-                        displayName: existing.displayName,
-                        englishDisplayName: existing.englishDisplayName,
-                        kind: existing.kind,
-                        sizeDescription: existing.sizeDescription,
-                        description: existing.description,
-                        englishDescription: existing.englishDescription,
-                        isRecommendedDefault: existing.isRecommendedDefault,
-                        minimumMemoryGB: existing.minimumMemoryGB,
-                        recommendedMinMemoryGB: existing.recommendedMinMemoryGB,
-                        parameterLabel: existing.parameterLabel,
-                        tierLabelZH: existing.tierLabelZH,
-                        tierLabelEN: existing.tierLabelEN,
-                        allowPatterns: existing.allowPatterns,
-                        isLiveDiscovered: existing.isLiveDiscovered || item.isLiveDiscovered,
-                        isLocalCustomOnly: existing.isLocalCustomOnly,
-                        downloadsCount: dl
-                    )
+                if existing.downloadsCount == nil, let dl = item.downloadsCount {
+                    var merged = existing
+                    merged.downloadsCount = dl
+                    merged.isLiveDiscovered = existing.isLiveDiscovered || item.isLiveDiscovered
+                    byLowerID[key] = merged
                 }
             } else {
                 byLowerID[key] = item
@@ -1478,26 +1512,12 @@ public enum ModelCatalog {
             }
         }
 
-        // 1. Curated built-in catalog items for this category
-        for item in items(for: category) {
+        for item in entries(for: role) {
             upsert(item)
         }
 
-        // 2. Any installed local models in this category (guarantees Hy-MT2 / custom models always appear)
-        let installedForCategory: [DiscoveredModel]
-        switch category {
-        case .ocr:
-            installedForCategory = installedModels.vlmModels + installedModels.layoutModels
-        case .translation:
-            installedForCategory = installedModels.translationModels
-        case .manga:
-            installedForCategory = installedModels.comicVisionModels
-        case .subtitle:
-            installedForCategory = []
-        }
-
         var installedLowerIDs = Set<String>()
-        for model in installedForCategory {
+        for model in installedModels.models(for: role) where model.location != .previousVersion {
             let lowID = model.id.lowercased()
             installedLowerIDs.insert(lowID)
             let sizeText = model.sizeMB > 0
@@ -1505,51 +1525,33 @@ public enum ModelCatalog {
                 : nil
             if let existing = byLowerID[lowID] {
                 if let sizeText {
-                    byLowerID[lowID] = existing.withUpdatedSize(sizeText)
+                    byLowerID[lowID] = existing.withUpdatedSize(existing.encoderZipName != nil && model.hasAccelerator ? "\(sizeText) + ANE" : sizeText)
                 }
             } else {
-                let inferred = inferCatalogItem(
+                upsert(inferEntry(
                     fromRepoID: model.id,
                     sizeMB: model.sizeMB,
-                    preferredKind: model.kind,
-                    isLiveDiscovered: false,
+                    role: role,
+                    runtime: model.runtime,
                     isLocalCustomOnly: true
-                )
-                upsert(inferred)
-            }
-        }
-
-        // 3. Upgradable candidates discovered by ModelUpdateChecker (guarantees lineage upgrades appear in list too)
-        var upgradableInstalledLowerIDs = Set<String>()
-        for upg in upgrades {
-            let cat: ModelDownloadCategory = {
-                switch upg.kind {
-                case .vlm, .layout: return .ocr
-                case .translation: return .translation
-                case .comicVision: return .manga
-                }
-            }()
-            guard cat == category else { continue }
-            upgradableInstalledLowerIDs.insert(upg.installedID.lowercased())
-            let lowCand = upg.candidateID.lowercased()
-            if byLowerID[lowCand] == nil {
-                upsert(inferCatalogItem(
-                    fromRepoID: upg.candidateID,
-                    preferredKind: upg.kind,
-                    isLiveDiscovered: true
                 ))
             }
         }
 
-        // 4. Live HF discovered items for this category
-        for live in liveItems where live.category == category {
+        var upgradableInstalledLowerIDs = Set<String>()
+        for upg in upgrades where upg.role == role {
+            upgradableInstalledLowerIDs.insert(upg.installedID.lowercased())
+            if byLowerID[upg.candidateID.lowercased()] == nil {
+                upsert(inferEntry(fromRepoID: upg.candidateID, role: role, isLiveDiscovered: true))
+            }
+        }
+
+        for live in liveItems where live.role == role {
             upsert(live)
         }
 
         let indexMap = Dictionary(uniqueKeysWithValues: orderedKeys.enumerated().map { ($0.element, $0.offset) })
-        let allMerged = orderedKeys.compactMap { byLowerID[$0] }
-
-        let filtered = allMerged.filter { item in
+        let filtered = orderedKeys.compactMap { byLowerID[$0] }.filter { item in
             let low = item.id.lowercased()
             return item.matches(
                 criteria: criteria,
@@ -1573,7 +1575,6 @@ public enum ModelCatalog {
             if lhs.isRecommendedDefault != rhs.isRecommendedDefault {
                 return lhs.isRecommendedDefault
             }
-            // Prefer curated items ahead of live-discovered items within same compatibility tier
             if lhs.isLiveDiscovered != rhs.isLiveDiscovered {
                 return !lhs.isLiveDiscovered
             }
@@ -1587,75 +1588,6 @@ public enum ModelCatalog {
             let rIdx = indexMap[rhs.id.lowercased()] ?? Int.max
             if lIdx != rIdx { return lIdx < rIdx }
             return (lhs.downloadsCount ?? 0) > (rhs.downloadsCount ?? 0)
-        }
-    }
-
-    public static func mergedAndSortedWhisperItems(
-        hardware: HardwareProfile,
-        installedWhisper: [DiscoveredWhisperModel],
-        liveWhisper: [WhisperCatalogItem],
-        criteria: ModelFilterCriteria
-    ) -> [WhisperCatalogItem] {
-        var byID: [String: WhisperCatalogItem] = [:]
-        var ordered: [String] = []
-        for item in whisperItems {
-            byID[item.id] = item
-            ordered.append(item.id)
-        }
-        for item in liveWhisper {
-            if byID[item.id] == nil {
-                byID[item.id] = item
-                ordered.append(item.id)
-            }
-        }
-        for installed in installedWhisper {
-            if byID[installed.id] == nil {
-                let sizeDesc = installed.sizeMB > 0
-                    ? (installed.sizeMB >= 1024 ? String(format: "%.1f GB", Double(installed.sizeMB) / 1024.0) : "\(installed.sizeMB) MB")
-                    : "Custom"
-                byID[installed.id] = WhisperCatalogItem(
-                    id: installed.id,
-                    displayName: installed.displayName,
-                    englishDisplayName: installed.displayName,
-                    encoderZipName: nil,
-                    sizeDescription: installed.hasCoreML ? "\(sizeDesc) + ANE" : sizeDesc,
-                    description: "本地已安装的自定义 Whisper ggml 模型。",
-                    englishDescription: "Locally installed custom Whisper ggml model.",
-                    minimumMemoryGB: 8,
-                    recommendedMinMemoryGB: 8
-                )
-                ordered.append(installed.id)
-            }
-        }
-
-        let installedSet = Set(installedWhisper.map(\.id))
-        let query = criteria.searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-
-        let filtered = ordered.compactMap { byID[$0] }.filter { item in
-            let isInstalled = installedSet.contains(item.id)
-            if !query.isEmpty {
-                let hay = "\(item.id) \(item.displayName) \(item.englishDisplayName) \(item.description)".lowercased()
-                if !hay.contains(query) { return false }
-            }
-            if criteria.source == .installed && !isInstalled { return false }
-            let diskGB = ModelDiskBucket.parseDiskGB(from: item.sizeDescription)
-            if !criteria.diskBucket.matches(diskGB: diskGB) { return false }
-            if criteria.onlyCompatible && !compatibility(forWhisper: item, hardware: hardware).isInstallable {
-                return false
-            }
-            return true
-        }
-
-        let idxMap = Dictionary(uniqueKeysWithValues: ordered.enumerated().map { ($0.element, $0.offset) })
-        return filtered.sorted { lhs, rhs in
-            let lCompat = compatibility(forWhisper: lhs, hardware: hardware)
-            let rCompat = compatibility(forWhisper: rhs, hardware: hardware)
-            if lCompat.sortRank != rCompat.sortRank { return lCompat.sortRank < rCompat.sortRank }
-            let li = installedSet.contains(lhs.id)
-            let ri = installedSet.contains(rhs.id)
-            if li != ri { return li }
-            if lhs.isRecommendedDefault != rhs.isRecommendedDefault { return lhs.isRecommendedDefault }
-            return (idxMap[lhs.id] ?? Int.max) < (idxMap[rhs.id] ?? Int.max)
         }
     }
 }

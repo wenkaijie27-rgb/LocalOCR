@@ -88,6 +88,10 @@ public struct AppSettingsSnapshot: Codable, Equatable, Sendable {
 
     public var ocrBasePath: String
     public var transcribeBasePath: String
+
+    /// Selections of the roles added with the model page reorganisation (text regions, inpaint, voice
+    /// activity, speakers), keyed by `ModelRole.rawValue`. Optional so older backups still restore.
+    public var extraModelSelections: [String: String]?
 }
 
 public struct SettingsBackupEnvelope: Codable, Equatable, Sendable {
@@ -298,7 +302,13 @@ extension AppSettings {
             autoCheckAppUpdates: autoCheckAppUpdates,
             autoDownloadAppUpdates: autoDownloadAppUpdates,
             ocrBasePath: ocrBasePath,
-            transcribeBasePath: transcribeBasePath
+            transcribeBasePath: transcribeBasePath,
+            extraModelSelections: [
+                ModelRole.textRegions.rawValue: selectedTextRegionsModel,
+                ModelRole.inpaint.rawValue: selectedInpaintModel,
+                ModelRole.voiceActivity.rawValue: selectedVADModel,
+                ModelRole.speakers.rawValue: selectedSpeakersModel,
+            ]
         )
     }
 
@@ -412,6 +422,10 @@ extension AppSettings {
             customAPIModel = s.customAPIModel
         }
         translationMemoryEnabled = s.translationMemoryEnabled
+
+        for (key, value) in s.extraModelSelections ?? [:] {
+            if let role = ModelRole(rawValue: key) { setSelectedModelID(value, for: role) }
+        }
 
         comicSFXStrategy = s.comicSFXStrategy
         comicVerticalTypesetting = s.comicVerticalTypesetting

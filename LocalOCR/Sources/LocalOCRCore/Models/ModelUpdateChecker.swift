@@ -13,7 +13,7 @@ public struct ModelIdentity: Equatable, Sendable {
 }
 
 public struct ModelUpgradeSuggestion: Identifiable, Equatable, Hashable, Sendable {
-    public var id: String { candidateID }
+    public var id: String { "\(role.rawValue)|\(installedID)|\(candidateID)|\(candidateRevision ?? "")" }
     public let installedID: String
     public let installedDisplayName: String
     public let candidateID: String
@@ -22,10 +22,59 @@ public struct ModelUpgradeSuggestion: Identifiable, Equatable, Hashable, Sendabl
     public let paramSize: String
     public let installedVersion: String
     public let candidateVersion: String
-    public let kind: ModelKind
+    public let role: ModelRole
+    /// Same repository, newer commit (repos without a version in their name, e.g. ONNX / Core ML ones).
+    public let candidateRevision: String?
+
+    public init(
+        installedID: String,
+        installedDisplayName: String,
+        candidateID: String,
+        candidateDisplayName: String,
+        family: String,
+        paramSize: String,
+        installedVersion: String,
+        candidateVersion: String,
+        role: ModelRole,
+        candidateRevision: String? = nil
+    ) {
+        self.installedID = installedID
+        self.installedDisplayName = installedDisplayName
+        self.candidateID = candidateID
+        self.candidateDisplayName = candidateDisplayName
+        self.family = family
+        self.paramSize = paramSize
+        self.installedVersion = installedVersion
+        self.candidateVersion = candidateVersion
+        self.role = role
+        self.candidateRevision = candidateRevision
+    }
+
+    public var isSameRepoRevision: Bool { candidateRevision != nil }
+
+    /// The key a dismissal is stored under.
+    public var dismissKey: String { candidateRevision.map { "\(candidateID)@\($0)" } ?? candidateID }
 
     public var summaryText: String {
-        "\(installedDisplayName) (v\(installedVersion)) → \(candidateDisplayName) (v\(candidateVersion) · 同系列同参数 \(paramSize.uppercased()))"
+        if let candidateRevision {
+            return "\(installedDisplayName)：仓库有新版本（\(installedVersion) → \(candidateRevision.prefix(7))）"
+        }
+        return "\(installedDisplayName) (v\(installedVersion)) → \(candidateDisplayName) (v\(candidateVersion) · 同系列同参数 \(paramSize.uppercased()))"
+    }
+
+    public func localizedSummary(_ lang: AppLanguage) -> String {
+        if let candidateRevision {
+            return L10n.t(
+                "\(installedDisplayName)：仓库有新版本（\(installedVersion) → \(candidateRevision.prefix(7))）",
+                "\(installedDisplayName): new revision (\(installedVersion) → \(candidateRevision.prefix(7)))",
+                lang
+            )
+        }
+        return L10n.t(
+            "\(installedDisplayName) → \(candidateDisplayName)（v\(installedVersion) → v\(candidateVersion)）",
+            "\(installedDisplayName) → \(candidateDisplayName) (v\(installedVersion) → v\(candidateVersion))",
+            lang
+        )
     }
 }
 
@@ -43,8 +92,38 @@ public enum ModelLineageMatcher {
         options: [.caseInsensitive]
     )
 
+    private static let whisperRegex = try! NSRegularExpression(
+        pattern: #"^ggml-(tiny|base|small|medium|large)(?:-v(\d+))?(-turbo)?(\.en)?(?:-(q\d+_\d+|q\d+|f16|f32))?\.bin$"#,
+        options: [.caseInsensitive]
+    )
+    private static let sileroRegex = try! NSRegularExpression(
+        pattern: #"^ggml-silero-v(\d+(?:\.\d+)*)\.bin$"#,
+        options: [.caseInsensitive]
+    )
+
+    /// whisper.cpp names: ggml-large-v3-turbo-q5_0.bin is family whisper-large-turbo, version 3, quant q5_0.
+    /// Silero VAD: ggml-silero-v6.2.0.bin is family silero-vad, version 6.2.0.
+    nonisolated static func parseSpeechIdentity(from leaf: String) -> ModelIdentity? {
+        let range = NSRange(leaf.startIndex..., in: leaf)
+        func group(_ m: NSTextCheckingResult, _ i: Int) -> String? {
+            Range(m.range(at: i), in: leaf).map { String(leaf[$0]).lowercased() }
+        }
+        if let m = sileroRegex.firstMatch(in: leaf, range: range), let ver = group(m, 1) {
+            return ModelIdentity(family: "silero-vad", version: ver.split(separator: ".").compactMap { Int($0) }, paramSize: "vad", quantization: nil)
+        }
+        if let m = whisperRegex.firstMatch(in: leaf, range: range), let size = group(m, 1) {
+            let version = group(m, 2).flatMap { Int($0) } ?? 1
+            let family = "whisper-\(size)\(group(m, 3) ?? "")\(group(m, 4) ?? "")"
+            return ModelIdentity(family: family, version: [version], paramSize: size, quantization: group(m, 5))
+        }
+        return nil
+    }
+
     nonisolated public static func parseIdentity(from raw: String) -> ModelIdentity? {
         let leaf = raw.split(separator: "/").last.map(String.init) ?? raw
+        if leaf.lowercased().hasPrefix("ggml-") {
+            return parseSpeechIdentity(from: leaf)
+        }
         var work = leaf.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !work.isEmpty else { return nil }
 
@@ -163,11 +242,21 @@ private struct HFModelSearchEntry: Decodable {
     let downloads: Int?
 }
 
+private struct HFModelInfo: Decodable {
+    let sha: String?
+}
+
+private struct HFTreeEntry: Decodable {
+    let path: String
+}
+
 @MainActor
 @Observable
 public final class ModelUpdateChecker {
     public private(set) var availableUpgrades: [ModelUpgradeSuggestion] = []
     public private(set) var isChecking = false
+    /// The role being checked on its own ("检查更新" on one group), nil for a full check.
+    public private(set) var checkingRole: ModelRole?
     public private(set) var lastCheckedAt: Date?
     public private(set) var lastCheckMessage: String?
 
@@ -177,92 +266,151 @@ public final class ModelUpdateChecker {
 
     public init() {}
 
+    public func upgrades(for role: ModelRole) -> [ModelUpgradeSuggestion] {
+        availableUpgrades.filter { $0.role == role }
+    }
+
+    public func upgrades(for capability: ModelCapability) -> [ModelUpgradeSuggestion] {
+        availableUpgrades.filter { $0.role.capability == capability }
+    }
+
     public func dismiss(_ suggestion: ModelUpgradeSuggestion, settings: AppSettings) {
         var next = settings.dismissedUpgradeIDs
-        next.insert(suggestion.candidateID)
+        next.insert(suggestion.dismissKey)
         settings.dismissedUpgradeIDs = next
         availableUpgrades.removeAll { $0.id == suggestion.id }
     }
 
+    /// Done after the suggestion was installed.
+    public func resolve(_ suggestion: ModelUpgradeSuggestion) {
+        availableUpgrades.removeAll { $0.id == suggestion.id }
+    }
+
+    /// Checks every installed downloaded model (or only `role`) for a newer model of the same line, and
+    /// repositories without a version in their name for a newer commit.
     public func checkForUpdates(
-        installedOCR: DiscoveredModels,
-        installedWhisper: [DiscoveredWhisperModel] = [],
+        installed: InstalledModels,
         settings: AppSettings,
+        role onlyRole: ModelRole? = nil,
         force: Bool = false
     ) async {
         guard !isChecking else { return }
 
         let now = Date().timeIntervalSince1970
-        if !force && settings.lastModelUpdateCheckTime > 0 && (now - settings.lastModelUpdateCheckTime) < 86_400 {
+        if !force && onlyRole == nil && settings.lastModelUpdateCheckTime > 0 && (now - settings.lastModelUpdateCheckTime) < 86_400 {
             return
         }
 
         isChecking = true
-        defer { isChecking = false }
-
-        let hubModels = (installedOCR.vlmModels + installedOCR.layoutModels + installedOCR.translationModels)
-            .filter { $0.id.contains("/") && !$0.id.hasPrefix("/") }
-        guard !hubModels.isEmpty else {
-            lastCheckedAt = Date()
-            lastCheckMessage = "未检测到可通过 HuggingFace 追踪的已安装模型"
-            return
+        checkingRole = onlyRole
+        defer {
+            isChecking = false
+            checkingRole = nil
         }
 
-        let installedLowerIDs = Set(hubModels.map { $0.id.lowercased() })
+        let roles = onlyRole.map { [$0] } ?? ModelRole.allCases
+        let models = roles.flatMap { installed.models(for: $0) }.filter { $0.location != .previousVersion }
         let endpointBase = settings.useHFMirror ? "https://hf-mirror.com" : "https://huggingface.co"
+        let installedLowerIDs = Set(installed.all.map { $0.id.lowercased() })
+        let dismissed = settings.dismissedUpgradeIDs
         var found: [ModelUpgradeSuggestion] = []
 
-        for model in hubModels {
-            guard let instID = ModelLineageMatcher.parseIdentity(from: model.id),
-                  let paramSize = instID.paramSize else {
-                continue
+        // whisper.cpp files: one tree listing per repository covers every installed file.
+        let speech = models.filter { $0.runtime == .whisperCpp }
+        if !speech.isEmpty {
+            var remoteFiles: [String] = []
+            for repo in [ModelCatalog.whisperRepo, ModelCatalog.vadRepo] {
+                remoteFiles += (try? await listRepoFiles(endpointBase: endpointBase, repo: repo)) ?? []
             }
-            let author = model.id.split(separator: "/").first.map(String.init)
-            guard let candidates = try? await queryHuggingFace(
-                endpointBase: endpointBase,
-                family: instID.family,
-                author: author
-            ) else {
-                continue
-            }
-
-            let matchingUpgrades = candidates.filter { cand in
-                !installedLowerIDs.contains(cand.id.lowercased())
-                    && !settings.dismissedUpgradeIDs.contains(cand.id)
-                    && ModelLineageMatcher.isStrictUpgrade(installed: model.id, candidate: cand.id)
-            }
-
-            if let best = matchingUpgrades.max(by: { lhs, rhs in
-                let lv = ModelLineageMatcher.parseIdentity(from: lhs.id)?.version ?? []
-                let rv = ModelLineageMatcher.parseIdentity(from: rhs.id)?.version ?? []
-                let cmp = ModelLineageMatcher.compareVersions(lv, rv)
-                if cmp != 0 { return cmp < 0 }
-                return (lhs.downloads ?? 0) < (rhs.downloads ?? 0)
-            }),
-               let candIdentity = ModelLineageMatcher.parseIdentity(from: best.id) {
-                let display = best.id.split(separator: "/").last.map(String.init) ?? best.id
-                found.append(ModelUpgradeSuggestion(
-                    installedID: model.id,
-                    installedDisplayName: model.displayName,
-                    candidateID: best.id,
-                    candidateDisplayName: display,
-                    family: instID.family,
-                    paramSize: paramSize,
-                    installedVersion: instID.versionString,
-                    candidateVersion: candIdentity.versionString,
-                    kind: model.kind
-                ))
+            for model in speech {
+                if let upg = Self.bestLineageUpgrade(for: model, candidates: remoteFiles, installedLowerIDs: installedLowerIDs, dismissed: dismissed) {
+                    found.append(upg)
+                }
             }
         }
 
-        availableUpgrades = found
-        settings.lastModelUpdateCheckTime = now
-        lastCheckedAt = Date()
-        if found.isEmpty {
-            lastCheckMessage = "当前已安装的直系模型均为最新版"
+        for model in models where model.location == .hfCache {
+            if let inst = ModelLineageMatcher.parseIdentity(from: model.id), inst.paramSize != nil {
+                let author = model.id.split(separator: "/").first.map(String.init)
+                let candidates = (try? await queryHuggingFace(endpointBase: endpointBase, family: inst.family, author: author)) ?? []
+                if let upg = Self.bestLineageUpgrade(for: model, candidates: candidates.map(\.id), installedLowerIDs: installedLowerIDs, dismissed: dismissed) {
+                    found.append(upg)
+                    continue
+                }
+            }
+            // No version in the name (detectors, inpainting, layout): compare the commit we have with the latest.
+            let localRevision = URL(fileURLWithPath: model.path).lastPathComponent
+            guard Self.looksLikeCommit(localRevision),
+                  let remote = try? await latestRevision(endpointBase: endpointBase, repo: model.id),
+                  remote != localRevision else { continue }
+            let suggestion = ModelUpgradeSuggestion(
+                installedID: model.id,
+                installedDisplayName: model.displayName,
+                candidateID: model.id,
+                candidateDisplayName: model.displayName,
+                family: model.id.lowercased(),
+                paramSize: "",
+                installedVersion: String(localRevision.prefix(7)),
+                candidateVersion: String(remote.prefix(7)),
+                role: model.role,
+                candidateRevision: remote
+            )
+            if !dismissed.contains(suggestion.dismissKey) {
+                found.append(suggestion)
+            }
+        }
+
+        if let onlyRole {
+            availableUpgrades.removeAll { $0.role == onlyRole }
+            availableUpgrades += found
         } else {
-            lastCheckMessage = "发现 \(found.count) 个直系同参数模型可升级"
+            availableUpgrades = found
+            settings.lastModelUpdateCheckTime = now
         }
+        lastCheckedAt = Date()
+        let lang = settings.appLanguage
+        if found.isEmpty {
+            lastCheckMessage = models.isEmpty
+                ? L10n.t("没有可以在线检查的已安装模型", "No installed models to check online", lang)
+                : L10n.t("已经是最新版", "Up to date", lang)
+        } else {
+            lastCheckMessage = L10n.t("有 \(found.count) 个模型可以更新", "\(found.count) model update(s) available", lang)
+        }
+    }
+
+    /// The newest candidate of the same family, size and quantization, not already installed or dismissed.
+    nonisolated static func bestLineageUpgrade(
+        for model: DiscoveredModel,
+        candidates: [String],
+        installedLowerIDs: Set<String>,
+        dismissed: Set<String>
+    ) -> ModelUpgradeSuggestion? {
+        guard let inst = ModelLineageMatcher.parseIdentity(from: model.id) else { return nil }
+        let matching = candidates.filter { cand in
+            !installedLowerIDs.contains(cand.lowercased())
+                && !dismissed.contains(cand)
+                && ModelLineageMatcher.isStrictUpgrade(installed: model.id, candidate: cand)
+        }
+        guard let best = matching.max(by: { lhs, rhs in
+            let lv = ModelLineageMatcher.parseIdentity(from: lhs)?.version ?? []
+            let rv = ModelLineageMatcher.parseIdentity(from: rhs)?.version ?? []
+            return ModelLineageMatcher.compareVersions(lv, rv) < 0
+        }), let cand = ModelLineageMatcher.parseIdentity(from: best) else { return nil }
+        return ModelUpgradeSuggestion(
+            installedID: model.id,
+            installedDisplayName: model.displayName,
+            candidateID: best,
+            candidateDisplayName: best.split(separator: "/").last.map(String.init) ?? best,
+            family: inst.family,
+            paramSize: inst.paramSize ?? "",
+            installedVersion: inst.versionString,
+            candidateVersion: cand.versionString,
+            role: model.role
+        )
+    }
+
+    nonisolated static func looksLikeCommit(_ text: String) -> Bool {
+        text.count == 40 && text.allSatisfy { $0.isHexDigit }
     }
 
     private func queryHuggingFace(endpointBase: String, family: String, author: String?) async throws -> [HFModelSearchEntry] {
@@ -276,12 +424,26 @@ public final class ModelUpdateChecker {
         }
         comps?.queryItems = items
         guard let url = comps?.url else { return [] }
+        return (try? JSONDecoder().decode([HFModelSearchEntry].self, from: await fetch(url))) ?? []
+    }
+
+    private func listRepoFiles(endpointBase: String, repo: String) async throws -> [String] {
+        guard let url = URL(string: "\(endpointBase)/api/models/\(repo)/tree/main") else { return [] }
+        return ((try? JSONDecoder().decode([HFTreeEntry].self, from: await fetch(url))) ?? []).map(\.path)
+    }
+
+    private func latestRevision(endpointBase: String, repo: String) async throws -> String? {
+        guard let url = URL(string: "\(endpointBase)/api/models/\(repo)") else { return nil }
+        return try JSONDecoder().decode(HFModelInfo.self, from: await fetch(url)).sha
+    }
+
+    private func fetch(_ url: URL) async throws -> Data {
         var req = URLRequest(url: url)
         req.timeoutInterval = 8
         let (data, resp) = try await URLSession.shared.data(for: req)
         guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-            return []
+            throw URLError(.badServerResponse)
         }
-        return (try? JSONDecoder().decode([HFModelSearchEntry].self, from: data)) ?? []
+        return data
     }
 }

@@ -69,13 +69,46 @@ public enum ModelStorageError: LocalizedError, Sendable {
 }
 
 public enum ModelStorageManager {
+    /// Where an installed model's files are, for any role.
+    public static func resolveTarget(for model: DiscoveredModel, ocrBasePath: String, transcribeBasePath: String) -> ModelStorageTarget? {
+        model.role.storesInSpeechFolder
+            ? resolveWhisperTarget(for: model, transcribeBasePath: transcribeBasePath)
+            : resolveTarget(for: model, ocrBasePath: ocrBasePath)
+    }
+
+    /// Deletes or trashes an installed model of any role.
+    public static func uninstall(_ model: DiscoveredModel, ocrBasePath: String, transcribeBasePath: String, mode: ModelRemovalMode) throws -> ModelUninstallResult {
+        model.role.storesInSpeechFolder
+            ? try uninstallWhisperModel(model, transcribeBasePath: transcribeBasePath, mode: mode)
+            : try uninstallModel(model, ocrBasePath: ocrBasePath, mode: mode)
+    }
+
     public static func resolveTarget(for model: DiscoveredModel, ocrBasePath: String) -> ModelStorageTarget? {
         let fm = FileManager.default
         let baseURL = URL(fileURLWithPath: (ocrBasePath as NSString).expandingTildeInPath, isDirectory: true)
         let modelsRoot = baseURL.appendingPathComponent("models", isDirectory: true).standardizedFileURL
         let hubRoot = modelsRoot.appendingPathComponent("hub", isDirectory: true).standardizedFileURL
 
-        if model.source == "HF 缓存" || model.path.contains("/models/hub/models--") {
+        if model.location == .previousVersion {
+            // models/previous/models--org--name@abc1234/snapshots/<sha>: delete the whole kept folder.
+            let previousRoot = modelsRoot.appendingPathComponent(LocalModelScanner.previousFolderName, isDirectory: true).standardizedFileURL
+            var cur = URL(fileURLWithPath: model.path, isDirectory: true).standardizedFileURL
+            while cur.deletingLastPathComponent().standardizedFileURL.path != previousRoot.path && cur.path.count > previousRoot.path.count {
+                cur = cur.deletingLastPathComponent().standardizedFileURL
+            }
+            guard isStrictChild(cur, of: previousRoot), fm.fileExists(atPath: cur.path) else { return nil }
+            return ModelStorageTarget(
+                displayName: model.displayName,
+                modelID: model.id,
+                revealURL: URL(fileURLWithPath: model.path),
+                deleteRootURL: cur,
+                sizeMB: model.sizeMB,
+                isHFCache: false,
+                isWhisper: false
+            )
+        }
+
+        if model.location == .hfCache || model.path.contains("/models/hub/models--") {
             let snapURL = URL(fileURLWithPath: model.path, isDirectory: true).standardizedFileURL
             let repoCacheRoot: URL
             if let found = findHFCacheRepoRoot(from: snapURL, hubRoot: hubRoot) {
@@ -120,7 +153,7 @@ public enum ModelStorageManager {
         )
     }
 
-    public static func resolveWhisperTarget(for model: DiscoveredWhisperModel, transcribeBasePath: String) -> ModelStorageTarget? {
+    public static func resolveWhisperTarget(for model: DiscoveredModel, transcribeBasePath: String) -> ModelStorageTarget? {
         let fm = FileManager.default
         let baseURL = URL(fileURLWithPath: (transcribeBasePath as NSString).expandingTildeInPath, isDirectory: true)
         let whisperRoot = baseURL.appendingPathComponent("models", isDirectory: true).standardizedFileURL
@@ -213,7 +246,7 @@ public enum ModelStorageManager {
 
     /// Safely uninstalls a Whisper `.bin` model and cleans up its CoreML ANE encoder if no sibling quant shares it.
     public static func uninstallWhisperModel(
-        _ model: DiscoveredWhisperModel,
+        _ model: DiscoveredModel,
         transcribeBasePath: String,
         mode: ModelRemovalMode
     ) throws -> ModelUninstallResult {
