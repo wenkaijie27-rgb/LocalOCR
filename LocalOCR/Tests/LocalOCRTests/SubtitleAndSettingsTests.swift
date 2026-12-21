@@ -40,14 +40,29 @@ struct SubtitleAndSettingsTests {
         #expect(names.contains("c_voice.mp3"))
     }
 
-    @Test("Scans local Whisper models and detects CoreML encoder bundle")
-    func scansLocalWhisperModels() {
-        let transcribeDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Transcribe", isDirectory: true).path
-        let models = LocalModelScanner.scanWhisperModels(transcribeBasePath: transcribeDir)
-        let turbo = models.first { $0.id == "ggml-large-v3-turbo-q5_0.bin" }
-        #expect(turbo != nil)
-        #expect(turbo?.hasCoreML == true)
-        #expect((turbo?.sizeMB ?? 0) > 400)
+    @Test("Scans speech models: transcription with its encoder, voice activity, and a kept previous version")
+    func scansSpeechModels() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("localocr_speech_\(UUID().uuidString)", isDirectory: true)
+        let models = root.appendingPathComponent("models", isDirectory: true)
+        let previous = models.appendingPathComponent("previous", isDirectory: true)
+        try FileManager.default.createDirectory(at: previous, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let ggml = Data("lmgg".utf8) + Data(count: 2 * 1024 * 1024)
+        try ggml.write(to: models.appendingPathComponent("ggml-large-v3-turbo-q5_0.bin"))
+        try FileManager.default.createDirectory(at: models.appendingPathComponent("ggml-large-v3-turbo-encoder.mlmodelc"), withIntermediateDirectories: true)
+        try ggml.write(to: models.appendingPathComponent("ggml-silero-v6.2.0.bin"))
+        try ggml.write(to: previous.appendingPathComponent("ggml-large-v3-turbo-q5_0@1a2b3c4.bin"))
+
+        let found = LocalModelScanner.scanSpeechModels(transcribeBasePath: root.path)
+        let turbo = found.first { $0.id == "ggml-large-v3-turbo-q5_0.bin" }
+        #expect(turbo?.role == .transcribe)
+        #expect(turbo?.hasAccelerator == true)
+        #expect((turbo?.sizeMB ?? 0) >= 2)
+        #expect(found.first { $0.id == "ggml-silero-v6.2.0.bin" }?.role == .voiceActivity)
+        let kept = found.first { $0.location == .previousVersion }
+        #expect(kept?.role == .transcribe)
+        #expect(kept?.id.hasPrefix("/") == true)
     }
 
     @MainActor

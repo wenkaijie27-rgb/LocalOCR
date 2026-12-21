@@ -56,11 +56,13 @@ struct BatchAndCatalogTests {
         let lama = ModelCatalog.recommendedItems.first { $0.id == "mlboydaisuke/LaMa-CoreML" }
         let gemma = ModelCatalog.recommendedItems.first { $0.id == "mlx-community/translategemma-4b-it-4bit" }
 
-        #expect(detector?.kind == .comicVision)
+        #expect(detector?.role == .textRegions)
+        #expect(detector?.runtime == .onnx)
         #expect(detector?.allowPatterns.contains("detector_int8.onnx") == true)
-        #expect(lama?.kind == .comicVision)
+        #expect(lama?.role == .inpaint)
+        #expect(lama?.runtime == .coreML)
         #expect(lama?.allowPatterns.contains("LaMa.mlpackage/*") == true)
-        #expect(gemma?.kind == .translation)
+        #expect(gemma?.role == .translateLocal)
     }
 
     @MainActor
@@ -97,10 +99,14 @@ struct BatchAndCatalogTests {
         try Data("{}".utf8).write(to: lamaSnap.appendingPathComponent("Manifest.json"))
 
         let discovered = LocalModelScanner.scan(ocrBasePath: base.path)
-        let ids = Set(discovered.comicVisionModels.map(\.id))
-        #expect(ids.contains("ogkalu/comic-text-and-bubble-detector"))
-        #expect(ids.contains("mlboydaisuke/LaMa-CoreML"))
-        #expect(LocalModelScanner.findComicDetectorONNX(ocrBasePath: base.path)?.lastPathComponent == "detector_int8.onnx")
-        #expect(LocalModelScanner.findLaMaCoreMLPackage(ocrBasePath: base.path)?.lastPathComponent == "LaMa.mlpackage")
+        let detector = discovered.models(for: .textRegions).first
+        let lama = discovered.models(for: .inpaint).first
+        #expect(detector?.id == "ogkalu/comic-text-and-bubble-detector")
+        #expect(detector?.runtime == .onnx)
+        #expect(lama?.id == "mlboydaisuke/LaMa-CoreML")
+        #expect(lama?.runtime == .coreML)
+        // The file a pipeline loads comes from the runtime adapter, not a hard-coded name.
+        #expect(detector.flatMap { ModelRuntimeAdapters.loadablePath(for: $0) }?.lastPathComponent == "detector_int8.onnx")
+        #expect(lama.flatMap { ModelRuntimeAdapters.loadablePath(for: $0) }?.lastPathComponent == "LaMa.mlpackage")
     }
 }

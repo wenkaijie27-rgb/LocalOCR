@@ -6,6 +6,40 @@
 
 ---
 
+## 2026-12-21 · 会话 12：模型整顿第 1 批，按能力和角色管理模型（分支 `claude/model-roles`，已合入 main）
+
+**动机**：用户发现「漫画视觉」里只有两个模型且都已下载，违反 App 的基调「模块化 + 合作性」：每类模型都能单独管理、单独更新，换版本、换参数、换厂商都不影响功能，模型之间能组合，更新失败要自动回退。这一批把模型管理从「按页面分类」改成「按能力和角色」，并给安装、更新、加载都加上回退。
+
+### 结构
+- 4 种能力：识别文字、翻译、语音转文字、修补图片；8 个角色：精细识别、版面分析、找文字区域、本机翻译、转写、找出有人说话的片段（VAD）、区分说话人（即将推出）、擦字补画。
+- 5 种运行方式：MLX、whisper.cpp、Core ML、ONNX、系统自带。每种有一个适配器：认格式、检查文件、取要加载的文件、用小样本试运行。
+- 功能 = 角色链：漫画 / PDF 翻译 = 找文字区域 → 精细识别 → 翻译 → 擦字补画；字幕 / 会议 = VAD → 转写（→ 区分说话人）。可选角色没有模型时跳过，用原来的简单方法。
+
+### 改动
+| 文件 | 改动 |
+|---|---|
+| `Models/ModelRoles.swift`（新） | `ModelCapability`、`ModelRole`、`ModelRuntime`、`ModelFeature`（角色链）、`ModelSource`。 |
+| `Models/ModelCatalog.swift` | `CatalogModelItem`、`WhisperCatalogItem`、隐藏的 VAD 合成一个 `ModelEntry`；系统自带也作为条目（Apple Vision 文字识别、Apple 翻译，不能删除）；VAD 加入目录（Silero v6.2.0 / v5.1.2）。删掉 `ModelDownloadCategory`。 |
+| `Models/ModelRuntimeAdapters.swift`（新）+ `model_smoke.py`（新） | 四个适配器；MLX / ONNX 用 Python 试运行，whisper.cpp 用 whisper-cli 跑一段生成的音频，Core ML 编译后用空白输入跑一次。去掉写死的 `detector.onnx`、`LaMa.mlpackage` 文件名。 |
+| `Models/ModelInstaller.swift`（新，替代 `ModelDownloadManager`） | 下载到暂存目录 → 试运行 → 原子替换；旧版本移到 `models/previous/`（语音模型在 `~/Transcribe/models/previous/`），在模型页显示为「上一个版本」，可改回、可删。试运行失败就丢掉新文件，原来的不动，并说明原因。手填的 HF 仓库先看文件格式，没有适配器的显示「本 App 暂不支持这种格式」。 |
+| `Models/ModelSelection.swift`（新） | 每个角色的选择（沿用原来的设置键，新增找文字区域 / 擦字补画 / VAD / 区分说话人）和「上一个模型」；`ModelResolver`：选中的 → 上一个版本 → 系统自带 → 跳过，回退时在模型页顶部提示。 |
+| `Models/LocalModelScanner.swift`、`ModelStorageManager.swift` | 扫描结果按角色和位置（下载 / 本地目录 / 上一个版本 / 语音目录）；删除按位置分派。 |
+| `Models/ModelUpdateChecker.swift` | 按角色检查；直系匹配支持 whisper ggml 名称和 Silero；没有版本号的仓库（ONNX / Core ML）比较仓库提交。 |
+| OCR、批量、字幕、局域网、Python（`comic_translator.py`、`pdf_translator.py`、`ocr_server.py`） | 都经 `ModelResolver` 取模型路径；Python 端不再自己找模型文件，改为接收路径（空 = 不用）。加载失败时 OCR 先换上一个版本重试，再交给 Apple Vision。 |
+| `UI/Settings/ModelsSettingsPage.swift`（新） | 模型页重写：顶部「正在使用的模型」按能力分组 8 行，每行一个选择器（可选角色有「不使用」）和「用在：…」；下面「全部模型」4 个能力分页带数量，每个角色一组：系统自带在最前，然后是模型，最后是上一个版本；每行标运行方式；一组超过 8 个才显示筛选；每组「检查更新」，每个能力「全部更新」。一张卡片里用分隔线，不再卡片套卡片。 |
+| `SettingsView`、首次引导、字幕窗口、主窗口 | 改用新的类型；漫画翻译卡片显示两个角色当前用的模型并跳到模型页。 |
+| Lite 设置 | 新增「使用的模型」卡片：同样 4 种能力 8 个角色，只读，显示系统自带的模型，其余标「完整版可用」。 |
+
+### 验证
+- `swift test` 129 个测试通过（新增 `ModelRolesTests` 9 个：角色映射、每个角色的选择键、适配器认格式和检查文件、更新试运行失败后旧版不动、更新成功保留上一个版本、不支持的格式被拒、加载失败回退链、whisper / Silero 直系匹配）；Python 33 个测试通过；`ui_lint --check` 通过。
+- 实际模型试运行：漫画检测器（ONNX）、Hy-MT2（MLX 翻译）、PP-DocLayoutV3 都通过。
+- 模型页离屏截图检查：深色 / 浅色 × 中文 / 英文 × 4 个分页。
+
+### 遗留
+- 这一批没有加新的候选模型（找文字区域、擦字补画各只有一个），也没有接 FluidAudio。
+- 设置里的 Python 运行目录 `~/OCR` 是 git 仓库时 App 不会同步脚本；那个目录目前在另一个分支上，切到 main 后 `model_smoke.py` 和新的漫画 / PDF 参数才会生效。
+- 目录里部分模型说明仍有 CoreML / ANE 字样（原有文案），下一批整理。
+
 ## 2026-12-21 · 会话 11：页面对齐彻查、设置卡片改为平面样式（分支 `claude/project-thread-97htsx`，已合入 main）
 
 **动机**：用户指出主窗口「会议录像与录音」列表和侧边栏贴在一起，要求彻查是小 bug 还是整体问题；并建议设置里的 Liquid Glass 卡片改成主窗口那种更顺眼的样式（参考 ~/HY 的 Playfolio 设置预览）。模型整顿和说话人分离选型由另一个任务负责，这里没有运行 FluidAudio。

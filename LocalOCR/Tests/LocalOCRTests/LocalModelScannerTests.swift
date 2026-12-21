@@ -38,11 +38,13 @@ struct LocalModelScannerTests {
 
         let discovered = LocalModelScanner.scan(ocrBasePath: tempRoot.path)
 
-        #expect(discovered.vlmModels.count == 2)
-        #expect(discovered.vlmModels.contains { $0.id == "mlx-community/DeepSeek-OCR-2-bf16" && $0.source == "HF 缓存" })
-        #expect(discovered.vlmModels.contains { $0.displayName == "My-GLM-OCR-4bit" && $0.source == "本地目录" && URL(fileURLWithPath: $0.id).standardizedFileURL.path == customVlm.standardizedFileURL.path })
+        let fine = discovered.models(for: .fineOCR)
+        #expect(fine.count == 2)
+        #expect(fine.contains { $0.id == "mlx-community/DeepSeek-OCR-2-bf16" && $0.location == .hfCache && $0.runtime == .mlx })
+        #expect(fine.contains { $0.displayName == "My-GLM-OCR-4bit" && $0.location == .localFolder && URL(fileURLWithPath: $0.id).standardizedFileURL.path == customVlm.standardizedFileURL.path })
 
-        #expect(discovered.layoutModels.count == 1)
-        #expect(discovered.layoutModels.first?.id == "HashNuke/pp-doclayout-v3-mlx")
+        let layout = discovered.models(for: .layout)
+        #expect(layout.count == 1)
+        #expect(layout.first?.id == "HashNuke/pp-doclayout-v3-mlx")
     }
 }

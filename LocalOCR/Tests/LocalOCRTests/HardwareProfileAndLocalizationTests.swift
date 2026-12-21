@@ -101,10 +101,10 @@ struct HardwareProfileAndLocalizationTests {
         #expect(L10n.t("设置", "Settings", .en) == "Settings")
     }
 
-    @Test("ModelCatalog cleanly groups models into OCR, translation, and manga categories")
-    func catalogCategoriesArePopulated() {
-        #expect(ModelCatalog.items(for: .ocr).contains(where: { $0.id == "mlx-community/PaddleOCR-VL-1.6-5bit" }))
-        #expect(ModelCatalog.items(for: .translation).contains(where: { $0.id == "mlx-community/HY-MT1.5-1.8B-4bit" }))
-        #expect(ModelCatalog.items(for: .manga).contains(where: { $0.id == "mlboydaisuke/LaMa-CoreML" }))
+    @Test("ModelCatalog groups models by role")
+    func catalogRolesArePopulated() {
+        #expect(ModelCatalog.entries(for: .fineOCR).contains(where: { $0.id == "mlx-community/PaddleOCR-VL-1.6-5bit" }))
+        #expect(ModelCatalog.entries(for: .translateLocal).contains(where: { $0.id == "mlx-community/HY-MT1.5-1.8B-4bit" }))
+        #expect(ModelCatalog.entries(for: .inpaint).contains(where: { $0.id == "mlboydaisuke/LaMa-CoreML" }))
     }
 }

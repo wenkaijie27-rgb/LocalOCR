@@ -69,7 +69,7 @@ struct V120FeaturesTests {
         let mac16 = HardwareProfile.parse(brandString: "Apple M2", architecture: "arm64", memoryGB: 16, performanceCores: 4, efficiencyCores: 4)
         let mac128 = HardwareProfile.parse(brandString: "Apple M5 Max", architecture: "arm64", memoryGB: 128, performanceCores: 12, efficiencyCores: 4)
 
-        let ocr16 = ModelCatalog.sortedItems(for: .ocr, hardware: mac16)
+        let ocr16 = ModelCatalog.sortedItems(for: .fineOCR, hardware: mac16)
         #expect(ocr16.count >= 12)
         // 32B / 72B OCR models must be blocked on 16GB and placed after installable items
         if let vlm72 = ocr16.first(where: { $0.id == "mlx-community/Qwen2.5-VL-72B-Instruct-4bit" }) {
@@ -86,7 +86,7 @@ struct V120FeaturesTests {
         #expect(!ModelCatalog.compatibility(for: ocr16.last!, hardware: mac16).isInstallable)
 
         // On 128GB M5 Max, 72B models are installable AND recommended!
-        let mt128 = ModelCatalog.sortedItems(for: .translation, hardware: mac128)
+        let mt128 = ModelCatalog.sortedItems(for: .translateLocal, hardware: mac128)
         #expect(mt128.count >= 15)
         #expect(mt128.allSatisfy { ModelCatalog.compatibility(for: $0, hardware: mac128).isInstallable })
         if let mt72 = mt128.first(where: { $0.id == "mlx-community/Qwen2.5-72B-Instruct-4bit" }) {
@@ -141,25 +141,23 @@ struct V120FeaturesTests {
         try Data([0]).write(to: mtSnap.appendingPathComponent("model.safetensors"))
 
         let scanned = LocalModelScanner.scan(ocrBasePath: tmpRoot.path)
-        #expect(scanned.vlmModels.contains(where: { $0.id == "mlx-community/Qwen3-VL-32B-Instruct-4bit" }))
-        #expect(scanned.translationModels.contains(where: { $0.id == "mlx-community/Qwen3-32B-4bit" }))
+        #expect(scanned.models(for: .fineOCR).contains(where: { $0.id == "mlx-community/Qwen3-VL-32B-Instruct-4bit" }))
+        #expect(scanned.models(for: .translateLocal).contains(where: { $0.id == "mlx-community/Qwen3-32B-4bit" }))
     }
 
     @Test("ModelCatalog includes Hy-MT2, merges unlisted installed/upgrade models, and applies multi-dimensional filters")
     func catalogIncludesHyMT2MergesInstalledAndFilters() throws {
         let mac16 = HardwareProfile.parse(brandString: "Apple M2", architecture: "arm64", memoryGB: 16, performanceCores: 4, efficiencyCores: 4)
         let tmpRoot = URL(fileURLWithPath: "/tmp/localocr_cat_\(UUID().uuidString)", isDirectory: true)
-        let discovered = DiscoveredModels(
+        let discovered = InstalledModels(
             modelsDirectory: tmpRoot.appendingPathComponent("models"),
             customDirectory: tmpRoot.appendingPathComponent("models/custom"),
-            vlmModels: [],
-            layoutModels: [],
-            translationModels: [
+            models: [
                 DiscoveredModel(
                     id: "mlx-community/Custom-MT-3B-4bit",
                     displayName: "Custom-MT-3B-4bit",
-                    kind: .translation,
-                    source: "HF 缓存",
+                    role: .translateLocal,
+                    location: .hfCache,
                     path: tmpRoot.appendingPathComponent("models/hub/models--mlx-community--Custom-MT-3B-4bit/snapshots/s1").path,
                     sizeMB: 1850
                 ),
@@ -174,11 +172,11 @@ struct V120FeaturesTests {
             paramSize: "1.8b",
             installedVersion: "1.5",
             candidateVersion: "3",
-            kind: .translation
+            role: .translateLocal
         )
 
         let merged = ModelCatalog.mergedAndSortedItems(
-            for: .translation,
+            for: .translateLocal,
             hardware: mac16,
             installedModels: discovered,
             liveItems: [],
@@ -191,7 +189,7 @@ struct V120FeaturesTests {
 
         // Vendor + compact parameter filter for Tencent Hy-MT compact models
         let tencentCompact = ModelCatalog.mergedAndSortedItems(
-            for: .translation,
+            for: .translateLocal,
             hardware: mac16,
             installedModels: discovered,
             liveItems: [],
@@ -203,7 +201,7 @@ struct V120FeaturesTests {
 
         // Source = installed filter
         let installedOnly = ModelCatalog.mergedAndSortedItems(
-            for: .translation,
+            for: .translateLocal,
             hardware: mac16,
             installedModels: discovered,
             liveItems: [],
@@ -215,15 +213,16 @@ struct V120FeaturesTests {
 
     @Test("ModelCatalog.inferCatalogItem extracts parameters, quantization, and disk tier cleanly")
     func catalogInfersLiveModelMetadata() {
-        let hymt7 = ModelCatalog.inferCatalogItem(fromRepoID: "mlx-community/Hy-MT2-7B-8bit", downloads: 297, preferredKind: .translation, isLiveDiscovered: true)
-        #expect(hymt7.kind == .translation)
+        let hymt7 = ModelCatalog.inferEntry(fromRepoID: "mlx-community/Hy-MT2-7B-8bit", downloads: 297, role: .translateLocal, isLiveDiscovered: true)
+        #expect(hymt7.role == .translateLocal)
+        #expect(hymt7.runtime == .mlx)
         #expect(hymt7.vendor == .tencentHYMT)
         #expect(hymt7.paramBillions == 7.0)
         #expect(hymt7.minimumMemoryGB == 16)
         #expect(hymt7.isLiveDiscovered)
 
-        let qwenVL = ModelCatalog.inferCatalogItem(fromRepoID: "mlx-community/Qwen3-VL-32B-Instruct-4bit", downloads: 1200, preferredKind: .vlm)
-        #expect(qwenVL.kind == .vlm)
+        let qwenVL = ModelCatalog.inferEntry(fromRepoID: "mlx-community/Qwen3-VL-32B-Instruct-4bit", downloads: 1200, role: .fineOCR)
+        #expect(qwenVL.role == .fineOCR)
         #expect(qwenVL.vendor == .qwen)
         #expect(qwenVL.paramBillions == 32.0)
         #expect(qwenVL.minimumMemoryGB == 32)
@@ -259,8 +258,8 @@ struct V120FeaturesTests {
         let modelA = DiscoveredModel(
             id: "mlx-community/ModelA-4bit",
             displayName: "ModelA-4bit",
-            kind: .translation,
-            source: "HF 缓存",
+            role: .translateLocal,
+            location: .hfCache,
             path: modelASnap.path,
             sizeMB: 1
         )
@@ -272,7 +271,7 @@ struct V120FeaturesTests {
         #expect(fm.fileExists(atPath: modelBSnap.appendingPathComponent("tokenizer.json").path))
 
         // Safety check: refuse targets outside models/
-        let unsafeModel = DiscoveredModel(id: "evil", displayName: "evil", kind: .vlm, source: "本地目录", path: "/tmp", sizeMB: 1)
+        let unsafeModel = DiscoveredModel(id: "evil", displayName: "evil", role: .fineOCR, location: .localFolder, path: "/tmp", sizeMB: 1)
         #expect(ModelStorageManager.resolveTarget(for: unsafeModel, ocrBasePath: tmpRoot.path) == nil)
     }
 
@@ -292,13 +291,13 @@ struct V120FeaturesTests {
         try Data(repeating: 5, count: 2048).write(to: binQ5)
         try Data(repeating: 8, count: 2048).write(to: binQ8)
 
-        let mQ5 = DiscoveredWhisperModel(id: binQ5.lastPathComponent, displayName: binQ5.lastPathComponent, path: binQ5.path, sizeMB: 1, hasCoreML: true)
+        let mQ5 = DiscoveredModel(id: binQ5.lastPathComponent, displayName: binQ5.lastPathComponent, role: .transcribe, location: .speechFolder, path: binQ5.path, sizeMB: 1, hasAccelerator: true)
         let res1 = try ModelStorageManager.uninstallWhisperModel(mQ5, transcribeBasePath: tmpRoot.path, mode: .permanentDelete)
         #expect(!res1.removedEncoder)
         #expect(!fm.fileExists(atPath: binQ5.path))
         #expect(fm.fileExists(atPath: encoderDir.path))
 
-        let mQ8 = DiscoveredWhisperModel(id: binQ8.lastPathComponent, displayName: binQ8.lastPathComponent, path: binQ8.path, sizeMB: 1, hasCoreML: true)
+        let mQ8 = DiscoveredModel(id: binQ8.lastPathComponent, displayName: binQ8.lastPathComponent, role: .transcribe, location: .speechFolder, path: binQ8.path, sizeMB: 1, hasAccelerator: true)
         let res2 = try ModelStorageManager.uninstallWhisperModel(mQ8, transcribeBasePath: tmpRoot.path, mode: .permanentDelete)
         #expect(res2.removedEncoder)
         #expect(!fm.fileExists(atPath: binQ8.path))
