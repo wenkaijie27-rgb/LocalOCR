@@ -377,6 +377,12 @@ public struct ModelEntry: Identifiable, Hashable, Sendable {
         ModelDiskBucket.parseDiskGB(from: sizeDescription)
     }
 
+    /// The license notice in the interface language.
+    public func localizedLicenseNotice(_ lang: AppLanguage) -> String? {
+        guard let licenseNotice else { return nil }
+        return licenseNotice == "许可证待确认" ? L10n.t(licenseNotice, "license unclear", lang) : licenseNotice
+    }
+
     public func localizedName(_ lang: AppLanguage) -> String {
         L10n.isEnglish(lang) ? englishDisplayName : displayName
     }
@@ -1096,8 +1102,8 @@ public enum ModelCatalog {
             englishDisplayName: "Manga Text Detector (YOLO26)",
             role: .textRegions,
             sizeDescription: "~20 MB",
-            description: "体积小、速度快，只找文字框，不区分气泡和拟声字。用 Ultralytics 训练，按 AGPL 使用。",
-            englishDescription: "Small and fast; finds text boxes only, without telling bubbles from sound effects. Trained with Ultralytics, used under AGPL.",
+            description: "体积小，只找文字框，不区分气泡和拟声字。用 Ultralytics 训练，按 AGPL 使用。",
+            englishDescription: "Small; finds text boxes only, without telling bubbles from sound effects. Trained with Ultralytics, used under AGPL.",
             minimumMemoryGB: 8,
             recommendedMinMemoryGB: 8,
             parameterLabel: "YOLO26s",
@@ -1144,30 +1150,14 @@ public enum ModelCatalog {
             role: .inpaint,
             runtime: .onnx,
             sizeDescription: "~208 MB",
-            description: "在 30 万张漫画和动画图上继续训练过的 LaMa，补网点和线条更像原画，速度比标准版慢。",
-            englishDescription: "LaMa further trained on 300k manga and anime images: screentone and line art come back closer to the original, but slower.",
+            description: "用 30 万张漫画和动画图继续训练过的 LaMa，适合线稿和网点多的页面；比标准版慢约 3 倍。",
+            englishDescription: "LaMa further trained on 300k manga and anime images, for pages heavy with line art and screentone; about 3× slower than the standard one.",
             minimumMemoryGB: 8,
             recommendedMinMemoryGB: 8,
             parameterLabel: "LaMa · manga",
             tierLabelZH: "漫画专用",
             tierLabelEN: "Manga tuned",
             allowPatterns: ["lama-manga.onnx"]
-        ),
-        ModelEntry(
-            id: "andraniksargsyan/migan",
-            displayName: "MI-GAN 快速补画",
-            englishDisplayName: "MI-GAN Fast Inpainting",
-            role: .inpaint,
-            runtime: .onnx,
-            sizeDescription: "~28 MB",
-            description: "体积小、速度快，适合页数多的漫画。大面积网点上的效果不如 LaMa。",
-            englishDescription: "Small and fast, good for long comics; on large screentone areas the result is weaker than LaMa.",
-            minimumMemoryGB: 8,
-            recommendedMinMemoryGB: 8,
-            parameterLabel: "MI-GAN",
-            tierLabelZH: "快速",
-            tierLabelEN: "Fast",
-            allowPatterns: ["migan_pipeline_v2.onnx"]
         ),
     ]
 

@@ -6,6 +6,60 @@
 
 ---
 
+## 2026-12-22 · 会话 13：模型整顿第 2 批，漫画两个角色各有第二个选择（分支 `claude/model-roles-2`，已合入 main）
+
+**动机**：第 1 批之后，「找文字区域」和「擦字补画」仍然各只有一个可下载的模型，不符合「每个角色都能换模型」的基调。这一批给这两个角色加了能真正跑起来的候选，把模型说明改成白话，并在一张漫画样张上把整条链路的每种组合都跑了一遍。
+
+### 改动
+| 文件 | 改动 |
+|---|---|
+| `comic_translator.py` | 检测器按导出的输入和输出自动选择：RT-DETR（原来的）和 YOLO 类（YOLOv5 / v8 / v11 / 端到端 YOLO26，类别名从模型元数据读，按名字归到气泡 / 气泡里的文字 / 拟声字，画格框忽略）。动态尺寸的导出按元数据里的训练尺寸缩放。 |
+| `onnx_inpaint.py`（新） | ONNX 擦字：LaMa 类（固定 512、0–1 浮点）和 MI-GAN 类（任意尺寸 uint8）两种输入方式；黑白页只保留补画结果的亮度，避免偏色。`--serve` 模式常驻，按行处理请求。 |
+| `swift/translated_pdf.swift` | 新增 `ImageInpainter` 协议；`.onnx` 模型用 `OnnxServerInpainter`，它调用 `onnx_inpaint.py --serve`，整次合成只加载一次模型；Core ML 的 LaMa 不变。新参数 `--inpaint-python`、`--inpaint-script`，由 `pdf_translator.py` 传入。 |
+| `model_smoke.py` | 擦字角色的 ONNX 模型用真实擦字试运行。 |
+| `Models/ModelRoles.swift`、`ModelCatalog.swift` | 擦字补画接受 ONNX。新条目：找文字区域 + YOLO26（Kiuyha/Manga-Bubble-YOLO，`onnx/yolo26s.onnx`）、comic-text-detector（mayocream/comic-text-detector-onnx）；擦字补画 + LaMa 漫画版（mayocream/lama-manga-onnx）。`ModelEntry.licenseNotice`：YOLO26 标「AGPL」（模型元数据写明 Ultralytics AGPL-3.0），comic-text-detector 标「许可证待确认」（原项目代码 GPL-3.0）；这两个永远不推荐、不出现在首次引导、不作默认。所有模型说明改成白话，去掉 CoreML / ANE / GPU / NPU，大小里的「+ ANE」去掉。 |
+| `Models/ModelRuntimeAdapters.swift`、`LocalModelScanner.swift` | 能找到放在下一层文件夹里的 ONNX 文件（如 `onnx/yolo26s.onnx`）。 |
+| `UI/Settings/ModelsSettingsPage.swift` | 许可证受限的模型显示橙色「需自行下载 · AGPL / 许可证待确认」，下载前弹窗说明，可以先打开模型页面。 |
+| 其他文案 | 字幕、环境安装、首次引导、漫画进度里提到 CoreML / GPU / NPU 的地方改成白话。 |
+| 测试 | Swift：每个角色至少两个选择、受限模型不被推荐、说明里没有术语、下一层文件夹里的 ONNX；Python `tests/test_model_adapters.py`：三种 YOLO 输出格式、RT-DETR 识别、两种擦字输入。 |
+
+### 候选对比（M 系列 16 GB，合成漫画样张 1200×1700：网点、渐变、斜线、气泡、拟声字、直排旁白，共 10 处文字）
+**擦字补画**（9 处，用真实文字遮罩，和没有文字的原图比；PSNR 越高越好）
+| 模型 | 擦字区 PSNR | 平均误差 | 残留 | 每处耗时 | 结论 |
+|---|---|---|---|---|---|
+| LaMa（Core ML，现有） | 22.2 dB | 8.5 | 0.4% | 0.78 s | 保留，推荐 |
+| LaMa 漫画版（ONNX） | 21.6 dB | 9.9 | 0.7% | 2.15 s | 进目录（可选）。样张是合成的，真实漫画上可能更好 |
+| MI-GAN（ONNX，andraniksargsyan/migan） | 14.5 dB | 25.2 | 4.3% | 0.26 s | 不进目录：在网点和渐变上留下明显的字影，原图还偏黄。权重已删除，适配器保留，手填仓库仍可安装 |
+| 参考：OpenCV Telea（不是模型） | 11.5 dB | 37.6 | 5.6% | — | — |
+
+**找文字区域**（整页一次，取 3 次平均）
+| 模型 | 找到 | 多余框 | 耗时 | 说明 |
+|---|---|---|---|---|
+| 漫画气泡与文字检测（RT-DETR，现有） | 7/10 | 4 | 0.23 s | 唯一能分出气泡、气泡里的文字和拟声字的 |
+| YOLO26s | 5/10 | 1 | 0.54 s | 只找文字框；漏了网点上的旁白和拟声字 |
+| comic-text-detector | 5/10 | 0 | 0.25 s | 只找文字框，没有误报 |
+Carve/LaMa-ONNX（通用版）和 Koharu YOLO26（AGPL）没有下载：前者被漫画版替代，后者和 YOLO26s 重复。
+
+**全链路**：样张做成 PDF，跑「识别（PaddleOCR-VL + 版面）→ 找文字区域 → 翻译（Hy-MT2）→ 擦字 → PDF + CBZ」，检测器 4 种（RT-DETR / YOLO26 / comic-text-detector / 不用）× 擦字 3 种（LaMa / LaMa 漫画版 / 不用）共 12 种组合全部成功出 PDF 和 CBZ。看到的现有问题（和这次换模型无关，没改）：
+- RT-DETR 检测时气泡用白色矩形填充，会盖住气泡边线。
+- 拟声字和网点上的旁白没被识别，所以不会翻译；只找文字框的两个检测器在这张图上的效果和「不用」一样。
+
+### 保留的下载（`~/OCR/models/hub`）
+- `mayocream/lama-manga-onnx` 约 208 MB、`Kiuyha/Manga-Bubble-YOLO`（只有 `onnx/yolo26s.onnx`）约 20 MB、`mayocream/comic-text-detector-onnx` 约 95 MB，合计约 323 MB。
+- MI-GAN（约 28 MB）对比后已删除。
+
+### 验证
+- `swift test` 132 个通过；`ui_lint --check` 通过；Python `unittest` 40 个通过；四个候选模型的 `model_smoke.py` 都通过；`build.sh` 安装到 `~/Applications/LocalOCR.app`。
+- 模型页离屏截图（浅色，英文界面）：许可证标签和说明正常。深色模式的离屏截图文字不显示，是截图方式的问题，没有在真实窗口里看。
+
+### 遗留
+- 「找文字区域」目前没有许可证宽松、又能分出气泡的第二个模型。
+- MLX 版 MI-GAN 需要第三方 Swift 包，没有接入。
+- 还没有接入 FluidAudio。
+- `~/OCR` 主目录在另一个线程的分支上，切回 main 之前新的 Python 文件在那里不生效。
+
+---
+
 ## 2026-12-21 · 会话 12：模型整顿第 1 批，按能力和角色管理模型（分支 `claude/model-roles`，已合入 main）
 
 **动机**：用户发现「漫画视觉」里只有两个模型且都已下载，违反 App 的基调「模块化 + 合作性」：每类模型都能单独管理、单独更新，换版本、换参数、换厂商都不影响功能，模型之间能组合，更新失败要自动回退。这一批把模型管理从「按页面分类」改成「按能力和角色」，并给安装、更新、加载都加上回退。

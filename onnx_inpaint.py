@@ -64,9 +64,11 @@ class OnnxInpainter:
         if self.uint8:
             img = rgb
             mask = np.where(hole, 255 - self.MIGAN_MASK_KEEP_VALUE, self.MIGAN_MASK_KEEP_VALUE).astype(np.uint8)
-            if self.fixed:
-                img = np.asarray(Image.fromarray(rgb).resize((self.fixed, self.fixed), Image.Resampling.BICUBIC))
-                mask = np.asarray(Image.fromarray(mask).resize((self.fixed, self.fixed), Image.Resampling.NEAREST))
+            # MI-GAN is trained at 512: larger crops are scaled down to it, smaller ones run as they are.
+            side = self.fixed or (512 if max(h, w) > 512 else None)
+            if side:
+                img = np.asarray(Image.fromarray(rgb).resize((side, side), Image.Resampling.BICUBIC))
+                mask = np.asarray(Image.fromarray(mask).resize((side, side), Image.Resampling.NEAREST))
             feed = {
                 self.image_input.name: np.transpose(img, (2, 0, 1))[None].astype(np.uint8),
                 self.mask_input.name: mask[None, None].astype(np.uint8),
@@ -88,6 +90,11 @@ class OnnxInpainter:
             pred = np.clip(out, 0, 255).astype(np.uint8)
         if pred.shape[:2] != (h, w):
             pred = np.asarray(Image.fromarray(pred).resize((w, h), Image.Resampling.BICUBIC))
+        known = rgb[~hole].astype(np.int16)
+        if known.size and int(np.abs(known - known.mean(axis=1, keepdims=True)).max()) <= 8:
+            # Black-and-white page: models trained on photos can tint the fill, so keep only its brightness.
+            gray = pred.astype(np.float32) @ np.array([0.299, 0.587, 0.114], dtype=np.float32)
+            pred = np.repeat(np.clip(gray, 0, 255).astype(np.uint8)[..., None], 3, axis=2)
         result = rgb.copy()
         result[hole] = pred[hole]
         return result

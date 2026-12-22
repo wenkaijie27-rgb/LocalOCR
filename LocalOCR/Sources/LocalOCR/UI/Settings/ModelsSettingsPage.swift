@@ -387,7 +387,7 @@ struct ModelsSettingsPage: View {
                     if compat == .recommended && !entry.isSystem {
                         TagLabel(t("本机推荐", "Recommended"), color: .accentColor)
                     }
-                    if let notice = entry.licenseNotice {
+                    if let notice = entry.localizedLicenseNotice(lang) {
                         TagLabel(t("需自行下载 · \(notice)", "Download yourself · \(notice)"), color: .orange)
                     }
                     if entry.isLiveDiscovered {
@@ -639,7 +639,7 @@ struct ModelsSettingsPage: View {
     }
 
     private func download(_ entry: ModelEntry) {
-        if let notice = entry.licenseNotice, !confirmLicense(entry, notice: notice) { return }
+        if let notice = entry.localizedLicenseNotice(lang), !confirmLicense(entry, notice: notice) { return }
         if entry.role == .transcribe && !uiState.envStatusWhisperOK {
             // No transcription engine yet: the setup step installs it together with the model.
             setupManager.setupSubtitleEngineAndModel(

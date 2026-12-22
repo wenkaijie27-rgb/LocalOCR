@@ -241,12 +241,24 @@ class YOLORegionDetector:
         inp = self.session.get_inputs()[0]
         self.input_name = inp.name
         shape = list(inp.shape)
-        self.size = int(shape[2]) if len(shape) == 4 and isinstance(shape[2], int) else 1024
         meta = self.session.get_modelmeta().custom_metadata_map or {}
+        self.size = int(shape[2]) if len(shape) == 4 and isinstance(shape[2], int) else self._trained_size(meta.get("imgsz", ""))
         self.names = _parse_names(meta.get("names", "")) or dict(self._FALLBACK_NAMES)
         self.mask_coeffs = 32 if len(self.session.get_outputs()) > 1 and any(
             len(o.shape) == 4 and o.shape[1] == 32 for o in self.session.get_outputs()[1:]
         ) else 0
+
+    @staticmethod
+    def _trained_size(raw: str) -> int:
+        """Dynamic-size exports record the training size (e.g. "[1280, 1280]"); 1024 otherwise."""
+        import ast
+
+        try:
+            val = ast.literal_eval(raw)
+            size = int(val[0] if isinstance(val, (list, tuple)) else val)
+            return size if 256 <= size <= 2048 else 1024
+        except Exception:
+            return 1024
 
     def _letterbox(self, rgb: Image.Image) -> Tuple[np.ndarray, float, int, int]:
         w, h = rgb.size

@@ -304,7 +304,7 @@ struct ModelRolesTests {
         }
         #expect(ModelCatalog.defaultModelID(for: .textRegions) == "ogkalu/comic-text-and-bubble-detector")
         #expect(ModelCatalog.defaultModelID(for: .inpaint) == "mlboydaisuke/LaMa-CoreML")
-        #expect(ModelCatalog.entry(id: "andraniksargsyan/migan")?.runtime == .onnx)
+        #expect(ModelCatalog.entry(id: "mayocream/lama-manga-onnx")?.runtime == .onnx)
         #expect(ModelRole.inpaint.runtimes.contains(.onnx))
         #expect(ModelCatalog.inferRole(fromRepoID: "someone/migan-onnx", runtime: .onnx) == .inpaint)
         #expect(ModelCatalog.inferRole(fromRepoID: "someone/lama-manga-onnx", runtime: .onnx) == .inpaint)
