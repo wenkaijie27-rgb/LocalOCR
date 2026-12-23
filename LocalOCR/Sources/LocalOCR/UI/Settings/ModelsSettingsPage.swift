@@ -173,6 +173,7 @@ struct ModelsSettingsPage: View {
             }
         }) {
             VStack(alignment: .leading, spacing: DS.Space.m) {
+                storageReadout
                 capabilityTabs
                 capabilityActions
                 ForEach(activeCapability.roles) { role in
@@ -190,7 +191,7 @@ struct ModelsSettingsPage: View {
     }
 
     private var capabilityTabs: some View {
-        HStack(spacing: DS.Space.s) {
+        WrappingFlowLayout(horizontalSpacing: DS.Space.s, verticalSpacing: DS.Space.s) {
             ForEach(ModelCapability.allCases) { capability in
                 let selected = capability == activeCapability
                 let count = capabilityCount(capability)
@@ -198,29 +199,42 @@ struct ModelsSettingsPage: View {
                     uiState.selectedModelCapability = capability
                 } label: {
                     HStack(spacing: DS.Space.s) {
-                        Image(systemName: capability.systemImage)
+                        Image(systemName: selected ? "checkmark" : capability.systemImage)
                         Text(capability.localizedTitle(lang))
-                            .font(.callout.weight(selected ? .semibold : .regular))
                             .lineLimit(1)
                             .fixedSize()
                         Text("\(count.installed)/\(count.total)")
                             .font(.caption2.monospacedDigit())
-                            .foregroundStyle(selected ? Color.white.opacity(0.85) : Color.secondary)
+                            .opacity(0.75)
                         if !updateChecker.upgrades(for: capability).isEmpty {
-                            Circle().fill(selected ? Color.white : Color.red).frame(width: 6, height: 6)
+                            Circle().fill(Color.red).frame(width: 6, height: 6)
+                                .accessibilityLabel(Text(t("有更新", "Updates available")))
                         }
                     }
-                    .foregroundStyle(selected ? Color.white : Color.primary)
+                    .font(.callout)
                     .padding(.horizontal, DS.Space.m)
-                    .padding(.vertical, DS.Space.s)
-                    .background(
-                        selected ? Color.accentColor : Color.primary.opacity(0.05),
-                        in: RoundedRectangle(cornerRadius: DS.Radius.medium, style: .continuous)
-                    )
-                    .contentShape(RoundedRectangle(cornerRadius: DS.Radius.medium, style: .continuous))
+                    .padding(.vertical, DS.Space.xs)
+                    .frame(minHeight: 24)
+                    .contentShape(RoundedRectangle(cornerRadius: DS.Radius.small, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(OptionButtonStyle(selected: selected))
+                .accessibilityAddTraits(selected ? [.isSelected] : [])
             }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(t("模型类别", "Model kind")))
+    }
+
+    private var storageReadout: some View {
+        let installed = uiState.installedModels.all
+        let current = installed.filter { $0.location != .previousVersion }
+        let previous = installed.filter { $0.location == .previousVersion }
+        let totalMB = installed.reduce(0) { $0 + $1.sizeMB }
+        return ReadoutPanel {
+            ReadoutRow(t("模型文件夹", "Model folder"), value: settings.modelsDirectoryURL.path, monospaced: true, selectable: true)
+            ReadoutRow(t("已占用", "Disk use"), value: previous.isEmpty
+                ? t("\(Self.sizeText(totalMB)) · \(current.count) 个模型", "\(Self.sizeText(totalMB)) · \(current.count) models")
+                : t("\(Self.sizeText(totalMB)) · \(current.count) 个模型，\(previous.count) 个旧版本", "\(Self.sizeText(totalMB)) · \(current.count) models, \(previous.count) previous versions"))
         }
     }
 

@@ -46,11 +46,9 @@ struct LiteSettingsView: View {
                     Spacer()
                 }
 
-                card(title: t("通用、自定义快捷键与声音反馈", "General, Custom Hotkey & Sound")) {
+                card(title: t("语言与快捷键", "Language & shortcuts")) {
                     VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Text(t("界面语言", "Interface Language")).font(.callout)
-                            Spacer()
+                        SettingsRow(t("界面语言", "Interface Language")) {
                             Picker("", selection: $settings.appLanguage) {
                                 ForEach(AppLanguage.allCases) { item in
                                     Text(item.displayName).tag(item)
@@ -60,16 +58,9 @@ struct LiteSettingsView: View {
                             .frame(width: 200)
                         }
 
-                        Divider().opacity(0.22)
+                        Divider()
 
-                        HStack(alignment: .top) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(t("自定义截屏快捷键", "Capture Shortcut")).font(.callout)
-                                Text(t("点击录制后直接按下任意 ⌘/⌥/⌃ 组合键", "Click Record and press any ⌘/⌥/⌃ combo or F-key"))
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
+                        SettingsRow(t("截屏识别", "Capture & recognise"), help: t("点右边按钮后按下新的组合键", "Click, then press the new shortcut")) {
                             HotKeyRecorderButton(
                                 currentLabel: settings.activeHotKeyLabel,
                                 lang: lang,
@@ -98,7 +89,7 @@ struct LiteSettingsView: View {
                         }
 
                         HStack(spacing: 8) {
-                            Text(t("快速预设：", "Presets:"))
+                            Text(t("常用组合：", "Presets:"))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                             ForEach(HotKeyPreset.allCases) { preset in
@@ -119,16 +110,9 @@ struct LiteSettingsView: View {
                             Spacer()
                         }
 
-                        Divider().opacity(0.22)
+                        Divider()
 
-                        HStack(alignment: .top) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(t("屏幕取色器快捷键", "Color Picker Shortcut")).font(.callout)
-                                Text(t("系统像素放大镜取色并立即复制色号", "System loupe eyedropper with auto-copy"))
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
+                        SettingsRow(t("屏幕取色", "Color picker"), help: t("放大镜取色，自动复制色号", "Loupe picker; copies the value")) {
                             HotKeyRecorderButton(
                                 currentLabel: settings.colorPickerHotKey.displayLabel,
                                 lang: lang,
@@ -156,14 +140,7 @@ struct LiteSettingsView: View {
                             )
                         }
 
-                        HStack(alignment: .top) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(t("滚动长截屏快捷键", "Scroll Capture Shortcut")).font(.callout)
-                                Text(t("滚动长图拼接、裁切、阴影与多格式导出", "Live stitch, drop shadow, crop & image/PDF export"))
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
+                        SettingsRow(t("滚动长截屏", "Scrolling capture"), help: t("框选区域后边滚动边拼接并识别", "Select a region, then scroll to stitch and recognise")) {
                             HotKeyRecorderButton(
                                 currentLabel: settings.scrollCaptureHotKey.displayLabel,
                                 lang: lang,
@@ -191,27 +168,25 @@ struct LiteSettingsView: View {
                             )
                         }
 
-                        Divider().opacity(0.22)
+                        Divider()
 
                         HStack {
-                            Toggle(t("截屏快门声 + 识别完成提示音", "Play shutter sound on capture & chime on OCR completion"), isOn: $settings.playSound)
+                            Toggle(t("截屏和识别完成时播放提示音", "Play sounds on capture and when recognition finishes"), isOn: $settings.playSound)
                                 .font(.callout)
                             Spacer()
-                            Button(t("试听快门", "Shutter")) {
+                            Button(t("试听截屏声", "Play capture sound")) {
                                 SoundFeedbackService.shared.play(.captureShutter, enabled: true)
                             }
                             .controlSize(.small)
-                            Button(t("试听完成", "Complete")) {
+                            Button(t("试听完成声", "Play done sound")) {
                                 SoundFeedbackService.shared.play(.ocrComplete, enabled: true)
                             }
                             .controlSize(.small)
                         }
 
-                        Divider().opacity(0.22)
+                        Divider()
 
-                        HStack {
-                            Text(t("Vision 计算设备", "Vision Compute")).font(.callout)
-                            Spacer()
+                        SettingsRow(t("计算方式", "Compute on")) {
                             Picker("", selection: $settings.computeDeviceMode) {
                                 ForEach(ComputeDeviceMode.allCases) { mode in
                                     Text(mode.displayName(lang: lang)).tag(mode)
@@ -223,32 +198,32 @@ struct LiteSettingsView: View {
                     }
                 }
 
-                card(title: t("屏幕取色器 & 滚动长截屏（无模型原生支持）", "Color Picker & Scrolling Screenshot (Zero-Model Native)")) {
+                card(title: t("取色与长截屏", "Color picker & scrolling capture")) {
                     VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Text(t("默认色号复制格式", "Default Color Format")).font(.callout)
-                            Spacer()
-                            Picker("", selection: $settings.colorCopyFormat) {
-                                ForEach(ColorCopyFormat.allCases) { fmt in
-                                    Text(fmt.localizedLabel(lang)).tag(fmt)
+                        SettingsRow(t("复制的色号格式", "Copied color format")) {
+                            HStack(spacing: DS.Space.s) {
+                                Picker("", selection: $settings.colorCopyFormat) {
+                                    ForEach(ColorCopyFormat.allCases) { fmt in
+                                        Text(fmt.localizedLabel(lang)).tag(fmt)
+                                    }
                                 }
-                            }
-                            .labelsHidden()
-                            .frame(width: 190)
+                                .labelsHidden()
+                                .frame(width: 190)
 
-                            Button(t("立即取色", "Pick Color")) {
-                                onStartColorPicker()
+                                Button(t("取色", "Pick")) {
+                                    onStartColorPicker()
+                                }
+                                .controlSize(.small)
                             }
-                            .controlSize(.small)
                         }
 
-                        Divider().opacity(0.22)
+                        Divider()
 
-                        Toggle(t("长截屏默认添加 macOS 原生窗口阴影（按住 ⌥ 点完成可单次去除）", "Add macOS drop shadow to scroll captures (Hold ⌥ on Done to skip)"), isOn: $settings.scrollCaptureIncludeShadow)
+                        Toggle(t("长截屏加窗口阴影（按住 ⌥ 点完成可跳过一次）", "Add window shadow to scrolling captures (hold ⌥ on Done to skip once)"), isOn: $settings.scrollCaptureIncludeShadow)
                             .font(.caption)
 
                         HStack(spacing: 8) {
-                            Text(t("保存目录", "Save Folder")).font(.callout)
+                            Text(t("保存位置", "Save to")).font(.callout)
                             TextField(t("长图导出路径", "Scroll export folder"), text: $settings.scrollCaptureOutputDir)
                                 .textFieldStyle(.roundedBorder)
                                 .font(.caption.monospaced())
@@ -262,7 +237,7 @@ struct LiteSettingsView: View {
                                 }
                             }
                             .controlSize(.small)
-                            Button(t("测试长截屏", "Scroll Capture")) {
+                            Button(t("开始长截屏", "Start scrolling capture")) {
                                 onStartScrollCapture()
                             }
                             .controlSize(.small)
@@ -270,44 +245,34 @@ struct LiteSettingsView: View {
                     }
                 }
 
-                card(title: t("外观和菜单栏弹窗布局", "Appearance and menu bar layout")) {
+                card(title: t("外观与菜单栏弹窗", "Appearance & menu bar popover")) {
                     VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Text(t("外观主题", "Appearance Mode")).font(.callout)
-                            Spacer()
-                            Picker("", selection: Binding(
-                                get: { settings.appAppearanceMode },
-                                set: { newMode in
-                                    settings.appAppearanceMode = newMode
-                                    onAppearanceChanged()
-                                }
-                            )) {
-                                ForEach(AppAppearanceMode.allCases) { mode in
-                                    Label(mode.localizedTitle(lang), systemImage: mode.systemImage).tag(mode)
-                                }
-                            }
-                            .pickerStyle(.segmented)
-                            .labelsHidden()
-                            .frame(width: 260)
+                        SettingsRow(t("外观模式", "Appearance Mode")) {
+                            OptionButtons(
+                                t("外观模式", "Appearance Mode"),
+                                options: AppAppearanceMode.allCases.map { .init($0, $0.localizedTitle(lang), systemImage: $0.systemImage) },
+                                selection: Binding(
+                                    get: { settings.appAppearanceMode },
+                                    set: { newMode in
+                                        settings.appAppearanceMode = newMode
+                                        onAppearanceChanged()
+                                    }
+                                )
+                            )
                         }
 
-                        HStack {
-                            Text(t("按钮悬停动效", "Hover Style")).font(.callout)
-                            Spacer()
-                            Picker("", selection: Binding(
-                                get: { settings.buttonHoverStyle },
-                                set: { newStyle in
-                                    settings.buttonHoverStyle = newStyle
-                                    onAppearanceChanged()
-                                }
-                            )) {
-                                ForEach(ButtonHoverStyle.allCases) { style in
-                                    Text(style.localizedTitle(lang)).tag(style)
-                                }
-                            }
-                            .pickerStyle(.segmented)
-                            .labelsHidden()
-                            .frame(width: 310)
+                        SettingsRow(t("按钮悬停动效", "Button Hover Style")) {
+                            OptionButtons(
+                                t("按钮悬停动效", "Button Hover Style"),
+                                options: ButtonHoverStyle.allCases.map { .init($0, $0.localizedTitle(lang)) },
+                                selection: Binding(
+                                    get: { settings.buttonHoverStyle },
+                                    set: { newStyle in
+                                        settings.buttonHoverStyle = newStyle
+                                        onAppearanceChanged()
+                                    }
+                                )
+                            )
                         }
 
                         HStack(spacing: 12) {
@@ -359,7 +324,7 @@ struct LiteSettingsView: View {
                             .frame(height: 44)
                         }
 
-                        Divider().opacity(0.22)
+                        Divider()
 
                         HStack(spacing: 8) {
                             Button(t("纤细 310×480", "Slender 310×480")) {
@@ -438,7 +403,7 @@ struct LiteSettingsView: View {
                                 .clipped()
                             }
                             .frame(maxWidth: .infinity, minHeight: 430)
-                            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: DS.Radius.medium, style: .continuous))
 
                             VStack(alignment: .leading, spacing: 8) {
                                 Text(t("组件库 (拖入左侧 · 角落拉伸)", "Widgets (Drag / Stretch)"))
@@ -531,11 +496,9 @@ struct LiteSettingsView: View {
                     }
                 }
 
-                card(title: t("侧栏即时翻译引擎（零本地大模型）", "Side-by-Side Translation Engine")) {
+                card(title: t("翻译", "Translation"), subtitle: t("截屏识别后的译文用哪个服务", "Which service translates captured text")) {
                     VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Text(t("默认翻译引擎", "Engine")).font(.callout)
-                            Spacer()
+                        SettingsRow(t("默认翻译引擎", "Translation Engine")) {
                             Picker("", selection: activeLiteEngine) {
                                 ForEach(LiteTranslationEngine.allCases) { eng in
                                     Text(eng.localizedName(lang)).tag(eng)
@@ -545,9 +508,7 @@ struct LiteSettingsView: View {
                             .frame(width: 240)
                         }
 
-                        HStack {
-                            Text(t("目标语言", "Target Language")).font(.callout)
-                            Spacer()
+                        SettingsRow(t("默认目标语言", "Default Target Language")) {
                             Picker("", selection: $settings.translationTargetLang) {
                                 ForEach(TranslationLanguage.allCases) { item in
                                     Text(item.displayName).tag(item)
@@ -561,14 +522,14 @@ struct LiteSettingsView: View {
                             .font(.caption2)
                             .foregroundStyle(.secondary)
 
-                        Toggle(t("截屏后自动翻译并显示侧栏对比", "Auto-translate after capture"), isOn: $settings.autoTranslateScreenshot)
+                        Toggle(t("截屏识别后同时显示译文", "Show translation after capture"), isOn: $settings.autoTranslateScreenshot)
                             .font(.caption)
 
-                        Toggle(t("自动将译文写入剪贴板", "Copy translation to clipboard instead of source"), isOn: $settings.copyTranslationToClipboard)
+                        Toggle(t("复制译文而不是原文", "Copy the translation, not the source"), isOn: $settings.copyTranslationToClipboard)
                             .font(.caption)
 
                         if settings.translationEngine == .customAPI {
-                            Divider().opacity(0.25)
+                            Divider()
                             TextField("Base URL (https://api.deepseek.com/v1)", text: $settings.customAPIBaseURL)
                                 .textFieldStyle(.roundedBorder)
                                 .font(.caption)
@@ -594,17 +555,17 @@ struct LiteSettingsView: View {
                             }
                         }
 
-                        Divider().opacity(0.22)
+                        Divider()
 
                         HStack(spacing: 8) {
-                            TextField(t("测试翻译文本", "Test translation text"), text: Binding(
+                            TextField(t("输入一句话试试", "Type a sentence to try"), text: Binding(
                                 get: { uiState.translationTestInput },
                                 set: { uiState.translationTestInput = $0 }
                             ))
                             .textFieldStyle(.roundedBorder)
                             .font(.caption)
 
-                            Button(uiState.isTestingTranslation ? t("翻译中…", "Running…") : t("测试", "Test")) {
+                            Button(uiState.isTestingTranslation ? t("翻译中…", "Running…") : t("用当前引擎翻译", "Translate with current engine")) {
                                 runTranslationTest()
                             }
                             .controlSize(.small)
@@ -618,9 +579,7 @@ struct LiteSettingsView: View {
                                     Text(uiState.translationTestMeta).font(.caption2).foregroundStyle(.secondary)
                                 }
                             }
-                            .padding(8)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
+                            .insetPanel()
                         }
                     }
                 }
@@ -629,15 +588,18 @@ struct LiteSettingsView: View {
                     liteModelsInUse
                 }
 
-                card(title: t("本机硬件与持久化授权", "Hardware & Persistent Permissions")) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(uiState.hardwareProfile.summaryBadge(lang: lang))
-                            .font(.caption.weight(.medium))
-                        Text(t("Lite 版只做截图识字和翻译，不含本地模型、批量、字幕和漫画。", "Lite does capture and translation only: no local models, batch, subtitles or manga."))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                card(
+                    title: t("这台 Mac", "This Mac"),
+                    subtitle: t("Lite 只做截图识字和翻译", "Lite does capture and translation only"),
+                    info: t("Lite 版只做截图识字和翻译，不含本地模型、批量、字幕和漫画。", "Lite does capture and translation only: no local models, batch, subtitles or manga.")
+                ) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        ReadoutPanel {
+                            ReadoutRow(t("芯片与内存", "Chip & memory"), value: uiState.hardwareProfile.summaryBadge(lang: lang))
+                            ReadoutRow(t("计算方式", "Compute"), value: settings.computeDeviceMode.displayName(lang: lang))
+                        }
                         HStack(spacing: 12) {
-                            Button(t("打开权限与持久化签名向导", "Open Permissions & Signing Wizard")) {
+                            Button(t("打开权限与签名向导", "Open permissions & signing guide")) {
                                 openOnboarding()
                             }
                             .controlSize(.small)
@@ -653,37 +615,31 @@ struct LiteSettingsView: View {
                             .disabled(setupManager.isSigningApp)
                         }
                         if !setupManager.signingMessage.isEmpty {
-                            Text(setupManager.signingMessage)
-                                .font(.caption2)
-                                .foregroundStyle(setupManager.signingMessage.contains("✓") ? Color.green : Color.orange)
-                                .fixedSize(horizontal: false, vertical: true)
+                            StatusLine(setupManager.signingMessage, kind: setupManager.signingMessage.contains("✓") ? .success : .warning)
                                 .textSelection(.enabled)
                         }
                     }
                 }
 
-                card(title: t("更新", "Updates")) {
+                card(
+                    title: t("更新", "Updates"),
+                    info: t("新版本用同一份本机签名安装，屏幕录制、辅助功能等系统授权在升级后保留。", "Updates are signed with the same local certificate, so screen recording and accessibility permissions survive."),
+                    accessory: {
+                        Button(t("检查更新", "Check now")) {
+                            appUpdater.checkForUpdates(settings: settings, userInitiated: true)
+                        }
+                        .controlSize(.small)
+                        .disabled(appUpdater.state.isBusy)
+                    }
+                ) {
                     VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 8) {
-                            Text(t("当前版本", "Current Version")).font(.callout)
-                            Text(appUpdater.currentVersionBadge)
-                                .font(.caption.monospaced().weight(.bold))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(Color.accentColor.opacity(0.16), in: Capsule())
-                            Spacer()
-                            Button(t("立即检查更新", "Check Now")) {
-                                appUpdater.checkForUpdates(settings: settings, userInitiated: true)
-                            }
-                            .controlSize(.small)
-                            .disabled(appUpdater.state.isBusy)
+                        ReadoutPanel {
+                            ReadoutRow(t("当前版本", "Current version"), value: appUpdater.currentVersionBadge, monospaced: true)
                         }
 
-                        Toggle(t("启动时自动检查 GitHub Releases 最新版本", "Automatically check GitHub Releases"), isOn: $settings.autoCheckAppUpdates)
-                            .font(.callout)
+                        Toggle(t("启动时检查新版本", "Check for updates at launch"), isOn: $settings.autoCheckAppUpdates)
 
-                        Toggle(t("发现新版本时自动下载、去除隔离并执行本机持久证书重签", "Auto-download & persistent re-sign updates silently"), isOn: $settings.autoDownloadAppUpdates)
-                            .font(.caption)
+                        Toggle(t("有新版本时在后台下载好", "Download new versions in the background"), isOn: $settings.autoDownloadAppUpdates)
                             .disabled(!settings.autoCheckAppUpdates)
 
                         switch appUpdater.state {
@@ -692,12 +648,12 @@ struct LiteSettingsView: View {
                         case .checking:
                             HStack(spacing: 8) {
                                 ProgressView().controlSize(.small)
-                                Text(t("正在检查最新版…", "Checking GitHub Releases…"))
+                                Text(t("正在检查新版本…", "Checking for updates…"))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
                         case .upToDate(let ver):
-                            Text(t("当前 v\(ver) 已是最新版本 ✓", "v\(ver) is up to date ✓"))
+                            Text(t("v\(ver) 已是最新版本", "v\(ver) is up to date"))
                                 .font(.caption)
                                 .foregroundStyle(.green)
                         case .available(let rel):
@@ -705,7 +661,7 @@ struct LiteSettingsView: View {
                                 Text(t("发现新版 \(rel.tagName) (\(rel.formattedSize))", "Available: \(rel.tagName) (\(rel.formattedSize))"))
                                     .font(.caption.weight(.semibold))
                                 Spacer()
-                                Button(t("跳过", "Skip")) {
+                                Button(t("跳过此版本", "Skip")) {
                                     appUpdater.skipVersion(rel.tagName, settings: settings)
                                 }
                                 .controlSize(.mini)
@@ -724,17 +680,17 @@ struct LiteSettingsView: View {
                         case .preparingSignature(let rel):
                             HStack(spacing: 8) {
                                 ProgressView().controlSize(.small)
-                                Text(t("正在为 \(rel.tagName) 去隔离并用本机持久证书重签…", "Clearing quarantine & re-signing \(rel.tagName)…"))
+                                Text(t("正在准备 \(rel.tagName)…", "Preparing \(rel.tagName)…"))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
                         case .readyToRestart(let rel, _):
                             HStack(spacing: 8) {
-                                Text(t("\(rel.tagName) 已签名就绪，重启即完成升级（保留权限与设置）", "\(rel.tagName) ready to restart with permissions preserved"))
+                                Text(t("\(rel.tagName) 已准备好，重启后完成升级", "\(rel.tagName) is ready; restart to finish"))
                                     .font(.caption)
                                     .foregroundStyle(.green)
                                 Spacer()
-                                Button(t("立即重启完成升级", "Restart & Update")) {
+                                Button(t("重启并升级", "Restart & update")) {
                                     appUpdater.installAndRelaunch()
                                 }
                                 .buttonStyle(.borderedProminent)
@@ -746,29 +702,30 @@ struct LiteSettingsView: View {
                     }
                 }
 
-                card(title: t("设置备份导出与换机恢复", "Settings Backup Export & Restore")) {
+                card(
+                    title: t("备份与迁移", "Backup & migration"),
+                    subtitle: t("把设置存成一个文件，换 Mac 时导入", "Save settings to a file and import them on another Mac"),
+                    info: t("在线翻译的 API Key 存在钥匙串里，不会导出。", "API keys stay in the Keychain and are not exported.")
+                ) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(t("把设置存成文件，换 Mac 时导入（不含 API Key）", "Save settings to a file for another Mac (API keys excluded)"))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
                         HStack(spacing: 12) {
-                            Button(t("导出设置备份…", "Export Backup…")) {
+                            Button(t("导出设置…", "Export settings…")) {
                                 exportLiteBackup()
                             }
                             .buttonStyle(.borderedProminent)
                             .controlSize(.small)
 
-                            Button(t("从备份导入恢复…", "Import Backup…")) {
+                            Button(t("导入设置…", "Import settings…")) {
                                 importLiteBackup()
                             }
                             .controlSize(.small)
                             Spacer()
                         }
                         if let okMsg = uiState.backupStatusMessage {
-                            Text(okMsg).font(.caption2).foregroundStyle(.green)
+                            StatusLine(okMsg, kind: .success)
                         }
                         if let errMsg = uiState.backupErrorMessage {
-                            Text(errMsg).font(.caption2).foregroundStyle(.orange)
+                            StatusLine(errMsg, kind: .warning)
                         }
                     }
                 }
@@ -900,16 +857,15 @@ struct LiteSettingsView: View {
         }
     }
 
-    private func card<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-            content()
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .cardSurface()
+    private func card<Content: View>(title: String, subtitle: String? = nil, info: String? = nil, @ViewBuilder content: () -> Content) -> some View {
+        SettingsCard(title, subtitle: subtitle, info: info, content: content)
+    }
+
+    private func card<Content: View, Accessory: View>(
+        title: String, subtitle: String? = nil, info: String? = nil,
+        @ViewBuilder accessory: () -> Accessory, @ViewBuilder content: () -> Content
+    ) -> some View {
+        SettingsCard(title, subtitle: subtitle, info: info, accessory: accessory, content: content)
     }
 }
 

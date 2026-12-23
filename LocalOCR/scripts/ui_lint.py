@@ -41,6 +41,10 @@ GLASS_OK = (
 )
 
 
+# Settings pages (Full and Lite).
+SETTINGS_FILES = ("UI/Settings/", "LiteSettingsAndOnboardingView.swift")
+
+
 def is_view_file(rel: str, text: str) -> bool:
     return "import SwiftUI" in text and ("UI/" in rel or rel.endswith("View.swift"))
 
@@ -130,6 +134,9 @@ def scan_file(path: Path, rel: str) -> list[tuple[str, int, str]]:
             out.append(("gutter-stacked", i, line.strip()))
         if re.search(r"\.macOSScrollGutter\(leading:\s*0\b", code):
             out.append(("gutter-zero-leading", i, line.strip()))
+        # Settings pick one of a few options with OptionButtons; a menu Picker stays for longer lists.
+        if re.search(r"\.pickerStyle\(\.segmented\)", code) and any(k in rel for k in SETTINGS_FILES):
+            out.append(("segmented-in-settings", i, line.strip()))
         if re.search(r"\.glassEffect\(", code) and not any(rel.endswith(f) for f in GLASS_OK):
             out.append(("glass-static", i, line.strip()))
     return out

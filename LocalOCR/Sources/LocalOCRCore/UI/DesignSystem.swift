@@ -243,14 +243,18 @@ public struct StatusLine: View {
 // MARK: - Containers
 
 /// A settings card: a title that reads above its rows, an optional ⓘ and trailing control, even padding.
+/// The header is the title, an optional one-line `subtitle` saying what the card is for (left out when the title
+/// already says it), and the card's main control or status at the top right (`accessory`).
 public struct SettingsCard<Content: View, Accessory: View>: View {
     let title: String
+    let subtitle: String?
     let info: String?
     let accessory: Accessory
     let content: Content
 
-    public init(_ title: String, info: String? = nil, @ViewBuilder accessory: () -> Accessory, @ViewBuilder content: () -> Content) {
+    public init(_ title: String, subtitle: String? = nil, info: String? = nil, @ViewBuilder accessory: () -> Accessory, @ViewBuilder content: () -> Content) {
         self.title = title
+        self.subtitle = subtitle
         self.info = info
         self.accessory = accessory()
         self.content = content()
@@ -258,12 +262,27 @@ public struct SettingsCard<Content: View, Accessory: View>: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
-            HStack(spacing: DS.Space.xs) {
-                Text(title).font(.headline).probe("card.title")
-                if let info { InfoButton(info) }
+            HStack(alignment: subtitle == nil ? .center : .top, spacing: DS.Space.s) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: DS.Space.xs) {
+                        Text(title).font(.headline).probe("card.title")
+                        if let info { InfoButton(info) }
+                    }
+                    if let subtitle {
+                        Text(subtitle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: DS.helpMaxWidth, alignment: .leading)
+                            .probe("card.subtitle")
+                    }
+                }
+                .layoutPriority(1)
                 Spacer(minLength: DS.Space.s)
-                accessory
+                accessory.fixedSize().probe("card.accessory")
             }
+            .accessibilityElement(children: .contain)
             .probe("card.header")
             content.probe("card.content")
         }
@@ -290,8 +309,8 @@ public extension View {
 }
 
 public extension SettingsCard where Accessory == EmptyView {
-    init(_ title: String, info: String? = nil, @ViewBuilder content: () -> Content) {
-        self.init(title, info: info, accessory: { EmptyView() }, content: content)
+    init(_ title: String, subtitle: String? = nil, info: String? = nil, @ViewBuilder content: () -> Content) {
+        self.init(title, subtitle: subtitle, info: info, accessory: { EmptyView() }, content: content)
     }
 }
 
@@ -421,5 +440,242 @@ public struct QuotaBar: View {
             .probe("quota.bar")
             if let caption { HelpText(caption).probe("quota.caption") }
         }
+    }
+}
+
+// MARK: - Readouts
+
+public extension DS {
+    /// Fill of a readout panel: a touch darker than the card in dark mode, a faint accent tint in light mode. No border.
+    static func readoutFill(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color.black.opacity(0.22) : Color(nsColor: .controlAccentColor).opacity(0.07)
+    }
+}
+
+/// Values and status that the user reads, not edits (paths, disk use, memory, addresses, whether a part is ready),
+/// grouped in one inset panel inside a card. Each line is a `ReadoutRow`. Editable settings stay `SettingsRow`s.
+public struct ReadoutPanel<Content: View>: View {
+    let content: Content
+    @Environment(\.colorScheme) private var scheme
+
+    public init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: DS.Space.s) {
+            content
+        }
+        .padding(DS.Space.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(DS.readoutFill(scheme), in: RoundedRectangle(cornerRadius: DS.Radius.medium, style: .continuous))
+        .probe("readout.panel")
+    }
+}
+
+/// One line of a `ReadoutPanel`: what it is on the left, its value on the right.
+public struct ReadoutRow<Value: View>: View {
+    let label: String
+    let value: Value
+
+    public init(_ label: String, @ViewBuilder value: () -> Value) {
+        self.label = label
+        self.value = value()
+    }
+
+    public var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: DS.Space.m) {
+            Text(label)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .layoutPriority(1)
+                .probe("readout.label")
+            Spacer(minLength: DS.Space.m)
+            value
+                .font(.callout)
+                .multilineTextAlignment(.trailing)
+                .probe("readout.value")
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+public extension ReadoutRow where Value == ReadoutValueText {
+    /// A text value; `monospaced` for numbers, paths and addresses. `selectable` lets the user copy it.
+    init(_ label: String, value: String, monospaced: Bool = false, selectable: Bool = false, color: Color? = nil) {
+        self.init(label) { ReadoutValueText(text: value, monospaced: monospaced, selectable: selectable, color: color) }
+    }
+
+    /// A ready / not ready line: a check or a warning sign before the value.
+    init(_ label: String, status: String, ok: Bool) {
+        self.init(label) { ReadoutValueText(text: status, monospaced: false, selectable: false, color: nil, ok: ok) }
+    }
+}
+
+public struct ReadoutValueText: View {
+    let text: String
+    let monospaced: Bool
+    let selectable: Bool
+    let color: Color?
+    var ok: Bool? = nil
+
+    public var body: some View {
+        HStack(spacing: DS.Space.xs) {
+            if let ok {
+                Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(ok ? Color.green : Color.orange)
+                    .imageScale(.small)
+            }
+            Group {
+                if selectable {
+                    Text(text).textSelection(.enabled)
+                } else {
+                    Text(text)
+                }
+            }
+            .font(monospaced ? .callout.monospaced() : .callout)
+            .monospacedDigit()
+            .foregroundStyle(color ?? .primary)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .help(text)
+        }
+    }
+}
+
+// MARK: - Option buttons
+
+public extension DS {
+    /// WCAG contrast ratio of two opaque colors.
+    static func contrastRatio(_ a: NSColor, _ b: NSColor) -> Double {
+        func luminance(_ c: NSColor) -> Double {
+            let rgb = c.usingColorSpace(.sRGB) ?? c
+            func lin(_ v: CGFloat) -> Double {
+                let v = Double(v)
+                return v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * lin(rgb.redComponent) + 0.7152 * lin(rgb.greenComponent) + 0.0722 * lin(rgb.blueComponent)
+        }
+        let (l1, l2) = (luminance(a), luminance(b))
+        return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+    }
+
+    /// `color` laid over `background` at `opacity`.
+    static func composite(_ color: NSColor, opacity: Double, over background: NSColor) -> NSColor {
+        let c = color.usingColorSpace(.sRGB) ?? color, b = background.usingColorSpace(.sRGB) ?? background
+        let o = CGFloat(opacity)
+        return NSColor(srgbRed: c.redComponent * o + b.redComponent * (1 - o), green: c.greenComponent * o + b.greenComponent * (1 - o),
+                       blue: c.blueComponent * o + b.blueComponent * (1 - o), alpha: 1)
+    }
+
+    /// Opacity of the accent fill of a selected option.
+    static let optionSelectedFill: Double = 0.16
+
+    /// The accent, darkened (light mode) or lightened (dark mode) just enough to read at 4.5:1 on `background`.
+    /// A yellow accent on a light fill would otherwise be far below that.
+    static func readableAccent(_ accent: NSColor, on background: NSColor, dark: Bool) -> NSColor {
+        let target: NSColor = dark ? .white : .black
+        var color = accent.usingColorSpace(.sRGB) ?? accent
+        var step = 0
+        while contrastRatio(color, background) < 4.5, step < 20 {
+            color = (accent.usingColorSpace(.sRGB) ?? accent).blended(withFraction: CGFloat(step + 1) * 0.05, of: target) ?? color
+            step += 1
+        }
+        return color
+    }
+
+    /// Text color of a selected option in this appearance, measured against the selected fill on a card on the window.
+    static func optionSelectedText(accent: NSColor = .controlAccentColor, dark: Bool) -> NSColor {
+        let window: NSColor = dark ? NSColor(srgbRed: 0.16, green: 0.16, blue: 0.16, alpha: 1) : NSColor(srgbRed: 0.93, green: 0.93, blue: 0.93, alpha: 1)
+        let card = composite(dark ? .white : .black, opacity: Surface.fill, over: window)
+        let fill = composite(accent, opacity: optionSelectedFill, over: card)
+        return readableAccent(accent, on: fill, dark: dark)
+    }
+}
+
+/// Picks one of two to four short options. The chosen one has a check mark, an accent-tinted fill and an accent
+/// border and text; the others a neutral fill and a hairline. Wraps onto more lines when it does not fit.
+/// Use a menu `Picker` for more than four options.
+public struct OptionButtons<Value: Hashable>: View {
+    public struct Option {
+        public let value: Value
+        public let title: String
+        public let systemImage: String?
+        public init(_ value: Value, _ title: String, systemImage: String? = nil) {
+            self.value = value
+            self.title = title
+            self.systemImage = systemImage
+        }
+    }
+
+    let label: String
+    let options: [Option]
+    @Binding var selection: Value
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.isEnabled) private var isEnabled
+
+    /// `label` names the choice for VoiceOver (usually the row title).
+    public init(_ label: String, options: [Option], selection: Binding<Value>) {
+        self.label = label
+        self.options = options
+        self._selection = selection
+    }
+
+    public var body: some View {
+        WrappingFlowLayout(horizontalSpacing: DS.Space.s, verticalSpacing: DS.Space.s) {
+            ForEach(Array(options.enumerated()), id: \.offset) { _, option in
+                let selected = option.value == selection
+                Button {
+                    selection = option.value
+                } label: {
+                    HStack(spacing: DS.Space.xs) {
+                        if selected {
+                            Image(systemName: "checkmark").font(.caption.weight(.bold))
+                        } else if let image = option.systemImage {
+                            Image(systemName: image).imageScale(.small)
+                        }
+                        Text(option.title).lineLimit(1)
+                    }
+                    .font(.callout)
+                    .padding(.horizontal, DS.Space.m)
+                    .padding(.vertical, DS.Space.xs)
+                    .frame(minHeight: 24)
+                    .contentShape(RoundedRectangle(cornerRadius: DS.Radius.small, style: .continuous))
+                }
+                .buttonStyle(OptionButtonStyle(selected: selected))
+                .accessibilityAddTraits(selected ? [.isSelected] : [])
+                .accessibilityLabel(Text(option.title))
+                .probe("option.button")
+            }
+        }
+        .opacity(isEnabled ? 1 : 0.5)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(label))
+        .probe("option.group")
+    }
+}
+
+/// The look of one option of `OptionButtons`, for the few selectors that need a richer label (a count, a badge).
+public struct OptionButtonStyle: ButtonStyle {
+    let selected: Bool
+    @Environment(\.colorScheme) private var scheme
+
+    public init(selected: Bool) {
+        self.selected = selected
+    }
+
+    public func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: DS.Radius.small, style: .continuous)
+        // Fill, border and text all come from the system accent, which the whole app uses as its tint, so the
+        // text color that was checked for contrast is the one drawn.
+        let accent = Color(nsColor: .controlAccentColor)
+        let text = Color(nsColor: DS.optionSelectedText(dark: scheme == .dark))
+        return configuration.label
+            .foregroundStyle(selected ? text : Color.primary)
+            .background(selected ? accent.opacity(DS.optionSelectedFill) : Color.primary.opacity(configuration.isPressed ? 0.10 : 0.05), in: shape)
+            .overlay {
+                shape.strokeBorder(selected ? accent : Color.primary.opacity(0.14), lineWidth: 1)
+            }
     }
 }

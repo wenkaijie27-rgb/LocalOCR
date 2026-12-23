@@ -550,20 +550,6 @@ struct SettingsView: View {
                             openOnboarding()
                         }
                         Spacer()
-                        Button(t("重新检查运行环境", "Check environment again")) {
-                            uiState.refreshEnvironmentStatus(
-                                ocrBasePath: settings.ocrBasePath,
-                                transcribeBasePath: settings.transcribeBasePath
-                            )
-                            Task {
-                                let ok = await coordinator.mlxManager.refreshHealth()
-                                uiState.settingsHealthResult = ok
-                                    ? t("本地模型服务在运行", "Local model service is running")
-                                    : (uiState.envStatusPythonOK
-                                        ? t("本地模型环境完整，用到时自动启动", "Local model environment ready; starts when needed")
-                                        : t("没有找到本地模型环境（.venv）", "Local model environment (.venv) not found"))
-                            }
-                        }
                     }
                 }
             }
@@ -620,40 +606,37 @@ struct SettingsView: View {
                 }
             }
 
-            settingsCard(title: t("这台 Mac", "This Mac"), info: t("App 按芯片和内存自动调整识别和翻译的并发数、缓存大小。下面列出各个组件是否就绪。", "The app tunes concurrency and cache size to this chip and memory. Below: whether each component is ready.")) {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 8) {
-                        Image(systemName: uiState.hardwareProfile.hasGPUNeuralAccelerators ? "cpu.fill" : "memorychip")
-                            .foregroundStyle(.tint)
-                        Text(uiState.hardwareProfile.summaryBadge(lang: lang))
-                            .font(.callout.weight(.semibold))
-                        InfoButton(uiState.hardwareProfile.optimizationDetail(lang: lang))
-                        Spacer()
-                        Text(settings.computeDeviceMode == .cpuOnly
-                            ? t("只用 CPU", "CPU only")
-                            : t("硬件加速", "Hardware accelerated"))
-                            .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background((settings.computeDeviceMode == .cpuOnly ? Color.orange : Color.green).opacity(0.16), in: Capsule())
-                            .foregroundStyle(settings.computeDeviceMode == .cpuOnly ? Color.orange : Color.green)
+            settingsCard(
+                title: t("这台 Mac", "This Mac"),
+                subtitle: t("识别和翻译按这台 Mac 自动调整；各部分是否就绪", "Recognition and translation adapt to this Mac; what is ready"),
+                info: t("App 按芯片和内存自动调整识别和翻译的并发数、缓存大小。", "The app tunes concurrency and cache size to this chip and memory."),
+                accessory: {
+                    Button(t("重新检查", "Check again")) { recheckEnvironment() }
+                        .controlSize(.small)
+                }
+            ) {
+                ReadoutPanel {
+                    ReadoutRow(t("芯片与内存", "Chip & memory")) {
+                        HStack(spacing: DS.Space.xs) {
+                            Text(uiState.hardwareProfile.summaryBadge(lang: lang)).monospacedDigit()
+                            InfoButton(uiState.hardwareProfile.optimizationDetail(lang: lang))
+                        }
                     }
+                    ReadoutRow(t("计算方式", "Compute"), value: settings.computeDeviceMode == .cpuOnly ? t("只用 CPU", "CPU only") : t("硬件加速", "Hardware accelerated"),
+                               color: settings.computeDeviceMode == .cpuOnly ? .orange : nil)
                     Divider()
+                    ReadoutRow(t("系统文字识别（含竖排日文）", "System text recognition (incl. vertical Japanese)"), status: t("系统内置", "Built-in"), ok: uiState.envStatusVisionOK)
+                    ReadoutRow(t("本地识别与翻译模型", "Local recognition & translation models"), status: coordinator.mlxManager.status.localizedDisplayText(lang), ok: uiState.envStatusPythonOK)
+                    ReadoutRow(t("语音转写（Whisper）", "Speech to text (Whisper)"), status: t("\(uiState.installedModels.models(for: .transcribe).count) 个模型", "\(uiState.installedModels.models(for: .transcribe).count) models"), ok: uiState.envStatusWhisperOK)
+                    ReadoutRow(t("音轨提取（FFmpeg）", "Audio extraction (FFmpeg)"), status: uiState.envStatusFFmpegOK ? t("已就绪", "Ready") : t("缺失", "Missing"), ok: uiState.envStatusFFmpegOK)
+                }
 
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 8) {
-                        envRow(t("系统文字识别（含竖排日文）", "System text recognition (incl. vertical Japanese)"), ok: uiState.envStatusVisionOK, detail: t("系统内置", "Built-in"))
-                        envRow(t("本地识别与翻译模型", "Local recognition & translation models"), ok: uiState.envStatusPythonOK, detail: coordinator.mlxManager.status.localizedDisplayText(lang))
-                        envRow(t("语音转写（Whisper）", "Speech to text (Whisper)"), ok: uiState.envStatusWhisperOK, detail: t("\(uiState.installedModels.models(for: .transcribe).count) 个模型", "\(uiState.installedModels.models(for: .transcribe).count) models"))
-                        envRow(t("音轨提取（FFmpeg）", "Audio extraction (FFmpeg)"), ok: uiState.envStatusFFmpegOK, detail: uiState.envStatusFFmpegOK ? t("已就绪", "Ready") : t("缺失", "Missing"))
-                    }
-
-                    if let healthResult = uiState.settingsHealthResult {
-                        StatusLine(healthResult)
-                    }
+                if let healthResult = uiState.settingsHealthResult {
+                    StatusLine(healthResult)
                 }
             }
 
-            settingsCard(title: t("文件位置", "Folders")) {
+            settingsCard(title: t("文件位置", "Folders"), subtitle: t("模型和运行环境放在哪里", "Where models and the runtime live")) {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 12) {
                         Text(t("识别模型", "Recognition")).font(.callout).frame(width: 90, alignment: .leading)
@@ -688,28 +671,23 @@ struct SettingsView: View {
     }
 
     private var appUpdateCard: some View {
-        settingsCard(title: t("更新", "Updates"), info: t("新版本用同一份本机签名安装，屏幕录制、辅助功能等系统授权在升级后保留。", "Updates are signed with the same local certificate, so screen recording and accessibility permissions survive.")) {
+        settingsCard(
+            title: t("更新", "Updates"),
+            info: t("新版本用同一份本机签名安装，屏幕录制、辅助功能等系统授权在升级后保留。", "Updates are signed with the same local certificate, so screen recording and accessibility permissions survive."),
+            accessory: {
+                Button(t("检查更新", "Check now")) {
+                    appUpdater.checkForUpdates(settings: settings, userInitiated: true)
+                }
+                .controlSize(.small)
+                .disabled(appUpdater.state.isBusy)
+            }
+        ) {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 8) {
-                    Text(t("当前版本", "Current Version"))
-                        .font(.callout)
-                    Text(appUpdater.currentVersionBadge)
-                        .font(.caption.monospaced().weight(.bold))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.accentColor.opacity(0.16), in: Capsule())
-                    Text(appUpdater.canSelfReplaceCurrentBundle
-                        ? t("可以直接升级", "Can update in place")
-                        : t("这个位置不能直接升级，会打开下载页", "Can't update here; opens the download page"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    Spacer()
-                    Button(t("检查更新", "Check now")) {
-                        appUpdater.checkForUpdates(settings: settings, userInitiated: true)
-                    }
-                    .controlSize(.small)
-                    .disabled(appUpdater.state.isBusy)
+                ReadoutPanel {
+                    ReadoutRow(t("当前版本", "Current version"), value: appUpdater.currentVersionBadge, monospaced: true)
+                    ReadoutRow(t("升级方式", "How it updates"), value: appUpdater.canSelfReplaceCurrentBundle
+                        ? t("可以直接升级", "In place")
+                        : t("这个位置不能直接升级，会打开下载页", "Opens the download page"))
                 }
 
                 Toggle(t("启动时检查新版本", "Check for updates at launch"), isOn: $settings.autoCheckAppUpdates)
@@ -818,12 +796,12 @@ struct SettingsView: View {
     }
 
     private var settingsBackupCard: some View {
-        settingsCard(title: t("备份与迁移", "Backup & migration")) {
+        settingsCard(
+            title: t("备份与迁移", "Backup & migration"),
+            subtitle: t("把设置存成一个文件，换 Mac 时导入", "Save settings to a file and import them on another Mac"),
+            info: t("包括快捷键、外观、控制中心布局、识别 / 翻译 / 字幕和纠错设置。在线翻译的 API Key 存在钥匙串里，不会导出。", "Includes shortcuts, appearance, Control Center layout, recognition, translation, subtitle and correction settings. API keys stay in the Keychain and are not exported.")
+        ) {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: DS.Space.xs) {
-                    HelpText(t("把设置存成一个文件，换 Mac 时导入", "Save settings to a file and import them on another Mac"))
-                    InfoButton(t("包括快捷键、外观、控制中心布局、识别 / 翻译 / 字幕和纠错设置。在线翻译的 API Key 存在钥匙串里，不会导出。", "Includes shortcuts, appearance, Control Center layout, recognition, translation, subtitle and correction settings. API keys stay in the Keychain and are not exported."))
-                }
 
                 Toggle(t("同时导出我的词库和场景", "Also export my lexicons and scenes"), isOn: Binding(
                     get: { uiState.backupIncludeGlossaries },
@@ -859,18 +837,19 @@ struct SettingsView: View {
         }
     }
 
-    private func envRow(_ title: String, ok: Bool, detail: String) -> some View {
-        HStack {
-            Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                .foregroundStyle(ok ? Color.green : Color.orange)
-                .font(.caption)
-            Text(title).font(.caption).lineLimit(1)
-            Spacer()
-            Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+    private func recheckEnvironment() {
+        uiState.refreshEnvironmentStatus(
+            ocrBasePath: settings.ocrBasePath,
+            transcribeBasePath: settings.transcribeBasePath
+        )
+        Task {
+            let ok = await coordinator.mlxManager.refreshHealth()
+            uiState.settingsHealthResult = ok
+                ? t("本地模型服务在运行", "Local model service is running")
+                : (uiState.envStatusPythonOK
+                    ? t("本地模型环境完整，用到时自动启动", "Local model environment ready; starts when needed")
+                    : t("没有找到本地模型环境（.venv）", "Local model environment (.venv) not found"))
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
     }
 
     // MARK: - Tab 2: Appearance, Hover Effects & Control Center Popover Studio
@@ -880,40 +859,34 @@ struct SettingsView: View {
             settingsCard(title: t("外观", "Appearance")) {
                 VStack(alignment: .leading, spacing: 12) {
                     settingRow(title: t("外观模式", "Appearance Mode")) {
-                        Picker("", selection: Binding(
-                            get: { settings.appAppearanceMode },
-                            set: { newMode in
-                                settings.appAppearanceMode = newMode
-                                onAppearanceChanged()
-                            }
-                        )) {
-                            ForEach(AppAppearanceMode.allCases) { mode in
-                                Label(mode.localizedTitle(lang), systemImage: mode.systemImage).tag(mode)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .frame(width: 280)
+                        OptionButtons(
+                            t("外观模式", "Appearance Mode"),
+                            options: AppAppearanceMode.allCases.map { .init($0, $0.localizedTitle(lang), systemImage: $0.systemImage) },
+                            selection: Binding(
+                                get: { settings.appAppearanceMode },
+                                set: { newMode in
+                                    settings.appAppearanceMode = newMode
+                                    onAppearanceChanged()
+                                }
+                            )
+                        )
                     }
 
                     Divider()
 
                     VStack(alignment: .leading, spacing: 8) {
                         settingRow(title: t("按钮悬停动效", "Button Hover Style")) {
-                            Picker("", selection: Binding(
-                                get: { settings.buttonHoverStyle },
-                                set: { newStyle in
-                                    settings.buttonHoverStyle = newStyle
-                                    onAppearanceChanged()
-                                }
-                            )) {
-                                ForEach(ButtonHoverStyle.allCases) { style in
-                                    Text(style.localizedTitle(lang)).tag(style)
-                                }
-                            }
-                            .pickerStyle(.segmented)
-                            .labelsHidden()
-                            .frame(width: 340)
+                            OptionButtons(
+                                t("按钮悬停动效", "Button Hover Style"),
+                                options: ButtonHoverStyle.allCases.map { .init($0, $0.localizedTitle(lang)) },
+                                selection: Binding(
+                                    get: { settings.buttonHoverStyle },
+                                    set: { newStyle in
+                                        settings.buttonHoverStyle = newStyle
+                                        onAppearanceChanged()
+                                    }
+                                )
+                            )
                         }
 
                         Text(settings.buttonHoverStyle.localizedDescription(lang))
@@ -1127,18 +1100,7 @@ struct SettingsView: View {
                     .clipped()
                 }
                 .frame(maxWidth: .infinity, minHeight: 500)
-                .background(
-                    LinearGradient(
-                        colors: [Color.primary.opacity(0.05), Color.accentColor.opacity(0.06)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                )
-                .overlay {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
-                }
+                .cardSurface()
 
                 // Right Column: Control Center Component Library
                 VStack(alignment: .leading, spacing: 8) {
@@ -1159,11 +1121,7 @@ struct SettingsView: View {
                 .padding(12)
                 .frame(width: 268)
                 .frame(minHeight: 500, alignment: .topLeading)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
-                }
+                .cardSurface()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .coordinateSpace(name: PopoverStudioCoordinateSpace.name)
@@ -1276,7 +1234,7 @@ struct SettingsView: View {
 
     private var ocrTab: some View {
         VStack(alignment: .leading, spacing: 16) {
-            settingsCard(title: t("识别方式", "Recognition")) {
+            settingsCard(title: t("识别方式", "Recognition"), subtitle: t("截屏和批量识别各用哪种方式", "What screenshots and batch recognition use")) {
                 VStack(alignment: .leading, spacing: 12) {
                     settingRow(title: t("截屏识别用", "Screenshots use")) {
                         Picker("", selection: $settings.routingMode) {
@@ -1304,7 +1262,7 @@ struct SettingsView: View {
                 }
             }
 
-            settingsCard(title: t("计算设备", "Compute")) {
+            settingsCard(title: t("计算设备", "Compute"), subtitle: t("本地模型在哪里运行", "Where local models run")) {
                 VStack(alignment: .leading, spacing: 8) {
                     settingRow(title: t("计算方式", "Compute on")) {
                         Picker("", selection: $settings.computeDeviceMode) {
@@ -1323,8 +1281,23 @@ struct SettingsView: View {
                 }
             }
 
-            settingsCard(title: t("模型内存", "Model memory")) {
+            settingsCard(
+                title: t("模型内存", "Model memory"),
+                subtitle: t("本地模型闲置时什么时候释放内存", "When idle local models free their memory"),
+                accessory: {
+                    if coordinator.mlxManager.status.isWarm {
+                        Button(t("释放内存", "Unload now")) {
+                            coordinator.unloadMLXMemory()
+                        }
+                        .controlSize(.small)
+                    }
+                }
+            ) {
                 VStack(alignment: .leading, spacing: 12) {
+                    ReadoutPanel {
+                        ReadoutRow(t("现在", "Now"), value: coordinator.mlxManager.status.localizedDisplayText(lang))
+                    }
+
                     settingRow(title: t("闲置多久后释放内存", "Unload after idle")) {
                         Picker("", selection: $settings.mlxIdleTimeoutMinutes) {
                             Text(t("5 分钟", "5 min")).tag(5)
@@ -1343,18 +1316,6 @@ struct SettingsView: View {
                         InfoButton(t("第一次识别或翻译不用等模型加载，代价是一直占用约 1.5 GB 内存。", "The first recognition or translation starts without waiting, at the cost of about 1.5 GB of memory."))
                     }
 
-                    HStack {
-                        Text("\(t("现在", "Now"))：\(coordinator.mlxManager.status.localizedDisplayText(lang))")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        if coordinator.mlxManager.status.isWarm {
-                            Button(t("释放内存", "Unload now")) {
-                                coordinator.unloadMLXMemory()
-                            }
-                            .controlSize(.small)
-                        }
-                    }
                 }
             }
 
@@ -1394,7 +1355,7 @@ struct SettingsView: View {
     }
 
     private var translationEngineCard: some View {
-        settingsCard(title: t("翻译引擎", "Translation engine")) {
+        settingsCard(title: t("翻译引擎", "Translation engine"), subtitle: t("默认用哪个服务翻译、译成什么语言", "Which service translates, and into what")) {
             VStack(alignment: .leading, spacing: 12) {
                 settingRow(title: t("默认翻译引擎", "Translation Engine")) {
                     Picker("", selection: $settings.translationEngine) {
@@ -1509,7 +1470,7 @@ struct SettingsView: View {
     }
 
     private var translationPersonaAndBehaviorCard: some View {
-        settingsCard(title: t("翻译风格与自动化", "Style & automation")) {
+        settingsCard(title: t("翻译风格与自动化", "Style & automation"), subtitle: t("译文的口吻，以及截屏后自动做什么", "The tone of translations and what happens after a capture")) {
             VStack(alignment: .leading, spacing: 12) {
                 settingRow(title: t("翻译风格", "Translation style")) {
                     Picker("", selection: $settings.translationPersona) {
@@ -1535,14 +1496,11 @@ struct SettingsView: View {
                 Divider()
 
                 settingRow(title: t("字幕翻译方式", "Subtitle translation")) {
-                    Picker("", selection: $settings.subtitleTranslateMode) {
-                        ForEach(SubtitleTranslateMode.allCases) { mode in
-                            Text(mode.localizedDisplayName(lang)).tag(mode)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(width: 310)
+                    OptionButtons(
+                        t("字幕翻译方式", "Subtitle translation"),
+                        options: SubtitleTranslateMode.allCases.map { .init($0, $0.localizedDisplayName(lang)) },
+                        selection: $settings.subtitleTranslateMode
+                    )
                 }
 
                 Divider()
@@ -1557,7 +1515,7 @@ struct SettingsView: View {
     }
 
     private var comicTranslationCard: some View {
-        settingsCard(title: t("漫画翻译", "Manga translation")) {
+        settingsCard(title: t("漫画翻译", "Manga translation"), subtitle: t("拟声词和气泡怎么处理", "How sound effects and bubbles are handled")) {
             VStack(alignment: .leading, spacing: 12) {
                 settingRow(title: t("拟声词怎么处理", "Sound effects")) {
                     Picker("", selection: $settings.comicSFXStrategy) {
@@ -1600,19 +1558,12 @@ struct SettingsView: View {
     }
 
     private var translationMemoryAndTestCard: some View {
-        settingsCard(title: t("翻译记忆与测试", "Translation memory & test"), info: t("翻过的句子再遇到时直接复用，不用重新翻译。", "Sentences translated before are reused instead of translated again.")) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "externaldrive.badge.checkmark").foregroundStyle(.tint)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(uiState.tmStatsText).font(.caption).foregroundStyle(.secondary)
-                        HStack(spacing: DS.Space.xs) {
-                            HelpText(t("清空后同样的句子会重新翻译，词库不受影响", "Clearing only means sentences get translated again"))
-                            InfoButton(t("翻译记忆分两份：本机模型翻的句子一份，Apple 翻译和在线服务翻的一份。清空会把两份都删掉。", "Two stores: one for local-model translations, one for Apple and online translations. Clearing removes both."))
-                        }
-                    }
-                    Spacer()
-                    Button(t("刷新", "Refresh")) { Task { await refreshTMStats() } }.controlSize(.small)
+        settingsCard(
+            title: t("翻译记忆与测试", "Translation memory & test"),
+            info: t("翻过的句子再遇到时直接复用，不用重新翻译。翻译记忆分两份：本机模型翻的句子一份，Apple 翻译和在线服务翻的一份。清空会把两份都删掉。", "Sentences translated before are reused instead of translated again. Two stores: one for local-model translations, one for Apple and online translations. Clearing removes both."),
+            accessory: {
+                HStack(spacing: DS.Space.s) {
+                    Button(t("刷新", "Refresh")) { Task { await refreshTMStats() } }
                     Button(uiState.isClearingTM ? t("清空中…", "Clearing…") : t("清空…", "Clear…")) {
                         uiState.lexiconActions.confirm(
                             title: t("清空全部翻译记忆？", "Clear all translation memory?"),
@@ -1622,9 +1573,16 @@ struct SettingsView: View {
                             Task { await clearAllTMCache() }
                         }
                     }
-                    .controlSize(.small)
                     .disabled(uiState.isClearingTM)
                 }
+                .controlSize(.small)
+            }
+        ) {
+            VStack(alignment: .leading, spacing: 8) {
+                ReadoutPanel {
+                    ReadoutRow(t("已记住", "Stored"), value: uiState.tmStatsText)
+                }
+                HelpText(t("清空后同样的句子会重新翻译，词库不受影响", "Clearing only means sentences get translated again"))
 
                 Divider()
 
@@ -1651,9 +1609,7 @@ struct SettingsView: View {
                             Text(uiState.translationTestMeta).font(.caption2).foregroundStyle(.secondary)
                         }
                     }
-                    .padding(8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
+                    .insetPanel()
                 }
             }
         }
@@ -1663,7 +1619,7 @@ struct SettingsView: View {
 
     private var subtitleTab: some View {
         VStack(alignment: .leading, spacing: 16) {
-            settingsCard(title: t("语音识别", "Speech recognition")) {
+            settingsCard(title: t("语音识别", "Speech recognition"), subtitle: t("字幕和会议转写用的模型和语言", "Model and language for subtitles and meetings")) {
                 VStack(alignment: .leading, spacing: 12) {
                     settingRow(title: t("语音识别模型", "Speech model")) {
                         currentModelLink(currentModelLabel(.transcribe), capability: .speechToText)
@@ -1712,11 +1668,13 @@ struct SettingsView: View {
 
                     Divider()
 
-                    Picker("", selection: $settings.subtitleUseCustomOutputDir) {
-                        Text(t("和视频放在一起", "Next to the video")).tag(false)
-                        Text(t("指定文件夹", "A folder I choose")).tag(true)
+                    settingRow(title: t("保存到", "Save to")) {
+                        OptionButtons(
+                            t("保存到", "Save to"),
+                            options: [.init(false, t("和视频放在一起", "Next to the video")), .init(true, t("指定文件夹", "A folder I choose"))],
+                            selection: $settings.subtitleUseCustomOutputDir
+                        )
                     }
-                    .pickerStyle(.segmented)
 
                     HStack {
                         Text(settings.subtitleUseCustomOutputDir
@@ -1777,7 +1735,7 @@ struct SettingsView: View {
     }
 
     private var subtitleTermCorrectionCard: some View {
-        settingsCard(title: t("术语纠错与校对", "Term correction & proofreading")) {
+        settingsCard(title: t("术语纠错与校对", "Term correction & proofreading"), subtitle: t("识别完以后怎么修正错字", "How mistakes are fixed after recognition")) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: DS.Space.xs) {
                     Toggle(t("按读音和拼写自动纠错", "Correct by sound and spelling"), isOn: $settings.subtitlePhoneticCorrectionEnabled)
@@ -1787,14 +1745,11 @@ struct SettingsView: View {
                 Divider()
 
                 settingRow(title: t("用大模型校对", "Proofread with a language model")) {
-                    Picker("", selection: $settings.subtitleLLMProofreadMode) {
-                        ForEach(SubtitleLLMProofreadMode.allCases) { mode in
-                            Text(mode.localizedTitle(lang)).tag(mode)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize(horizontal: true, vertical: false)
+                    OptionButtons(
+                        t("用大模型校对", "Proofread with a language model"),
+                        options: SubtitleLLMProofreadMode.allCases.map { .init($0, $0.localizedTitle(lang)) },
+                        selection: $settings.subtitleLLMProofreadMode
+                    )
                 }
 
                 HelpText(settings.subtitleLLMProofreadMode.localizedDescription(lang))
@@ -1803,14 +1758,11 @@ struct SettingsView: View {
                     Divider()
 
                     settingRow(title: t("用哪个模型", "Model source")) {
-                        Picker("", selection: $settings.subtitleProofreadProvider) {
-                            ForEach(SubtitleProofreadProvider.allCases) { prov in
-                                Text(prov.localizedTitle(lang)).tag(prov)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .fixedSize(horizontal: true, vertical: false)
+                        OptionButtons(
+                            t("用哪个模型", "Model source"),
+                            options: SubtitleProofreadProvider.allCases.map { .init($0, $0.localizedTitle(lang)) },
+                            selection: $settings.subtitleProofreadProvider
+                        )
                     }
 
                     if settings.subtitleProofreadProvider == .localMLX {
@@ -1900,8 +1852,7 @@ struct SettingsView: View {
                                 .controlSize(.small)
                             }
                         }
-                        .padding(12)
-                        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .insetPanel()
                     }
                 }
             }
@@ -1917,86 +1868,96 @@ struct SettingsView: View {
 
     private var lanTab: some View {
         VStack(alignment: .leading, spacing: 16) {
-            settingsCard(title: t("局域网服务", "LAN service"), info: t("开启后，同一 Wi-Fi 下的手机、平板和电脑可以用浏览器上传文件：批量 OCR、翻译 PDF、生成字幕、翻译文本。", "When on, phones, tablets and computers on the same Wi-Fi can upload files from a browser for OCR, PDF translation, subtitles and text translation.")) {
-                VStack(alignment: .leading, spacing: 12) {
+            settingsCard(
+                title: t("局域网服务", "LAN service"),
+                subtitle: t("同一 Wi-Fi 下的设备用浏览器上传文件", "Devices on the same Wi-Fi upload files from a browser"),
+                info: t("开启后，同一 Wi-Fi 下的手机、平板和电脑可以用浏览器上传文件：批量 OCR、翻译 PDF、生成字幕、翻译文本。", "When on, phones, tablets and computers on the same Wi-Fi can upload files from a browser for OCR, PDF translation, subtitles and text translation."),
+                accessory: {
                     Toggle(t("开启局域网服务", "Turn on LAN service"), isOn: $settings.lanWebEnabled)
+                        .toggleStyle(.switch)
+                        .labelsHidden()
                         .onChange(of: settings.lanWebEnabled) { _, enabled in
                             Task {
                                 if enabled { await lanProxy.start(port: settings.lanWebPort) }
                                 else { lanProxy.stop() }
                             }
                         }
-
-                    HStack(alignment: .top, spacing: 16) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            if lanProxy.isRunning, let url = lanProxy.listenURL {
-                                HStack {
-                                    Text(t("地址", "Address")).font(.caption).foregroundStyle(.secondary)
-                                    Text(url).font(.body.monospaced().weight(.medium)).textSelection(.enabled)
-                                }
-                                HStack(spacing: 8) {
-                                    Button(t("复制地址", "Copy address")) {
-                                        NSPasteboard.general.clearContents()
-                                        NSPasteboard.general.setString(url, forType: .string)
-                                    }
-                                    Button(t("在浏览器打开", "Open in Browser")) {
-                                        if let u = URL(string: url) { NSWorkspace.shared.open(u) }
-                                    }
-                                }
-                            } else if let err = lanProxy.lastError {
-                                StatusLine("\(t("没能开启", "Couldn't start"))：\(err)", kind: .error)
-                            } else {
-                                HelpText(t("没开启。开启后在手机、iPad 或其他电脑的浏览器里打开地址", "Off. When on, open the address in a browser on another device"))
-                            }
-
-                            HStack(spacing: DS.Space.s) {
-                                Toggle(t("需要访问码", "Require access code"), isOn: Binding(
-                                    get: { settings.lanRequireAccessCode },
-                                    set: { settings.lanRequireAccessCode = $0; restartLANIfRunning() }
-                                ))
-                                InfoButton(t("开启后，别的设备第一次打开网页要输入这 6 位数字，之后浏览器会记住 30 天。扫二维码或用「复制地址」打开时会自动带上。换一个访问码后，已经记住的设备要重新输入。", "Other devices enter these six digits the first time; the browser remembers them for 30 days. The QR code and copied address include it. A new code signs out devices that remembered the old one."))
+                }
+            ) {
+                HStack(alignment: .top, spacing: DS.Space.l) {
+                    VStack(alignment: .leading, spacing: DS.Space.m) {
+                        if lanProxy.isRunning, let url = lanProxy.listenURL {
+                            ReadoutPanel {
+                                ReadoutRow(t("地址", "Address"), value: url, monospaced: true, selectable: true)
                                 if settings.lanRequireAccessCode {
-                                    Text(settings.lanAccessCode)
-                                        .font(.body.monospacedDigit().weight(.semibold))
-                                        .textSelection(.enabled)
-                                    Button(t("换一个", "New code")) {
-                                        settings.lanAccessCode = LANAccessGate.newCode()
-                                        restartLANIfRunning()
-                                    }
-                                    .controlSize(.small)
+                                    ReadoutRow(t("访问码", "Access code"), value: settings.lanAccessCode, monospaced: true, selectable: true)
                                 }
                             }
-                            Toggle(t("显示二维码", "Show QR code"), isOn: $settings.lanShowQRCode)
+                            HStack(spacing: DS.Space.s) {
+                                Button(t("复制地址", "Copy address")) {
+                                    NSPasteboard.general.clearContents()
+                                    NSPasteboard.general.setString(url, forType: .string)
+                                }
+                                Button(t("在浏览器打开", "Open in Browser")) {
+                                    if let u = URL(string: url) { NSWorkspace.shared.open(u) }
+                                }
+                            }
+                            .controlSize(.small)
+                        } else if let err = lanProxy.lastError {
+                            StatusLine("\(t("没能开启", "Couldn't start"))：\(err)", kind: .error)
+                        } else {
+                            HelpText(t("没开启。开启后在手机、iPad 或其他电脑的浏览器里打开地址", "Off. When on, open the address in a browser on another device"))
                         }
 
-                        Spacer()
+                        GroupDivider()
 
-                        if lanProxy.isRunning, let url = lanProxy.listenURL, settings.lanShowQRCode,
-                           let qrImage = Self.makeQRImage(from: lanProxy.shareURL ?? url) {
-                            Image(nsImage: qrImage)
-                                .interpolation(.none)
-                                .resizable()
-                                .frame(width: 118, height: 118)
-                                .padding(8)
-                                .background(Color.white, in: RoundedRectangle(cornerRadius: 10))
+                        HStack(spacing: DS.Space.s) {
+                            Toggle(t("需要访问码", "Require access code"), isOn: Binding(
+                                get: { settings.lanRequireAccessCode },
+                                set: { settings.lanRequireAccessCode = $0; restartLANIfRunning() }
+                            ))
+                            InfoButton(t("开启后，别的设备第一次打开网页要输入这 6 位数字，之后浏览器会记住 30 天。扫二维码或用「复制地址」打开时会自动带上。换一个访问码后，已经记住的设备要重新输入。", "Other devices enter these six digits the first time; the browser remembers them for 30 days. The QR code and copied address include it. A new code signs out devices that remembered the old one."))
+                            Spacer(minLength: DS.Space.s)
+                            if settings.lanRequireAccessCode {
+                                Button(t("换一个访问码", "New code")) {
+                                    settings.lanAccessCode = LANAccessGate.newCode()
+                                    restartLANIfRunning()
+                                }
+                                .controlSize(.small)
+                            }
                         }
+                        Toggle(t("显示二维码", "Show QR code"), isOn: $settings.lanShowQRCode)
+                    }
+
+                    if lanProxy.isRunning, let url = lanProxy.listenURL, settings.lanShowQRCode,
+                       let qrImage = Self.makeQRImage(from: lanProxy.shareURL ?? url) {
+                        Image(nsImage: qrImage)
+                            .interpolation(.none)
+                            .resizable()
+                            .frame(width: 118, height: 118)
+                            .padding(DS.Space.s)
+                            .background(Color.white, in: RoundedRectangle(cornerRadius: DS.Radius.medium))
+                            .accessibilityLabel(Text(t("地址二维码", "QR code of the address")))
                     }
                 }
             }
 
-            settingsCard(title: t("上传结果保存位置", "Where uploads are saved")) {
-                HStack(spacing: 12) {
-                    Text(settings.lanWebOutputDir)
-                        .font(.callout.monospaced())
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Spacer()
-                    Button(t("打开", "Open")) {
-                        let url = URL(fileURLWithPath: settings.lanWebOutputDir, isDirectory: true)
-                        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-                        NSWorkspace.shared.open(url)
+            settingsCard(
+                title: t("上传结果保存位置", "Where uploads are saved"),
+                accessory: {
+                    HStack(spacing: DS.Space.s) {
+                        Button(t("打开", "Open")) {
+                            let url = URL(fileURLWithPath: settings.lanWebOutputDir, isDirectory: true)
+                            try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+                            NSWorkspace.shared.open(url)
+                        }
+                        Button(t("更改…", "Change…")) { chooseLANArchiveDir() }
                     }
-                    Button(t("更改…", "Change…")) { chooseLANArchiveDir() }
+                    .controlSize(.small)
+                }
+            ) {
+                ReadoutPanel {
+                    ReadoutRow(t("文件夹", "Folder"), value: settings.lanWebOutputDir, monospaced: true, selectable: true)
                 }
             }
         }
@@ -2129,8 +2090,17 @@ struct SettingsView: View {
         }
     }
 
-    private func settingsCard<Content: View>(title: String, info: String? = nil, @ViewBuilder content: () -> Content) -> some View {
-        SettingsCard(title, info: info, content: content)
+    private func settingsCard<Content: View>(title: String, subtitle: String? = nil, info: String? = nil, @ViewBuilder content: () -> Content) -> some View {
+        SettingsCard(title, subtitle: subtitle, info: info, content: content)
+            .searchHighlight(uiState.settingsHighlight == title)
+            .id(title)
+    }
+
+    private func settingsCard<Content: View, Accessory: View>(
+        title: String, subtitle: String? = nil, info: String? = nil,
+        @ViewBuilder accessory: () -> Accessory, @ViewBuilder content: () -> Content
+    ) -> some View {
+        SettingsCard(title, subtitle: subtitle, info: info, accessory: accessory, content: content)
             .searchHighlight(uiState.settingsHighlight == title)
             .id(title)
     }

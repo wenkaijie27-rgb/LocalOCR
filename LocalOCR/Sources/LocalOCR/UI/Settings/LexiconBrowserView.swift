@@ -301,13 +301,11 @@ struct LexiconBrowserView: View {
                     "Before recognition a model's prompt holds a limited number of terms (Whisper about 224 tokens). Each colour is one kind of term; hover a segment to see its terms, click it or the legend to open that kind. Checked terms that don't fit are used to correct the output afterwards.")
         ) {
             VStack(alignment: .leading, spacing: DS.Space.m) {
-                Picker("", selection: Binding(get: { state.budgetTarget }, set: { state.budgetTarget = $0 })) {
-                    ForEach(budgetSpecs, id: \.id) { item in
-                        Text(item.label).tag(item.id)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                OptionButtons(
+                    t("看哪个模型", "Model"),
+                    options: budgetSpecs.map { .init($0.id, $0.label) },
+                    selection: Binding(get: { state.budgetTarget }, set: { state.budgetTarget = $0 })
+                )
 
                 if showBar {
                     budgetBar(alloc)
