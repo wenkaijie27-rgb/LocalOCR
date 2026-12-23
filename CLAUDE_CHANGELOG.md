@@ -6,6 +6,44 @@
 
 ---
 
+## 2026-12-23 · 会话 17：更多语音识别引擎（批次 B，分支 `claude/speech-engines`）
+
+**动机**：转写一栏原来只能用 whisper.cpp，Qwen3-ASR、SenseVoice、FireRedASR2、Parakeet 等都标「暂不支持」。按模块化原则加一个 MLX 语音适配层，换模型不影响字幕、会议功能，失败时退回上一个模型、再退回 whisper.cpp。同时按主人要求，把标「可用」的模型真下载下来试跑，判断错了就改判断规则。
+
+### 改动
+| 文件 | 改动 |
+|---|---|
+| `speech_worker.py`（新） | 通过 mlx-audio（0.6.9，MIT，锁定 `>=0.6.9,<0.7`，不动 mlx / mlx-lm / mlx-vlm）运行语音模型。支持哪些结构从本机安装的包读出（`--list-types`），不写死。自带能量 VAD 切段（超过 20 秒在最安静处再切），进度行、可取消；术语表在模型接受时交给模型（Qwen3-ASR 的 hotwords 等），否则只在识别后纠错；逐词时间用引擎自带的（Parakeet），没有就用已装的 Qwen3-ForcedAligner 对齐，再没有就按整句。输出 srt / vtt / txt，以及和 whisper.cpp `-ojf` 同形的 json，说话人标注不用改。 |
+| `Subtitle/SpeechEngine.swift`（新）、`SubtitleManager.swift` | 转写改成一条链：选中的模型 → 上一个模型 → whisper.cpp（默认模型优先）。每一步失败都提示并换下一步，取消直接停。whisper.cpp 的参数和输出不变。 |
+| `Models/ModelDiscovery.swift`、`ModelCatalog.swift`、`ModelInstaller.swift`、`LocalModelScanner` | MLX 语音模型按 config 的 `model_type` 对照本机语音包判断；声明了包里没有的结构（如 Fun-ASR 的 `funasr`）判为暂不支持，不再按名字猜；Whisper 的 MLX 版写明「用 whisper.cpp 运行」。下载后整理成 `models/组织--名字` 文件夹，旧的保留为上一个版本。没写许可证的模型显示「许可证未注明」，Ultralytics YOLO 权重标 AGPL，都不当默认推荐。 |
+| `catalog.json`（版本 2）、`CuratedModelCatalog.swift` | 新增「已知问题」：在本机试过但跑不了的模型按名字标暂不支持并写原因（DeepFill v2 的 ONNX 导出缺运算；RT-DETRv4 Manga109 的类别是人物 / 台词 / 分格，App 会把人物当气泡）。 |
+| `Models/ModelInstaller.swift`（`ModelTrialRecord`） | 用户下载后试运行失败的模型记在本机，列表里改显示「在本机试运行没通过」和原因，不再反复建议下载；以后装成功就清掉记录。 |
+| `comic_translator.py` | RT-DETR 检测器按模型声明的固定输入尺寸缩放（如 1280×1280），不再一律 640。 |
+| `UI/Settings/ModelsSettingsPage.swift` | 语音行写明术语表和逐词时间各是怎么处理的；对齐模型标「辅助模型」；标签区分「本机试运行通过」和「在线找到 · 按文件判断」；列表按已装、专用、通用排，通用看图模型前加一句说明。 |
+| 测试、脚本 | 新 `SpeechEngineTests.swift`（11 项）、`tests/test_speech_worker.py`（10 项）；新 `scripts/speech_benchmark.py`：错字率、速度、峰值内存、时间轴误差。 |
+
+### 实测（本机 16 GB，均在本机运行，未上传任何内容）
+AISHELL-1 测试集 20 位说话人各 10 句，共 200 句、20.9 分钟，拼成一段录音（句间 0.8–2 秒停顿）。错字率按全文去标点计。另用一段会议录音的前 15 分钟只测速度和内存，内容不入库。
+
+| 模型 | 错字率 | 速度（耗时 / 音频时长） | 峰值内存 | 句首 / 句尾误差中位数 | 会议 15 分钟：耗时 · 内存 |
+|---|---|---|---|---|---|
+| Whisper large-v3-turbo q5_0（现默认） | 6.3% | 0.08 | 1.3 GB | 1.87 / 5.21 秒 | 83 秒 · 1.3 GB |
+| Qwen3-ASR 0.6B 8bit | 1.6% | 0.08 | 3.4 GB | 0.48 / 0.54 秒 | 68 秒 · 2.2 GB |
+| Qwen3-ASR 1.7B 8bit | 1.1% | 0.13 | 4.8 GB | 0.48 / 0.54 秒 | 137 秒 · 3.8 GB |
+| SenseVoice Small | 2.1% | 0.04 | 3.5 GB | 0.48 / 0.54 秒 | 11 秒 · 5.6 GB |
+| FireRedASR2-AED | 0.5% | 0.27 | 7.9 GB | 0.48 / 0.54 秒 | 1030 秒 · 11.7 GB |
+
+MLX 各模型的时间轴误差相同，因为句子边界来自同一个 VAD 和对齐模型，测的是这条流程而不是模型本身。默认模型没改。
+
+抽查 17 个标「可用」的模型（真实下载并走 App 的试运行）：14 个通过；DeepFill v2（缺运算）、Fun-ASR-Nano（结构不支持）改判断为暂不支持；RT-DETRv4 Manga109 修了输入尺寸后能跑，但类别对不上，标为已知问题。在线统计（可用 / 暂不支持，按家族）：转写 130 / 96，区分说话人 4 / 28，文字区域 15 / 9，擦字补画 9 / 43。覆盖对照：区分说话人 94/94 = 100%，转写 177/200 = 88%（漏的是打包仓库和 Higgs-Audio 语音生成），其余 100%。
+
+### 遗留
+- 批次 C：两个漫画问题。
+- 默认转写模型是否换成 Qwen3-ASR 0.6B 待主人决定。FireRedASR2 和 SenseVoice 的许可证在页面上未注明或写 other，只能自己下载。
+- Parakeet 只认英文，中文测试没意义，没列入对比。
+
+---
+
 ## 2026-12-23 · 会话 16：模型列表补全（批次 A，分支 `claude/model-discovery`）
 
 **动机**：主人指出「修补图片 2/2」一栏只有两个已装模型、无从更新，担心用户在外面找到更好的模型、列表不全会损害 App 的权威性。改为按任务在线发现各类模型，由文件和模型结构判断能否运行，不再靠手写名单。符合模块化（每类独立发现、更新）与合作性（换厂商、换版本都走同一套暂存、试运行、回退）。

@@ -202,5 +202,7 @@ struct ModelTrialRecordTests {
         let j = ModelDiscoveryCoverageTests.judge(deepfill, .inpaint)
         #expect(j.runtime == nil)
         #expect(j.support.localizedReason(.zhHans)?.contains("ExtractImagePatches") == true)
+        let copy = ModelDiscoveryCoverageTests.repo("aoiandroid/rtdetrv4-x-manga109s", files: ["model.onnx"], tags: ["object-detection", "manga", "onnx"])
+        #expect(ModelDiscoveryCoverageTests.judge(copy, .textRegions).runtime == nil)
     }
 }

@@ -218,6 +218,8 @@ class Engine:
                 kw["initial_prompt"] = self.prompt
             elif "context" in self.params:
                 kw["context"] = self.prompt
+        if "use_itn" in self.params:
+            kw["use_itn"] = True  # punctuation and written-form numbers (SenseVoice)
         if "verbose" in self.params:
             kw["verbose"] = False
         return kw

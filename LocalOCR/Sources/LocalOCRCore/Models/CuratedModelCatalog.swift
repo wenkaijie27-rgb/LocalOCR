@@ -223,9 +223,12 @@ public struct DiscoveryRules: Codable, Sendable, Equatable {
     }
 
     public struct KnownIssue: Codable, Sendable, Equatable {
-        public var id: String
+        /// A word in the repository id (case ignored): copies and later uploads of the same export share it.
+        public var match: String
         public var zh: String
         public var en: String
+
+        public func applies(to id: String) -> Bool { id.lowercased().contains(match.lowercased()) }
     }
 
     public struct FamilyPattern: Codable, Sendable, Equatable {

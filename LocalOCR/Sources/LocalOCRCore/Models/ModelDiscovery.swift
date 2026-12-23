@@ -288,7 +288,7 @@ public enum ModelSupportJudge {
         let lowLeaf = model.leafName.lowercased()
         if let words = rules?.dropNameWords, words.contains(where: { lowLeaf.contains($0) }) { return .elsewhere() }
         if model.fromGenericQuery != true, let rules, !hasTaskEvidence(model, rules: rules) { return .elsewhere() }
-        if let issue = rules?.knownIssues?.first(where: { $0.id.lowercased() == lowID }) {
+        if let issue = rules?.knownIssues?.first(where: { $0.applies(to: lowID) }) {
             return ModelJudgement(runtime: nil, support: .unsupported(zh: issue.zh, en: issue.en), allowPatterns: [], belongsElsewhere: false)
         }
         var judgement = judgeFiles(model, role: role, architectures: architectures, rules: rules)
