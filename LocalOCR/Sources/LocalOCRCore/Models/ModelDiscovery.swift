@@ -191,8 +191,8 @@ public struct MLXArchitectures: Codable, Hashable, Sendable {
         self.audioVersion = audioVersion
     }
 
-    /// The mlx-audio module for a speech model: its config's model_type, else an architecture its name spells
-    /// out (some conversions write no model_type, or one spelled differently). Mirrors `speech_worker.resolve_type`.
+    /// The mlx-audio module for a speech model: its config's model_type, else (when the config names none, as in
+    /// Parakeet conversions) an architecture its name spells out. Mirrors `speech_worker.resolve_type`.
     public func audioModule(modelType: String?, name: String) -> String? {
         guard let types = audioTypes, !types.isEmpty else { return nil }
         let low = (modelType ?? "").lowercased()
@@ -200,6 +200,8 @@ public struct MLXArchitectures: Codable, Hashable, Sendable {
             for candidate in [audioRemap?[low] ?? low, low, low.replacingOccurrences(of: "-", with: "_")] where types.contains(candidate) {
                 return candidate
             }
+            // A declared type the package does not know is another conversion format, even when the name matches.
+            return nil
         }
         let flat = name.lowercased().replacingOccurrences(of: #"[^a-z0-9]+"#, with: "_", options: .regularExpression)
         for type in types.sorted(by: { $0.count > $1.count }) {
@@ -255,9 +257,19 @@ public struct ModelJudgement: Sendable, Equatable {
 public enum ModelSupportJudge {
     static let restrictedLicenses = ["agpl", "gpl-", "gpl", "cc-by-nc", "nc-", "non-commercial", "noncommercial", "research"]
 
-    /// "AGPL", "仅限非商用", "许可证待确认", or nil when the license allows normal use.
+    /// The notice for a repository. Weights trained with Ultralytics (YOLOv5 … YOLO26) fall under its AGPL
+    /// whatever the card says, so they are treated as AGPL.
+    public static func licenseNotice(for model: HFModelSummary) -> String? {
+        let leaf = model.leafName.lowercased()
+        let ultralytics = model.libraryName?.lowercased() == "ultralytics" || model.tags.contains("ultralytics")
+            || leaf.range(of: #"yolo(v?5|v?8|v?9|v?10|v?11|v?12|26)"#, options: .regularExpression) != nil
+            || model.files.contains { ($0 as NSString).lastPathComponent.lowercased().range(of: #"^yolo(v?5|v?8|v?9|v?10|v?11|v?12|26)"#, options: .regularExpression) != nil }
+        return ultralytics ? "AGPL" : licenseNotice(model.license)
+    }
+
+    /// "AGPL", "仅限非商用", "许可证未注明", "许可证待确认", or nil when the license allows normal use.
     public static func licenseNotice(_ license: String?) -> String? {
-        guard let raw = license?.lowercased().trimmingCharacters(in: .whitespaces), !raw.isEmpty else { return "许可证待确认" }
+        guard let raw = license?.lowercased().trimmingCharacters(in: .whitespaces), !raw.isEmpty else { return "许可证未注明" }
         if raw.contains("agpl") { return "AGPL" }
         if raw.hasPrefix("gpl") || raw.hasPrefix("lgpl") { return "GPL" }
         if raw.contains("-nc") || raw.contains("noncommercial") || raw.contains("non-commercial") || raw.contains("research") { return "仅限非商用" }
@@ -276,6 +288,9 @@ public enum ModelSupportJudge {
         let lowLeaf = model.leafName.lowercased()
         if let words = rules?.dropNameWords, words.contains(where: { lowLeaf.contains($0) }) { return .elsewhere() }
         if model.fromGenericQuery != true, let rules, !hasTaskEvidence(model, rules: rules) { return .elsewhere() }
+        if let issue = rules?.knownIssues?.first(where: { $0.id.lowercased() == lowID }) {
+            return ModelJudgement(runtime: nil, support: .unsupported(zh: issue.zh, en: issue.en), allowPatterns: [], belongsElsewhere: false)
+        }
         var judgement = judgeFiles(model, role: role, architectures: architectures, rules: rules)
         if model.fromGenericQuery == true, let rules, !hasTaskEvidence(model, rules: rules) {
             judgement.generalPurpose = true
@@ -323,7 +338,7 @@ public enum ModelSupportJudge {
             ModelJudgement(runtime: nil, support: .unsupported(zh: zh, en: en), allowPatterns: [], belongsElsewhere: false)
         }
         func available(_ runtime: ModelRuntime, allow: [String] = []) -> ModelJudgement {
-            let support: ModelSupport = model.gated ? .gated : (licenseNotice(model.license) == nil ? .available : .licenseRestricted)
+            let support: ModelSupport = model.gated ? .gated : (licenseNotice(for: model) == nil ? .available : .licenseRestricted)
             return ModelJudgement(runtime: runtime, support: support, allowPatterns: allow, belongsElsewhere: false)
         }
         func formatReason() -> ModelJudgement {
@@ -728,7 +743,7 @@ public enum DiscoveredEntryBuilder {
                     recommendedMinMemoryGB: recGB,
                     isLiveDiscovered: true,
                     downloadsCount: model.downloads,
-                    licenseNotice: ModelSupportJudge.licenseNotice(model.license)
+                    licenseNotice: ModelSupportJudge.licenseNotice(for: model)
                 )
                 entry.support = judgement.support
                 entry.licenseName = model.license
@@ -746,7 +761,7 @@ public enum DiscoveredEntryBuilder {
             runtime: judgement.runtime ?? role.defaultRuntime,
             isLiveDiscovered: true
         )
-        let notice: String? = judgement.support == .licenseRestricted ? ModelSupportJudge.licenseNotice(model.license) : nil
+        let notice: String? = judgement.support == .licenseRestricted ? ModelSupportJudge.licenseNotice(for: model) : nil
         entry = entry.with(allowPatterns: judgement.allowPatterns, licenseNotice: notice)
         if sizeMB == nil && ModelParamBucket.parseBillions(from: model.leafName) == nil {
             // Nothing says how big it is; a made-up estimate would mislead.

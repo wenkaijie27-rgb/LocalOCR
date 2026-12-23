@@ -103,8 +103,7 @@ def features(kind: str) -> List[str]:
 def resolve_type(model_dir: str, name_hint: str = "") -> Optional[str]:
     """The mlx-audio module for a model folder: its config's model_type, else a module named in its name.
 
-    Some conversions write a model_type the package spells differently ("funasr") or none at all
-    (Parakeet); their repository name still names the architecture.
+    Some conversions write no model_type at all (Parakeet); their repository name still names the architecture.
     """
     info = list_types()
     if not info.get("ok"):
@@ -119,6 +118,10 @@ def resolve_type(model_dir: str, name_hint: str = "") -> Optional[str]:
     for cand in (remap.get(raw), raw, raw.replace("-", "_")):
         if cand and cand in types:
             return cand
+    if raw:
+        # A declared type the package does not know is another conversion format, even when the name matches
+        # (Fun-ASR "funasr" conversions do not load with the "fun_asr_nano" code).
+        return None
     name = re.sub(r"[^a-z0-9]+", "_", (name_hint or Path(model_dir).name).lower())
     for t in sorted(types, key=len, reverse=True):
         if t in name or t.replace("_", "") in name.replace("_", ""):

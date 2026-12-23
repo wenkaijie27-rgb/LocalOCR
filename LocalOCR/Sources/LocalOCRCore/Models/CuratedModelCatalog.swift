@@ -218,6 +218,14 @@ public struct DiscoveryRules: Codable, Sendable, Equatable {
         /// Architectures (config.json model_type) the app's own code for this role can read, when the role
         /// needs more than "the MLX package can load it" (page layout reads detection output).
         public var modelTypes: [String]?
+        /// Repositories that look runnable from their files but were tried and fail, with the reason shown.
+        public var knownIssues: [KnownIssue]?
+    }
+
+    public struct KnownIssue: Codable, Sendable, Equatable {
+        public var id: String
+        public var zh: String
+        public var en: String
     }
 
     public struct FamilyPattern: Codable, Sendable, Equatable {

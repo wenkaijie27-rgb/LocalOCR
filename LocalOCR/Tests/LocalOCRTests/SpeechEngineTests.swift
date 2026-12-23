@@ -27,7 +27,7 @@ struct SpeechEngineTests {
             ("mlx-community/SenseVoiceSmall", "sensevoice", "sensevoice"),
             ("mlx-community/FireRedASR2-AED-mlx", nil, "fireredasr2"),
             ("mlx-community/parakeet-tdt-0.6b-v3", nil, "parakeet"),
-            ("mlx-community/Fun-ASR-Nano-2512-8bit", "funasr", "fun_asr_nano"),
+            ("debdut/fun-asr-nano-2512-mixed_4_8_tight", "fun_asr_nano", "fun_asr_nano"),
         ]
         for (id, type, module) in cases {
             let j = Self.judge(ModelDiscoveryCoverageTests.repo(id, files: Self.mlxSpeechFiles, modelType: type, pipeline: "automatic-speech-recognition", library: "mlx"))
@@ -39,6 +39,9 @@ struct SpeechEngineTests {
 
     @Test("an architecture the package lacks, a missing package and original weights each get a reason")
     func reasons() {
+        // Declares a type the package does not know: another conversion format, though the name matches (it fails to load).
+        let funasr = Self.judge(ModelDiscoveryCoverageTests.repo("mlx-community/Fun-ASR-Nano-2512-8bit", files: Self.mlxSpeechFiles, modelType: "funasr", pipeline: "automatic-speech-recognition", library: "mlx"))
+        #expect(funasr.runtime == nil)
         let unknown = Self.judge(ModelDiscoveryCoverageTests.repo("mlx-community/NewASR-1B", files: Self.mlxSpeechFiles, modelType: "brand_new_asr", pipeline: "automatic-speech-recognition", library: "mlx"))
         #expect(unknown.runtime == nil)
         #expect(unknown.support.localizedReason(.zhHans)?.contains("mlx-audio test") == true)
@@ -177,5 +180,27 @@ struct SpeechEngineTests {
         let before = settings.subtitleModel
         ModelInstaller.applySelection(role: .transcribe, newID: "mlx-community/Qwen3-ForcedAligner-0.6B-4bit", keptPreviousID: nil, replacing: nil, activation: .always, settings: settings)
         #expect(settings.subtitleModel == before)
+    }
+}
+
+@Suite("Models tried on this Mac")
+struct ModelTrialRecordTests {
+    @Test("a failed test run marks the row, a later install clears it; known issues come from the curated file")
+    func record() {
+        let suite = "trials-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let entry = ModelEntry(id: "someone/Broken-Inpaint", displayName: "x", role: .inpaint, runtime: .onnx, source: .hfRepo, sizeDescription: "", description: "")
+        #expect(ModelTrialRecord.applied(to: entry, installed: false, defaults: defaults).support == .available)
+        ModelTrialRecord.recordFailure(id: entry.id, reason: "INVALID_GRAPH", defaults: defaults)
+        #expect(ModelTrialRecord.applied(to: entry, installed: false, defaults: defaults).support.localizedReason(.zhHans)?.contains("INVALID_GRAPH") == true)
+        #expect(ModelTrialRecord.applied(to: entry, installed: true, defaults: defaults).support == .available)
+        ModelTrialRecord.clear(id: "someone/broken-inpaint", defaults: defaults)
+        #expect(ModelTrialRecord.failure(for: entry.id, defaults: defaults) == nil)
+
+        let deepfill = ModelDiscoveryCoverageTests.repo("ford442/deepfillv2-inpainting", files: ["onnx/deepfillv2.onnx", "config.json"], tags: ["inpainting", "onnx"])
+        let j = ModelDiscoveryCoverageTests.judge(deepfill, .inpaint)
+        #expect(j.runtime == nil)
+        #expect(j.support.localizedReason(.zhHans)?.contains("ExtractImagePatches") == true)
     }
 }

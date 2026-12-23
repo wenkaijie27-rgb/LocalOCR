@@ -52,13 +52,21 @@ def normalize(text: str) -> str:
 
 
 def edit_distance(a: str, b: str) -> int:
-    prev = list(range(len(b) + 1))
+    """Levenshtein distance, one row at a time with numpy (texts of a few thousand characters)."""
+    if not a or not b:
+        return max(len(a), len(b))
+    bv = np.frombuffer(b.encode("utf-32-le"), dtype=np.uint32)
+    prev = np.arange(len(b) + 1, dtype=np.int32)
     for i, ca in enumerate(a, 1):
-        cur = [i]
-        for j, cb in enumerate(b, 1):
-            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        sub = prev[:-1] + (bv != ord(ca))
+        cur = np.empty_like(prev)
+        cur[0] = i
+        cur[1:] = np.minimum(prev[1:] + 1, sub)
+        # insertions run left to right: a running minimum of (cur[j] - j) + j
+        idx = np.arange(len(b) + 1, dtype=np.int32)
+        cur = np.minimum.accumulate(cur - idx) + idx
         prev = cur
-    return prev[-1]
+    return int(prev[-1])
 
 
 def cer(refs: list[str], hyps: list[str]) -> float:
@@ -202,14 +210,6 @@ def timing_scores(spans, cues, words) -> dict:
     }
 
 
-def text_by_clip(spans, cues) -> list[str]:
-    """Hypothesis text per clip: cues whose middle falls in the clip (±0.75 s)."""
-    out = []
-    for s, e, _ in spans:
-        out.append("".join(c[2] for c in cues if s - 0.75 <= (c[0] + c[1]) / 2 <= e + 0.75))
-    return out
-
-
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", type=Path)
@@ -246,8 +246,8 @@ def main() -> int:
                 prefix = tmp / f"ds_{eng['name']}"
                 wall, peak = run_engine(eng, joined, prefix, args.python, words=True)
                 cues = parse_srt(Path(str(prefix) + ".srt"))
-                hyps = text_by_clip(spans, cues)
-                row["cer"] = round(cer([s[2] for s in spans], hyps), 4)
+                # Error rate over the whole text, so an engine whose subtitle lines span two clips is not penalised.
+                row["cer"] = round(cer(["".join(s[2] for s in spans)], ["".join(c[2] for c in cues)]), 4)
                 row["datasetSeconds"] = round(wall, 1)
                 row["realTimeFactor"] = round(wall / spans[-1][1], 3)
                 row["peakMemoryMB"] = peak

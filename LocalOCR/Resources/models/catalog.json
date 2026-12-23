@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "version": 1,
+ "version": 2,
  "updated": "2026-12-23",
  "models": [
   {
@@ -1641,6 +1641,13 @@
     "requireTags": [
      "comics",
      "manga"
+    ],
+    "knownIssues": [
+     {
+      "id": "tori29umai/rtdetrv4-x-manga109s",
+      "zh": "在本机试过：它找的是人物、台词、分格三类，类别名没有写进模型文件，App 分不出哪一类是台词。",
+      "en": "Tried on a Mac: it finds people, dialogue and panels, but the class names are not in the model file, so the app cannot tell which class is dialogue."
+     }
     ]
    },
    "translate.local": {
@@ -2123,6 +2130,13 @@
      "powerpaint",
      "brushnet",
      "deepfill"
+    ],
+    "knownIssues": [
+     {
+      "id": "ford442/deepfillv2-inpainting",
+      "zh": "在本机试过：这个 ONNX 文件用了 ONNX Runtime 没有的 TensorFlow 运算（ExtractImagePatches），加载不了。",
+      "en": "Tried on a Mac: this ONNX file uses a TensorFlow operation ONNX Runtime lacks (ExtractImagePatches), so it does not load."
+     }
     ]
    }
   },

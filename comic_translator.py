@@ -141,11 +141,15 @@ class ComicBubbleDetector:
         inputs = self.session.get_inputs()
         self.image_input_name = inputs[0].name
         self.sizes_input_name = inputs[1].name if len(inputs) > 1 else None
+        # Exports with a fixed input size (1280×1280 …) need exactly that; free sizes use 640.
+        shape = list(inputs[0].shape or [])
+        h, w = (shape[2], shape[3]) if len(shape) == 4 else (None, None)
+        self.input_size = (int(w), int(h)) if isinstance(w, int) and isinstance(h, int) and w > 0 and h > 0 else (640, 640)
 
     def detect(self, image: Image.Image, score_thresh: float = 0.35) -> dict:
         rgb = image.convert("RGB")
         orig_w, orig_h = rgb.size
-        resized = rgb.resize((640, 640), Image.Resampling.BILINEAR)
+        resized = rgb.resize(self.input_size, Image.Resampling.BILINEAR)
         arr = np.asarray(resized, dtype=np.float32) / 255.0
         chw = np.transpose(arr, (2, 0, 1))[None, ...]
 

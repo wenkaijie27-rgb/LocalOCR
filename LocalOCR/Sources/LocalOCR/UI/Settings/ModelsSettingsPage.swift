@@ -329,7 +329,7 @@ struct ModelsSettingsPage: View {
     }
 
     private func listing(for role: ModelRole, criteria: ModelFilterCriteria) -> RoleListing {
-        let items = allItems(for: role, criteria: criteria)
+        let items = allItems(for: role, criteria: criteria).map { ModelTrialRecord.applied(to: $0, installed: isInstalled($0)) }
         let order = Dictionary(items.enumerated().map { ($0.element.id.lowercased(), $0.offset) }, uniquingKeysWith: { a, _ in a })
         let groups = ModelFamilyGroup.group(items) { lhs, rhs in
             let li = isInstalled(lhs), ri = isInstalled(rhs)
@@ -669,7 +669,12 @@ struct ModelsSettingsPage: View {
                     if let notice = entry.localizedLicenseNotice(lang) {
                         TagLabel(t("需自行下载 · \(notice)", "Download yourself · \(notice)"), color: .orange)
                     }
-                    if entry.isLiveDiscovered {
+                    if installed && !entry.isSystem {
+                        TagLabel(t("本机试运行通过", "Ran on this Mac"), color: .green)
+                    } else if entry.isLiveDiscovered && entry.support.isInstallable {
+                        // Found online and judged from its files; it is run for real when downloaded.
+                        TagLabel(t("在线找到 · 按文件判断", "Found online · judged by its files"), color: .cyan)
+                    } else if entry.isLiveDiscovered {
                         TagLabel(t("在线找到", "Found online"), color: .cyan)
                     }
                 }

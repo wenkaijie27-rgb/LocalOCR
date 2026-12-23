@@ -77,8 +77,13 @@ struct ModelDiscoveryCoverageTests {
         let j = Self.judge(inpaint, .inpaint)
         #expect(j.runtime == .onnx && j.support == .available)
 
-        let detector = Self.repo("anyone/manga-bubble-yolo", files: ["best.onnx"], pipeline: "object-detection", library: "ultralytics")
+        let detector = Self.repo("anyone/manga-bubble-detr", files: ["best.onnx"], pipeline: "object-detection")
         #expect(Self.judge(detector, .textRegions).support == .available)
+        // Trained with Ultralytics: usable, but under AGPL whatever the card says; no license stated is flagged too.
+        let yolo = Self.repo("anyone/manga-bubble-yolo", files: ["onnx/yolo26n.onnx"], pipeline: "object-detection", library: "ultralytics")
+        #expect(Self.judge(yolo, .textRegions).support == .licenseRestricted)
+        #expect(ModelSupportJudge.licenseNotice(for: yolo) == "AGPL")
+        #expect(ModelSupportJudge.licenseNotice(nil) == "许可证未注明")
 
         let whisper = Self.repo("anyone/whisper-cantonese-ggml", files: ["ggml-small-yue-q5_0.bin"], pipeline: "automatic-speech-recognition")
         #expect(Self.judge(whisper, .transcribe).runtime == .whisperCpp)

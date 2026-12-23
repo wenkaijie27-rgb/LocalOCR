@@ -146,6 +146,36 @@ public struct HuggingFaceModelFetcher: ModelFetching {
     }
 }
 
+/// Models that downloaded but failed their test run on this Mac. The list shows them as not supported, with
+/// the reason, instead of offering the same download again; a later successful install clears the record.
+public enum ModelTrialRecord {
+    static let key = "localocr.failedModelTrials"
+
+    public static func failure(for id: String, defaults: UserDefaults = .standard) -> String? {
+        (defaults.dictionary(forKey: key) as? [String: String])?[id.lowercased()]
+    }
+
+    public static func recordFailure(id: String, reason: String, defaults: UserDefaults = .standard) {
+        var all = (defaults.dictionary(forKey: key) as? [String: String]) ?? [:]
+        all[id.lowercased()] = String(reason.prefix(200))
+        defaults.set(all, forKey: key)
+    }
+
+    public static func clear(id: String, defaults: UserDefaults = .standard) {
+        var all = (defaults.dictionary(forKey: key) as? [String: String]) ?? [:]
+        guard all.removeValue(forKey: id.lowercased()) != nil else { return }
+        defaults.set(all, forKey: key)
+    }
+
+    /// The entry as the list shows it: not supported, with the reason, when it failed here and is not installed.
+    public static func applied(to entry: ModelEntry, installed: Bool, defaults: UserDefaults = .standard) -> ModelEntry {
+        guard !installed, entry.support.isInstallable, let why = failure(for: entry.id, defaults: defaults) else { return entry }
+        var copy = entry
+        copy.support = .unsupported(zh: "在本机试运行没通过：\(why)", en: "Failed its test run on this Mac: \(why)")
+        return copy
+    }
+}
+
 /// Copies a model file or folder from this Mac into the staging folder, in the same layout a download has,
 /// so a model the user brings goes through the same check and rollback as a downloaded one.
 public struct LocalModelFetcher: ModelFetching {
@@ -541,6 +571,11 @@ public final class ModelInstaller {
             }
         )
 
+        switch outcome {
+        case .smokeTestFailed(let why): ModelTrialRecord.recordFailure(id: entry.id, reason: why)
+        case .installed: ModelTrialRecord.clear(id: entry.id)
+        default: break
+        }
         if case .installed(_, _, let kept) = outcome {
             Self.applySelection(
                 role: entry.role,

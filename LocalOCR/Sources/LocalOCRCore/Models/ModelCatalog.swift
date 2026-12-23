@@ -402,7 +402,11 @@ public struct ModelEntry: Identifiable, Hashable, Sendable {
     /// The license notice in the interface language.
     public func localizedLicenseNotice(_ lang: AppLanguage) -> String? {
         guard let licenseNotice else { return nil }
-        return licenseNotice == "许可证待确认" ? L10n.t(licenseNotice, "license unclear", lang) : licenseNotice
+        switch licenseNotice {
+        case "许可证待确认": return L10n.t(licenseNotice, "license unclear", lang)
+        case "许可证未注明": return L10n.t(licenseNotice, "no license stated", lang)
+        default: return licenseNotice
+        }
     }
 
     public func localizedName(_ lang: AppLanguage) -> String {

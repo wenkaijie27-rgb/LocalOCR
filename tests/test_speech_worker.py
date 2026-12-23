@@ -142,6 +142,8 @@ class TypeTests(unittest.TestCase):
                 e = Path(tmp) / "Fun-ASR-Nano-2512-8bit"
                 e.mkdir()
                 (e / "config.json").write_text('{"model_type": "funasr"}')
+                self.assertIsNone(w.resolve_type(str(e)))  # declared type unknown: another format
+                (e / "config.json").write_text('{"model_type": "fun_asr_nano"}')
                 self.assertEqual(w.resolve_type(str(e)), "fun_asr_nano")
                 f = Path(tmp) / "unknown"
                 f.mkdir()
