@@ -133,13 +133,11 @@ struct BatchOCRWindowView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Picker("", selection: $settings.batchEngineMode) {
-                    ForEach(BatchEngineMode.allCases) { mode in
-                        Text(mode.localizedDisplayName(lang)).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                OptionButtons(
+                    t("识别引擎", "OCR Engine"),
+                    options: BatchEngineMode.allCases.map { .init($0, $0.localizedDisplayName(lang)) },
+                    selection: $settings.batchEngineMode
+                )
                 .fixedSize(horizontal: true, vertical: false)
                 .disabled(batchManager.jobState.isRunning)
             }
@@ -252,12 +250,11 @@ struct BatchOCRWindowView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Picker("", selection: $settings.batchUseCustomOutputDir) {
-                    Text(t("原文件所在目录 (默认)", "Same as Source (Default)")).tag(false)
-                    Text(t("自定义输出目录", "Custom Folder")).tag(true)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                OptionButtons(
+                    t("输出位置", "Output Folder"),
+                    options: [.init(false, t("原文件所在目录 (默认)", "Same as Source (Default)")), .init(true, t("自定义输出目录", "Custom Folder"))],
+                    selection: $settings.batchUseCustomOutputDir
+                )
                 .fixedSize(horizontal: true, vertical: false)
                 .disabled(batchManager.jobState.isRunning)
             }

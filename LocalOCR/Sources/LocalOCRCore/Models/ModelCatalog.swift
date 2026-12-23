@@ -247,15 +247,15 @@ public struct ModelFilterCriteria: Equatable, Sendable {
 /// The same type serves every role and runtime, so the page, the installer and the update check treat
 /// an OCR model, a speech model and an inpainting model the same way.
 public struct ModelEntry: Identifiable, Hashable, Sendable {
-    public let id: String
+    public var id: String
     public let displayName: String
     public let englishDisplayName: String
     public let role: ModelRole
     public let runtime: ModelRuntime
-    public let source: ModelSource
+    public var source: ModelSource
     public var sizeDescription: String
-    public let description: String
-    public let englishDescription: String
+    public var description: String
+    public var englishDescription: String
     public let isRecommendedDefault: Bool
     public let minimumMemoryGB: Int
     public let recommendedMinMemoryGB: Int

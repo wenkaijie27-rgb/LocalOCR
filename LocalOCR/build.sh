@@ -230,6 +230,9 @@ cp -X "$ICNS" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
 mkdir -p "$APP_BUNDLE/Contents/Resources/lexicon"
 cp -X "$RESOURCES/lexicon/common_words_zh.txt" "$APP_BUNDLE/Contents/Resources/lexicon/common_words_zh.txt"
 cp -X "$RESOURCES/lexicon/term_sources.json" "$APP_BUNDLE/Contents/Resources/lexicon/term_sources.json"
+# Curated model list (data only); the app refreshes it from the repository and falls back to this copy.
+mkdir -p "$APP_BUNDLE/Contents/Resources/models"
+cp -X "$RESOURCES/models/catalog.json" "$APP_BUNDLE/Contents/Resources/models/catalog.json"
 
 if [ "$LITE_INTEL" = false ]; then
     stage_runtime_bundle "$APP_BUNDLE"

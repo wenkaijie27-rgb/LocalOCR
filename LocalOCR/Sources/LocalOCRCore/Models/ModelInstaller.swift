@@ -146,6 +146,52 @@ public struct HuggingFaceModelFetcher: ModelFetching {
     }
 }
 
+/// Copies a model file or folder from this Mac into the staging folder, in the same layout a download has,
+/// so a model the user brings goes through the same check and rollback as a downloaded one.
+public struct LocalModelFetcher: ModelFetching {
+    public let source: URL
+
+    public init(source: URL) { self.source = source }
+
+    /// The id a model brought from disk gets: "local/<name>".
+    public static func localID(for url: URL) -> String {
+        let stem = url.deletingPathExtension().lastPathComponent
+        let safe = stem.replacingOccurrences(of: #"[^A-Za-z0-9._-]+"#, with: "-", options: .regularExpression)
+        return "local/" + (safe.isEmpty ? "model" : safe)
+    }
+
+    public func fetch(
+        _ entry: ModelEntry,
+        into staging: URL,
+        paths: ModelInstallPaths,
+        useMirror: Bool,
+        progress: @escaping @Sendable (Double, String) -> Void
+    ) async throws -> URL {
+        let fm = FileManager.default
+        progress(0.1, source.lastPathComponent)
+        if entry.role.storesInSpeechFolder {
+            let target = staging.appendingPathComponent(source.lastPathComponent)
+            try fm.copyItem(at: source, to: target)
+            progress(1, source.lastPathComponent)
+            return target
+        }
+        let name = entry.id.split(separator: "/").last.map(String.init) ?? "model"
+        let snapshot = staging.appendingPathComponent("hub/models--local--\(name)/snapshots/local", isDirectory: true)
+        try fm.createDirectory(at: snapshot.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var isDir: ObjCBool = false
+        fm.fileExists(atPath: source.path, isDirectory: &isDir)
+        let bundle = ["mlpackage", "mlmodelc"].contains(source.pathExtension.lowercased())
+        if isDir.boolValue && !bundle {
+            try fm.copyItem(at: source, to: snapshot)
+        } else {
+            try fm.createDirectory(at: snapshot, withIntermediateDirectories: true)
+            try fm.copyItem(at: source, to: snapshot.appendingPathComponent(source.lastPathComponent))
+        }
+        progress(1, source.lastPathComponent)
+        return snapshot
+    }
+}
+
 /// Stage → check → commit, with nothing touched on failure. Pure file work, no app state, so it is
 /// tested with a fake fetcher and a fake smoke test.
 public enum ModelInstallPipeline {
@@ -363,6 +409,32 @@ public final class ModelInstaller {
         }
     }
 
+    /// A model file or folder from this Mac: copied in, test-run and rolled back like a download.
+    public func startLocal(
+        _ source: URL,
+        entry: ModelEntry,
+        settings: AppSettings,
+        onComplete: (@MainActor (ModelInstallOutcome) -> Void)? = nil
+    ) {
+        guard !isWorking else { return }
+        var local = entry
+        local.id = entry.role.storesInSpeechFolder ? source.lastPathComponent : LocalModelFetcher.localID(for: source)
+        local.source = .hfRepo
+        isWorking = true
+        lastError = nil
+        task = Task { [weak self] in
+            guard let self else { return }
+            let outcome = await self.installOne(
+                local, index: 0, total: 1, settings: settings, activation: .ifCurrentUnavailable, upgrade: nil,
+                fetcher: LocalModelFetcher(source: source)
+            )
+            self.isWorking = false
+            self.activeID = nil
+            self.task = nil
+            onComplete?(outcome)
+        }
+    }
+
     /// Repository ids typed by hand: checks the files first and refuses formats without an adapter.
     public func startRepo(
         _ repoID: String,
@@ -417,7 +489,8 @@ public final class ModelInstaller {
         total: Int,
         settings: AppSettings,
         activation: ModelActivationPolicy,
-        upgrade: ModelUpgradeSuggestion?
+        upgrade: ModelUpgradeSuggestion?,
+        fetcher fetcherOverride: (any ModelFetching)? = nil
     ) async -> ModelInstallOutcome {
         let lang = settings.appLanguage
         let name = entry.localizedName(lang)
@@ -433,7 +506,7 @@ public final class ModelInstaller {
         let outcome = await ModelInstallPipeline.run(
             entry,
             paths: paths,
-            fetcher: fetcher,
+            fetcher: fetcherOverride ?? fetcher,
             useMirror: settings.useHFMirror,
             smokeTest: { staged in
                 if let override { return await override(entry, staged) }

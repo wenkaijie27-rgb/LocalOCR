@@ -28,6 +28,14 @@ struct ModelsSettingsPage: View {
             inUseCard
             libraryCard
         }
+        .task {
+            await uiState.catalogDiscovery.refreshIfStale(
+                useMirror: settings.useHFMirror,
+                installed: uiState.installedModels,
+                updateChecker: updateChecker,
+                settings: settings
+            )
+        }
     }
 
     // MARK: - Fallback notices
@@ -174,6 +182,7 @@ struct ModelsSettingsPage: View {
         }) {
             VStack(alignment: .leading, spacing: DS.Space.m) {
                 storageReadout
+                listFreshnessLine
                 capabilityTabs
                 capabilityActions
                 ForEach(activeCapability.roles) { role in
@@ -181,9 +190,9 @@ struct ModelsSettingsPage: View {
                     roleGroup(role)
                 }
                 GroupDivider()
-                repoField
+                addModelField
                 progressFooter
-                if let line = uiState.modelUninstallMessage ?? updateChecker.lastCheckMessage ?? uiState.catalogDiscovery.lastStatusMessage {
+                if let line = uiState.modelUninstallMessage ?? updateChecker.lastCheckMessage {
                     HelpText(line)
                 }
             }
@@ -203,7 +212,7 @@ struct ModelsSettingsPage: View {
                         Text(capability.localizedTitle(lang))
                             .lineLimit(1)
                             .fixedSize()
-                        Text("\(count.installed)/\(count.total)")
+                        Text(t("已装 \(count.installed) · 可用 \(count.usable)", "\(count.installed) installed · \(count.usable) available"))
                             .font(.caption2.monospacedDigit())
                             .opacity(0.75)
                         if !updateChecker.upgrades(for: capability).isEmpty {
@@ -262,32 +271,112 @@ struct ModelsSettingsPage: View {
         }
     }
 
-    private func capabilityCount(_ capability: ModelCapability) -> (installed: Int, total: Int) {
+    /// Real counts for a tab: models on disk, and families the app can run (the built-in model counts as one).
+    private func capabilityCount(_ capability: ModelCapability) -> (installed: Int, usable: Int) {
         var installed = 0
-        var total = 0
+        var usable = 0
         for role in capability.roles where !role.isComingSoon {
-            let items = allItems(for: role, criteria: ModelFilterCriteria())
-            total += items.count
-            installed += items.filter { isInstalled($0) }.count
+            let listing = listing(for: role, criteria: ModelFilterCriteria())
+            installed += listing.installedCount
+            usable += listing.usableCount
         }
-        return (installed, total)
+        return (installed, usable)
+    }
+
+    /// When the online list was last read, and a warning when part of it could not be read.
+    @ViewBuilder
+    private var listFreshnessLine: some View {
+        let discovery = uiState.catalogDiscovery
+        VStack(alignment: .leading, spacing: DS.Space.xs) {
+            if discovery.isRefreshing {
+                HelpText(t("正在从 Hugging Face 读取最新的模型列表…", "Reading the latest model list from Hugging Face…"))
+            } else if let date = discovery.lastRefreshedAt {
+                HelpText(t(
+                    "列表更新于 \(Self.dateText(date))，打开这一页时每天自动更新一次；没有网络时用上次的结果。",
+                    "List updated \(Self.dateText(date)); it refreshes once a day when this page opens and works offline from the last result."
+                ))
+            } else {
+                HelpText(t("还没从 Hugging Face 读过模型列表，现在只显示内置的推荐模型。", "The online list has not been read yet; only the built-in picks are shown."))
+            }
+            if !discovery.incompleteRoles.isEmpty {
+                let names = discovery.incompleteRoles.sorted { $0.rawValue < $1.rawValue }.map { $0.localizedTitle(lang) }.joined(separator: "、")
+                StatusLine(t(
+                    "这几类没读全，列表可能不完整：\(names)",
+                    "May be incomplete: \(names)"
+                ), kind: .warning)
+            } else if let error = discovery.lastError {
+                StatusLine(t("列表可能不完整：", "The list may be incomplete: ") + error, kind: .warning)
+            }
+        }
+    }
+
+    static func dateText(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.dateStyle = .medium
+        f.timeStyle = .short
+        return f.string(from: date)
     }
 
     // MARK: Role group
 
+    /// A role's models grouped into families: the ones the app can run, and the ones it cannot (yet).
+    private struct RoleListing {
+        var families: [ModelFamilyGroup]
+        var unsupported: [ModelFamilyGroup]
+        var installedCount: Int
+        var usableCount: Int
+        var totalEntries: Int
+    }
+
+    private func listing(for role: ModelRole, criteria: ModelFilterCriteria) -> RoleListing {
+        let items = allItems(for: role, criteria: criteria)
+        let order = Dictionary(items.enumerated().map { ($0.element.id.lowercased(), $0.offset) }, uniquingKeysWith: { a, _ in a })
+        let groups = ModelFamilyGroup.group(items) { lhs, rhs in
+            let li = isInstalled(lhs), ri = isInstalled(rhs)
+            if li != ri { return li }
+            return (order[lhs.id.lowercased()] ?? .max) < (order[rhs.id.lowercased()] ?? .max)
+        }
+        let usable = groups.filter { $0.isUsable || $0.variants.contains(where: isInstalled) }
+        let other = groups.filter { !($0.isUsable || $0.variants.contains(where: isInstalled)) }
+        let system = ModelCatalog.systemEntry(for: role) != nil ? 1 : 0
+        return RoleListing(
+            families: usable,
+            unsupported: other,
+            installedCount: items.filter { isInstalled($0) }.count + system,
+            usableCount: usable.count + system,
+            totalEntries: items.count
+        )
+    }
+
+    /// The variant a family row shows: the one picked from its menu, else the installed one, else the best.
+    private func shownVariant(_ family: ModelFamilyGroup) -> ModelEntry {
+        if let picked = uiState.modelVariantChoice[family.key],
+           let entry = family.variants.first(where: { $0.id.lowercased() == picked.lowercased() }) {
+            return entry
+        }
+        if let active = family.variants.first(where: { isActive($0.id, role: $0.role) }) { return active }
+        return family.variants.first(where: isInstalled) ?? family.representative
+    }
+
+    /// Families shown before "显示全部".
+    private static let firstFamilies = 15
+
     private func roleGroup(_ role: ModelRole) -> some View {
-        let all = allItems(for: role, criteria: ModelFilterCriteria())
-        let showsFilters = all.count > Self.filterThreshold
-        let items = showsFilters ? allItems(for: role, criteria: uiState.filter(for: role)) : all
+        let full = listing(for: role, criteria: ModelFilterCriteria())
+        let showsFilters = full.totalEntries > Self.filterThreshold
+        let criteria = uiState.filter(for: role)
+        let shown = showsFilters && criteria.isActive ? listing(for: role, criteria: criteria) : full
         let system = ModelCatalog.systemEntry(for: role)
         let kept = uiState.installedModels.models(for: role).filter { $0.location == .previousVersion }
         let roleUpgrades = updateChecker.upgrades(for: role)
+        let showAll = uiState.modelShowAll.contains(role) || criteria.isActive
+        let families = showAll ? shown.families : Array(shown.families.prefix(Self.firstFamilies))
 
         return VStack(alignment: .leading, spacing: DS.Space.s) {
             HStack(spacing: DS.Space.s) {
                 Text(role.localizedTitle(lang)).font(.subheadline.weight(.semibold))
                 if !role.isComingSoon {
-                    TagLabel("\(all.filter { isInstalled($0) }.count)/\(all.count)")
+                    TagLabel(t("已装 \(full.installedCount) · 可用 \(full.usableCount)", "\(full.installedCount) installed · \(full.usableCount) available"))
                 }
                 if role.isOptional && !role.isComingSoon {
                     TagLabel(t("可以不用", "Optional"))
@@ -318,14 +407,16 @@ struct ModelsSettingsPage: View {
                 HelpText(t("还没有能用的模型，之后会加进来", "No model yet; it will be added later"))
             } else {
                 if showsFilters {
-                    filterBar(role, items: all)
+                    filterBar(role, items: allItems(for: role, criteria: ModelFilterCriteria()))
                 }
+                searchResultsSection(role)
                 VStack(alignment: .leading, spacing: 0) {
-                    let rows = rowsFor(system: system, items: items, kept: kept)
+                    let rows = rowsFor(system: system, families: families, kept: kept)
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                         if index > 0 { Divider() }
                         switch row {
-                        case .entry(let entry): entryRow(entry)
+                        case .entry(let entry): entryRow(entry, family: nil)
+                        case .family(let family): entryRow(shownVariant(family), family: family)
                         case .kept(let model): keptRow(model)
                         }
                     }
@@ -334,25 +425,39 @@ struct ModelsSettingsPage: View {
                             .padding(.vertical, DS.Space.s)
                     }
                 }
+                if !showAll && shown.families.count > Self.firstFamilies {
+                    Button(t("显示全部 \(shown.families.count) 个", "Show all \(shown.families.count)")) {
+                        uiState.modelShowAll.insert(role)
+                    }
+                    .controlSize(.small)
+                } else if uiState.modelShowAll.contains(role) && !criteria.isActive && shown.families.count > Self.firstFamilies {
+                    Button(t("收起", "Show fewer")) { uiState.modelShowAll.remove(role) }
+                        .controlSize(.small)
+                }
+                if !shown.unsupported.isEmpty {
+                    unsupportedSection(role, families: shown.unsupported)
+                }
             }
         }
     }
 
     private enum GroupRow: Identifiable {
         case entry(ModelEntry)
+        case family(ModelFamilyGroup)
         case kept(DiscoveredModel)
         var id: String {
             switch self {
             case .entry(let e): "e:" + e.id
+            case .family(let f): "f:" + f.key
             case .kept(let m): "k:" + m.id
             }
         }
     }
 
-    private func rowsFor(system: ModelEntry?, items: [ModelEntry], kept: [DiscoveredModel]) -> [GroupRow] {
+    private func rowsFor(system: ModelEntry?, families: [ModelFamilyGroup], kept: [DiscoveredModel]) -> [GroupRow] {
         var rows: [GroupRow] = []
         if let system { rows.append(.entry(system)) }
-        rows += items.map { .entry($0) }
+        rows += families.map { .family($0) }
         rows += kept.map { .kept($0) }
         return rows
     }
@@ -369,6 +474,122 @@ struct ModelsSettingsPage: View {
         )
     }
 
+    // MARK: Not supported yet
+
+    private func unsupportedSection(_ role: ModelRole, families: [ModelFamilyGroup]) -> some View {
+        let open = uiState.modelUnsupportedExpanded.contains(role)
+        return VStack(alignment: .leading, spacing: DS.Space.xs) {
+            Button {
+                if open { uiState.modelUnsupportedExpanded.remove(role) } else { uiState.modelUnsupportedExpanded.insert(role) }
+            } label: {
+                HStack(spacing: DS.Space.xs) {
+                    Image(systemName: open ? "chevron.down" : "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                    Text(t("暂不支持 · \(families.count) 个", "Not supported yet · \(families.count)"))
+                        .font(.caption.weight(.semibold))
+                    Text(t("Hugging Face 上也有，但 App 现在还运行不了，每个都写了原因", "Also on Hugging Face, but the app cannot run them yet; each says why"))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(open ? [.isSelected] : [])
+            if open {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(families.enumerated()), id: \.element.id) { index, family in
+                        if index > 0 { Divider() }
+                        unsupportedRow(family)
+                    }
+                }
+                .padding(.leading, DS.Space.m)
+            }
+        }
+        .padding(.top, DS.Space.xs)
+    }
+
+    private func unsupportedRow(_ family: ModelFamilyGroup) -> some View {
+        let entry = family.representative
+        return HStack(alignment: .center, spacing: DS.Space.m) {
+            VStack(alignment: .leading, spacing: DS.Space.xs) {
+                HStack(spacing: DS.Space.s) {
+                    Text(entry.localizedName(lang))
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    TagLabel(entry.support.localizedTitle(lang), color: entry.support == .gated ? .orange : .secondary)
+                    if family.variants.count > 1 {
+                        TagLabel(t("\(family.variants.count) 个版本", "\(family.variants.count) versions"))
+                    }
+                    if let dl = family.variants.compactMap(\.downloadsCount).max(), dl > 0 {
+                        Text("↓ \(Self.formatCount(dl))")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                if let reason = entry.support.localizedReason(lang) {
+                    Text(reason)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text(entry.sourceRepoID)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: DS.Space.s)
+            Button(t("打开页面", "Open Page")) { openModelPage(entry) }
+                .controlSize(.small)
+        }
+        .padding(.vertical, DS.Space.s)
+    }
+
+    private func openModelPage(_ entry: ModelEntry) {
+        let host = settings.useHFMirror ? "https://hf-mirror.com" : "https://huggingface.co"
+        if let url = URL(string: "\(host)/\(entry.sourceRepoID)") { NSWorkspace.shared.open(url) }
+    }
+
+    // MARK: Live search
+
+    @ViewBuilder
+    private func searchResultsSection(_ role: ModelRole) -> some View {
+        let discovery = uiState.catalogDiscovery
+        if discovery.searchingRole == role {
+            HStack(spacing: DS.Space.s) {
+                ProgressView().controlSize(.small)
+                HelpText(t("正在 Hugging Face 上搜…", "Searching Hugging Face…"))
+            }
+        } else if let results = discovery.searchResults[role] {
+            let groups = ModelFamilyGroup.group(results) { ($0.downloadsCount ?? 0) > ($1.downloadsCount ?? 0) }
+            VStack(alignment: .leading, spacing: DS.Space.xs) {
+                HStack {
+                    Text(t("Hugging Face 上的搜索结果 · \(groups.count) 个", "Results on Hugging Face · \(groups.count)"))
+                        .font(.caption.weight(.semibold))
+                    Spacer()
+                    Button(t("关闭", "Close")) { discovery.clearSearch(role: role) }
+                        .controlSize(.small)
+                }
+                if groups.isEmpty {
+                    HelpText(t("没有搜到这一类的模型", "Nothing of this kind was found"))
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(groups.prefix(30).enumerated()), id: \.element.id) { index, family in
+                        if index > 0 { Divider() }
+                        if family.isUsable {
+                            entryRow(shownVariant(family), family: family)
+                        } else {
+                            unsupportedRow(family)
+                        }
+                    }
+                }
+            }
+            .padding(DS.Space.s)
+            .background(Color.accentColor.opacity(0.06), in: RoundedRectangle(cornerRadius: DS.Radius.small, style: .continuous))
+        }
+    }
+
     private func isInstalled(_ entry: ModelEntry) -> Bool {
         entry.isSystem || uiState.installedModels.contains(id: entry.id)
     }
@@ -379,7 +600,7 @@ struct ModelsSettingsPage: View {
 
     // MARK: Rows
 
-    private func entryRow(_ entry: ModelEntry) -> some View {
+    private func entryRow(_ entry: ModelEntry, family: ModelFamilyGroup?) -> some View {
         let installed = isInstalled(entry)
         let discovered = entry.isSystem ? nil : uiState.installedModels.model(id: entry.id)
         let active = isActive(entry.id, role: entry.role)
@@ -394,11 +615,21 @@ struct ModelsSettingsPage: View {
                         .font(.callout.weight(.medium))
                         .foregroundStyle(blocked ? .secondary : .primary)
                         .lineLimit(1)
+                    if let family {
+                        variantMenu(family, shown: entry)
+                    }
+                    if let dl = entry.downloadsCount, dl > 0 {
+                        Text("↓ \(Self.formatCount(dl))")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                WrappingFlowLayout(horizontalSpacing: DS.Space.xs, verticalSpacing: DS.Space.xs) {
                     TagLabel(entry.runtime.tagTitle(lang), color: entry.isSystem ? .green : .secondary)
                     if !entry.isSystem && !entry.sizeDescription.isEmpty {
                         TagLabel(entry.parameterLabel.isEmpty ? entry.sizeDescription : "\(entry.parameterLabel) · \(entry.sizeDescription)")
                     }
-                    if compat == .recommended && !entry.isSystem {
+                    if compat == .recommended && !entry.isSystem && entry.licenseNotice == nil {
                         TagLabel(t("本机推荐", "Recommended"), color: .accentColor)
                     }
                     if let notice = entry.localizedLicenseNotice(lang) {
@@ -406,11 +637,6 @@ struct ModelsSettingsPage: View {
                     }
                     if entry.isLiveDiscovered {
                         TagLabel(t("在线找到", "Found online"), color: .cyan)
-                    }
-                    if let dl = entry.downloadsCount, dl > 0 {
-                        Text("↓ \(Self.formatCount(dl))")
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
                     }
                 }
                 Text(entry.localizedDescription(lang))
@@ -460,6 +686,8 @@ struct ModelsSettingsPage: View {
                     if let discovered {
                         fileButtons(discovered, displayName: entry.localizedName(lang))
                     }
+                } else if !entry.support.isInstallable {
+                    TagLabel(entry.support.localizedTitle(lang), color: .secondary)
                 } else if blocked {
                     TagLabel(t("内存不够", "Not enough memory"), color: .orange)
                 } else if installer.activeID == entry.id {
@@ -474,6 +702,34 @@ struct ModelsSettingsPage: View {
         }
         .padding(.vertical, DS.Space.s)
         .opacity(blocked ? 0.6 : 1)
+    }
+
+    /// The other packings of the same model (sizes, quantizations, re-uploads).
+    @ViewBuilder
+    private func variantMenu(_ family: ModelFamilyGroup, shown: ModelEntry) -> some View {
+        let usable = family.variants.filter { $0.support.isInstallable || isInstalled($0) }
+        let others = family.variants.count - usable.count
+        if usable.count > 1 {
+            Menu {
+                ForEach(usable, id: \.id) { variant in
+                    Button {
+                        uiState.modelVariantChoice[family.key] = variant.id
+                    } label: {
+                        Text((variant.id == shown.id ? "✓ " : "") + variant.variantLabel(lang) + (isInstalled(variant) ? t("（已装）", " (installed)") : ""))
+                    }
+                }
+                if others > 0 {
+                    Divider()
+                    Text(t("另有 \(others) 个格式 App 用不了", "\(others) more in formats the app cannot run"))
+                }
+            } label: {
+                Text(t("\(usable.count) 个版本", "\(usable.count) versions"))
+                    .font(.caption2)
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help(t("同一个模型的不同大小、压缩方式或上传者", "The same model in other sizes, packings or uploads"))
+        }
     }
 
     private func keptRow(_ model: DiscoveredModel) -> some View {
@@ -580,28 +836,93 @@ struct ModelsSettingsPage: View {
                 Button(t("清除", "Clear")) { uiState.modelFilters[role] = nil }
                     .controlSize(.small)
             }
+            if criteria.searchText.trimmingCharacters(in: .whitespaces).count >= 2 {
+                Button(t("在 Hugging Face 上搜", "Search Hugging Face")) {
+                    let text = criteria.searchText
+                    Task { await uiState.catalogDiscovery.search(text, role: role, useMirror: settings.useHFMirror) }
+                }
+                .controlSize(.small)
+                .disabled(uiState.catalogDiscovery.searchingRole != nil)
+            }
         }
     }
 
     // MARK: Repo field & progress
 
-    private var repoField: some View {
+    private var addModelField: some View {
         VStack(alignment: .leading, spacing: DS.Space.xs) {
+            Text(t("添加模型", "Add a model")).font(.subheadline.weight(.semibold))
             HStack(spacing: DS.Space.s) {
-                TextField(t("Hugging Face 仓库名，如 org/model", "Hugging Face repo, e.g. org/model"), text: Binding(
+                TextField(t("Hugging Face 仓库名或链接，或本机的模型文件 / 文件夹路径", "Hugging Face repo or link, or a model file / folder on this Mac"), text: Binding(
                     get: { uiState.customRepoInput },
-                    set: { uiState.customRepoInput = $0 }
+                    set: {
+                        uiState.customRepoInput = $0
+                        uiState.modelAddCandidate = nil
+                    }
                 ))
                 .textFieldStyle(.roundedBorder)
-                Button(t("下载这个仓库", "Download repo")) {
-                    installer.startRepo(uiState.customRepoInput, settings: settings) { _ in
-                        refreshInstalled()
+                .onSubmit { checkAddInput() }
+                Button(t("选择文件…", "Choose…")) { chooseLocalModel() }
+                    .disabled(isBusy)
+                Button(uiState.modelAddChecking ? t("检查中…", "Checking…") : t("检查", "Check")) { checkAddInput() }
+                    .disabled(isBusy || uiState.modelAddChecking || uiState.customRepoInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            if let candidate = uiState.modelAddCandidate {
+                HStack(spacing: DS.Space.s) {
+                    StatusLine(candidate.message, kind: candidate.entry != nil && candidate.support.isInstallable ? .success : .warning)
+                    Spacer(minLength: DS.Space.s)
+                    if let entry = candidate.entry, candidate.support.isInstallable {
+                        Button(candidate.localURL != nil ? t("导入并试运行", "Import and test") : t("下载并试运行", "Download and test")) {
+                            addCandidate(candidate, entry: entry)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(isBusy)
                     }
                 }
-                .disabled(isBusy || uiState.customRepoInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            } else {
+                HelpText(t(
+                    "自动判断类别和能否运行；试运行不通过就保留原模型",
+                    "Kind and support are checked; a failed test run keeps the current model"
+                ))
             }
-            HelpText(t("会先看文件格式，本 App 用不了的格式不会下载", "Files are checked first; formats the app can't run aren't downloaded"))
         }
+    }
+
+    private func checkAddInput() {
+        let text = uiState.customRepoInput
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        uiState.modelAddChecking = true
+        Task {
+            let candidate = await uiState.catalogDiscovery.resolve(text, useMirror: settings.useHFMirror, lang: lang)
+            uiState.modelAddCandidate = candidate
+            uiState.modelAddChecking = false
+        }
+    }
+
+    private func chooseLocalModel() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.treatsFilePackagesAsDirectories = false
+        panel.message = t("选择模型文件（.onnx、.bin、.mlpackage）或模型文件夹", "Choose a model file (.onnx, .bin, .mlpackage) or a model folder")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        uiState.customRepoInput = url.path
+        uiState.modelAddCandidate = nil
+        checkAddInput()
+    }
+
+    private func addCandidate(_ candidate: ModelCandidate, entry: ModelEntry) {
+        if let source = candidate.localURL {
+            installer.startLocal(source, entry: entry, settings: settings) { _ in
+                refreshInstalled()
+                onSelectionChanged()
+            }
+        } else {
+            download(entry)
+        }
+        uiState.modelAddCandidate = nil
     }
 
     @ViewBuilder

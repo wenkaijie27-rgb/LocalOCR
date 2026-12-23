@@ -170,13 +170,11 @@ public struct MeetingRecorderWorkbenchView: View {
                 Text(t("录制模式", "Recording Mode"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
-                Picker("", selection: $settings.meetingRecordingMode) {
-                    ForEach(MeetingRecordingMode.allCases) { mode in
-                        Text(mode.localizedTitle(lang)).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                OptionButtons(
+                    t("录制模式", "Recording Mode"),
+                    options: MeetingRecordingMode.allCases.map { .init($0, $0.localizedTitle(lang)) },
+                    selection: $settings.meetingRecordingMode
+                )
                 .disabled(recorder.state.isBusy)
 
                 Spacer(minLength: 0)

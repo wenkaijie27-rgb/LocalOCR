@@ -221,13 +221,11 @@ struct SubtitleWindowView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
 
-                Picker("", selection: $settings.subtitleTranslateMode) {
-                    ForEach(SubtitleTranslateMode.allCases) { mode in
-                        Text(mode.localizedDisplayName(lang)).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                OptionButtons(
+                    t("字幕翻译", "Translation"),
+                    options: SubtitleTranslateMode.allCases.map { .init($0, $0.localizedDisplayName(lang)) },
+                    selection: $settings.subtitleTranslateMode
+                )
                 .fixedSize(horizontal: true, vertical: false)
                 .disabled(subtitleManager.jobState.isRunning)
 
@@ -337,12 +335,11 @@ struct SubtitleWindowView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Picker("", selection: $settings.subtitleUseCustomOutputDir) {
-                    Text(t("原视频所在目录 (默认)", "Same as Source (Default)")).tag(false)
-                    Text(t("自定义输出目录", "Custom Folder")).tag(true)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                OptionButtons(
+                    t("输出位置", "Output Folder"),
+                    options: [.init(false, t("原视频所在目录 (默认)", "Same as Source (Default)")), .init(true, t("自定义输出目录", "Custom Folder"))],
+                    selection: $settings.subtitleUseCustomOutputDir
+                )
                 .fixedSize(horizontal: true, vertical: false)
                 .disabled(subtitleManager.jobState.isRunning)
             }

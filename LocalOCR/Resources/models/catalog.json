@@ -1445,12 +1445,14 @@
     "minDownloads": 30,
     "minDownloadsUnsupported": 500,
     "requireWords": [
-     "ocr",
+     "doc",
      "docling",
      "document",
+     "mineru",
+     "ocr",
+     "olmocr",
      "parse",
-     "parsing",
-     "doc"
+     "parsing"
     ],
     "requirePipelineTags": [],
     "requireTags": [
@@ -1947,6 +1949,16 @@
      },
      {
       "search": "wespeaker"
+     },
+     {
+      "filter": "speaker-diarization",
+      "pages": 1
+     },
+     {
+      "search": "sortformer"
+     },
+     {
+      "search": "titanet"
      }
     ],
     "dropPipelineTags": [
@@ -1964,12 +1976,18 @@
     "minDownloadsUnsupported": 1000,
     "requireWords": [
      "diariz",
-     "speaker",
-     "wespeaker",
      "ecapa",
-     "embedding"
+     "embedding",
+     "sortformer",
+     "speaker",
+     "titanet",
+     "wespeaker"
     ],
-    "requirePipelineTags": []
+    "requirePipelineTags": [],
+    "requireTags": [
+     "speaker-diarization",
+     "speaker-verification"
+    ]
    },
    "imageRepair.inpaint": {
     "queries": [
@@ -2067,7 +2085,10 @@
      "upscal",
      "assets",
      "style",
-     "lora"
+     "lora",
+     "sam2",
+     "sam3",
+     "segment"
     ],
     "minDownloads": 0,
     "minDownloadsUnsupported": 800,

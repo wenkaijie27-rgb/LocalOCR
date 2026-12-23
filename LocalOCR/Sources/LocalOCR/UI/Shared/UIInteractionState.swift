@@ -134,6 +134,14 @@ final class UIInteractionState {
     var selectedModelCapability: ModelCapability = .recognizeText
     /// Group filters are keyed by role, shown only when a role group has more than eight models.
     var modelFilters: [ModelRole: ModelFilterCriteria] = [:]
+    /// Models page: the variant picked in each family row (family key → model id).
+    var modelVariantChoice: [String: String] = [:]
+    /// Roles whose "not supported yet" section is open, and roles showing every family instead of the first ones.
+    var modelUnsupportedExpanded: Set<ModelRole> = []
+    var modelShowAll: Set<ModelRole> = []
+    /// What "添加模型" made of the text typed in.
+    var modelAddCandidate: ModelCandidate?
+    var modelAddChecking = false
     let catalogDiscovery = ModelCatalogDiscoveryService()
     var modelUninstallMessage: String? = nil
     let hardwareProfile: HardwareProfile = HardwareProfile.detect()

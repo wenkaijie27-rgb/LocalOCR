@@ -315,7 +315,12 @@ public enum ModelSupportJudge {
                     return unsupported("config.json 里没写模型结构，没法判断能不能运行。", "config.json does not name the architecture, so it cannot be checked.")
                 }
                 guard let architectures else {
-                    // Without the MLX packages to ask, trust the files; the install test still checks it.
+                    // Without the MLX packages to ask, trust the files (the install test still checks them),
+                    // except where the app's own code reads only some architectures.
+                    if role == .layout, let readable = rules?.modelTypes, !readable.isEmpty,
+                       !readable.contains(type.lowercased().replacingOccurrences(of: "-", with: "_")) {
+                        return unsupported("App 的版面分析还读不懂这种检测结果（\(type)）。", "The app's page layout step cannot read this kind of detection output (\(type)) yet.")
+                    }
                     return available(.mlx)
                 }
                 let vlm = architectures.vlmModule(for: type)
@@ -448,8 +453,9 @@ public enum ModelSupportJudge {
         let tokens = Set(leaf.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map { token in
             String(token).replacingOccurrences(of: #"\d+$"#, with: "", options: .regularExpression)
         })
+        // Short words count as a whole word or the end of one ("HunyuanOCR", "dots.mocr"), not inside other words.
         return words.contains { word in
-            word.count <= 3 ? tokens.contains(word) : joined.contains(word)
+            word.count <= 3 ? tokens.contains { $0 == word || ($0.count > word.count && $0.hasSuffix(word)) } : joined.contains(word)
         }
     }
 
@@ -676,6 +682,27 @@ public enum DiscoveredEntryBuilder {
         entry.support = judgement.support
         entry.licenseName = model.license
         entry.lastModified = model.lastModified
+        (entry.description, entry.englishDescription) = factualDescription(model, runtime: judgement.runtime)
         return [entry]
+    }
+
+    /// What is known about a found model, without claims: who uploaded it, its format, license and last update.
+    static func factualDescription(_ model: HFModelSummary, runtime: ModelRuntime?) -> (String, String) {
+        let author = model.id.split(separator: "/").first.map(String.init) ?? model.id
+        var zh = ["\(author) 上传"]
+        var en = ["Uploaded by \(author)"]
+        if let runtime {
+            zh.append(runtime.tagTitle(.zhHans) + " 格式")
+            en.append(runtime.tagTitle(.en) + " format")
+        }
+        if let license = model.license, !license.isEmpty, license != "local" {
+            zh.append("许可证 \(license)")
+            en.append("license \(license)")
+        }
+        if let date = model.lastModified?.prefix(10), date.count == 10 {
+            zh.append("\(date) 更新")
+            en.append("updated \(date)")
+        }
+        return (zh.joined(separator: " · "), en.joined(separator: " · "))
     }
 }
