@@ -828,6 +828,21 @@ def _sanitize_engine_mode(raw: Optional[str]) -> str:
     return val if val in {"auto", "vision", "mlx"} else "auto"
 
 
+def _fine_ocr_crop_reader(model_id: str, layout_model_id: Optional[str], mode: str, engine_mode: str):
+    """Reader for comic regions Apple Vision cannot read: the selected fine-OCR model on one crop.
+    None when the user chose Vision only. The model loads on first use (the same instance pages use)."""
+    if engine_mode == "vision" or not model_id:
+        return None
+    eff_mode, eff_layout = _normalize_mlx_args(mode, layout_model_id)
+
+    def read(image) -> str:
+        with _engine_lock.background():
+            engine = get_mlx_engine(model_id=model_id, layout_model_id=eff_layout, mode=eff_mode)
+            return engine.recognize_crop(image)
+
+    return read
+
+
 def _run_mlx_single_image(
     image_path: Path,
     page_num: int,
@@ -1143,6 +1158,7 @@ def _run_batch_worker(
                             text_regions_model=text_regions_model if text_regions_model is not None else _runtime_text_regions_model,
                             inpaint_model=inpaint_model if inpaint_model is not None else _runtime_inpaint_model,
                             compute_device=_runtime_compute_device,
+                            fine_ocr=_fine_ocr_crop_reader(model_id, layout_model_id, mode, engine_mode),
                             progress_cb=_on_tr_pdf_progress,
                             cancel_check=_tr_cancelled,
                         )

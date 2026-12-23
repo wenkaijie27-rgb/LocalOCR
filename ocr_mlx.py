@@ -749,6 +749,29 @@ class OcrEngine:
         )
         return _extract_generated_text(res)
 
+    def recognize_crop(self, image: Image.Image, max_tokens: int = 96) -> str:
+        """Plain text of one small crop (a comic sound effect or caption Apple Vision could not read).
+        Small crops are enlarged first; the token limit keeps a model from writing on about artwork."""
+        from mlx_vlm import generate
+
+        self.ensure_loaded()
+        img = image.convert("RGB")
+        short = min(img.size)
+        if short < 224:
+            f = 224.0 / max(1, short)
+            img = img.resize((max(1, int(img.width * f)), max(1, int(img.height * f))), Image.Resampling.LANCZOS)
+        prompt = "OCR:" if "paddleocr" in self.model_id.lower() else "Read the text in this image. Reply with the text only."
+        res = generate(
+            self._vlm_model,
+            self._vlm_processor,
+            self._format_prompt(prompt),
+            image=[self._downscale_for_vlm(img, max_side=896)],
+            temperature=0.0,
+            max_tokens=max_tokens,
+            verbose=False,
+        )
+        return _extract_generated_text(res).strip()
+
     def _run_vlm_batch(self, images: List[Image.Image], prompts: List[str]) -> List[str]:
         if not images:
             return []

@@ -180,6 +180,7 @@ def export_translated_pdf(
     compute_device: Optional[str] = None,
     comic_workers: Optional[int] = None,
     lama_workers: Optional[int] = None,
+    fine_ocr: Optional[Callable[[Image.Image], str]] = None,
     progress_cb: Optional[Callable[[str, int, int], None]] = None,
     cancel_check: Optional[Callable[[], bool]] = None,
 ) -> Path:
@@ -241,7 +242,7 @@ def export_translated_pdf(
                 img_path = page_img_paths[idx] if idx < len(page_img_paths) else None
                 if img_path is not None and img_path.is_file():
                     with Image.open(img_path) as pim:
-                        return idx, classify_page_blocks(raw_blocks, page_image=pim, detector=det, raw_lines=raw_lines)
+                        return idx, classify_page_blocks(raw_blocks, page_image=pim, detector=det, raw_lines=raw_lines, fine_ocr=fine_ocr)
                 return idx, classify_page_blocks(raw_blocks, page_image=None, detector=None, raw_lines=raw_lines)
 
             ordered: List[Optional[list[dict]]] = [None] * total_pages
@@ -260,7 +261,7 @@ def export_translated_pdf(
                 if img_path is not None and img_path.is_file():
                     with Image.open(img_path) as pim:
                         classified_pages.append(
-                            classify_page_blocks(raw_blocks, page_image=pim, detector=detector, raw_lines=raw_lines)
+                            classify_page_blocks(raw_blocks, page_image=pim, detector=detector, raw_lines=raw_lines, fine_ocr=fine_ocr)
                         )
                 else:
                     classified_pages.append(

@@ -39,6 +39,13 @@ _PUNCT_ONLY_RE = re.compile(r"^[\s.,;:!?'\u201c\u201d\u2018\u2019_=+*~·•\-]+$
 _NOISE_BULLET_PREFIX_RE = re.compile(r"^[•·°*]+\s*")
 _VALID_OCR_CHAR_RE = re.compile(r"[A-Za-z0-9\u4E00-\u9FFF\u3400-\u4DBF\u3040-\u309F\u30A0-\u30FF\uAC00-\uD7AF\s.,;:!?'\u201c\u201d\u2018\u2019_=+*~·•…—–/()\[\]\-]")
 _VISION_BIN = BASE_DIR / "bin" / "vision-ocr"
+# Free-text boxes this much below the detector threshold are kept as "weak": used only when Apple Vision
+# reads clear text in them (the region models often score sound effects on screentone low).
+WEAK_REGION_MARGIN = 0.10
+# At most this many unread boxes per page get a second reading (each costs several Vision passes).
+MAX_HARD_CROPS_PER_PAGE = 24
+# Text read by Apple Vision in a weak box must be at least this confident.
+WEAK_REGION_MIN_CONFIDENCE = 0.6
 
 _DETECTOR_LOCK = threading.Lock()
 _DETECTOR_CACHE: dict[tuple[str, str], Any] = {}
@@ -162,14 +169,19 @@ class ComicBubbleDetector:
         boxes = np.asarray(outputs[1]).reshape(-1, 4)
         scores = np.asarray(outputs[2]).reshape(-1)
 
-        result: Dict[str, List[List[float]]] = {"bubbles": [], "text_bubbles": [], "text_free": []}
+        result: Dict[str, List[List[float]]] = {"bubbles": [], "text_bubbles": [], "text_free": [], "weak_free": []}
         keys = {0: "bubbles", 1: "text_bubbles", 2: "text_free"}
         for lbl, box, sc in zip(labels, boxes, scores):
-            if float(sc) < score_thresh or int(lbl) not in keys:
+            if int(lbl) not in keys or float(sc) < score_thresh - WEAK_REGION_MARGIN:
                 continue
+            kind = keys[int(lbl)]
+            if float(sc) < score_thresh:
+                if kind != "text_free":
+                    continue
+                kind = "weak_free"
             norm = _norm_box(*[float(v) for v in box], orig_w, orig_h)
             if norm:
-                result[keys[int(lbl)]].append(norm)
+                result[kind].append(norm)
         return result
 
 
@@ -322,11 +334,15 @@ class YOLORegionDetector:
         w, h = rgb.size
         tensor, scale, pad_x, pad_y = self._letterbox(rgb)
         outputs = self.session.run(None, {self.input_name: tensor})
-        result: Dict[str, List[List[float]]] = {"bubbles": [], "text_bubbles": [], "text_free": []}
-        for (x1, y1, x2, y2), _score, cls in self._decode(outputs[0], score_thresh):
+        result: Dict[str, List[List[float]]] = {"bubbles": [], "text_bubbles": [], "text_free": [], "weak_free": []}
+        for (x1, y1, x2, y2), score, cls in self._decode(outputs[0], score_thresh - WEAK_REGION_MARGIN):
             kind = _region_kind(self.names.get(cls, ""))
             if kind is None:
                 continue
+            if score < score_thresh:
+                if kind != "text_free":
+                    continue
+                kind = "weak_free"
             norm = _norm_box((x1 - pad_x) / scale, (y1 - pad_y) / scale, (x2 - pad_x) / scale, (y2 - pad_y) / scale, w, h)
             if norm:
                 result[kind].append(norm)
@@ -573,7 +589,211 @@ def _parse_vision_page_event(ev: dict) -> str:
     return _clean_ocr_text(str(ev.get("text", "")))
 
 
-def _ocr_crops_batch(page_image: Image.Image, norm_boxes: List[List[float]], tmp_dir: Path) -> List[str]:
+def _vision_event_confidence(ev: dict) -> float:
+    confs = [float(l.get("confidence", 0.0)) for l in (ev.get("lines") or []) if str(l.get("text", "")).strip()]
+    return sum(confs) / len(confs) if confs else 0.0
+
+
+def _crop_px(page_image: Image.Image, norm_box: List[float], pad: int = 6) -> Optional[Tuple[int, int, int, int]]:
+    w, h = page_image.size
+    y0, x0, y1, x1 = norm_box
+    py0 = max(0, int(y0 / 1000.0 * h) - pad)
+    px0 = max(0, int(x0 / 1000.0 * w) - pad)
+    py1 = min(h, int(y1 / 1000.0 * h) + pad)
+    px1 = min(w, int(x1 / 1000.0 * w) + pad)
+    if py1 - py0 < 14 or px1 - px0 < 14:
+        return None
+    return px0, py0, px1, py1
+
+
+def clean_crop_variants(crop: Image.Image) -> List[Image.Image]:
+    """Versions of a crop Apple Vision may read when it cannot read the crop itself: screentone smoothed
+    away, light lettering turned dark, and slanted lettering turned upright."""
+    from PIL import ImageFilter, ImageOps
+
+    gray = crop.convert("L")
+    # Upscale small crops: Vision skips tiny text.
+    short = min(gray.size)
+    if short < 160:
+        f = 160.0 / max(1, short)
+        gray = gray.resize((max(1, int(gray.width * f)), max(1, int(gray.height * f))), Image.Resampling.LANCZOS)
+    smooth = ImageOps.autocontrast(gray.filter(ImageFilter.GaussianBlur(1.4)), cutoff=1)
+    out = [smooth, ImageOps.invert(smooth)]
+    for angle in (25, -25, 40, -40):
+        out.append(smooth.rotate(angle, resample=Image.Resampling.BICUBIC, expand=True, fillcolor=int(np.median(np.asarray(smooth)))))
+    return out
+
+
+def glyph_count(crop: Image.Image) -> int:
+    """Separate letter-sized shapes in a crop, dark or light, whichever is more. Hatching and panel lines
+    run to the crop's edge or fill little of their own box, and screentone dots are too small: none counts."""
+    from PIL import ImageFilter
+    from scipy import ndimage
+
+    g = np.asarray(crop.convert("L").filter(ImageFilter.GaussianBlur(1.0)), dtype=np.float32)
+    if g.size == 0:
+        return 0
+    # Otsu threshold
+    hist, edges = np.histogram(g, bins=64, range=(0, 256))
+    total = g.size
+    best_t, best_v = 128.0, -1.0
+    cum = np.cumsum(hist)
+    cum_mean = np.cumsum(hist * (edges[:-1] + 2))
+    for k in range(1, 63):
+        w0, w1 = cum[k], total - cum[k]
+        if w0 == 0 or w1 == 0:
+            continue
+        m0 = cum_mean[k] / w0
+        m1 = (cum_mean[-1] - cum_mean[k]) / w1
+        v = w0 * w1 * (m0 - m1) ** 2
+        if v > best_v:
+            best_v, best_t = v, edges[k + 1]
+    short = min(g.shape)
+    min_area = max(12.0, (short * 0.12) ** 2)
+    best = 0
+    for fg in (g < best_t, g >= best_t):
+        lab, n = ndimage.label(fg, structure=np.ones((3, 3)))
+        if n == 0:
+            continue
+        objs = ndimage.find_objects(lab)
+        areas = ndimage.sum_labels(fg, lab, index=np.arange(1, n + 1))
+        sizes: List[float] = []
+        for k, sl in enumerate(objs):
+            if sl is None or areas[k] < min_area:
+                continue
+            ys, xs = sl
+            if ys.start == 0 or xs.start == 0 or ys.stop >= g.shape[0] or xs.stop >= g.shape[1]:
+                continue
+            # A thin slanted line fills little of its own box; a letter fills much more.
+            if areas[k] < 0.1 * (ys.stop - ys.start) * (xs.stop - xs.start):
+                continue
+            sizes.append(float(areas[k]))
+        best = max(best, len(sizes))
+    return best
+
+
+def _smoothed_contrast(crop: Image.Image) -> float:
+    from PIL import ImageFilter
+
+    g = np.asarray(crop.convert("L").filter(ImageFilter.GaussianBlur(2.0)), dtype=np.float32)
+    return float(np.percentile(g, 95) - np.percentile(g, 5)) if g.size else 0.0
+
+
+def _same_reading(a: str, b: str) -> bool:
+    import difflib
+    import unicodedata
+
+    def norm(t: str) -> str:
+        return re.sub(r"[\s\W_]+", "", unicodedata.normalize("NFKC", t or "").upper())
+
+    na, nb = norm(a), norm(b)
+    return bool(na) and bool(nb) and difflib.SequenceMatcher(None, na, nb).ratio() >= 0.6
+
+
+def plausible_text(text: str, box_px: Tuple[int, int, int, int]) -> bool:
+    """Rejects what a model makes up for artwork: no letters, far more characters than the box can hold,
+    one character repeated, or markup."""
+    t = (text or "").strip()
+    if not t or re.search(r"[|#<>$\\]{1,}", t):
+        return False
+    letters = re.findall(r"[A-Za-z0-9\u4E00-\u9FFF\u3400-\u4DBF\u3040-\u309F\u30A0-\u30FF\uAC00-\uD7AF]", t)
+    # One letter on its own is more often a stroke of artwork than a word.
+    if len(letters) < 2:
+        return False
+    w = max(1, box_px[2] - box_px[0])
+    h = max(1, box_px[3] - box_px[1])
+    short = min(w, h)
+    if len(letters) > 6 + 4 * (w * h) / float(short * short):
+        return False
+    if len(letters) >= 6 and max(letters.count(c) for c in set(letters)) > 0.6 * len(letters):
+        return False
+    return True
+
+
+def _vision_images(images: List[Image.Image], tmp_dir: Path, prefix: str) -> List[Optional[dict]]:
+    """Apple Vision on several images in one process; one page event (or None) per image."""
+    if not images or not _VISION_BIN.is_file():
+        return [None] * len(images)
+    paths = []
+    for k, im in enumerate(images):
+        p = tmp_dir / f"{prefix}_{k:04d}.png"
+        im.save(p, compress_level=1)
+        paths.append(p)
+    events: List[dict] = []
+    try:
+        proc = subprocess.run([str(_VISION_BIN), *[str(p) for p in paths], "--lang", "auto", "--stream-pages"],
+                              capture_output=True, text=True, check=False)
+        for line in proc.stdout.splitlines():
+            if line.strip().startswith("{"):
+                try:
+                    ev = json.loads(line)
+                except Exception:
+                    continue
+                if ev.get("event", "page") == "page":
+                    events.append(ev)
+    except Exception:
+        events = []
+    return [events[k] if k < len(events) else None for k in range(len(images))]
+
+
+def read_hard_crops(
+    page_image: Image.Image,
+    norm_boxes: List[List[float]],
+    tmp_dir: Path,
+    fine_ocr: Optional[Callable[[Image.Image], str]] = None,
+    allow_fine: Optional[List[bool]] = None,
+) -> List[Tuple[str, float, str]]:
+    """Second try for region boxes Apple Vision read nothing in: cleaned-up crops through Vision, then
+    (where allowed) the selected fine-OCR model. Returns (text, confidence, how) per box; "" when unread."""
+    out: List[Tuple[str, float, str]] = [("", 0.0, "")] * len(norm_boxes)
+    crops: List[Tuple[int, Image.Image, Tuple[int, int, int, int]]] = []
+    for idx, nb in enumerate(norm_boxes):
+        px = _crop_px(page_image, nb, pad=10)
+        if px is None:
+            continue
+        crop = page_image.crop(px)
+        # Boxes that turn flat once screentone is smoothed away (plain tone, fine hatching) hold no
+        # lettering and are not worth a second read.
+        if _smoothed_contrast(crop) < 40.0 and glyph_count(crop) < 2:
+            continue
+        crops.append((idx, crop, px))
+    if len(crops) > MAX_HARD_CROPS_PER_PAGE:
+        crops = crops[:MAX_HARD_CROPS_PER_PAGE]
+    variants: List[Image.Image] = []
+    owners: List[int] = []
+    for idx, crop, _ in crops:
+        for v in clean_crop_variants(crop):
+            variants.append(v)
+            owners.append(idx)
+    events = _vision_images(variants, tmp_dir, "hard")
+    best: Dict[int, Tuple[str, float]] = {}
+    for idx, ev in zip(owners, events):
+        if ev is None:
+            continue
+        txt = _parse_vision_page_event(ev)
+        conf = _vision_event_confidence(ev)
+        if txt and conf > best.get(idx, ("", 0.0))[1]:
+            best[idx] = (txt, conf)
+    for idx, crop, px in crops:
+        if idx in best and plausible_text(best[idx][0], px):
+            out[idx] = (best[idx][0], best[idx][1], "vision-cleaned")
+            continue
+        if fine_ocr is not None and (allow_fine is None or allow_fine[idx]):
+            # A model asked to read artwork makes text up, and what it makes up changes with the picture:
+            # read the crop and a cleaned copy, and keep the text only when both readings agree.
+            try:
+                txt = _clean_ocr_text(fine_ocr(crop) or "")
+                again = _clean_ocr_text(fine_ocr(clean_crop_variants(crop)[0].convert("RGB")) or "") if txt else ""
+            except Exception:
+                txt, again = "", ""
+            n_letters = len(re.findall(r"[A-Za-z0-9\u4E00-\u9FFF\u3400-\u4DBF\u3040-\u309F\u30A0-\u30FF\uAC00-\uD7AF]", txt))
+            if (txt and plausible_text(txt, px) and _same_reading(txt, again)
+                    and glyph_count(crop) >= max(2, n_letters // 3)):
+                out[idx] = (txt, 1.0, "fine-ocr")
+    return out
+
+
+def _ocr_crops_batch(page_image: Image.Image, norm_boxes: List[List[float]], tmp_dir: Path, confidences: Optional[List[float]] = None) -> List[str]:
     """OCR many bubble crops with ONE vision-ocr process (was one process per crop).
 
     vision-ocr --stream-pages emits one `page` JSON line per input image, in argument order.
@@ -619,6 +839,8 @@ def _ocr_crops_batch(page_image: Image.Image, norm_boxes: List[List[float]], tmp
         events = []
     for (idx, _), ev in zip(jobs, events):
         results[idx] = _parse_vision_page_event(ev)
+        if confidences is not None and idx < len(confidences):
+            confidences[idx] = _vision_event_confidence(ev)
     # Batch aborted early (vision-ocr exits on the first unreadable file): finish the rest one by one.
     for j in range(len(events), len(jobs)):
         idx, _ = jobs[j]
@@ -651,11 +873,64 @@ def _deduplicate_blocks(blocks: List[dict]) -> List[dict]:
     return kept
 
 
+def _cluster_comic_lines(lines: List[dict]) -> List[List[dict]]:
+    """Groups OCR lines into text blocks without jumping across panel gutters."""
+    lines = sorted(lines, key=lambda l: (l["bbox"][0], l["bbox"][1]))
+    clusters: List[List[dict]] = []
+    for l in lines:
+        ly0, lx0, ly1, lx1 = l["bbox"]
+        lw = max(1.0, lx1 - lx0)
+        lh = max(1.0, ly1 - ly0)
+        best_cluster = None
+        for cl in clusters:
+            cb = _union_bbox([x["bbox"] for x in cl])
+            cy0, cx0, cy1, cx1 = cb
+            cw = max(1.0, cx1 - cx0)
+            avg_lh = sum(max(1.0, x["bbox"][2] - x["bbox"][0]) for x in cl) / len(cl)
+            v_gap = ly0 - cy1
+            if v_gap > 1.35 * avg_lh or ly1 < cy0 - 0.5 * avg_lh:
+                continue
+            h_overlap = max(0.0, min(cx1, lx1) - max(cx0, lx0))
+            h_gap = max(0.0, max(cx0 - lx1, lx0 - cx1))
+            if h_overlap <= 0.20 * min(cw, lw) and h_gap > 0.45 * avg_lh:
+                continue
+            u_w = max(cx1, lx1) - min(cx0, lx0)
+            if u_w > max(cw, lw) * 1.45:
+                continue
+            best_cluster = cl
+            break
+        if best_cluster is not None:
+            best_cluster.append(l)
+        else:
+            clusters.append([l])
+    return clusters
+
+
+def _split_scattered_blocks(blocks: List[dict], lines: List[dict]) -> List[dict]:
+    """Apple Vision sometimes groups lines from all over a comic page into one block. A block whose
+    lines cover only a small part of its box is split back into nearby groups of lines."""
+    out: List[dict] = []
+    for blk in blocks:
+        inside = [l for l in lines if _containment(l["bbox"], blk["bbox"]) >= 0.8]
+        by0, bx0, by1, bx1 = blk["bbox"]
+        area = max(1.0, (by1 - by0) * (bx1 - bx0))
+        covered = sum(max(0.0, l["bbox"][2] - l["bbox"][0]) * max(0.0, l["bbox"][3] - l["bbox"][1]) for l in inside)
+        if len(inside) < 3 or covered / area >= 0.25:
+            out.append(blk)
+            continue
+        for cl in _cluster_comic_lines(inside):
+            joined = _clean_ocr_text(_join_comic_lines(cl))
+            if joined:
+                out.append({"text": joined, "bbox": _union_bbox([x["bbox"] for x in cl]), "is_bubble": blk["is_bubble"]})
+    return out
+
+
 def classify_page_blocks(
     raw_blocks: List[dict],
     page_image: Optional[Image.Image] = None,
     detector: Any = None,
     raw_lines: Optional[List[dict]] = None,
+    fine_ocr: Optional[Callable[[Image.Image], str]] = None,
 ) -> List[dict]:
     """Merge Vision OCR lines cleanly into ogkalu bubbles/containers & classify bubble/narration/sfx."""
     detections = detector.detect(page_image, score_thresh=0.30) if (detector is not None and page_image is not None) else None
@@ -675,6 +950,9 @@ def classify_page_blocks(
         if t and len(bb) == 4:
             clean_blocks.append({"text": t, "bbox": [float(v) for v in bb], "is_bubble": bool(b.get("is_bubble", False))})
 
+    if clean_lines:
+        clean_blocks = _split_scattered_blocks(clean_blocks, clean_lines)
+
     candidate_items: List[dict] = []
 
     if detections is not None and (clean_lines or clean_blocks):
@@ -690,6 +968,12 @@ def classify_page_blocks(
                 containers.append((tb, tb))
 
         pruned_free = _prune_parent_boxes(detections["text_free"])
+        # Weak free-text boxes that no confident box or bubble already covers.
+        strong_boxes = [c[0] for c in containers] + pruned_free
+        weak_free = [
+            wb for wb in _prune_parent_boxes(detections.get("weak_free", []))
+            if not any(_box_iou(wb, sb) >= 0.2 or _containment(wb, sb) >= 0.5 for sb in strong_boxes)
+        ]
         uncovered_boxes: List[Tuple[List[float], str]] = []
 
         for match_box, outer_bub in containers:
@@ -733,7 +1017,8 @@ def classify_page_blocks(
                 if joined and cov_h >= 0.45:
                     candidate_items.append({
                         "text": joined,
-                        "bbox": u_box,
+                        # The region box too: OCR lines often cover only part of slanted or outlined lettering.
+                        "bbox": _union_bbox([u_box, tf]),
                         "bubble_bbox": None,
                         "force_type": "free",
                         "from_detector": True,
@@ -742,6 +1027,13 @@ def classify_page_blocks(
                     uncovered_boxes.append((tf, "free"))
             else:
                 uncovered_boxes.append((tf, "free"))
+
+        # 2b. Weak boxes: Vision lines inside them, else a crop read below (Vision only, confident text only).
+        for wb in weak_free:
+            grouped_weak = [l for idx, l in enumerate(lines_src) if idx not in used_line_idxs and _containment(l["bbox"], wb) >= 0.55]
+            if grouped_weak:
+                continue  # the leftover-line step below handles text Vision already read
+            uncovered_boxes.append((wb, "weak"))
 
         # 3. Crop & OCR any ogkalu box whose full height wasn't cleanly covered by full-page Vision lines
         if uncovered_boxes and page_image is not None:
@@ -752,17 +1044,39 @@ def classify_page_blocks(
                     for ubox, ukind in uncovered_boxes
                     if not any(_box_iou(ubox, c["bbox"]) >= 0.45 for c in candidate_items)
                 ]
-                crop_texts = _ocr_crops_batch(page_image, [b for b, _ in pending], crop_tmp)
-                for (ubox, ukind), crop_txt in zip(pending, crop_texts):
+                crop_conf = [1.0] * len(pending)
+                crop_texts = _ocr_crops_batch(page_image, [b for b, _ in pending], crop_tmp, confidences=crop_conf)
+                for k, (_b, kind) in enumerate(pending):
+                    if kind == "weak" and crop_texts[k] and crop_conf[k] < WEAK_REGION_MIN_CONFIDENCE:
+                        crop_texts[k] = ""
+                # Boxes Vision read nothing in (sound effects and captions on screentone, slanted or outlined
+                # lettering): cleaned-up crops, then the fine-OCR model for confident boxes.
+                hard = [k for k, t in enumerate(crop_texts) if not t]
+                retried = read_hard_crops(
+                    page_image,
+                    [pending[k][0] for k in hard],
+                    crop_tmp,
+                    fine_ocr=fine_ocr,
+                    allow_fine=[pending[k][1] != "weak" for k in hard],
+                ) if hard else []
+                retry_by_idx = {k: r for k, r in zip(hard, retried)}
+                for k, ((ubox, ukind), crop_txt) in enumerate(zip(pending, crop_texts)):
                     # Same order-dependent suppression as before: a crop accepted earlier hides later overlaps.
                     if any(_box_iou(ubox, c["bbox"]) >= 0.45 for c in candidate_items):
                         continue
+                    if not crop_txt and k in retry_by_idx:
+                        txt, conf, _how = retry_by_idx[k]
+                        if ukind == "weak" and conf < WEAK_REGION_MIN_CONFIDENCE:
+                            txt = ""
+                        crop_txt = txt
+                    if crop_txt and ukind == "weak" and not plausible_text(crop_txt, _crop_px(page_image, ubox) or (0, 0, 1, 1)):
+                        crop_txt = ""
                     if crop_txt:
                         candidate_items.append({
                             "text": crop_txt,
                             "bbox": ubox,
                             "bubble_bbox": ubox if ukind == "bubble" else None,
-                            "force_type": ukind,
+                            "force_type": "free" if ukind == "weak" else ukind,
                             "from_detector": True,
                         })
 
@@ -779,34 +1093,7 @@ def classify_page_blocks(
                 ):
                     continue
                 leftover_lines.append(l)
-            leftover_lines.sort(key=lambda l: (l["bbox"][0], l["bbox"][1]))
-            clusters: List[List[dict]] = []
-            for l in leftover_lines:
-                ly0, lx0, ly1, lx1 = l["bbox"]
-                lw = max(1.0, lx1 - lx0)
-                lh = max(1.0, ly1 - ly0)
-                best_cluster = None
-                for cl in clusters:
-                    cb = _union_bbox([x["bbox"] for x in cl])
-                    cy0, cx0, cy1, cx1 = cb
-                    cw = max(1.0, cx1 - cx0)
-                    avg_lh = sum(max(1.0, x["bbox"][2] - x["bbox"][0]) for x in cl) / len(cl)
-                    v_gap = ly0 - cy1
-                    if v_gap > 1.35 * avg_lh or ly1 < cy0 - 0.5 * avg_lh:
-                        continue
-                    h_overlap = max(0.0, min(cx1, lx1) - max(cx0, lx0))
-                    h_gap = max(0.0, max(cx0 - lx1, lx0 - cx1))
-                    if h_overlap <= 0.20 * min(cw, lw) and h_gap > 0.45 * avg_lh:
-                        continue
-                    u_w = max(cx1, lx1) - min(cx0, lx0)
-                    if u_w > max(cw, lw) * 1.45:
-                        continue
-                    best_cluster = cl
-                    break
-                if best_cluster is not None:
-                    best_cluster.append(l)
-                else:
-                    clusters.append([l])
+            clusters = _cluster_comic_lines(leftover_lines)
             for cl in clusters:
                 u_box = _union_bbox([x["bbox"] for x in cl])
                 joined = _clean_ocr_text(_join_comic_lines(cl))

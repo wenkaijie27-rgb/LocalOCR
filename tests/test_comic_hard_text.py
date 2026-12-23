@@ -1,0 +1,140 @@
+"""Comic text Apple Vision cannot read: second reading, fine-OCR fallback and its false-positive guards
+(run: .venv/bin/python -m unittest discover -s tests -v)."""
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from PIL import Image, ImageDraw, ImageFont
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+import comic_translator as ct  # noqa: E402
+
+_FONT = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
+
+
+def _page_with_word(word: str = "BOOM", size=(400, 300)) -> Image.Image:
+    im = Image.new("RGB", size, "white")
+    d = ImageDraw.Draw(im)
+    try:
+        font = ImageFont.truetype(_FONT, 64)
+    except OSError:
+        font = ImageFont.load_default()
+    d.text((60, 110), word, font=font, fill="black")
+    return im
+
+
+def _hatching(size=(60, 460)) -> Image.Image:
+    im = Image.new("RGB", size, "white")
+    d = ImageDraw.Draw(im)
+    for k in range(-size[1], size[0] + size[1], 9):
+        d.line([(k, 0), (k + size[1], size[1])], fill="black", width=1)
+    return im
+
+
+class PlausibleTextTests(unittest.TestCase):
+    def test_accepts_short_words_in_a_box_that_fits_them(self):
+        self.assertTrue(ct.plausible_text("ドン", (0, 0, 120, 80)))
+        self.assertTrue(ct.plausible_text("WHAM", (0, 0, 220, 90)))
+
+    def test_rejects_markup_single_letters_and_repeats(self):
+        self.assertFalse(ct.plausible_text("| a | b |", (0, 0, 300, 100)))
+        self.assertFalse(ct.plausible_text("く", (0, 0, 60, 60)))
+        self.assertFalse(ct.plausible_text("卷卷卷卷卷卷卷卷", (0, 0, 60, 400)))
+        self.assertFalse(ct.plausible_text("...", (0, 0, 60, 60)))
+
+    def test_rejects_more_text_than_the_box_can_hold(self):
+        self.assertFalse(ct.plausible_text("This is a whole paragraph of made up words", (0, 0, 80, 80)))
+
+
+class GlyphCountTests(unittest.TestCase):
+    def test_hatching_has_no_letters(self):
+        self.assertEqual(ct.glyph_count(_hatching()), 0)
+
+    def test_word_has_letters(self):
+        self.assertGreaterEqual(ct.glyph_count(_page_with_word().crop((40, 90, 360, 210))), 3)
+
+
+class HardCropTests(unittest.TestCase):
+    BOX = [300.0, 100.0, 733.0, 900.0]  # around the word, normalized y0, x0, y1, x1
+
+    def test_fine_ocr_used_only_when_vision_reads_nothing_and_readings_agree(self):
+        page = _page_with_word()
+        calls = []
+
+        def fine(img):
+            calls.append(img.size)
+            return "BOOM"
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(ct, "_vision_images", lambda imgs, *_a, **_k: [None] * len(imgs)):
+            out = ct.read_hard_crops(page, [self.BOX], Path(tmp), fine_ocr=fine)
+        self.assertEqual(out[0][0], "BOOM")
+        self.assertEqual(out[0][2], "fine-ocr")
+        self.assertEqual(len(calls), 2)
+
+    def test_fine_ocr_reading_that_changes_is_dropped(self):
+        page = _page_with_word()
+        answers = iter(["BOOM", "欽定四庫全書"])
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(ct, "_vision_images", lambda imgs, *_a, **_k: [None] * len(imgs)):
+            out = ct.read_hard_crops(page, [self.BOX], Path(tmp), fine_ocr=lambda _img: next(answers))
+        self.assertEqual(out[0][0], "")
+
+    def test_fine_ocr_text_on_hatching_is_dropped(self):
+        page = Image.new("RGB", (400, 600), "white")
+        page.paste(_hatching((60, 460)), (170, 70))
+        box = [100.0, 400.0, 900.0, 600.0]
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(ct, "_vision_images", lambda imgs, *_a, **_k: [None] * len(imgs)):
+            out = ct.read_hard_crops(page, [box], Path(tmp), fine_ocr=lambda _img: "欽定四庫全書")
+        self.assertEqual(out[0][0], "")
+
+    def test_weak_boxes_never_go_to_fine_ocr(self):
+        page = _page_with_word()
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(ct, "_vision_images", lambda imgs, *_a, **_k: [None] * len(imgs)):
+            out = ct.read_hard_crops(page, [self.BOX], Path(tmp), fine_ocr=lambda _img: "BOOM", allow_fine=[False])
+        self.assertEqual(out[0][0], "")
+
+    def test_cleaned_vision_reading_wins_before_fine_ocr(self):
+        page = _page_with_word()
+        ev = {"lines": [{"text": "BOOM", "confidence": 0.9, "bbox": [0, 0, 1000, 1000]}]}
+
+        def fail(_img):
+            raise AssertionError("fine OCR should not run")
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(ct, "_vision_images", lambda imgs, *_a, **_k: [ev] * len(imgs)):
+            out = ct.read_hard_crops(page, [self.BOX], Path(tmp), fine_ocr=fail)
+        self.assertEqual(out[0][:1], ("BOOM",))
+        self.assertEqual(out[0][2], "vision-cleaned")
+
+
+class ScatteredBlockTests(unittest.TestCase):
+    def test_block_spread_over_the_page_is_split(self):
+        lines = [
+            {"text": "ありがと", "bbox": [100.0, 260.0, 166.0, 283.0], "is_vertical": True},
+            {"text": "WHAM", "bbox": [320.0, 625.0, 420.0, 805.0], "is_vertical": False},
+            {"text": "CRASH", "bbox": [838.0, 610.0, 930.0, 823.0], "is_vertical": False},
+            {"text": "気をつけて", "bbox": [73.0, 678.0, 162.0, 705.0], "is_vertical": True},
+        ]
+        block = {"text": "ありがとWHAMCRASH気をつけて", "bbox": [73.0, 260.0, 930.0, 823.0], "is_bubble": False}
+        out = ct._split_scattered_blocks([block], lines)
+        self.assertGreaterEqual(len(out), 3)
+        self.assertTrue(all(b["bbox"][2] - b["bbox"][0] < 300 for b in out))
+
+    def test_paragraph_block_is_kept(self):
+        lines = [{"text": "line %d" % k, "bbox": [100.0 + 30 * k, 100.0, 125.0 + 30 * k, 800.0], "is_vertical": False} for k in range(5)]
+        block = {"text": "paragraph", "bbox": [100.0, 100.0, 245.0, 800.0], "is_bubble": False}
+        self.assertEqual(ct._split_scattered_blocks([block], lines), [block])
+
+
+class CleanVariantTests(unittest.TestCase):
+    def test_variants_include_upright_turns_and_inverted(self):
+        crop = _page_with_word().crop((40, 90, 360, 210))
+        variants = ct.clean_crop_variants(crop)
+        self.assertEqual(len(variants), 6)
+        self.assertTrue(all(v.mode == "L" for v in variants))
+
+
+if __name__ == "__main__":
+    unittest.main()

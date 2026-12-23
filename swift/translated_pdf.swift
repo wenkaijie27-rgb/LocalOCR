@@ -732,428 +732,482 @@ struct BitmapCanvas {
         return ok ? BitmapCanvas(width: w, height: h, bytes: buf) : nil
     }
 
-    func analyzeAndClean(
-        bbox: [Double],
-        forceInpaint: Bool = false,
-        isBubble: Bool = false,
-        lamaInpainter: (any ImageInpainter)? = nil
-    ) -> AnalyzedBlockAppearance {
-        let y0 = bbox.count > 0 ? max(0.0, min(1000.0, bbox[0])) : 0.0
-        let x0 = bbox.count > 1 ? max(0.0, min(1000.0, bbox[1])) : 0.0
-        let y1 = bbox.count > 2 ? max(0.0, min(1000.0, bbox[2])) : 1000.0
-        let x1 = bbox.count > 3 ? max(0.0, min(1000.0, bbox[3])) : 1000.0
+    /// Pixel bounds of a [y0, x0, y1, x1] box in 0...1000 page units.
+    func pixelBox(_ b: [Double]) -> (x0: Int, y0: Int, x1: Int, y1: Int) {
+        let y0 = b.count > 0 ? max(0.0, min(1000.0, b[0])) : 0.0
+        let x0 = b.count > 1 ? max(0.0, min(1000.0, b[1])) : 0.0
+        let y1 = b.count > 2 ? max(0.0, min(1000.0, b[2])) : 1000.0
+        let x1 = b.count > 3 ? max(0.0, min(1000.0, b[3])) : 1000.0
+        let px0 = max(0, min(width - 1, Int((x0 / 1000.0 * Double(width)).rounded(.down))))
+        let py0 = max(0, min(height - 1, Int((y0 / 1000.0 * Double(height)).rounded(.down))))
+        let px1 = max(px0 + 1, min(width, Int((x1 / 1000.0 * Double(width)).rounded(.up))))
+        let py1 = max(py0 + 1, min(height, Int((y1 / 1000.0 * Double(height)).rounded(.up))))
+        return (px0, py0, px1, py1)
+    }
 
-        let px0 = max(0, min(width - 2, Int((x0 / 1000.0 * Double(width)).rounded())))
-        let py0 = max(0, min(height - 2, Int((y0 / 1000.0 * Double(height)).rounded())))
-        let px1 = max(px0 + 2, min(width, Int((x1 / 1000.0 * Double(width)).rounded())))
-        let py1 = max(py0 + 2, min(height, Int((y1 / 1000.0 * Double(height)).rounded())))
-
-        let pad = 6
-        let rx0 = max(0, px0 - pad)
-        let ry0 = max(0, py0 - pad)
-        let rx1 = min(width, px1 + pad)
-        let ry1 = min(height, py1 + pad)
-        let cw = rx1 - rx0
-        let ch = ry1 - ry0
-        guard cw >= 4, ch >= 4 else {
-            return AnalyzedBlockAppearance(eraseMode: "fill", bgRGB: [1, 1, 1], fgRGB: [0.08, 0.08, 0.10], patchImage: nil, patchBoxOverride: nil)
+    /// Erases the letters inside `textBox` and nothing else.
+    ///
+    /// Ink is found by its difference from the colour right around the text. A piece of ink counts as a
+    /// letter only when it stays inside the text box: the bubble outline, its tail, panel borders and
+    /// artwork all leave the box, so they are kept whatever the bubble's shape. The letters are then filled
+    /// from their surroundings: smoothly on a flat or graded fill (white, gray, tinted, gradient bubbles), by
+    /// the selected inpaint model on screentone or artwork, or, with no model, by copying nearby texture.
+    /// Only the erased pixels are drawn back, so the page around them is untouched.
+    func eraseText(textBox: [Double], bubbleBox: [Double]?, isSoundEffect: Bool, inpainter: (any ImageInpainter)?) -> AnalyzedBlockAppearance {
+        var t = pixelBox(textBox)
+        if let bb = bubbleBox, bb.count == 4 {
+            let b = pixelBox(bb)
+            let tArea = Double((t.x1 - t.x0) * (t.y1 - t.y0))
+            let bArea = Double(max(1, (b.x1 - b.x0) * (b.y1 - b.y0)))
+            // A "text box" that is really the whole bubble (text read from a crop): use the bubble's middle,
+            // so its outline is outside the box.
+            // Some region models give a "bubble" box that is only the text area: then the text box already
+            // covers it and is kept as it is (letters at its ends must not be cut off). A real bubble is larger.
+            let ix = (b.x1 - b.x0) * 13 / 100
+            let iy = (b.y1 - b.y0) * 13 / 100
+            let middle = (b.x0 + ix, b.y0 + iy, max(b.x0 + ix + 1, b.x1 - ix), max(b.y0 + iy + 1, b.y1 - iy))
+            let inter = max(0, min(t.x1, b.x1) - max(t.x0, b.x0)) * max(0, min(t.y1, b.y1) - max(t.y0, b.y0))
+            if tArea >= 0.8 * bArea && Double(inter) >= 0.8 * bArea && tArea <= 1.5 * bArea {
+                // Text box and bubble box are the same box. Its outline, if it has one, is kept by the
+                // outline rule below.
+            } else if t.x0 < b.x1 && b.x0 < t.x1 && t.y0 < b.y1 && b.y0 < t.y1 {
+                // Letters OCR missed are still inside the bubble: take its middle too.
+                t = (min(t.x0, middle.0), min(t.y0, middle.1), max(t.x1, middle.2), max(t.y1, middle.3))
+            }
         }
+        let tw = t.x1 - t.x0
+        let th = t.y1 - t.y0
+        let none = AnalyzedBlockAppearance(eraseMode: "none", bgRGB: [1, 1, 1], fgRGB: [0.08, 0.08, 0.10], patchImage: nil, patchBoxOverride: nil)
+        guard tw >= 3, th >= 3 else { return none }
 
-        let count = cw * ch
-        var cropR = [Double](repeating: 0, count: count)
-        var cropG = [Double](repeating: 0, count: count)
-        var cropB = [Double](repeating: 0, count: count)
-        var pxLums = [Double]()
-        pxLums.reserveCapacity(count)
-        var brightR: [UInt8] = []
-        var brightG: [UInt8] = []
-        var brightB: [UInt8] = []
-        brightR.reserveCapacity(count)
-        brightG.reserveCapacity(count)
-        brightB.reserveCapacity(count)
+        let pad = max(10, min(40, min(tw, th) * 35 / 100)) + (isSoundEffect ? 12 : 0)
+        let rx0 = max(0, t.x0 - pad), ry0 = max(0, t.y0 - pad)
+        let rx1 = min(width, t.x1 + pad), ry1 = min(height, t.y1 + pad)
+        let cw = rx1 - rx0, ch = ry1 - ry0
+        guard cw >= 8, ch >= 8 else { return none }
+        let n = cw * ch
 
-        let useInteriorSample = isBubble && cw >= 10 && ch >= 10
-        let ix0 = useInteriorSample ? (cw / 5) : 0
-        let ix1 = useInteriorSample ? (cw * 4 / 5) : cw
-        let iy0 = useInteriorSample ? (ch / 5) : 0
-        let iy1 = useInteriorSample ? (ch * 4 / 5) : ch
-
-        var fullBrightR: [UInt8] = []
-        var fullBrightG: [UInt8] = []
-        var fullBrightB: [UInt8] = []
-        fullBrightR.reserveCapacity(count)
-        fullBrightG.reserveCapacity(count)
-        fullBrightB.reserveCapacity(count)
-
+        var rr = [Double](repeating: 0, count: n)
+        var gg = [Double](repeating: 0, count: n)
+        var bbv = [Double](repeating: 0, count: n)
+        var lum = [Double](repeating: 0, count: n)
         for y in 0..<ch {
-            let srcRow = (ry0 + y) * width
-            let dstRow = y * cw
-            let inInteriorY = (y >= iy0 && y < iy1)
             for x in 0..<cw {
-                let sIdx = (srcRow + rx0 + x) * 4
-                let r = bytes[sIdx]
-                let g = bytes[sIdx + 1]
-                let b = bytes[sIdx + 2]
-                let dIdx = dstRow + x
-                cropR[dIdx] = Double(r)
-                cropG[dIdx] = Double(g)
-                cropB[dIdx] = Double(b)
-                let lumPx = (0.299 * Double(r) + 0.587 * Double(g) + 0.114 * Double(b)) / 255.0
-                pxLums.append(lumPx)
-                fullBrightR.append(r)
-                fullBrightG.append(g)
-                fullBrightB.append(b)
-                if inInteriorY && x >= ix0 && x < ix1 {
-                    brightR.append(r)
-                    brightG.append(g)
-                    brightB.append(b)
+                let s = ((ry0 + y) * width + rx0 + x) * 4
+                let i = y * cw + x
+                rr[i] = Double(bytes[s]); gg[i] = Double(bytes[s + 1]); bbv[i] = Double(bytes[s + 2])
+                lum[i] = 0.299 * rr[i] + 0.587 * gg[i] + 0.114 * bbv[i]
+            }
+        }
+        // Text box (and an allowance for glyph overhang) in crop coordinates. Sound effects get more: OCR
+        // boxes rotated, slanted lettering tightly and miss its thick outer edge.
+        let e = isSoundEffect ? max(3, min(18, min(tw, th) / 5)) : 3
+        let tx0 = t.x0 - rx0 - e, ty0 = t.y0 - ry0 - e, tx1 = t.x1 - rx0 + e, ty1 = t.y1 - ry0 + e
+        @inline(__always) func inText(_ x: Int, _ y: Int) -> Bool { x >= tx0 && x < tx1 && y >= ty0 && y < ty1 }
+
+        // Colour around the text: a ring 4-10 px outside the text box (clear of glyph edges and light outlines).
+        var ringL: [Double] = [], ringR: [Double] = [], ringG: [Double] = [], ringB: [Double] = []
+        for y in 0..<ch {
+            for x in 0..<cw {
+                let dx = max(tx0 - x, x - (tx1 - 1), 0)
+                let dy = max(ty0 - y, y - (ty1 - 1), 0)
+                let d = max(dx, dy)
+                if d >= 4 && d <= 10 {
+                    let i = y * cw + x
+                    ringL.append(lum[i]); ringR.append(rr[i]); ringG.append(gg[i]); ringB.append(bbv[i])
                 }
             }
         }
-        if brightR.count < 16 {
-            brightR = fullBrightR
-            brightG = fullBrightG
-            brightB = fullBrightB
+        guard ringL.count >= 8 else { return none }
+        func median(_ v: [Double]) -> Double { let s = v.sorted(); return s[s.count / 2] }
+        var bgL = median(ringL)
+        var bgRGB = [median(ringR) / 255.0, median(ringG) / 255.0, median(ringB) / 255.0]
+        // Texture = fine detail (dots, hatching), not a slow change like a gradient: measured as how far
+        // pixels in the ring are from a 7x7 average.
+        let blurred = boxBlur(lum, cw: cw, ch: ch, r: 3)
+        var detail = 0.0, detailN = 0
+        for y in 0..<ch {
+            for x in 0..<cw {
+                let d = max(max(tx0 - x, x - (tx1 - 1), 0), max(ty0 - y, y - (ty1 - 1), 0))
+                if d >= 4 && d <= 10 { detail += abs(lum[y * cw + x] - blurred[y * cw + x]); detailN += 1 }
+            }
+        }
+        var textured = detailN > 0 && detail / Double(detailN) > 9.0
+        if !isSoundEffect {
+            // Speech and captions sit on their own flat fill (a box or bubble, black boxes included): when most
+            // of the text box is one flat colour, that colour is the fill, whatever is around the box.
+            var hist = [Int](repeating: 0, count: 256)
+            var inner: [Int] = []
+            for y in max(0, ty0 + e)..<min(ch, ty1 - e) {
+                for x in max(0, tx0 + e)..<min(cw, tx1 - e) {
+                    let i = y * cw + x
+                    hist[Int(lum[i])] += 1
+                    inner.append(i)
+                }
+            }
+            if inner.count >= 16 {
+                var bestV = 0, bestC = -1
+                for v in 0..<256 {
+                    var c = 0
+                    for u in max(0, v - 8)...min(255, v + 8) { c += hist[u] }
+                    if c > bestC { bestC = c; bestV = v }
+                }
+                if Double(bestC) >= 0.45 * Double(inner.count) {
+                    let near = inner.filter { abs(lum[$0] - Double(bestV)) <= 8 }
+                    bgL = Double(bestV)
+                    bgRGB = [median(near.map { rr[$0] }) / 255.0, median(near.map { gg[$0] }) / 255.0, median(near.map { bbv[$0] }) / 255.0]
+                    textured = false
+                }
+            }
         }
 
-        let sampleCount = brightR.count
-        var sortedR = brightR.sorted()
-        var sortedG = brightG.sorted()
-        var sortedB = brightB.sorted()
-        let p85Idx = min(sampleCount - 1, Int(Double(sampleCount) * 0.85))
-        let medR = Double(sortedR[p85Idx])
-        let medG = Double(sortedG[p85Idx])
-        let medB = Double(sortedB[p85Idx])
-        sortedR.removeAll(); sortedG.removeAll(); sortedB.removeAll()
-        fullBrightR.removeAll(); fullBrightG.removeAll(); fullBrightB.removeAll()
+        // On screentone or hatching, look at a blurred copy: the tone becomes an even gray and only shapes
+        // bigger than its dots (letters, their light edges, panel borders) stand out.
+        var seen = lum
+        if textured {
+            seen = blurred
+            var ringB: [Double] = []
+            for y in 0..<ch {
+                for x in 0..<cw {
+                    let d = max(max(tx0 - x, x - (tx1 - 1), 0), max(ty0 - y, y - (ty1 - 1), 0))
+                    if d >= 4 && d <= 10 { ringB.append(seen[y * cw + x]) }
+                }
+            }
+            bgL = median(ringB)
+        }
+        // Ink: clearly different from the surrounding colour, darker or lighter.
+        let delta = textured ? 38.0 : 48.0
+        // 1 = darker, 2 = lighter; pieces only join ink of the same kind, so a white letter edge on dark tone
+        // stays apart from the tone itself.
+        var ink = [UInt8](repeating: 0, count: n)
+        for i in 0..<n {
+            if seen[i] < bgL - delta { ink[i] = 1 } else if seen[i] > bgL + delta { ink[i] = 2 }
+        }
 
-        let bgR = medR / 255.0
-        let bgG = medG / 255.0
-        let bgB = medB / 255.0
-        let lum = 0.299 * bgR + 0.587 * bgG + 0.114 * bgB
-        let fgRGB: [Double] = lum > 0.45 ? [0.08, 0.08, 0.10] : [0.98, 0.98, 0.99]
-
-        // Measure non-ink background variance (ignoring dark letters/borders & oval corner margins for bubbles)
-        var nonInkLums: [Double] = []
-        nonInkLums.reserveCapacity(sampleCount)
-        if useInteriorSample {
-            for y in iy0..<iy1 {
-                let row = y * cw
-                for x in ix0..<ix1 {
-                    let lp = pxLums[row + x]
-                    if lp >= lum - 0.16 {
-                        nonInkLums.append(lp * 255.0)
+        // Connected pieces of ink; a letter stays inside the text box and does not reach the crop edge.
+        var label = [Int32](repeating: -1, count: n)
+        var isLetter: [Bool] = []
+        var pieceArea: [Int] = []
+        var pieceDim: [Int] = []
+        var pieceOutside: [Bool] = [] // lies wholly outside the text box: part of the background texture
+        var stack: [Int] = []
+        for start in 0..<n where ink[start] != 0 && label[start] < 0 {
+            let kind = ink[start]
+            let id = Int32(isLetter.count)
+            var count = 0, inside = 0
+            var touches = false
+            var mnx = cw, mny = ch, mxx = 0, mxy = 0
+            label[start] = id
+            stack.append(start)
+            while let cur = stack.popLast() {
+                let cy = cur / cw, cx = cur % cw
+                count += 1
+                if inText(cx, cy) { inside += 1 }
+                if cx == 0 || cy == 0 || cx == cw - 1 || cy == ch - 1 { touches = true }
+                mnx = min(mnx, cx); mxx = max(mxx, cx); mny = min(mny, cy); mxy = max(mxy, cy)
+                for dy in -1...1 {
+                    let ny = cy + dy
+                    if ny < 0 || ny >= ch { continue }
+                    for dx in -1...1 {
+                        let nx = cx + dx
+                        if nx < 0 || nx >= cw { continue }
+                        let ni = ny * cw + nx
+                        if ink[ni] == kind && label[ni] < 0 {
+                            label[ni] = id
+                            stack.append(ni)
+                        }
                     }
                 }
             }
+            let spansCrop = (mxx - mnx) >= cw * 9 / 10 && (mxy - mny) >= ch * 9 / 10
+            // A solid shape filling most of the text box is the box the text sits on, not a letter.
+            let boxW = tx1 - tx0 - 2 * e, boxH = ty1 - ty0 - 2 * e
+            let fillsBox = (mxx - mnx) >= boxW * 8 / 10 && (mxy - mny) >= boxH * 8 / 10 && count >= boxW * boxH * 45 / 100
+            // A thin ring around most of the text box is a bubble or caption outline, not a letter.
+            let pw = mxx - mnx + 1, ph = mxy - mny + 1
+            let ring = pw >= boxW * 85 / 100 && ph >= boxH * 85 / 100 && count * 5 < pw * ph
+            isLetter.append(!touches && !spansCrop && !fillsBox && !ring && Double(inside) >= 0.85 * Double(count))
+            pieceArea.append(count)
+            pieceDim.append(max(mxx - mnx, mxy - mny) + 1)
+            pieceOutside.append(inside == 0 && !touches)
         }
-        if nonInkLums.count < 8 {
-            nonInkLums.removeAll(keepingCapacity: true)
-            for lp in pxLums where lp >= lum - 0.16 {
-                nonInkLums.append(lp * 255.0)
+        // On screentone the dots (or the light gaps between them) are ink too. Measure them outside the
+        // text box and keep only pieces clearly bigger than a dot.
+        if textured {
+            var areas: [Int] = [], dims: [Int] = []
+            for k in 0..<pieceArea.count where pieceOutside[k] { areas.append(pieceArea[k]); dims.append(pieceDim[k]) }
+            if areas.count >= 5 {
+                areas.sort(); dims.sort()
+                let dotArea = areas[areas.count * 9 / 10]
+                let dotDim = dims[dims.count * 9 / 10]
+                for k in 0..<isLetter.count where isLetter[k] {
+                    if pieceArea[k] <= dotArea * 5 / 2 && pieceDim[k] <= dotDim * 2 { isLetter[k] = false }
+                }
             }
         }
-        let nonInkStd: Double
-        if nonInkLums.count >= 8 {
-            let meanL = nonInkLums.reduce(0.0, +) / Double(nonInkLums.count)
-            let varL = nonInkLums.reduce(0.0) { $0 + ($1 - meanL) * ($1 - meanL) } / Double(nonInkLums.count)
-            nonInkStd = sqrt(varL)
-        } else {
-            nonInkStd = 35.0
+        var mask = [Bool](repeating: false, count: n)
+        var keep = [Bool](repeating: false, count: n) // ink that is not text: outline, tail, art
+        var any = false
+        for i in 0..<n where label[i] >= 0 {
+            let k = Int(label[i])
+            if isLetter[k] { mask[i] = true; any = true } else if !(textured && pieceArea[k] <= 400 && pieceDim[k] <= 24) { keep[i] = true }
         }
+        guard any else { return none }
 
-        // Border-connected ink BFS (strict dark outline threshold so faint JPEG halos don't bridge text to borders)
-        var isDarkInk = [Bool](repeating: false, count: count)
-        var isSolidDarkBorder = [Bool](repeating: false, count: count)
-        let borderLumCutoff = min(0.55, lum - 0.30)
-        for i in 0..<count {
-            let dr = cropR[i] - medR
-            let dg = cropG[i] - medG
-            let db = cropB[i] - medB
-            if (dr * dr + dg * dg + db * db > 1024.0) || (pxLums[i] < lum - 0.15) {
-                isDarkInk[i] = true
-            }
-            if pxLums[i] < borderLumCutoff {
-                isSolidDarkBorder[i] = true
+        // Holes enclosed by letters (counters, outline-only letters) belong to the text too.
+        var outside = [Bool](repeating: false, count: n)
+        stack.removeAll(keepingCapacity: true)
+        for y in 0..<ch {
+            for x in 0..<cw where (x == 0 || y == 0 || x == cw - 1 || y == ch - 1) {
+                let i = y * cw + x
+                if !mask[i] && !outside[i] { outside[i] = true; stack.append(i) }
             }
         }
-
-        var protectedBorder = [Bool](repeating: false, count: count)
-        var queue = [Int]()
-        queue.reserveCapacity(cw * 4 + ch * 4)
+        while let cur = stack.popLast() {
+            let cy = cur / cw, cx = cur % cw
+            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let nx = cx + dx, ny = cy + dy
+                if nx < 0 || ny < 0 || nx >= cw || ny >= ch { continue }
+                let ni = ny * cw + nx
+                if !mask[ni] && !outside[ni] { outside[ni] = true; stack.append(ni) }
+            }
+        }
         for y in 0..<ch {
             for x in 0..<cw {
-                if x >= 2 && x < cw - 2 && y >= 2 && y < ch - 2 { continue }
-                let idx = y * cw + x
-                if isSolidDarkBorder[idx] && !protectedBorder[idx] {
-                    protectedBorder[idx] = true
-                    queue.append(idx)
-                }
+                let i = y * cw + x
+                if !outside[i] && !mask[i] && !keep[i] && inText(x, y) { mask[i] = true }
             }
         }
-        var qHead = 0
-        while qHead < queue.count {
-            let cur = queue[qHead]
-            qHead += 1
-            let cy = cur / cw
-            let cx = cur % cw
-            for dy in -1...1 {
-                let ny = cy + dy
-                if ny < 0 || ny >= ch { continue }
-                for dx in -1...1 {
-                    let nx = cx + dx
-                    if nx < 0 || nx >= cw { continue }
-                    let nIdx = ny * cw + nx
-                    if isSolidDarkBorder[nIdx] && !protectedBorder[nIdx] {
-                        protectedBorder[nIdx] = true
-                        queue.append(nIdx)
+
+        // Grow the mask over anti-aliased edges (2 px), and on tone or art over the light edge many sound
+        // effects and captions have (up to 5 px of pixels lighter than the surroundings' dark tone).
+        let keepNear = dilate(keep, cw: cw, ch: ch, r: 1)
+        var grown = dilate(mask, cw: cw, ch: ch, r: 2)
+        let fgRGB: [Double] = bgL > 0.45 * 255 ? [0.08, 0.08, 0.10] : [0.98, 0.98, 0.99]
+        // Light edges: on tone, pixels as light as its paper; elsewhere pixels clearly lighter than the fill.
+        let light = textured ? min(250.0, bgL + 60.0) : min(250.0, bgL + 12.0)
+        if bgL < 250.0 {
+            let halo = dilate(mask, cw: cw, ch: ch, r: 5)
+            for i in 0..<n where halo[i] && lum[i] >= light { grown[i] = true }
+        }
+        grown = dilate(grown, cw: cw, ch: ch, r: 1)
+        for y in 0..<ch {
+            for x in 0..<cw {
+                let i = y * cw + x
+                if keepNear[i] || x == 0 || y == 0 || x == cw - 1 || y == ch - 1 { grown[i] = false }
+            }
+        }
+        mask = grown
+
+        var outR = rr, outG = gg, outB = bbv
+        var filled = false
+        if textured, let model = inpainter {
+            // Inpaint model with context around the text; only the masked pixels are used.
+            let side = min(max(max(cw, ch) + 32, max(tw, th) * 2, 180), max(width, height))
+            let cxm = (rx0 + rx1) / 2, cym = (ry0 + ry1) / 2
+            let lx0 = max(0, min(width - side, cxm - side / 2))
+            let ly0 = max(0, min(height - side, cym - side / 2))
+            let lw = min(width, lx0 + side) - lx0
+            let lh = min(height, ly0 + side) - ly0
+            if lw >= 32, lh >= 32, lx0 <= rx0, ly0 <= ry0, lx0 + lw >= rx1, ly0 + lh >= ry1 {
+                var crop = [UInt8](repeating: 255, count: lw * lh * 4)
+                var cmask = [Bool](repeating: false, count: lw * lh)
+                for y in 0..<lh {
+                    for x in 0..<lw {
+                        let s = ((ly0 + y) * width + lx0 + x) * 4
+                        let d = (y * lw + x) * 4
+                        crop[d] = bytes[s]; crop[d + 1] = bytes[s + 1]; crop[d + 2] = bytes[s + 2]; crop[d + 3] = 255
+                        let gx = lx0 + x - rx0, gy = ly0 + y - ry0
+                        if gx >= 0, gy >= 0, gx < cw, gy < ch, mask[gy * cw + gx] { cmask[y * lw + x] = true }
                     }
                 }
-            }
-        }
-
-        var interiorInk = [Bool](repeating: false, count: count)
-        var anyInteriorInk = false
-        for y in 2..<(ch - 2) {
-            for x in 2..<(cw - 2) {
-                let idx = y * cw + x
-                if isDarkInk[idx] && !protectedBorder[idx] {
-                    interiorInk[idx] = true
-                    anyInteriorInk = true
+                if let res = model.inpaint(cropRGBA: crop, width: lw, height: lh, mask: cmask), res.count == lw * lh * 4 {
+                    for y in 0..<ch {
+                        for x in 0..<cw where mask[y * cw + x] {
+                            let d = ((ry0 + y - ly0) * lw + (rx0 + x - lx0)) * 4
+                            let i = y * cw + x
+                            outR[i] = Double(res[d]); outG[i] = Double(res[d + 1]); outB[i] = Double(res[d + 2])
+                        }
+                    }
+                    filled = true
                 }
             }
         }
+        if !filled && textured {
+            filled = copyTexture(mask: mask, keep: keep, ox: rx0, oy: ry0, cw: cw, ch: ch, r: &outR, g: &outG, b: &outB)
+        }
+        if !filled {
+            harmonicFill(mask: mask, cw: cw, ch: ch, start: bgRGB.map { $0 * 255.0 }, r: &outR, g: &outG, b: &outB)
+        }
 
-        let normPatchBox = [
+        // Only the erased pixels are opaque; everything else in the patch is transparent.
+        var rgba = [UInt8](repeating: 0, count: n * 4)
+        for i in 0..<n where mask[i] {
+            let p = i * 4
+            rgba[p] = UInt8(max(0, min(255, Int(outR[i].rounded()))))
+            rgba[p + 1] = UInt8(max(0, min(255, Int(outG[i].rounded()))))
+            rgba[p + 2] = UInt8(max(0, min(255, Int(outB[i].rounded()))))
+            rgba[p + 3] = 255
+        }
+        guard let img = Self.makeCGImageFromRGBA(rgba, width: cw, height: ch) else { return none }
+        let normBox = [
             Double(ry0) / Double(height) * 1000.0,
             Double(rx0) / Double(width) * 1000.0,
             Double(ry1) / Double(height) * 1000.0,
             Double(rx1) / Double(width) * 1000.0,
         ]
+        return AnalyzedBlockAppearance(eraseMode: "patch", bgRGB: bgRGB, fgRGB: fgRGB, patchImage: img, patchBoxOverride: normBox)
+    }
 
-        // Case A: Uniform / bright paper or speech bubble -> border-protected pixel-accurate stroke erasure
-        // Preserves paper grain, shading, and curved black bubble borders with ZERO visible white sticker!
-        if !forceInpaint && lum > 0.60 && nonInkStd < 20.0 {
-            var outBytes = [UInt8](repeating: 255, count: count * 4)
-            for i in 0..<count {
-                let p = i * 4
-                outBytes[p] = UInt8(max(0, min(255, Int(cropR[i].rounded()))))
-                outBytes[p + 1] = UInt8(max(0, min(255, Int(cropG[i].rounded()))))
-                outBytes[p + 2] = UInt8(max(0, min(255, Int(cropB[i].rounded()))))
-                outBytes[p + 3] = 255
-            }
-            if anyInteriorInk {
-                var coreMask = [Bool](repeating: false, count: count)
-                var featherMask = [Bool](repeating: false, count: count)
-                for y in 2..<(ch - 2) {
-                    for x in 2..<(cw - 2) {
-                        let c = y * cw + x
-                        if protectedBorder[c] { continue }
-                        if interiorInk[c] {
-                            coreMask[c] = true
-                            continue
-                        }
-                        var minDist2 = 99
-                        for dy in -3...3 where (y + dy) >= 2 && (y + dy) < (ch - 2) {
-                            for dx in -3...3 where (x + dx) >= 2 && (x + dx) < (cw - 2) {
-                                if interiorInk[(y + dy) * cw + (x + dx)] {
-                                    let d2 = dx * dx + dy * dy
-                                    if d2 < minDist2 { minDist2 = d2 }
-                                }
-                            }
-                        }
-                        if minDist2 <= 5 {
-                            coreMask[c] = true
-                        } else if minDist2 <= 9 {
-                            featherMask[c] = true
-                        }
-                    }
-                }
-                for i in 0..<count {
-                    let p = i * 4
-                    if coreMask[i] {
-                        outBytes[p] = UInt8(max(0, min(255, Int(medR.rounded()))))
-                        outBytes[p + 1] = UInt8(max(0, min(255, Int(medG.rounded()))))
-                        outBytes[p + 2] = UInt8(max(0, min(255, Int(medB.rounded()))))
-                    } else if featherMask[i] {
-                        let blend = 0.60
-                        outBytes[p] = UInt8(max(0, min(255, Int((cropR[i] * (1.0 - blend) + medR * blend).rounded()))))
-                        outBytes[p + 1] = UInt8(max(0, min(255, Int((cropG[i] * (1.0 - blend) + medG * blend).rounded()))))
-                        outBytes[p + 2] = UInt8(max(0, min(255, Int((cropB[i] * (1.0 - blend) + medB * blend).rounded()))))
-                    }
-                }
-            }
-            if let patchImg = Self.makeCGImageFromRGBA(outBytes, width: cw, height: ch) {
-                return AnalyzedBlockAppearance(
-                    eraseMode: "patch",
-                    bgRGB: [bgR, bgG, bgB],
-                    fgRGB: fgRGB,
-                    patchImage: patchImg,
-                    patchBoxOverride: normPatchBox
-                )
-            }
-            return AnalyzedBlockAppearance(eraseMode: "fill", bgRGB: [bgR, bgG, bgB], fgRGB: fgRGB, patchImage: nil, patchBoxOverride: nil)
+    func dilate(_ m: [Bool], cw: Int, ch: Int, r: Int) -> [Bool] {
+        guard r > 0 else { return m }
+        // Separable square dilation: rows, then columns.
+        var tmp = [Bool](repeating: false, count: m.count)
+        for y in 0..<ch {
+            var last = -10_000
+            for x in 0..<cw { if m[y * cw + x] { last = x }; if x - last <= r { tmp[y * cw + x] = true } }
+            last = 10_000
+            for x in stride(from: cw - 1, through: 0, by: -1) { if m[y * cw + x] { last = x }; if last - x <= r { tmp[y * cw + x] = true } }
         }
+        var out = [Bool](repeating: false, count: m.count)
+        for x in 0..<cw {
+            var last = -10_000
+            for y in 0..<ch { if tmp[y * cw + x] { last = y }; if y - last <= r { out[y * cw + x] = true } }
+            last = 10_000
+            for y in stride(from: ch - 1, through: 0, by: -1) { if tmp[y * cw + x] { last = y }; if last - y <= r { out[y * cw + x] = true } }
+        }
+        return out
+    }
 
-        // Case B: Textured / screentone / dark artwork -> CoreML LaMa GPU/ANE with expanded context crop
-        if let lama = lamaInpainter {
-            let boxW = px1 - px0
-            let boxH = py1 - py0
-            let side = max(min(max(max(boxW, boxH) * 2, 180), max(width, height)), 64)
-            let cx = (px0 + px1) / 2
-            let cy = (py0 + py1) / 2
-            let lx0 = max(0, min(width - side, cx - side / 2))
-            let ly0 = max(0, min(height - side, cy - side / 2))
-            let lx1 = min(width, lx0 + side)
-            let ly1 = min(height, ly0 + side)
-            let lw = lx1 - lx0
-            let lh = ly1 - ly0
-            if lw >= 32, lh >= 32 {
-                var lamaRGBA = [UInt8](repeating: 255, count: lw * lh * 4)
-                var rawLamaMask = [Bool](repeating: false, count: lw * lh)
-                var anyMask = false
-                for y in 0..<lh {
-                    let gy = ly0 + y
-                    for x in 0..<lw {
-                        let gx = lx0 + x
-                        let sIdx = (gy * width + gx) * 4
-                        let dIdx = (y * lw + x) * 4
-                        let r = bytes[sIdx]
-                        let g = bytes[sIdx + 1]
-                        let b = bytes[sIdx + 2]
-                        lamaRGBA[dIdx] = r
-                        lamaRGBA[dIdx + 1] = g
-                        lamaRGBA[dIdx + 2] = b
-                        lamaRGBA[dIdx + 3] = 255
-                        if gx >= rx0 && gx < rx1 && gy >= ry0 && gy < ry1 {
-                            let localIdx = (gy - ry0) * cw + (gx - rx0)
-                            if interiorInk[localIdx] {
-                                rawLamaMask[y * lw + x] = true
-                                anyMask = true
-                            }
-                        }
-                    }
-                }
-                if !anyMask {
-                    for gy in py0..<py1 {
-                        for gx in px0..<px1 {
-                            rawLamaMask[(gy - ly0) * lw + (gx - lx0)] = true
-                        }
-                    }
-                }
-                // 3px dilation inside context crop (never crossing protectedBorder)
-                var dilatedMask = [Bool](repeating: false, count: lw * lh)
-                for y in 1..<(lh - 1) {
-                    let gy = ly0 + y
-                    for x in 1..<(lw - 1) {
-                        let gx = lx0 + x
-                        if gx >= rx0 && gx < rx1 && gy >= ry0 && gy < ry1 {
-                            if protectedBorder[(gy - ry0) * cw + (gx - rx0)] { continue }
-                        }
-                        var hit = rawLamaMask[y * lw + x]
-                        if !hit {
-                            outerLama: for dy in -2...2 where (y + dy) >= 0 && (y + dy) < lh {
-                                for dx in -2...2 where (x + dx) >= 0 && (x + dx) < lw {
-                                    if rawLamaMask[(y + dy) * lw + (x + dx)] {
-                                        hit = true
-                                        break outerLama
-                                    }
-                                }
-                            }
-                        }
-                        dilatedMask[y * lw + x] = hit
-                    }
-                }
-                if let inpainted = lama.inpaint(cropRGBA: lamaRGBA, width: lw, height: lh, mask: dilatedMask),
-                   let patchCG = Self.makeCGImageFromRGBA(inpainted, width: lw, height: lh) {
-                    let normBox = [
-                        Double(ly0) / Double(height) * 1000.0,
-                        Double(lx0) / Double(width) * 1000.0,
-                        Double(ly1) / Double(height) * 1000.0,
-                        Double(lx1) / Double(width) * 1000.0,
-                    ]
-                    return AnalyzedBlockAppearance(
-                        eraseMode: "patch",
-                        bgRGB: [bgR, bgG, bgB],
-                        fgRGB: fgRGB,
-                        patchImage: patchCG,
-                        patchBoxOverride: normBox
-                    )
-                }
+    /// Smooth fill from the surrounding pixels (Laplace equation, over-relaxed Gauss-Seidel): reproduces flat,
+    /// tinted and graded fills without seams.
+    func harmonicFill(mask: [Bool], cw: Int, ch: Int, start: [Double], r: inout [Double], g: inout [Double], b: inout [Double]) {
+        var idx: [Int] = []
+        for i in 0..<mask.count where mask[i] {
+            idx.append(i)
+            r[i] = start[0]; g[i] = start[1]; b[i] = start[2]
+        }
+        guard !idx.isEmpty else { return }
+        let w = 1.85
+        for _ in 0..<120 {
+            for i in idx {
+                let nr = 0.25 * (r[i - 1] + r[i + 1] + r[i - cw] + r[i + cw])
+                let ng = 0.25 * (g[i - 1] + g[i + 1] + g[i - cw] + g[i + cw])
+                let nb = 0.25 * (b[i - 1] + b[i + 1] + b[i - cw] + b[i + cw])
+                r[i] += w * (nr - r[i]); g[i] += w * (ng - g[i]); b[i] += w * (nb - b[i])
             }
         }
+    }
 
-        // Fast fallback: in-memory Gauss-Seidel harmonic inpainting restricted to non-border interior ink
-        var mask = [Bool](repeating: false, count: count)
-        var fallbackAny = false
-        for y in 2..<(ch - 2) {
-            for x in 2..<(cw - 2) {
-                let c = y * cw + x
-                if protectedBorder[c] { continue }
-                var hit = interiorInk[c]
-                if !hit {
-                    outer: for dy in -2...2 where (y + dy) >= 2 && (y + dy) < (ch - 2) {
-                        for dx in -2...2 where (x + dx) >= 2 && (x + dx) < (cw - 2) {
-                            if interiorInk[(y + dy) * cw + (x + dx)] {
-                                hit = true
-                                break outer
-                            }
-                        }
+    func boxBlur(_ v: [Double], cw: Int, ch: Int, r: Int) -> [Double] {
+        var tmp = [Double](repeating: 0, count: v.count)
+        for y in 0..<ch {
+            var acc = 0.0, cnt = 0
+            for x in -r..<min(cw, r) where x >= 0 { acc += v[y * cw + x]; cnt += 1 }
+            for x in 0..<cw {
+                let add = x + r, sub = x - r - 1
+                if add < cw { acc += v[y * cw + add]; cnt += 1 }
+                if sub >= 0 { acc -= v[y * cw + sub]; cnt -= 1 }
+                tmp[y * cw + x] = acc / Double(max(1, cnt))
+            }
+        }
+        var out = [Double](repeating: 0, count: v.count)
+        for x in 0..<cw {
+            var acc = 0.0, cnt = 0
+            for y in -r..<min(ch, r) where y >= 0 { acc += tmp[y * cw + x]; cnt += 1 }
+            for y in 0..<ch {
+                let add = y + r, sub = y - r - 1
+                if add < ch { acc += tmp[add * cw + x]; cnt += 1 }
+                if sub >= 0 { acc -= tmp[sub * cw + x]; cnt -= 1 }
+                out[y * cw + x] = acc / Double(max(1, cnt))
+            }
+        }
+        return out
+    }
+
+    /// Fill each erased piece with pixels copied from a nearby spot of the page with the same texture
+    /// (screentone, hatching), choosing the offset whose surroundings match best, so the dots line up.
+    /// Used when no inpaint model is selected. `ox`, `oy`: where the crop sits on the page.
+    func copyTexture(mask: [Bool], keep: [Bool], ox: Int, oy: Int, cw: Int, ch: Int, r: inout [Double], g: inout [Double], b: inout [Double]) -> Bool {
+        let n = mask.count
+        @inline(__always) func pageLum(_ x: Int, _ y: Int) -> Double {
+            let s = (y * width + x) * 4
+            return 0.299 * Double(bytes[s]) + 0.587 * Double(bytes[s + 1]) + 0.114 * Double(bytes[s + 2])
+        }
+        var comp = [Int32](repeating: -1, count: n)
+        var pieces: [[Int]] = []
+        var stack: [Int] = []
+        for s in 0..<n where mask[s] && comp[s] < 0 {
+            let id = Int32(pieces.count)
+            var px: [Int] = []
+            comp[s] = id
+            stack.append(s)
+            while let cur = stack.popLast() {
+                px.append(cur)
+                let cy = cur / cw, cx = cur % cw
+                for dy in -1...1 {
+                    for dx in -1...1 {
+                        let nx = cx + dx, ny = cy + dy
+                        if nx < 0 || ny < 0 || nx >= cw || ny >= ch { continue }
+                        let ni = ny * cw + nx
+                        if mask[ni] && comp[ni] < 0 { comp[ni] = id; stack.append(ni) }
                     }
                 }
-                if hit {
-                    mask[c] = true
-                    fallbackAny = true
-                    cropR[c] = medR
-                    cropG[c] = medG
-                    cropB[c] = medB
+            }
+            pieces.append(px)
+        }
+        var all = true
+        for px in pieces {
+            var mnx = cw, mny = ch, mxx = 0, mxy = 0
+            for i in px { mnx = min(mnx, i % cw); mxx = max(mxx, i % cw); mny = min(mny, i / cw); mxy = max(mxy, i / cw) }
+            // Pixels 2 px outside the piece, to compare against (at most 300).
+            var edge: [(Int, Int)] = []
+            for i in px {
+                let cy = i / cw, cx = i % cw
+                for (dx, dy) in [(2, 0), (-2, 0), (0, 2), (0, -2)] {
+                    let nx = cx + dx, ny = cy + dy
+                    if nx < 0 || ny < 0 || nx >= cw || ny >= ch { continue }
+                    let ni = ny * cw + nx
+                    if !mask[ni] && !keep[ni] { edge.append((nx + ox, ny + oy)) }
                 }
             }
-        }
-        if !fallbackAny {
-            for y in 2..<(ch - 2) {
-                for x in 2..<(cw - 2) {
-                    let c = y * cw + x
-                    if protectedBorder[c] { continue }
-                    mask[c] = true
-                    cropR[c] = medR
-                    cropG[c] = medG
-                    cropB[c] = medB
+            if edge.count > 300 { edge = stride(from: 0, to: edge.count, by: edge.count / 300 + 1).map { edge[$0] } }
+            let edgeLum = edge.map { pageLum($0.0, $0.1) }
+            let reach = max(mxx - mnx, mxy - mny) + 24
+            let step = reach > 90 ? 2 : 1
+            var best: (Int, Int)? = nil
+            var bestCost = Double.infinity
+            for dy in stride(from: -reach, through: reach, by: step) {
+                for dx in stride(from: -reach, through: reach, by: step) where abs(dx) + abs(dy) >= 3 {
+                    if ox + mnx + dx < 0 || oy + mny + dy < 0 || ox + mxx + dx >= width || oy + mxy + dy >= height { continue }
+                    var ok = true
+                    for i in px {
+                        let sx = i % cw + dx, sy = i / cw + dy
+                        if sx >= 0 && sy >= 0 && sx < cw && sy < ch {
+                            let j = sy * cw + sx
+                            if mask[j] || keep[j] { ok = false; break }
+                        }
+                    }
+                    if !ok { continue }
+                    var cost = 0.0
+                    for (k, e) in edge.enumerated() {
+                        let x = e.0 + dx, y = e.1 + dy
+                        if x < 0 || y < 0 || x >= width || y >= height { cost += 65_025; continue }
+                        let d = edgeLum[k] - pageLum(x, y)
+                        cost += d * d
+                        if cost >= bestCost { break }
+                    }
+                    if cost < bestCost { bestCost = cost; best = (dx, dy) }
                 }
             }
-        }
-
-        for iter in 0..<16 {
-            let ySeq = (iter % 2 == 0) ? Array(1..<(ch - 1)) : Array((1..<(ch - 1)).reversed())
-            let xSeq = (iter % 2 == 0) ? Array(1..<(cw - 1)) : Array((1..<(cw - 1)).reversed())
-            for y in ySeq {
-                let row = y * cw
-                for x in xSeq {
-                    let idx = row + x
-                    if !mask[idx] { continue }
-                    cropR[idx] = 0.25 * (cropR[idx - cw] + cropR[idx + cw] + cropR[idx - 1] + cropR[idx + 1])
-                    cropG[idx] = 0.25 * (cropG[idx - cw] + cropG[idx + cw] + cropG[idx - 1] + cropG[idx + 1])
-                    cropB[idx] = 0.25 * (cropB[idx - cw] + cropB[idx + cw] + cropB[idx - 1] + cropB[idx + 1])
-                }
+            guard let (dx, dy) = best else { all = false; continue }
+            for i in px {
+                let x = ox + i % cw + dx, y = oy + i / cw + dy
+                let s = (y * width + x) * 4
+                r[i] = Double(bytes[s]); g[i] = Double(bytes[s + 1]); b[i] = Double(bytes[s + 2])
             }
         }
-
-        var outBytes = [UInt8](repeating: 255, count: count * 4)
-        for i in 0..<count {
-            let p = i * 4
-            outBytes[p] = UInt8(max(0, min(255, Int(cropR[i].rounded()))))
-            outBytes[p + 1] = UInt8(max(0, min(255, Int(cropG[i].rounded()))))
-            outBytes[p + 2] = UInt8(max(0, min(255, Int(cropB[i].rounded()))))
-            outBytes[p + 3] = 255
-        }
-        let patchImg = Self.makeCGImageFromRGBA(outBytes, width: cw, height: ch)
-        return AnalyzedBlockAppearance(
-            eraseMode: patchImg != nil ? "patch" : "fill",
-            bgRGB: [bgR, bgG, bgB],
-            fgRGB: fgRGB,
-            patchImage: patchImg,
-            patchBoxOverride: nil
-        )
+        return all
     }
 
     static func makeCGImageFromRGBA(_ rgba: [UInt8], width: Int, height: Int) -> CGImage? {
@@ -1273,7 +1327,6 @@ func prepareAndDrawErasures(
             continue
         }
 
-        let forceInpaint = (block.erase_mode == "inpaint") || (isSFX && sfxMode == "replace")
         let mode: String
         let bgRGB: [Double]?
         let fgRGB: [Double]?
@@ -1281,19 +1334,14 @@ func prepareAndDrawErasures(
         var patchBoxRect = eraseRect
 
         let isBubble = (block.is_bubble ?? false) || regionType == "bubble"
-        let eraseTargetBox = (isBubble && (block.bubble_bbox?.count == 4)) ? block.bubble_bbox! : block.bbox
-        let eraseTargetRect = pdfBox(from: eraseTargetBox, pageRect: pageRect).insetBy(dx: -padX, dy: -padY).intersection(pageRect)
-        if !eraseTargetRect.isNull {
-            patchBoxRect = eraseTargetRect
-        }
 
         if (block.erase_mode == nil || block.erase_mode == "auto" || block.erase_mode == "inpaint" || block.bg_rgb == nil),
            let canvas = getCanvas() {
-            let analyzed = canvas.analyzeAndClean(
-                bbox: eraseTargetBox,
-                forceInpaint: forceInpaint,
-                isBubble: isBubble,
-                lamaInpainter: lamaInpainter
+            let analyzed = canvas.eraseText(
+                textBox: block.bbox,
+                bubbleBox: isBubble ? block.bubble_bbox : nil,
+                isSoundEffect: isSFX,
+                inpainter: lamaInpainter
             )
             mode = analyzed.eraseMode
             bgRGB = analyzed.bgRGB
