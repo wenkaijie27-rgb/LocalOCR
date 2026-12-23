@@ -390,6 +390,9 @@ def run(args: argparse.Namespace) -> dict:
         done += end - start
         log_progress(3 + int(96 * done / total))
 
+    if not segments and total >= 3.0:
+        # Speech was heard but nothing came out: report a failure so the app moves on to the next model.
+        raise RuntimeError(f"{total:.0f} 秒人声没有识别出文字")
     write_outputs(args.out_prefix, formats, cues, segments)
     log_progress(100)
     if word_source == "none" and segments:

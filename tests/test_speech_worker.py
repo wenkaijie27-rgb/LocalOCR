@@ -121,6 +121,13 @@ class RunTests(unittest.TestCase):
         first = seg["tokens"][0]["offsets"]["from"]
         self.assertAlmostEqual(first, seg["offsets"]["from"], delta=50)
 
+    def test_speech_with_no_text_is_a_failure(self):
+        class Mute(FakeEngine):
+            def transcribe(self, clip):
+                return "", []
+        with self.assertRaises(RuntimeError):
+            self.run_worker(Mute())
+
     def test_only_requested_files(self):
         _, files = self.run_worker(FakeEngine(), formats="srt")
         self.assertEqual(set(files), {".srt"})

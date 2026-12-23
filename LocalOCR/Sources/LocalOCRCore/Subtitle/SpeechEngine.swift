@@ -37,6 +37,20 @@ public enum SpeechModelKind {
             .first { isMLXFolder($0) }
     }
 
+    /// Whether an installed MLX speech model reports word times itself, from its config's model_type and the
+    /// architecture list the app saved (`architectures.audioFeatures`); nil when either is unknown.
+    public static func reportsWordTimes(folder: URL, snapshot: URL = ModelCatalogDiscoveryService.defaultSnapshotURL) -> Bool? {
+        guard let data = try? Data(contentsOf: folder.appendingPathComponent("config.json")),
+              let config = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let saved = try? Data(contentsOf: snapshot),
+              let root = try? JSONSerialization.jsonObject(with: saved) as? [String: Any],
+              let archData = root["architectures"].flatMap({ try? JSONSerialization.data(withJSONObject: $0) }),
+              let arch = try? JSONDecoder().decode(MLXArchitectures.self, from: archData),
+              let module = arch.audioModule(modelType: config["model_type"] as? String, name: folder.lastPathComponent),
+              arch.audioFeatures?[module] != nil else { return nil }
+        return arch.audioFeatures(for: module).contains("words")
+    }
+
     /// Copies a downloaded snapshot (whose files are links into the download's blob store) into a plain folder.
     public static func materialize(snapshot: URL, into dest: URL) throws {
         let fm = FileManager.default
@@ -87,7 +101,7 @@ public struct SpeechModelFeatures: Equatable, Sendable {
         } else if alignerInstalled {
             words = L10n.t("逐词时间由对齐模型补上", "Word times from the aligner", lang)
         } else {
-            words = L10n.t("没有逐词时间，说话人按整句标", "No word times: speakers per sentence", lang)
+            words = L10n.t("没有逐词时间：区分说话人时改用 Whisper", "No word times: Whisper is used when labelling speakers", lang)
         }
         return terms + " · " + words
     }
@@ -129,11 +143,14 @@ public struct TranscribeChain: Sendable, Equatable {
         public let id: String
         public let path: String
         public let isMLX: Bool
+        /// The model gives word times (whisper.cpp always does; an MLX model when its architecture is known to).
+        public let wordTimes: Bool
 
-        public init(id: String, path: String, isMLX: Bool) {
+        public init(id: String, path: String, isMLX: Bool, wordTimes: Bool = true) {
             self.id = id
             self.path = path
             self.isMLX = isMLX
+            self.wordTimes = wordTimes
         }
     }
 
@@ -151,6 +168,15 @@ public struct TranscribeChain: Sendable, Equatable {
 
     public var primary: Step? { steps.first }
 
+    /// The chain for a job that labels speakers, which needs word times: with no aligner installed, models that give
+    /// only text move behind those that give word times (in practice the whisper.cpp fallback). Unchanged otherwise.
+    public func forWordTimes() -> TranscribeChain {
+        guard aligner == nil, steps.contains(where: \.wordTimes), steps.contains(where: { !$0.wordTimes }) else { return self }
+        var copy = self
+        copy.steps = steps.filter(\.wordTimes) + steps.filter { !$0.wordTimes }
+        return copy
+    }
+
     /// Steps that can run here: MLX steps need the Python environment, whisper.cpp steps need whisper-cli.
     public func runnable(whisperCLI: String?) -> [Step] {
         steps.filter { $0.isMLX ? (python != nil && workerScript != nil) : (whisperCLI?.isEmpty == false) }
@@ -164,7 +190,8 @@ public struct TranscribeChain: Sendable, Equatable {
             let isMLX = SpeechModelKind.isMLXFolder(url)
             if isMLX, SpeechModelKind.isAligner(id) { return }
             if !isMLX, WhisperCppRuntimeAdapter().validate(url).ok == false { return }
-            steps.append(Step(id: id, path: url.path, isMLX: isMLX))
+            let words = isMLX ? (SpeechModelKind.reportsWordTimes(folder: url) ?? true) : true
+            steps.append(Step(id: id, path: url.path, isMLX: isMLX, wordTimes: words))
         }
         if let resolved = ModelResolver.resolve(.transcribe, settings: settings), let path = resolved.path {
             add(resolved.id, path)

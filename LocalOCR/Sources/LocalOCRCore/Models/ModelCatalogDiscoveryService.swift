@@ -120,7 +120,7 @@ public final class ModelCatalogDiscoveryService {
 
     public static let refreshInterval: TimeInterval = 86_400
 
-    public static var defaultSnapshotURL: URL {
+    nonisolated public static var defaultSnapshotURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
         return base.appendingPathComponent("LocalOCR/model-discovery.json")

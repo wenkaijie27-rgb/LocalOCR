@@ -1035,7 +1035,8 @@ public final class SubtitleManager {
         box: ActiveProcessBox,
         onWhisperPercent: @escaping @Sendable (Int) -> Void
     ) async throws {
-        let steps = chain.runnable(whisperCLI: whisperBin)
+        // Speaker labels need word times ("-ojf"): without an aligner, a model that gives only text goes after one that does.
+        let steps = (extraArgs.contains("-ojf") ? chain.forWordTimes() : chain).runnable(whisperCLI: whisperBin)
         var lastError: Error = SubtitleRunnerError.message("没有能运行的转写模型")
         for (index, step) in steps.enumerated() {
             do {

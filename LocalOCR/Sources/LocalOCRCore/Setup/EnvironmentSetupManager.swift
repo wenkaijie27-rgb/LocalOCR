@@ -548,7 +548,11 @@ public final class EnvironmentSetupManager {
         onFinished: (@MainActor (Bool) -> Void)? = nil
     ) {
         guard !isConfiguringSubtitle else { return }
-        let selectedItem = whisperItem ?? ModelCatalog.whisperItems.first!
+        // whisper-cli and a whisper.cpp model always come first: they are what a job falls back to. The default
+        // MLX model is added when nothing else was asked for (first setup), or when it is the model asked for.
+        let selectedItem = (whisperItem?.runtime == .whisperCpp ? whisperItem : nil) ?? ModelCatalog.whisperItems.first!
+        let speechItem: ModelEntry? = whisperItem.map { $0.runtime == .mlx ? $0 : nil }
+            ?? ModelCatalog.entry(id: AppSettings.defaultTranscribeModel)
         isConfiguringSubtitle = true
         subtitleError = nil
         subtitleProgress = 0.05
@@ -615,7 +619,7 @@ public final class EnvironmentSetupManager {
                             await WhisperCppRuntimeAdapter().smokeTest(staged, role: selectedItem.role, environment: environment)
                         },
                         progress: { [weak self] frac, _ in
-                            Task { @MainActor in self?.subtitleProgress = 0.40 + frac * 0.58 }
+                            Task { @MainActor in self?.subtitleProgress = 0.40 + frac * (speechItem == nil ? 0.58 : 0.30) }
                         }
                     )
                     guard outcome.isSuccess else {
@@ -625,8 +629,14 @@ public final class EnvironmentSetupManager {
                     }
                 }
 
+                var speechNote = ""
+                if let speechItem, let ocrBasePath {
+                    speechNote = await self.installSpeechModel(
+                        speechItem, ocrBasePath: ocrBasePath, transcribeBase: transBase, useMirror: useMirror)
+                }
+
                 self.subtitleProgress = 1.0
-                self.subtitleStatusMessage = "视频字幕引擎与模型配置完成 ✓"
+                self.subtitleStatusMessage = speechNote.isEmpty ? "视频字幕引擎与模型配置完成 ✓" : speechNote
                 onFinished?(true)
             } catch {
                 self.subtitleError = error.localizedDescription
@@ -634,6 +644,38 @@ public final class EnvironmentSetupManager {
                 onFinished?(false)
             }
         }
+    }
+
+    /// Installs an MLX speech model after the whisper.cpp one. Needs the Python environment; when it is missing or the
+    /// install fails, setup still succeeds and jobs use the whisper.cpp model. Returns a line for the status, or "".
+    private func installSpeechModel(_ item: ModelEntry, ocrBasePath: String, transcribeBase: URL, useMirror: Bool) async -> String {
+        let fm = FileManager.default
+        let paths = ModelInstallPaths(ocrBasePath: ocrBasePath, transcribeBasePath: transcribeBase.path)
+        let dest = paths.speechModelsDir.appendingPathComponent(SpeechModelKind.folderName(for: item.id), isDirectory: true)
+        if SpeechModelKind.isMLXFolder(dest) { return "" }
+        let base = paths.ocrBase
+        let python = base.appendingPathComponent(".venv/bin/python")
+        let script = base.appendingPathComponent("model_smoke.py")
+        guard fm.isExecutableFile(atPath: python.path), fm.fileExists(atPath: script.path) else {
+            return "字幕组件已装好，先用 Whisper 转写；装好 Python 环境后可在模型页下载 \(item.displayName)"
+        }
+        subtitleStatusMessage = "正在下载 \(item.displayName) (\(item.sizeDescription))…"
+        let environment = ModelSmokeEnvironment(pythonURL: python, helperScript: script)
+        let start = subtitleProgress ?? 0.98
+        let outcome = await ModelInstallPipeline.run(
+            item,
+            paths: paths,
+            fetcher: HuggingFaceModelFetcher(),
+            useMirror: useMirror,
+            smokeTest: { staged in
+                await MLXRuntimeAdapter().smokeTest(staged, role: item.role, environment: environment)
+            },
+            progress: { [weak self] frac, _ in
+                Task { @MainActor in self?.subtitleProgress = start + frac * (0.995 - start) }
+            }
+        )
+        if outcome.isSuccess { return "" }
+        return "字幕组件已装好，先用 Whisper 转写；" + outcome.localizedMessage(name: item.displayName, .zhHans)
     }
 
     // MARK: - Permissions & Persistent Local Signing (Step 6)

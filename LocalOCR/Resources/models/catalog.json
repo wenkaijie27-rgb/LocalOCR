@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "version": 3,
+ "version": 4,
  "updated": "2026-12-23",
  "models": [
   {
@@ -996,16 +996,36 @@
    }
   },
   {
+   "id": "mlx-community/Qwen3-ASR-0.6B-8bit",
+   "role": "speechToText.transcribe",
+   "runtime": "mlx",
+   "name": {
+    "zh": "Qwen3-ASR 0.6B（推荐）",
+    "en": "Qwen3-ASR 0.6B (Recommended)"
+   },
    "description": {
-    "en": "Default transcription model: fast and accurate in many languages, with an accelerator file that speeds it up on Apple chips.",
-    "zh": "默认的转写模型：速度快，多种语言都准，附带让 Apple 芯片转写更快的加速文件。"
+    "zh": "默认的转写模型：中文错字比 Whisper 少得多，句子起止时间更准，术语表会交给模型。出错时自动改用 Whisper。",
+    "en": "Default transcription model: far fewer errors than Whisper in Chinese, tighter sentence times, and it takes the term list. Falls back to Whisper when it fails."
+   },
+   "size": "~1.0 GB",
+   "parameters": "0.6B · 8bit",
+   "recommended": true,
+   "recommendedMemoryGB": 8,
+   "revision": "89e96d92ba34aca20b3e29fb10cc284097d1219f",
+   "sha256": {
+    "model.safetensors": "b5bfe4abc1b4c6e58b633096682ec2b6297298add1527119936107d211adf0e8"
+   }
+  },
+  {
+   "description": {
+    "zh": "速度快，多种语言都准，附带让 Apple 芯片转写更快的加速文件。逐词时间自带。默认模型出错时自动改用它。",
+    "en": "Fast and accurate in many languages, with an accelerator file for Apple chips, and word times of its own. Used automatically when the default model fails."
    },
    "id": "ggml-large-v3-turbo-q5_0.bin",
    "name": {
-    "en": "Whisper large-v3-turbo-q5_0 (Recommended)",
-    "zh": "Whisper large-v3-turbo-q5_0 (主力推荐)"
+    "zh": "Whisper large-v3-turbo-q5_0",
+    "en": "Whisper large-v3-turbo-q5_0"
    },
-   "recommended": true,
    "recommendedMemoryGB": 8,
    "role": "speechToText.transcribe",
    "size": "~547 MB",

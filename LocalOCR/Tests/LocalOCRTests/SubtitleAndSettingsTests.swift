@@ -77,7 +77,7 @@ struct SubtitleAndSettingsTests {
         #expect(settings.subtitleLanguage == .zh)
         #expect(settings.subtitleFormats == [.srt])
         #expect(settings.subtitleUseCustomOutputDir == false)
-        #expect(settings.subtitleModel == AppSettings.defaultWhisperModel)
+        #expect(settings.subtitleModel == AppSettings.unchosenTranscribeModel(transcribeBasePath: settings.transcribeBasePath))
         #expect(settings.subtitleTranslateMode == .none)
     }
 

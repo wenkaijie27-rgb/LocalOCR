@@ -616,6 +616,11 @@ public final class ModelInstaller {
     ) {
         // An aligner only helps other speech models; it is never the model a job transcribes with.
         if role == .transcribe && SpeechModelKind.isAligner(newID) { return }
+        // The default transcription model, installed by someone who never picked one, becomes the one in use.
+        if role == .transcribe, newID == AppSettings.defaultTranscribeModel, !settings.hasChosenTranscribeModel {
+            settings.switchModel(newID, for: role)
+            return
+        }
         let current = settings.selectedModelID(for: role)
         if current.lowercased() == newID.lowercased() {
             // Same model, newer files: the old files are the previous version.

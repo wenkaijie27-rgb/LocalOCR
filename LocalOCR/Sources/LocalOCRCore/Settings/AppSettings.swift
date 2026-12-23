@@ -97,7 +97,10 @@ public final class AppSettings {
 
     nonisolated public static let defaultVLMModel = "mlx-community/PaddleOCR-VL-1.6-5bit"
     nonisolated public static let defaultLayoutModel = "HashNuke/pp-doclayout-v3-mlx"
+    /// The whisper.cpp model: installed with the subtitle tools, and the model a job falls back to.
     nonisolated public static let defaultWhisperModel = "ggml-large-v3-turbo-q5_0.bin"
+    /// The model new installs transcribe with, once it is installed (until then, the whisper.cpp model).
+    nonisolated public static let defaultTranscribeModel = "mlx-community/Qwen3-ASR-0.6B-8bit"
     nonisolated public static let defaultTranslationModel = "mlx-community/HY-MT1.5-1.8B-4bit"
 
     private let defaults: UserDefaults
@@ -195,6 +198,11 @@ public final class AppSettings {
 
     public var transcribeBasePath: String {
         didSet { defaults.set(transcribeBasePath, forKey: Keys.transcribeBasePath) }
+    }
+
+    /// Whether the user (or an install they started) picked the transcription model; until then it follows the default.
+    public var hasChosenTranscribeModel: Bool {
+        defaults.object(forKey: Keys.subtitleModel) != nil
     }
 
     public var subtitleModel: String {
@@ -678,7 +686,8 @@ public final class AppSettings {
             ? legacyTranscribe.path
             : appSupportLocalOCR.appendingPathComponent("transcribe", isDirectory: true).path
         self.transcribeBasePath = defaults.string(forKey: Keys.transcribeBasePath) ?? defaultTranscribePath
-        self.subtitleModel = defaults.string(forKey: Keys.subtitleModel) ?? Self.defaultWhisperModel
+        self.subtitleModel = defaults.string(forKey: Keys.subtitleModel)
+            ?? Self.unchosenTranscribeModel(transcribeBasePath: defaults.string(forKey: Keys.transcribeBasePath) ?? defaultTranscribePath)
         if let rawLang = defaults.string(forKey: Keys.subtitleLanguage),
            let lang = SubtitleLanguage(rawValue: rawLang) {
             self.subtitleLanguage = lang

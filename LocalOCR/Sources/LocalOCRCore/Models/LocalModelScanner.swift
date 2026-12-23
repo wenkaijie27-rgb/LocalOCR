@@ -232,8 +232,8 @@ public enum LocalModelScanner {
             ))
         }
         result.sort {
-            let lhsDefault = ($0.id == AppSettings.defaultWhisperModel || $0.id == ModelCatalog.defaultModelID(for: .voiceActivity)) ? 0 : 1
-            let rhsDefault = ($1.id == AppSettings.defaultWhisperModel || $1.id == ModelCatalog.defaultModelID(for: .voiceActivity)) ? 0 : 1
+            let lhsDefault = ([AppSettings.defaultTranscribeModel, AppSettings.defaultWhisperModel, ModelCatalog.defaultModelID(for: .voiceActivity)].contains($0.id)) ? 0 : 1
+            let rhsDefault = ([AppSettings.defaultTranscribeModel, AppSettings.defaultWhisperModel, ModelCatalog.defaultModelID(for: .voiceActivity)].contains($1.id)) ? 0 : 1
             if lhsDefault != rhsDefault { return lhsDefault < rhsDefault }
             return $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending
         }

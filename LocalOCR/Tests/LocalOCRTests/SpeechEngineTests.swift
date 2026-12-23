@@ -69,7 +69,7 @@ struct SpeechEngineTests {
     func features() {
         let qwen = SpeechModelFeatures.mlx(module: "qwen3_asr", architectures: Self.architectures)
         #expect(qwen == SpeechModelFeatures(takesTerms: true, wordTimes: false))
-        #expect(qwen?.note(alignerInstalled: false, .zhHans).contains("整句") == true)
+        #expect(qwen?.note(alignerInstalled: false, .zhHans).contains("改用 Whisper") == true)
         #expect(qwen?.note(alignerInstalled: true, .zhHans).contains("对齐") == true)
         let parakeet = SpeechModelFeatures.mlx(module: "parakeet", architectures: Self.architectures)
         #expect(parakeet == SpeechModelFeatures(takesTerms: false, wordTimes: true))
@@ -180,6 +180,75 @@ struct SpeechEngineTests {
         let before = settings.subtitleModel
         ModelInstaller.applySelection(role: .transcribe, newID: "mlx-community/Qwen3-ForcedAligner-0.6B-4bit", keptPreviousID: nil, replacing: nil, activation: .always, settings: settings)
         #expect(settings.subtitleModel == before)
+    }
+}
+
+@Suite("Default transcription model")
+struct DefaultTranscribeModelTests {
+    @Test("Qwen3-ASR once it is installed, Whisper until then")
+    func unchosen() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("tx-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        #expect(AppSettings.unchosenTranscribeModel(transcribeBasePath: base.path) == AppSettings.defaultWhisperModel)
+        let folder = base.appendingPathComponent("models/" + SpeechModelKind.folderName(for: AppSettings.defaultTranscribeModel), isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: folder.appendingPathComponent("config.json"))
+        try Data().write(to: folder.appendingPathComponent("model.safetensors"))
+        #expect(AppSettings.unchosenTranscribeModel(transcribeBasePath: base.path) == AppSettings.defaultTranscribeModel)
+    }
+
+    @Test("the catalog recommends the pinned Qwen3-ASR; setup still installs a whisper.cpp model")
+    func catalog() throws {
+        #expect(ModelCatalog.defaultModelID(for: .transcribe) == AppSettings.defaultTranscribeModel)
+        let entry = try #require(ModelCatalog.entry(id: AppSettings.defaultTranscribeModel))
+        #expect(entry.isRecommendedDefault && entry.runtime == .mlx && entry.pinnedRevision?.count == 40)
+        #expect(entry.fileHashes["model.safetensors"]?.count == 64)
+        #expect(!ModelCatalog.whisperItems.isEmpty && ModelCatalog.whisperItems.allSatisfy { $0.runtime == .whisperCpp })
+        #expect(ModelCatalog.whisperItems.first?.id == AppSettings.defaultWhisperModel)
+        #expect(ModelCatalog.entries(for: .transcribe).filter(\.isRecommendedDefault).map(\.id) == [AppSettings.defaultTranscribeModel])
+    }
+
+    @Test("speaker jobs without an aligner put a model with word times first")
+    func wordTimeOrder() throws {
+        let q = TranscribeChain.Step(id: "q", path: "/q", isMLX: true, wordTimes: false)
+        let w = TranscribeChain.Step(id: "w", path: "/w.bin", isMLX: false)
+        let chain = TranscribeChain(steps: [q, w], python: "/py", workerScript: "/s")
+        #expect(chain.forWordTimes().steps.map(\.id) == ["w", "q"])
+        #expect(TranscribeChain(steps: [q, w], aligner: "/al").forWordTimes().steps.map(\.id) == ["q", "w"])
+        #expect(TranscribeChain(steps: [q]).forWordTimes().steps.map(\.id) == ["q"])
+
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("wt-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let folder = base.appendingPathComponent("mlx-community--Qwen3-ASR-0.6B-8bit", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(#"{"model_type": "qwen3_asr"}"#.utf8).write(to: folder.appendingPathComponent("config.json"))
+        let snapshot = base.appendingPathComponent("snap.json")
+        #expect(SpeechModelKind.reportsWordTimes(folder: folder, snapshot: snapshot) == nil)
+        try Data(#"{"architectures": {"vlmTypes": [], "vlmRemap": {}, "lmTypes": [], "lmRemap": {}, "versions": "", "audioTypes": ["qwen3_asr", "parakeet"], "audioFeatures": {"qwen3_asr": ["terms"], "parakeet": ["words"]}}}"#.utf8).write(to: snapshot)
+        #expect(SpeechModelKind.reportsWordTimes(folder: folder, snapshot: snapshot) == false)
+    }
+
+    @Test("installing the default switches someone who never picked a model; a picked model stays")
+    @MainActor
+    func selection() {
+        let suite = "tx-default-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults)
+        #expect(!settings.hasChosenTranscribeModel)
+        ModelInstaller.applySelection(role: .transcribe, newID: AppSettings.defaultTranscribeModel, keptPreviousID: nil, replacing: nil, activation: .never, settings: settings)
+        #expect(settings.subtitleModel == AppSettings.defaultTranscribeModel)
+
+        let suite2 = "tx-chosen-\(UUID().uuidString)"
+        let chosen = UserDefaults(suiteName: suite2)!
+        defer { chosen.removePersistentDomain(forName: suite2) }
+        chosen.set("ggml-medium.bin", forKey: "localocr.subtitleModel")
+        let picked = AppSettings(defaults: chosen)
+        #expect(picked.hasChosenTranscribeModel)
+        ModelInstaller.applySelection(role: .transcribe, newID: AppSettings.defaultTranscribeModel, keptPreviousID: nil, replacing: nil, activation: .never, settings: picked)
+        #expect(picked.subtitleModel == "ggml-medium.bin")
+        picked.adoptDefaultTranscribeModelIfUnchosen()
+        #expect(picked.subtitleModel == "ggml-medium.bin")
     }
 }
 

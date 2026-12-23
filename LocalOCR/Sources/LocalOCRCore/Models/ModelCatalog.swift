@@ -549,7 +549,7 @@ public enum ModelCatalog {
         CuratedModelCatalog.entries.filter { [.fineOCR, .layout, .textRegions, .translateLocal, .inpaint].contains($0.role) }
     }
 
-    public static var whisperItems: [ModelEntry] { CuratedModelCatalog.entries.filter { $0.role == .transcribe } }
+    public static var whisperItems: [ModelEntry] { CuratedModelCatalog.entries.filter { $0.role == .transcribe && $0.runtime == .whisperCpp } }
 
     /// Silero voice activity models for whisper.cpp (`--vad`): only the parts with speech are transcribed.
     public static var voiceActivityItems: [ModelEntry] { CuratedModelCatalog.entries.filter { $0.role == .voiceActivity } }
@@ -576,7 +576,7 @@ public enum ModelCatalog {
         case .fineOCR: AppSettings.defaultVLMModel
         case .layout: AppSettings.defaultLayoutModel
         case .translateLocal: AppSettings.defaultTranslationModel
-        case .transcribe: AppSettings.defaultWhisperModel
+        case .transcribe: AppSettings.defaultTranscribeModel
         case .textRegions, .voiceActivity, .speakers, .inpaint:
             entries(for: role).first(where: \.isRecommendedDefault)?.id ?? ""
         }

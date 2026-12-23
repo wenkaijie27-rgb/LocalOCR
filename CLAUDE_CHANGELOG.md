@@ -6,6 +6,58 @@
 
 ---
 
+## 2026-12-23 · 会话 20：默认转写模型换成 Qwen3-ASR 0.6B（分支 `claude/qwen3-asr-default`）
+
+**动机**：主人决定把默认转写模型换成 Qwen3-ASR 0.6B，Whisper 留作退路（会话 17 的对比：AISHELL 错字率 1.6% 对 6.3%）。
+
+### 改动
+| 文件 | 改动 |
+|---|---|
+| `LocalOCR/Resources/models/catalog.json` | 版本 4。新增 `mlx-community/Qwen3-ASR-0.6B-8bit`，标为推荐，固定提交 `89e96d92ba34aca20b3e29fb10cc284097d1219f`，核对 `model.safetensors` 的 SHA-256。Whisper turbo 去掉「推荐」，说明改成“默认模型出错时改用它” |
+| `AppSettings.swift`、`AppSettings+TranscribeDefault.swift` | 新增 `defaultTranscribeModel`。没选过转写模型的人：Qwen3-ASR 装好了就用它，没装就用 Whisper，不会指向不存在的模型。选过的不动（`hasChosenTranscribeModel`） |
+| `ModelSelection.swift`、`ModelInstaller.swift` | `adoptDefaultTranscribeModelIfUnchosen()`；安装默认模型时，没选过的人自动换过去 |
+| `ModelCatalog.swift`、`LocalModelScanner.swift` | 转写的默认 id 改为 Qwen3-ASR；`whisperItems` 只列 whisper.cpp 模型（字幕组件安装要用） |
+| `EnvironmentSetupManager.swift`、`OnboardingView.swift`、`ModelsSettingsPage.swift` | 首次配置字幕：先装 whisper-cli 和 Whisper（退路），Python 环境在时再装 Qwen3-ASR，失败不算配置失败。在模型页点 Qwen3-ASR 且还没装 whisper-cli 时，也走这条路，不再用 Whisper 的方式检查 MLX 模型 |
+| `SpeechEngine.swift`、`SubtitleManager.swift` | 要区分说话人时需要逐词时间：没装对齐模型的话，只出文字的模型排到 Whisper 后面（这一单用 Whisper）。模型是否带逐词时间从已保存的架构表里读 |
+| `speech_worker.py` | 听到 3 秒以上人声却没有任何文字时报失败，App 会改用下一个模型 |
+| 测试 | `DefaultTranscribeModelTests`（默认值、目录、选择、说话人排序）、`test_speech_with_no_text_is_a_failure` |
+
+### 本机验证（录音只在本机处理，内容不入库）
+走 App 的安装流程装好 Qwen3-ASR（暂存、校验值、试运行通过，39 秒）。
+
+合成语音（macOS 自带的声音，每种语言 3–6 句，错字率按字或词计）：
+
+| 内容 | Whisper turbo | Qwen3-ASR 0.6B |
+|---|---|---|
+| 中文 | 6.5%（全是数字写法：12% 对 百分之十二） | 0% |
+| 中英混说 | 0% | 6.0%（bug→book、issue→一手） |
+| 术语表（人名） | 2.2% | 2.2%（不给术语 4.3%） |
+| 英语 | 0% | 0% |
+| 日语 | 1.5% | 0% |
+| 韩语 | 2.3% | 4.7%（3시 写成 삼 시） |
+| 法语 / 德语 | 10% / 5% | 0% / 0% |
+| 两人轮流说 84 秒：说话人对的时间 | 98.1%（35/36 句） | 92.4%（30/36 句） |
+
+72 分钟会议：
+
+| | Whisper turbo | Qwen3-ASR 0.6B |
+|---|---|---|
+| 耗时 | 523 秒（之前的记录） | 376 秒 |
+| 内存峰值 | 约 1.3 GB | 2.6 GB |
+| 连续重复的幻听段 | 7 | 1 |
+| 对方完全没出字的片段 | 45 段、278 字 | 39 段、1123 字 |
+| 说话人：整句标和逐词标一致的时间 | — | 97.1%；1078 句里 35 句含两个人（共 73 秒） |
+
+结论：Qwen3-ASR 自己不给逐词时间，说话人只能按整句标，短应答会并进别人的句子。所以没装对齐模型时，要区分说话人的任务改用 Whisper；其他任务用 Qwen3-ASR。
+
+测试：`swift test` 194 个通过；Python 71 个通过；`ui_lint --check` ok。
+
+### 遗留
+- 补逐词时间要装 Qwen3-ForcedAligner 0.6B（约 1.3 GB），待主人决定；装上后区分说话人的任务也会用 Qwen3-ASR。
+- Qwen3-ASR 把数字写成汉字（百分之十二、三点），Whisper 写阿拉伯数字。
+
+---
+
 ## 2026-12-23 · 会话 19：真实漫画验证、koharu 版面模型（分支 `claude/manga-erase`）
 
 **动机**：批次 C 只在合成页上测过。主人批准下载真实漫画（测完删除）和 koharu 版面检测模型（试着接入，不改默认）。

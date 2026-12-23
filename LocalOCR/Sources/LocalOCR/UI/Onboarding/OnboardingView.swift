@@ -564,6 +564,13 @@ struct OnboardingView: View {
         }
     }
 
+    private var defaultSpeechModelReady: Bool {
+        let folder = URL(fileURLWithPath: (settings.transcribeBasePath as NSString).expandingTildeInPath, isDirectory: true)
+            .appendingPathComponent("models", isDirectory: true)
+            .appendingPathComponent(SpeechModelKind.folderName(for: AppSettings.defaultTranscribeModel), isDirectory: true)
+        return SpeechModelKind.isMLXFolder(folder)
+    }
+
     private var subtitleStepBody: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 8) {
@@ -580,21 +587,30 @@ struct OnboardingView: View {
                 envStatusRow(
                     title: t("Whisper large-v3-turbo-q5_0 模型 (~547 MB)", "Whisper large-v3-turbo-q5_0 (~547 MB)"),
                     ok: health.whisperModelReady,
-                    detail: t("包含加速编码器，中英日等语言时间轴准确", "Includes the accelerated encoder; accurate timing for Chinese, English, Japanese and more")
+                    detail: t("Qwen3-ASR 出错时改用它", "Used when Qwen3-ASR fails")
+                )
+                envStatusRow(
+                    title: t("Qwen3-ASR 0.6B 模型 (~1.0 GB)", "Qwen3-ASR 0.6B (~1.0 GB)"),
+                    ok: defaultSpeechModelReady,
+                    detail: health.pythonReady
+                        ? t("默认的转写模型，中文错字更少", "The default transcription model, with fewer errors in Chinese")
+                        : t("需要先装好 Python 环境；没装时用 Whisper 转写", "Needs the Python environment; Whisper is used until then")
                 )
             }
             .padding(12)
             .cardSurface()
 
-            Toggle(t("使用国内镜像加速下载 Whisper 模型 (hf-mirror.com)", "Use China Mirror for Whisper (hf-mirror.com)"), isOn: $settings.useHFMirror)
+            Toggle(t("使用国内镜像下载语音模型 (hf-mirror.com)", "Use China mirror for speech models (hf-mirror.com)"), isOn: $settings.useHFMirror)
                 .font(.callout)
 
             HStack(spacing: 12) {
                 Button {
                     setupManager.setupSubtitleEngineAndModel(
                         transcribeBasePath: settings.transcribeBasePath,
-                        useMirror: settings.useHFMirror
+                        useMirror: settings.useHFMirror,
+                        ocrBasePath: settings.ocrBasePath
                     ) { _ in
+                        settings.adoptDefaultTranscribeModelIfUnchosen()
                         onRefreshAll()
                         refreshHealth()
                     }

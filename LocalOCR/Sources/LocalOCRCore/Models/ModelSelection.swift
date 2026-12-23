@@ -32,6 +32,13 @@ public extension AppSettings {
         }
     }
 
+    /// Moves a user who never picked a transcription model to the default one, once it is installed.
+    func adoptDefaultTranscribeModelIfUnchosen() {
+        guard !hasChosenTranscribeModel else { return }
+        let id = AppSettings.unchosenTranscribeModel(transcribeBasePath: transcribeBasePath)
+        if id != subtitleModel { switchModel(id, for: .transcribe) }
+    }
+
     /// The model the role used before its last switch: kept so a failing new model can fall back to it.
     func previousModelID(for role: ModelRole) -> String? {
         let value = previousModelByRole[role.rawValue] ?? ""

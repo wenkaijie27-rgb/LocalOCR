@@ -1037,6 +1037,7 @@ struct ModelsSettingsPage: View {
                 ocrBasePath: settings.ocrBasePath,
                 whisperItem: entry
             ) { _ in
+                settings.adoptDefaultTranscribeModelIfUnchosen()
                 refreshInstalled()
                 uiState.refreshEnvironmentStatus(ocrBasePath: settings.ocrBasePath, transcribeBasePath: settings.transcribeBasePath)
             }
