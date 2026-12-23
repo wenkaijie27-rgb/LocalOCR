@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import shutil
 import fnmatch
 import json
 import os
@@ -27,6 +29,34 @@ def filter_repo_files(files: list[str], allow_patterns: list[str] | None) -> lis
     return matched or clean_files
 
 
+def sha256_of(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def parse_expected(items: list[str]) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for item in items:
+        file, _, digest = item.rpartition("=")
+        if not file or len(digest) != 64:
+            raise ValueError(f"bad --expect-sha256 {item}")
+        out[file] = digest.lower()
+    return out
+
+
+def parse_extra(item: str) -> tuple[str, str, str, str]:
+    """REPO@REV:FILE=HASH -> (repo, rev, file, hash)."""
+    head, _, digest = item.rpartition("=")
+    repo_rev, _, file = head.partition(":")
+    repo, _, rev = repo_rev.partition("@")
+    if not repo or not rev or not file or ".." in file or file.startswith("/") or len(digest) != 64:
+        raise ValueError(f"bad --extra-file {item}")
+    return repo, rev, file, digest.lower()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Download HuggingFace model for LocalOCR")
     parser.add_argument("repo_id", help="HuggingFace repo id, e.g. mlx-community/PaddleOCR-VL-1.6-5bit")
@@ -42,7 +72,18 @@ def main() -> int:
         default=None,
         help="Optional glob pattern(s) to download a lean subset of repo files",
     )
+    parser.add_argument("--revision", default=None, help="Commit to download instead of the newest")
+    parser.add_argument("--expect-sha256", action="append", default=[], metavar="FILE=HASH",
+                        help="Fail unless this downloaded file has this SHA-256")
+    parser.add_argument("--extra-file", action="append", default=[], metavar="REPO@REV:FILE=HASH",
+                        help="Also place this file from another repository (checked by SHA-256) beside the model")
     args = parser.parse_args()
+    try:
+        expected = parse_expected(args.expect_sha256)
+        extras = [parse_extra(x) for x in args.extra_file]
+    except ValueError as exc:
+        emit({"event": "error", "repo_id": args.repo_id, "message": str(exc)})
+        return 1
 
     models_dir = Path(args.models_dir).expanduser().resolve()
     models_dir.mkdir(parents=True, exist_ok=True)
@@ -56,7 +97,7 @@ def main() -> int:
 
         emit({"event": "start", "repo_id": args.repo_id, "mirror": args.mirror})
         api = HfApi(endpoint=os.environ.get("HF_ENDPOINT"))
-        raw_files = api.list_repo_files(repo_id=args.repo_id)
+        raw_files = api.list_repo_files(repo_id=args.repo_id, revision=args.revision)
         files = filter_repo_files(raw_files, args.allow_pattern)
         total = max(1, len(files))
 
@@ -107,7 +148,11 @@ def main() -> int:
                 cache_dir=str(models_dir / "hub"),
                 endpoint=os.environ.get("HF_ENDPOINT"),
                 tqdm_class=_ByteProgressTqdm,
+                revision=args.revision,
             )
+            want = expected.get(filename)
+            if want and sha256_of(Path(local_file)) != want:
+                raise RuntimeError(f"{filename} 的校验值不对，可能被替换过，已停止安装")
             last_path = str(Path(local_file).parent)
             emit({
                 "event": "progress",
@@ -117,6 +162,21 @@ def main() -> int:
                 "percent": round(idx / total, 4),
                 "file": filename,
             })
+
+        missing = [f for f in expected if f not in files]
+        if missing:
+            raise RuntimeError(f"仓库里缺少要核对的文件：{', '.join(missing)}")
+        # Files from other repositories (class names for a converted model…), copied beside the model's own.
+        for repo, rev, file, digest in extras:
+            got = hf_hub_download(repo_id=repo, filename=file, revision=rev, cache_dir=str(models_dir / "hub"),
+                                  endpoint=os.environ.get("HF_ENDPOINT"))
+            if sha256_of(Path(got)) != digest:
+                raise RuntimeError(f"{repo}/{file} 的校验值不对，已停止安装")
+            dest = Path(last_path) / file
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            if dest.is_symlink() or dest.exists():
+                dest.unlink()
+            shutil.copyfile(got, dest)
 
         emit({"event": "done", "repo_id": args.repo_id, "percent": 1.0, "path": last_path})
         return 0

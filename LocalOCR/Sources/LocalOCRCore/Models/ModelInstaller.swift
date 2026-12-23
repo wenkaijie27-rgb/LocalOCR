@@ -126,6 +126,9 @@ public struct HuggingFaceModelFetcher: ModelFetching {
             for pattern in entry.allowPatterns where !pattern.isEmpty {
                 args += ["--allow-pattern", pattern]
             }
+            if let rev = entry.pinnedRevision { args += ["--revision", rev] }
+            for (file, hash) in entry.fileHashes.sorted(by: { $0.key < $1.key }) { args += ["--expect-sha256", "\(file)=\(hash)"] }
+            for extra in entry.extraFiles { args += ["--extra-file", "\(extra.repo)@\(extra.revision):\(extra.file)=\(extra.sha256)"] }
             let exit = try await StreamingProcess.run(executable: python.path, arguments: args) { line in
                 guard let data = line.data(using: .utf8),
                       let event = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }

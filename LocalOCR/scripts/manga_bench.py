@@ -11,7 +11,7 @@ Per page and in total it reports:
   false pos.   blocks over no text item (art read as text)
   outline      bubble-outline pixels changed by the erase (% of all outline pixels)
   art          pixels changed outside text strokes (dilated 6 px) and outside bubble interiors
-  residue      text-stroke pixels of erased items still differing from the clean page
+  residue      text-stroke pixels of found items still differing from the clean page
   seconds      OCR + finding + erasing per page
 and, for sound effects and narration, the stage that lost them: OCR line, region box, final block.
 
@@ -20,8 +20,10 @@ Usage: manga_bench.py PAGES_DIR --repo REPO [--regions MODEL.onnx] [--inpaint MO
 
 Real pages (kept outside the repo): a folder per page with the page image and a hand-made truth.json:
   {"image": "page.png",
-   "items": [{"kind": "bubble" | "narration" | "sfx", "text": "…", "box": [x0, y0, x1, y1]}, …],
+   "items": [{"kind": "bubble" | "narration" | "sfx", "text": "…", "box": [x0, y0, x1, y1],
+              "bubble": [x0, y0, x1, y1]}, …],      # optional: the whole bubble or caption box
    "outlines": [[[x, y], [x, y], …], …]}     # optional: bubble / caption outlines as polygons
+With a "bubble" box, its dark pixels away from the text box (outline, tail) count as outline.
 Pixels are in the image's own size. With no clean page, "residue" is the share of ink pixels in erased
 text boxes (pixels far from the box's own background) the output left unchanged; outline and art use
 the polygons (drawn 4 px wide) and the text boxes.
@@ -137,7 +139,18 @@ def load_real_page(pdir: Path, truth: dict, tmp: Path):
             ImageDraw.Draw(interior_img).polygon(pts, fill=255)
             ImageDraw.Draw(outline_img).line(pts + [pts[0]], fill=255, width=4)
     outline = np.asarray(outline_img) > 0
-    interior = (np.asarray(interior_img) > 0) & ~outline
+    interior = np.asarray(interior_img) > 0
+    for it in truth["items"]:
+        if len(it.get("bubble") or []) != 4:
+            continue
+        bx0, by0, bx1, by1 = [int(v) for v in it["bubble"]]
+        x0, y0, x1, y1 = [int(v) for v in it["box"]]
+        zone = np.zeros((h, w), bool)
+        zone[max(0, by0 - 4):by1 + 4, max(0, bx0 - 4):bx1 + 4] = True
+        zone[max(0, y0 - 6):y1 + 6, max(0, x0 - 6):x1 + 6] = False
+        outline |= zone & (lum < 110)
+        interior[by0:by1, bx0:bx1] = True
+    interior &= ~outline
     return {"text": text, "outline": outline, "interior": interior}, pdf, None
 
 
@@ -256,7 +269,8 @@ def main() -> int:
         det_boxes = [] if dets is None else [b for k in ("bubbles", "text_bubbles", "text_free") for b in dets.get(k, [])]
 
         page_res = {"page": pdir.name, "items": [], "fp": [], "seconds": round(t_ocr + t_rest, 2),
-                    "outline_changed_pct": round(100 * outline_changed / max(1, int(outline_eval.sum())), 3), "art_changed_px": art_changed}
+                    "outline_changed_pct": round(100 * outline_changed / max(1, int(outline_eval.sum())), 3), "art_changed_px": art_changed,
+                    "blocks": [{k: v for k, v in b.items() if k not in ("lines",)} for b in payload_blocks]}
         used = set()
         residue = residue_px = 0
         for it in truth["items"]:
@@ -287,7 +301,7 @@ def main() -> int:
                          else "读错")
                 key = f"{kind}: {where}"
                 totals["stages"][key] = totals["stages"].get(key, 0) + 1
-            if hits:
+            if status == "found":  # residue of items the pipeline meant to erase and translate
                 x0, y0, x1, y1 = it["box"]
                 sx, sy = osz[0] / size[0], osz[1] / size[1]
                 region = np.zeros(text_m.shape, bool)

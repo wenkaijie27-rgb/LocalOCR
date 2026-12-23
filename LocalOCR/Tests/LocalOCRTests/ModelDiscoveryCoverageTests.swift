@@ -242,6 +242,28 @@ struct ModelDiscoveryCoverageTests {
         #expect(!doc.validationErrors().isEmpty)
     }
 
+    @Test("a pinned model keeps its commit, file hashes and extra files, and bad ones are refused")
+    func pinnedFiles() throws {
+        let doc = CuratedModelCatalog.document
+        let koharu = try #require(doc.models.first { $0.id == "erdeneetemp/koharu-layout-highres-onnx" })
+        let entry = try #require(koharu.entry)
+        #expect(entry.role == .textRegions)
+        #expect(entry.pinnedRevision?.count == 40)
+        #expect(entry.fileHashes["model.onnx"]?.count == 64)
+        #expect(entry.extraFiles.first?.file == "config.json")
+        #expect(CuratedModelRecord(entry).extraFiles == koharu.extraFiles)
+        var bad = doc
+        let idx = try #require(bad.models.firstIndex { $0.id == koharu.id })
+        bad.models[idx].revision = "main"
+        #expect(!bad.validationErrors().isEmpty)
+        bad = doc
+        bad.models[idx].sha256 = ["model.onnx": "abc"]
+        #expect(!bad.validationErrors().isEmpty)
+        bad = doc
+        bad.models[idx].extraFiles = [ModelExtraFile(repo: "a/b", revision: String(repeating: "0", count: 40), file: "../x", sha256: String(repeating: "0", count: 64))]
+        #expect(!bad.validationErrors().isEmpty)
+    }
+
     @Test("repository names and links")
     func repoIDs() {
         #expect(ModelCatalogDiscoveryService.repoID(from: "baidu/Unlimited-OCR") == "baidu/Unlimited-OCR")

@@ -43,6 +43,13 @@ public struct CuratedCatalogDocument: Codable, Sendable, Equatable {
                 if !role.runtimes.contains(rt) { errors.append("\(model.id): \(runtime) cannot fill \(model.role)") }
             }
             if model.name.zh.isEmpty || model.description.zh.isEmpty { errors.append("\(model.id): missing text") }
+            let hex = { (s: String) in s.count == 64 && s.allSatisfy { $0.isHexDigit } }
+            let commit = { (s: String) in s.count == 40 && s.allSatisfy { $0.isHexDigit } }
+            if let rev = model.revision, !commit(rev) { errors.append("\(model.id): revision is not a commit") }
+            for (file, hash) in model.sha256 ?? [:] where file.isEmpty || !hex(hash) { errors.append("\(model.id): bad sha256 for \(file)") }
+            for extra in model.extraFiles ?? [] where extra.repo.isEmpty || extra.file.isEmpty || extra.file.contains("..") || !commit(extra.revision) || !hex(extra.sha256) {
+                errors.append("\(model.id): bad extra file \(extra.file)")
+            }
         }
         for role in ModelRole.allCases where role.defaultRuntime != .system {
             let recommended = models.filter { $0.role == role.rawValue && $0.recommended == true }
@@ -99,6 +106,10 @@ public struct CuratedModelRecord: Codable, Sendable, Equatable {
     public var attribution: String?
     /// Our own comparison notes, shown with the description.
     public var notes: LocalizedPair?
+    /// Commit to download (files checked by hand), SHA-256 per file, and files from other repositories.
+    public var revision: String?
+    public var sha256: [String: String]?
+    public var extraFiles: [ModelExtraFile]?
 
     public init(_ entry: ModelEntry, notes: LocalizedPair? = nil) {
         id = entry.id
@@ -121,6 +132,9 @@ public struct CuratedModelRecord: Codable, Sendable, Equatable {
         licenseNotice = entry.licenseNotice
         attribution = entry.attribution
         self.notes = notes
+        revision = entry.pinnedRevision
+        sha256 = entry.fileHashes.isEmpty ? nil : entry.fileHashes
+        extraFiles = entry.extraFiles.isEmpty ? nil : entry.extraFiles
     }
 
     public var entry: ModelEntry? {
@@ -159,6 +173,9 @@ public struct CuratedModelRecord: Codable, Sendable, Equatable {
             attribution: attribution
         )
         if licenseNotice != nil { entry.support = .licenseRestricted }
+        entry.pinnedRevision = revision
+        entry.fileHashes = sha256 ?? [:]
+        entry.extraFiles = extraFiles ?? []
         return entry
     }
 }

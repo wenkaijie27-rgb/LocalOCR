@@ -755,6 +755,7 @@ struct BitmapCanvas {
     /// Only the erased pixels are drawn back, so the page around them is untouched.
     func eraseText(textBox: [Double], bubbleBox: [Double]?, isSoundEffect: Bool, inpainter: (any ImageInpainter)?) -> AnalyzedBlockAppearance {
         var t = pixelBox(textBox)
+        var bubbleIsTextBox = false
         if let bb = bubbleBox, bb.count == 4 {
             let b = pixelBox(bb)
             let tArea = Double((t.x1 - t.x0) * (t.y1 - t.y0))
@@ -770,6 +771,7 @@ struct BitmapCanvas {
             if tArea >= 0.8 * bArea && Double(inter) >= 0.8 * bArea && tArea <= 1.5 * bArea {
                 // Text box and bubble box are the same box. Its outline, if it has one, is kept by the
                 // outline rule below.
+                bubbleIsTextBox = true
             } else if t.x0 < b.x1 && b.x0 < t.x1 && t.y0 < b.y1 && b.y0 < t.y1 {
                 // Letters OCR missed are still inside the bubble: take its middle too.
                 t = (min(t.x0, middle.0), min(t.y0, middle.1), max(t.x1, middle.2), max(t.y1, middle.3))
@@ -833,13 +835,19 @@ struct BitmapCanvas {
             }
         }
         var textured = detailN > 0 && detail / Double(detailN) > 9.0
-        if !isSoundEffect {
+        do {
             // Speech and captions sit on their own flat fill (a box or bubble, black boxes included): when most
             // of the text box is one flat colour, that colour is the fill, whatever is around the box.
+            // Sound effects too when the colour also surrounds them on a flat (untextured) area, as lettering on
+            // black next to a panel edge; bold lettering that fills its own box, or the paper between screentone
+            // dots, is not taken for the fill.
             var hist = [Int](repeating: 0, count: 256)
             var inner: [Int] = []
-            for y in max(0, ty0 + e)..<min(ch, ty1 - e) {
-                for x in max(0, tx0 + e)..<min(cw, tx1 - e) {
+            // When the box is the whole bubble, its corners lie outside a round bubble (on art or tone): look
+            // at its middle, where the fill is.
+            let ix = bubbleIsTextBox ? tw * 13 / 100 : 0, iy = bubbleIsTextBox ? th * 13 / 100 : 0
+            for y in max(0, ty0 + e + iy)..<min(ch, ty1 - e - iy) {
+                for x in max(0, tx0 + e + ix)..<min(cw, tx1 - e - ix) {
                     let i = y * cw + x
                     hist[Int(lum[i])] += 1
                     inner.append(i)
@@ -852,7 +860,8 @@ struct BitmapCanvas {
                     for u in max(0, v - 8)...min(255, v + 8) { c += hist[u] }
                     if c > bestC { bestC = c; bestV = v }
                 }
-                if Double(bestC) >= 0.45 * Double(inner.count) {
+                let ringShare = Double(ringL.filter { abs($0 - Double(bestV)) <= 8 }.count) / Double(ringL.count)
+                if Double(bestC) >= 0.45 * Double(inner.count) && (!isSoundEffect || (ringShare >= 0.35 && !textured)) {
                     let near = inner.filter { abs(lum[$0] - Double(bestV)) <= 8 }
                     bgL = Double(bestV)
                     bgRGB = [median(near.map { rr[$0] }) / 255.0, median(near.map { gg[$0] }) / 255.0, median(near.map { bbv[$0] }) / 255.0]
@@ -953,6 +962,39 @@ struct BitmapCanvas {
             if isLetter[k] { mask[i] = true; any = true } else if !(textured && pieceArea[k] <= 400 && pieceDim[k] <= 24) { keep[i] = true }
         }
         guard any else { return none }
+
+        // Outlined lettering (dark letters with a light rim, as sound effects and titles on art often are, or
+        // the reverse): when most of the letters' edge runs along ink of the other kind, that rim belongs to
+        // the letters. Only the rim within a stroke-width of them is taken, not the art it joins. Speech and
+        // captions sit on their own fill and have no such rim.
+        if !textured && isSoundEffect {
+            var kinds = [0, 0, 0]
+            for i in 0..<n where mask[i] { kinds[Int(ink[i])] += 1 }
+            let other: UInt8 = kinds[1] >= kinds[2] ? 2 : 1
+            let otherInk = dilate(ink.map { $0 == other }, cw: cw, ch: ch, r: 2)
+            var edge = 0, rim = 0
+            for y in 1..<(ch - 1) {
+                for x in 1..<(cw - 1) {
+                    let i = y * cw + x
+                    guard mask[i], !(mask[i - 1] && mask[i + 1] && mask[i - cw] && mask[i + cw]) else { continue }
+                    edge += 1
+                    if otherInk[i] { rim += 1 }
+                }
+            }
+            if edge >= 40 && rim * 10 >= edge * 6 {
+                var dims: [Int] = []
+                for k in 0..<isLetter.count where isLetter[k] && pieceArea[k] > 20 { dims.append(pieceDim[k]) }
+                dims.sort()
+                let r = max(3, min(14, (dims.isEmpty ? 15 : dims[dims.count / 2]) / 3))
+                let near = dilate(mask, cw: cw, ch: ch, r: r)
+                for y in 0..<ch {
+                    for x in 0..<cw {
+                        let i = y * cw + x
+                        if near[i] && ink[i] == other && inText(x, y) { mask[i] = true; keep[i] = false }
+                    }
+                }
+            }
+        }
 
         // Holes enclosed by letters (counters, outline-only letters) belong to the text too.
         var outside = [Bool](repeating: false, count: n)

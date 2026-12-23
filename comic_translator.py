@@ -349,11 +349,117 @@ class YOLORegionDetector:
         return result
 
 
+class RFDETRRegionDetector:
+    """RF-DETR exports (detection or segmentation): one image in; "dets" [1, N, 4] as centre x, centre y,
+    width, height from 0 to 1 and "labels" [1, N, classes] as logits out ("masks" is ignored).
+
+    Class names and per-class thresholds come from a config.json beside the model ({"classes": {...},
+    "recommended_thresholds": {...}}) or the ONNX metadata. Text outside every bubble counts as free text.
+    The page is scaled to the input's long side and placed top-left on white, as these checkpoints
+    were trained on letterboxed pages."""
+
+    family = "rfdetr"
+    _MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+    _STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+
+    def __init__(self, onnx_path: Path, compute_device: str = "auto", session: Any = None):
+        self.onnx_path = Path(onnx_path)
+        self.compute_device = "cpu" if str(compute_device).strip().lower() == "cpu" else "auto"
+        self.session = session if session is not None else _onnx_session(self.onnx_path, self.compute_device)
+        inp = self.session.get_inputs()[0]
+        self.input_name = inp.name
+        shape = list(inp.shape or [])
+        self.size = int(shape[2]) if len(shape) == 4 and isinstance(shape[2], int) and shape[2] > 0 else 640
+        outs = [o.name for o in self.session.get_outputs()]
+        low = [o.lower() for o in outs]
+        self.dets_name = outs[low.index("dets")] if "dets" in low else outs[0]
+        self.labels_name = outs[low.index("labels")] if "labels" in low else outs[1]
+        cfg = self._config()
+        names = cfg.get("classes") or _parse_names((self.session.get_modelmeta().custom_metadata_map or {}).get("names", ""))
+        self.names = {int(k): str(v) for k, v in dict(names).items()} if names else {}
+        self.thresholds = {str(k): float(v) for k, v in (cfg.get("recommended_thresholds") or {}).items()}
+        self.max_select = int(cfg.get("num_select", 300) or 300)
+
+    def _config(self) -> dict:
+        for cand in (self.onnx_path.with_suffix(".json"), self.onnx_path.parent / "config.json"):
+            try:
+                if cand.is_file():
+                    data = json.loads(cand.read_text(encoding="utf-8"))
+                    if isinstance(data, dict):
+                        return data
+            except Exception:
+                continue
+        return {}
+
+    def detect(self, image: Image.Image, score_thresh: float = 0.35) -> dict:
+        rgb = image.convert("RGB")
+        w, h = rgb.size
+        scale = self.size / float(max(w, h))
+        nw, nh = max(1, int(round(w * scale))), max(1, int(round(h * scale)))
+        canvas = Image.new("RGB", (self.size, self.size), (255, 255, 255))
+        canvas.paste(rgb.resize((nw, nh), Image.Resampling.BILINEAR), (0, 0))
+        arr = (np.asarray(canvas, dtype=np.float32) / 255.0 - self._MEAN) / self._STD
+        tensor = np.transpose(arr, (2, 0, 1))[None, ...].astype(np.float32)
+        dets, logits = self.session.run([self.dets_name, self.labels_name], {self.input_name: tensor})
+        dets = np.asarray(dets)[0]
+        probs = 1.0 / (1.0 + np.exp(-np.asarray(logits, dtype=np.float32)[0]))
+        # Top query/class pairs, as RF-DETR's own post-processing does.
+        flat = probs.reshape(-1)
+        k = min(self.max_select, flat.size)
+        top = np.argpartition(-flat, k - 1)[:k]
+        n_cls = probs.shape[1]
+        raw: Dict[str, List[Tuple[List[float], float]]] = {}
+        for idx in top:
+            q, c = divmod(int(idx), n_cls)
+            name = self.names.get(c)
+            if name is None:
+                continue
+            sc = float(flat[idx])
+            thr = self.thresholds.get(name, score_thresh)
+            kind = _region_kind(name)
+            if kind is None:
+                continue
+            weak = sc < thr
+            if weak and (kind == "bubbles" or sc < thr - WEAK_REGION_MARGIN):
+                continue
+            cx, cy, bw, bh = [float(v) * self.size / scale for v in dets[q]]
+            norm = _norm_box(cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2, w, h)
+            if norm:
+                raw.setdefault(("weak:" if weak else "") + name, []).append((norm, sc))
+        result: Dict[str, List[List[float]]] = {"bubbles": [], "text_bubbles": [], "text_free": [], "weak_free": []}
+        for name, items in raw.items():
+            if _region_kind(name.split(":")[-1]) == "bubbles" and not name.startswith("weak:"):
+                result["bubbles"].extend(self._dedupe(items))
+        for name, items in raw.items():
+            weak = name.startswith("weak:")
+            kind = _region_kind(name.split(":")[-1])
+            if kind == "bubbles":
+                continue
+            for box in self._dedupe(items):
+                if weak:
+                    result["weak_free"].append(box)
+                elif kind == "text_bubbles" and not any(_containment(box, b) >= 0.6 for b in result["bubbles"]):
+                    result["text_free"].append(box)  # text outside every bubble: captions, signs
+                else:
+                    result[kind].append(box)
+        return result
+
+    @staticmethod
+    def _dedupe(items: List[Tuple[List[float], float]]) -> List[List[float]]:
+        if not items:
+            return []
+        boxes = np.array([[b[1], b[0], b[3], b[2]] for b, _ in items], dtype=np.float32)
+        scores = np.array([s for _, s in items], dtype=np.float32)
+        return [items[i][0] for i in _nms(boxes, scores, 0.6)]
+
+
 def create_region_detector(onnx_path: Path, compute_device: str = "auto"):
     """The detector class that reads this export, chosen from its inputs and outputs."""
     device = "cpu" if str(compute_device).strip().lower() == "cpu" else "auto"
     session = _onnx_session(Path(onnx_path), device)
     names = {o.name.lower() for o in session.get_outputs()}
+    if len(session.get_inputs()) == 1 and {"dets", "labels"} <= names:
+        return RFDETRRegionDetector(Path(onnx_path), device, session=session)
     if len(session.get_inputs()) > 1 or {"labels", "boxes", "scores"} <= names:
         return ComicBubbleDetector(Path(onnx_path), device, session=session)
     return YOLORegionDetector(Path(onnx_path), device, session=session)

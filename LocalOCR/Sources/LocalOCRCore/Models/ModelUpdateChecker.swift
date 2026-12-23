@@ -339,6 +339,8 @@ public final class ModelUpdateChecker {
                 }
             }
             // No version in the name (detectors, inpainting, layout): compare the commit we have with the latest.
+            // A model the catalog pins to a checked commit is not offered newer, unchecked ones.
+            if ModelCatalog.entry(id: model.id)?.pinnedRevision != nil { continue }
             let localRevision = URL(fileURLWithPath: model.path).lastPathComponent
             guard Self.looksLikeCommit(localRevision),
                   let remote = try? await latestRevision(endpointBase: endpointBase, repo: model.id),

@@ -246,6 +246,22 @@ public struct ModelFilterCriteria: Equatable, Sendable {
 /// One model the app knows about: in the curated catalog, found online, found on disk, or built into macOS.
 /// The same type serves every role and runtime, so the page, the installer and the update check treat
 /// an OCR model, a speech model and an inpainting model the same way.
+/// A small file from another repository that a model needs beside its own files (class names for a
+/// converted detector, say), pinned to a commit and checked by SHA-256.
+public struct ModelExtraFile: Codable, Hashable, Sendable {
+    public var repo: String
+    public var revision: String
+    public var file: String
+    public var sha256: String
+
+    public init(repo: String, revision: String, file: String, sha256: String) {
+        self.repo = repo
+        self.revision = revision
+        self.file = file
+        self.sha256 = sha256
+    }
+}
+
 public struct ModelEntry: Identifiable, Hashable, Sendable {
     public var id: String
     public let displayName: String
@@ -283,6 +299,12 @@ public struct ModelEntry: Identifiable, Hashable, Sendable {
     public var speechModule: String?
     /// A general model that can also do this task (a vision model reading text), as opposed to one made for it.
     public var generalPurpose = false
+    /// Download this commit instead of the newest one (a file checked by hand).
+    public var pinnedRevision: String?
+    /// Expected SHA-256 of downloaded files, by path in the repository; a mismatch fails the install.
+    public var fileHashes: [String: String] = [:]
+    /// Files from other repositories placed beside the model's own.
+    public var extraFiles: [ModelExtraFile] = []
 
     public init(
         id: String,

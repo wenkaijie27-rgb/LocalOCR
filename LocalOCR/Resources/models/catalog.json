@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "version": 2,
+ "version": 3,
  "updated": "2026-12-23",
  "models": [
   {
@@ -902,6 +902,48 @@
     "en": "Text blocks",
     "zh": "文字块"
    }
+  },
+  {
+   "id": "erdeneetemp/koharu-layout-highres-onnx",
+   "role": "recognizeText.textRegions",
+   "name": {
+    "zh": "Koharu 漫画版面检测（高分辨率）",
+    "en": "Koharu Layout HighRes"
+   },
+   "description": {
+    "zh": "分开找出对话文字、拟声词、气泡和分格，对网点上的拟声词更准。模型大、较慢，一页约 8 秒，需要约 3 GB 内存。用 Manga109 训练，只针对日式漫画。",
+    "en": "Finds dialogue text, sound effects, bubbles and panels separately, and is better with sound effects on screentone. Large and slower: about 8 seconds and 3 GB of memory per page. Trained on Manga109, Japanese manga only."
+   },
+   "notes": {
+    "zh": "这是 mayocream/koharu-layout-highres（Apache-2.0）的 ONNX 转换版；权重已和原版逐个核对一致，类别名称取自原版。",
+    "en": "ONNX conversion of mayocream/koharu-layout-highres (Apache-2.0); its weights were checked one by one against the original, and the class names come from the original."
+   },
+   "size": "~175 MB",
+   "parameters": "RF-DETR Seg 2XL",
+   "tier": {
+    "zh": "拟声词",
+    "en": "Sound effects"
+   },
+   "minMemoryGB": 8,
+   "recommendedMemoryGB": 16,
+   "allowPatterns": [
+    "model.onnx",
+    "LICENSE",
+    "NOTICE"
+   ],
+   "attribution": "Koharu Layout HighRes © 2026 Mayo Takanashi, Apache-2.0; ONNX conversion by erdeneetemp",
+   "revision": "a5818861f184f496c2e45063c9542ffb7abccd37",
+   "sha256": {
+    "model.onnx": "b2f8807dfd00adc82233f4456e79a32fdc32d658ddb2a7a0182c523c638e52ea"
+   },
+   "extraFiles": [
+    {
+     "repo": "mayocream/koharu-layout-highres",
+     "revision": "68077eb09401a46e548190ff2786bd405113ea8b",
+     "file": "config.json",
+     "sha256": "ef4697d18fcdab4e9237e1e6890ea6e7efe4efa063f0088e3600e43fb72a7c29"
+    }
+   ]
   },
   {
    "allowPatterns": [
