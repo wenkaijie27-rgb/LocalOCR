@@ -182,6 +182,30 @@ public struct TranscribeChain: Sendable, Equatable {
         steps.filter { $0.isMLX ? (python != nil && workerScript != nil) : (whisperCLI?.isEmpty == false) }
     }
 
+    /// Job languages the aligner handles in this runtime. Japanese and Korean need word splitters (nagisa, soynlp) the
+    /// runtime does not ship, and "auto" could turn out to be either, so those jobs keep the other models' word times.
+    public static let alignerLanguages: Set<String> = ["zh", "en", "yue", "fr", "de", "it", "pt", "ru", "es"]
+
+    /// The selected word-timing model, when it is installed and works; "" in settings turns it off.
+    @MainActor
+    static func alignerPath(settings: AppSettings) -> String? {
+        if settings.hasTurnedOffWordTimes { return nil }
+        if let resolved = ModelResolver.resolve(.wordTimes, settings: settings, postNotice: false), let path = resolved.path,
+           SpeechModelKind.isMLXFolder(path) {
+            return path.path
+        }
+        // Another aligner installed earlier (before this role had its own selection) still helps.
+        return SpeechModelKind.installedAligner(transcribeBasePath: settings.transcribeBasePath)?.path
+    }
+
+    /// This chain for a job in `language`: drops the aligner when it does not know the language.
+    public func forLanguage(_ language: String) -> TranscribeChain {
+        guard aligner != nil, !Self.alignerLanguages.contains(language.lowercased()) else { return self }
+        var copy = self
+        copy.aligner = nil
+        return copy
+    }
+
     @MainActor
     public static func make(settings: AppSettings) -> TranscribeChain {
         var steps: [Step] = []
@@ -213,7 +237,7 @@ public struct TranscribeChain: Sendable, Equatable {
             steps: steps,
             python: fm.isExecutableFile(atPath: python.path) ? python.path : nil,
             workerScript: fm.fileExists(atPath: script.path) ? script.path : nil,
-            aligner: SpeechModelKind.installedAligner(transcribeBasePath: settings.transcribeBasePath)?.path
+            aligner: alignerPath(settings: settings)
         )
     }
 }

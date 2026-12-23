@@ -57,12 +57,16 @@ struct SpeechEngineTests {
         #expect(original.support.localizedReason(.zhHans)?.contains("MLX") == true)
     }
 
-    @Test("an aligner is listed but never becomes the transcription model")
+    @Test("an aligner is listed under word timing, not under transcription")
     func aligner() {
         #expect(SpeechModelKind.isAligner("mlx-community/Qwen3-ForcedAligner-0.6B-4bit"))
         #expect(!SpeechModelKind.isAligner("mlx-community/Qwen3-ASR-0.6B-8bit"))
-        let j = Self.judge(ModelDiscoveryCoverageTests.repo("mlx-community/Qwen3-ForcedAligner-0.6B-4bit", files: Self.mlxSpeechFiles, modelType: "qwen3_asr", pipeline: "automatic-speech-recognition", library: "mlx"))
-        #expect(j.runtime == .mlx)
+        let repo = ModelDiscoveryCoverageTests.repo("mlx-community/Qwen3-ForcedAligner-0.6B-4bit", files: Self.mlxSpeechFiles, modelType: "qwen3_asr", pipeline: "automatic-speech-recognition", library: "mlx")
+        #expect(Self.judge(repo).belongsElsewhere)
+        let asTiming = ModelSupportJudge.judge(repo, role: .wordTimes, architectures: Self.architectures, rules: CuratedModelCatalog.document.discovery.rules(for: .wordTimes))
+        #expect(asTiming.runtime == .mlx)
+        let asr = ModelDiscoveryCoverageTests.repo("mlx-community/Qwen3-ASR-0.6B-8bit", files: Self.mlxSpeechFiles, modelType: "qwen3_asr", pipeline: "automatic-speech-recognition", library: "mlx")
+        #expect(ModelSupportJudge.judge(asr, role: .wordTimes, architectures: Self.architectures, rules: nil).belongsElsewhere)
     }
 
     @Test("features come from the package: terms and word times")
@@ -249,6 +253,51 @@ struct DefaultTranscribeModelTests {
         #expect(picked.subtitleModel == "ggml-medium.bin")
         picked.adoptDefaultTranscribeModelIfUnchosen()
         #expect(picked.subtitleModel == "ggml-medium.bin")
+    }
+}
+
+@Suite("Word timing role")
+struct WordTimesRoleTests {
+    @Test("the aligner has its own optional role in the speech folder, pinned in the catalog")
+    func role() throws {
+        let role = ModelRole.wordTimes
+        #expect(role.isOptional && role.storesInSpeechFolder && role.runtimes == [.mlx])
+        #expect(ModelFeature.meetings.chain.map(\.role).contains(.wordTimes))
+        let recommended = ModelCatalog.entries(for: .wordTimes).first { $0.isRecommendedDefault }
+        let entry = try #require(recommended)
+        #expect(entry.id == "mlx-community/Qwen3-ForcedAligner-0.6B-8bit")
+        let revision = entry.pinnedRevision ?? ""
+        let hash = entry.fileHashes["model.safetensors"] ?? ""
+        #expect(revision.count == 40)
+        #expect(hash.count == 64)
+        #expect(ModelCatalog.defaultModelID(for: .wordTimes) == entry.id)
+        #expect(ModelCatalog.inferRole(fromRepoID: "Qwen/Qwen3-ForcedAligner-0.6B") == .wordTimes)
+    }
+
+    @Test("the aligner is dropped for languages it cannot split into words")
+    func languages() {
+        let chain = TranscribeChain(steps: [], aligner: "/al")
+        #expect(chain.forLanguage("zh").aligner == "/al")
+        #expect(chain.forLanguage("en").aligner == "/al")
+        #expect(chain.forLanguage("ja").aligner == nil)
+        #expect(chain.forLanguage("auto").aligner == nil)
+    }
+
+    @Test("an installed aligner is used unless word timing was turned off")
+    @MainActor
+    func selection() {
+        let suite = "wt-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults)
+        settings.selectedWordTimesModel = ""
+        #expect(settings.hasTurnedOffWordTimes)
+        ModelInstaller.applySelection(role: .wordTimes, newID: "a/Qwen3-ForcedAligner-x", keptPreviousID: nil, replacing: nil, activation: .always, settings: settings)
+        #expect(settings.selectedWordTimesModel == "")
+        settings.selectedWordTimesModel = "a/old-ForcedAligner"
+        ModelInstaller.applySelection(role: .wordTimes, newID: "a/Qwen3-ForcedAligner-x", keptPreviousID: nil, replacing: nil, activation: .never, settings: settings)
+        #expect(settings.selectedWordTimesModel == "a/Qwen3-ForcedAligner-x")
+        #expect(settings.previousModelID(for: .wordTimes) == "a/old-ForcedAligner")
     }
 }
 

@@ -577,7 +577,7 @@ public enum ModelCatalog {
         case .layout: AppSettings.defaultLayoutModel
         case .translateLocal: AppSettings.defaultTranslationModel
         case .transcribe: AppSettings.defaultTranscribeModel
-        case .textRegions, .voiceActivity, .speakers, .inpaint:
+        case .textRegions, .voiceActivity, .speakers, .wordTimes, .inpaint:
             entries(for: role).first(where: \.isRecommendedDefault)?.id ?? ""
         }
     }
@@ -647,6 +647,7 @@ public enum ModelCatalog {
     public static func inferRole(fromRepoID rawID: String, runtime: ModelRuntime? = nil) -> ModelRole? {
         let low = rawID.lowercased()
         let guess: ModelRole = {
+            if low.contains("forcedaligner") || low.contains("forced-aligner") || low.contains("forcealign") { return .wordTimes }
             if low.contains("silero") || low.contains("-vad") || low.contains("_vad") { return .voiceActivity }
             if low.contains("whisper") || (low.hasPrefix("ggml-") && low.hasSuffix(".bin")) { return .transcribe }
             if low.contains("diariz") || low.contains("speaker") || low.contains("pyannote") { return .speakers }

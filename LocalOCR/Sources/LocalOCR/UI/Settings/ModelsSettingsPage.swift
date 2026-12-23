@@ -621,7 +621,7 @@ struct ModelsSettingsPage: View {
             return t("对齐模型：不单独转写。装上后，只出文字的语音模型会用它补逐词时间，区分说话人更准。",
                      "Aligner: does not transcribe. Once installed, speech models that give only text use it for word times, so speaker labels are more precise.")
         }
-        let alignerInstalled = uiState.installedModels.models(for: .transcribe).contains { SpeechModelKind.isAligner($0.id) }
+        let alignerInstalled = !settings.selectedWordTimesModel.isEmpty && !uiState.installedModels.models(for: .wordTimes).isEmpty
         switch entry.runtime {
         case .whisperCpp:
             return SpeechModelFeatures.whisperCpp.note(alignerInstalled: alignerInstalled, lang)
@@ -722,9 +722,7 @@ struct ModelsSettingsPage: View {
                         .controlSize(.small)
                 }
                 if installed {
-                    if SpeechModelKind.isAligner(entry.id) {
-                        TagLabel(t("辅助模型", "Helper"), color: .secondary)
-                    } else if active {
+                    if active {
                         TagLabel(t("正在使用", "In use"), color: .green)
                     } else {
                         Button(t("使用", "Use")) { use(entry.id, role: entry.role) }

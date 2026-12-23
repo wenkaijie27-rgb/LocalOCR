@@ -133,6 +133,14 @@ class RunTests(unittest.TestCase):
         self.assertEqual(set(files), {".srt"})
 
 
+class AlignerTests(unittest.TestCase):
+    def test_language_names(self):
+        self.assertEqual(w.Aligner.name_for("zh"), "Chinese")
+        self.assertEqual(w.Aligner.name_for("French"), "French")
+        self.assertIsNone(w.Aligner.name_for("auto"))
+        self.assertIsNone(w.Aligner.name_for("th"))
+
+
 class TypeTests(unittest.TestCase):
     def test_resolves_by_config_or_name(self):
         info = {"ok": True, "audioTypes": ["qwen3_asr", "parakeet", "fun_asr_nano"], "audioRemap": {"parakeet_tdt": "parakeet"}}

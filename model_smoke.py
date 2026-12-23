@@ -116,6 +116,16 @@ def _speech_worker():
     return module
 
 
+def smoke_aligner(path: str) -> None:
+    """Loads a forced aligner and aligns a short text to two seconds of a voice-like sound."""
+    import numpy as np
+
+    worker = _speech_worker()
+    t = np.arange(32000) / 16000
+    clip = (0.2 * np.sin(2 * np.pi * 180 * t) * (1 + np.sin(2 * np.pi * 3 * t))).astype(np.float32)
+    worker.Aligner(path, "zh").align(clip, "你好")
+
+
 def smoke_speech(path: str) -> None:
     """Loads an MLX speech model and transcribes two seconds of a synthetic voice-like sound."""
     import numpy as np
@@ -220,6 +230,8 @@ def main() -> int:
             smoke_text_model(args.path)
         elif role == "recognizeText.textRegions":
             smoke_text_regions(args.path)
+        elif role == "speechToText.wordTimes":
+            smoke_aligner(args.path)
         elif role == "speechToText.transcribe" and args.runtime == "mlx":
             smoke_speech(args.path)
         else:

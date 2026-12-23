@@ -474,7 +474,7 @@ public enum ModelSupportJudge {
                 guard let architectures, architectures.audioTypes != nil else {
                     return unsupported("需要语音识别包 mlx-audio，运行环境里还没有。", "Needs the mlx-audio speech package, which is not installed yet.")
                 }
-                if SpeechModelKind.isAligner(model.id) { return available(.mlx) }
+                if SpeechModelKind.isAligner(model.id) { return .elsewhere() }  // listed under 逐词时间
                 let module = architectures.audioModule(modelType: model.modelType, name: model.leafName)
                 if module == "whisper" {
                     return unsupported(
@@ -506,6 +506,20 @@ public enum ModelSupportJudge {
             if !ggml.isEmpty { return available(.whisperCpp) }
             if hasCoreML {
                 return unsupported("Core ML 版的语音检测，App 目前通过 whisper.cpp 做这一步，只能用 ggml 版。", "A Core ML voice detector; the app does this step through whisper.cpp, which needs a ggml file.")
+            }
+            return formatReason()
+
+        case .wordTimes:
+            guard SpeechModelKind.isAligner(model.id) else { return .elsewhere() }
+            let isMLX = model.libraryName == "mlx" || model.libraryName == "mlx-audio" || model.tags.contains("mlx") || lowID.hasPrefix("mlx-community/")
+            if hasConfig && hasSafetensors && isMLX {
+                guard let architectures, architectures.audioTypes != nil else {
+                    return unsupported("需要语音识别包 mlx-audio，运行环境里还没有。", "Needs the mlx-audio speech package, which is not installed yet.")
+                }
+                return available(.mlx)
+            }
+            if hasConfig && hasSafetensors {
+                return unsupported("原版权重，不是 MLX 格式；有同名 MLX 版本时那一行可以用。", "Original weights, not in MLX format; where an MLX version with the same name exists, that row works.")
             }
             return formatReason()
 

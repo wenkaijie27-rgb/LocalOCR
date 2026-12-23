@@ -616,6 +616,12 @@ public final class ModelInstaller {
     ) {
         // An aligner only helps other speech models; it is never the model a job transcribes with.
         if role == .transcribe && SpeechModelKind.isAligner(newID) { return }
+        // The word-timing role has one job: a newly installed aligner is used unless the user turned the role off.
+        if role == .wordTimes {
+            if settings.selectedWordTimesModel.isEmpty && settings.hasTurnedOffWordTimes { return }
+            settings.switchModel(newID, for: role)
+            return
+        }
         // The default transcription model, installed by someone who never picked one, becomes the one in use.
         if role == .transcribe, newID == AppSettings.defaultTranscribeModel, !settings.hasChosenTranscribeModel {
             settings.switchModel(newID, for: role)

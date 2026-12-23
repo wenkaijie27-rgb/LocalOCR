@@ -64,6 +64,8 @@ public enum ModelRole: String, CaseIterable, Identifiable, Sendable {
     case transcribe = "speechToText.transcribe"
     case voiceActivity = "speechToText.voiceActivity"
     case speakers = "speechToText.speakers"
+    /// Word times for a known text (forced aligners), for speech models that give only text.
+    case wordTimes = "speechToText.wordTimes"
     case inpaint = "imageRepair.inpaint"
 
     public var id: String { rawValue }
@@ -72,7 +74,7 @@ public enum ModelRole: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .fineOCR, .layout, .textRegions: .recognizeText
         case .translateLocal: .translate
-        case .transcribe, .voiceActivity, .speakers: .speechToText
+        case .transcribe, .voiceActivity, .speakers, .wordTimes: .speechToText
         case .inpaint: .imageRepair
         }
     }
@@ -87,6 +89,7 @@ public enum ModelRole: String, CaseIterable, Identifiable, Sendable {
         case .transcribe: [.whisperCpp, .mlx]
         case .voiceActivity: [.whisperCpp]
         case .speakers: [.coreML]
+        case .wordTimes: [.mlx]
         case .inpaint: [.coreML, .onnx]
         }
     }
@@ -100,7 +103,7 @@ public enum ModelRole: String, CaseIterable, Identifiable, Sendable {
     public var isOptional: Bool {
         switch self {
         case .fineOCR, .translateLocal, .transcribe: false
-        case .layout, .textRegions, .voiceActivity, .speakers, .inpaint: true
+        case .layout, .textRegions, .voiceActivity, .speakers, .wordTimes, .inpaint: true
         }
     }
 
@@ -118,7 +121,7 @@ public enum ModelRole: String, CaseIterable, Identifiable, Sendable {
 
     /// Where the role's files live; each role keeps the folder it always had.
     public var storesInSpeechFolder: Bool {
-        self == .transcribe || self == .voiceActivity
+        self == .transcribe || self == .voiceActivity || self == .wordTimes
     }
 
     public func localizedTitle(_ lang: AppLanguage) -> String {
@@ -130,6 +133,7 @@ public enum ModelRole: String, CaseIterable, Identifiable, Sendable {
         case .transcribe: L10n.t("转写", "Transcribe", lang)
         case .voiceActivity: L10n.t("找出有人说话的片段", "Find speech", lang)
         case .speakers: L10n.t("区分说话人", "Tell speakers apart", lang)
+        case .wordTimes: L10n.t("逐词时间", "Word timing", lang)
         case .inpaint: L10n.t("擦字补画", "Erase text", lang)
         }
     }
@@ -142,6 +146,7 @@ public enum ModelRole: String, CaseIterable, Identifiable, Sendable {
         case .voiceActivity: L10n.t("不使用（整段送去转写）", "Off (transcribe everything)", lang)
         case .inpaint: L10n.t("不使用（用底色填充）", "Off (fill with background)", lang)
         case .speakers: L10n.t("不使用（字幕不标说话人）", "Off (no speaker labels)", lang)
+        case .wordTimes: L10n.t("不使用（只出文字的模型按整句标说话人）", "Off (text-only models label speakers per sentence)", lang)
         default: L10n.t("不使用", "Off", lang)
         }
     }
@@ -188,10 +193,14 @@ public enum ModelFeature: String, CaseIterable, Identifiable, Sendable {
         case .subtitles:
             [
                 Step(role: .voiceActivity, optional: true), Step(role: .transcribe, optional: false),
-                Step(role: .speakers, optional: true), Step(role: .translateLocal, optional: true),
+                Step(role: .wordTimes, optional: true), Step(role: .speakers, optional: true),
+                Step(role: .translateLocal, optional: true),
             ]
         case .meetings:
-            [Step(role: .voiceActivity, optional: true), Step(role: .transcribe, optional: false), Step(role: .speakers, optional: true)]
+            [
+                Step(role: .voiceActivity, optional: true), Step(role: .transcribe, optional: false),
+                Step(role: .wordTimes, optional: true), Step(role: .speakers, optional: true),
+            ]
         }
     }
 

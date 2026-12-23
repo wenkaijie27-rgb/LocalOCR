@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "version": 4,
+ "version": 5,
  "updated": "2026-12-23",
  "models": [
   {
@@ -1316,6 +1316,27 @@
    }
   },
   {
+   "id": "mlx-community/Qwen3-ForcedAligner-0.6B-8bit",
+   "role": "speechToText.wordTimes",
+   "runtime": "mlx",
+   "name": {
+    "zh": "Qwen3-ForcedAligner 0.6B（推荐）",
+    "en": "Qwen3-ForcedAligner 0.6B (Recommended)"
+   },
+   "description": {
+    "zh": "给只出文字的语音模型（如 Qwen3-ASR）补上逐词时间，区分说话人时能把短应答单独标出来。支持中、英、粤、日、韩、法、德、意、葡、俄、西 11 种语言。",
+    "en": "Adds word times for speech models that give only text (such as Qwen3-ASR), so speaker labels can split off short replies. Chinese, English, Cantonese, Japanese, Korean, French, German, Italian, Portuguese, Russian and Spanish."
+   },
+   "size": "~1.3 GB",
+   "parameters": "0.6B · 8bit",
+   "recommended": true,
+   "recommendedMemoryGB": 8,
+   "revision": "0e1a68e91d815300c7c9754b2a7639378b23db15",
+   "sha256": {
+    "model.safetensors": "be19ef8ac4326d032e7673342930b14c2df30bd68c1632493b0f563e30829f91"
+   }
+  },
+  {
    "id": "andraniksargsyan/migan",
    "role": "imageRepair.inpaint",
    "runtime": "onnx",
@@ -2200,6 +2221,34 @@
       "en": "An ONNX export of this model was tried on a Mac: it uses a TensorFlow operation ONNX Runtime lacks (ExtractImagePatches), so it does not load."
      }
     ]
+   },
+   "speechToText.wordTimes": {
+    "queries": [
+     {
+      "search": "ForcedAligner",
+      "pages": 1
+     },
+     {
+      "search": "forced-aligner"
+     },
+     {
+      "search": "forced-alignment"
+     }
+    ],
+    "dropPipelineTags": [
+     "text-generation",
+     "image-text-to-text",
+     "text-to-speech",
+     "text-to-audio"
+    ],
+    "minDownloads": 0,
+    "minDownloadsUnsupported": 100,
+    "requireWords": [
+     "aligner",
+     "align"
+    ],
+    "requirePipelineTags": [],
+    "requireTags": []
    }
   },
   "familyAliases": {

@@ -28,6 +28,7 @@ public final class AppSettings {
         static let batchCustomOutputDir = "localocr.batchCustomOutputDir"
         static let transcribeBasePath = "localocr.transcribeBasePath"
         static let subtitleModel = "localocr.subtitleModel"
+        static let selectedWordTimesModel = "localocr.selectedWordTimesModel"
         static let subtitleLanguage = "localocr.subtitleLanguage"
         static let subtitleFormats = "localocr.subtitleFormats"
         static let subtitleAutoStartOnDrop = "localocr.subtitleAutoStartOnDrop"
@@ -203,6 +204,16 @@ public final class AppSettings {
     /// Whether the user (or an install they started) picked the transcription model; until then it follows the default.
     public var hasChosenTranscribeModel: Bool {
         defaults.object(forKey: Keys.subtitleModel) != nil
+    }
+
+    /// The aligner that adds word times for speech models that give only text ("" = off).
+    public var selectedWordTimesModel: String {
+        didSet { defaults.set(selectedWordTimesModel, forKey: Keys.selectedWordTimesModel) }
+    }
+
+    /// The user switched word timing off (an empty selection that was set, not the empty default).
+    public var hasTurnedOffWordTimes: Bool {
+        defaults.object(forKey: Keys.selectedWordTimesModel) != nil && selectedWordTimesModel.isEmpty
     }
 
     public var subtitleModel: String {
@@ -907,6 +918,7 @@ public final class AppSettings {
         self.selectedInpaintModel = defaults.string(forKey: Keys.selectedInpaintModel) ?? ModelCatalog.defaultModelID(for: .inpaint)
         self.selectedVADModel = defaults.string(forKey: Keys.selectedVADModel) ?? ModelCatalog.defaultModelID(for: .voiceActivity)
         self.selectedSpeakersModel = defaults.string(forKey: Keys.selectedSpeakersModel) ?? ModelCatalog.defaultModelID(for: .speakers)
+        self.selectedWordTimesModel = defaults.string(forKey: Keys.selectedWordTimesModel) ?? ModelCatalog.defaultModelID(for: .wordTimes)
         self.subtitleSpeakerLabels = defaults.bool(forKey: Keys.subtitleSpeakerLabels)
         self.subtitleSpeakerCount = max(0, defaults.integer(forKey: Keys.subtitleSpeakerCount))
         self.previousModelByRole = (defaults.dictionary(forKey: Keys.previousModelByRole) as? [String: String]) ?? [:]

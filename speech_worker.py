@@ -237,22 +237,43 @@ class Engine:
             for tok in getattr(sentence, "tokens", None) or []:
                 words.append((str(tok.text), float(tok.start), float(tok.end)))
         text = TAGS.sub("", str(getattr(result, "text", "") or "")).strip()
+        detected = getattr(result, "language", None)
+        if isinstance(detected, list):
+            detected = detected[0] if detected else None
+        self.detected = str(detected) if detected else None
         return text, words
 
 
 class Aligner:
-    """Word times for engines that give only text (Qwen3-ForcedAligner)."""
+    """Word times for engines that give only text (Qwen3-ForcedAligner). It knows 11 languages and up to five
+    minutes per call; clips here are at most --max-segment seconds. Other languages get no word times."""
 
-    NAMES = {"zh": "Chinese", "en": "English", "ja": "Japanese", "ko": "Korean", "yue": "Cantonese"}
+    NAMES = {"zh": "Chinese", "en": "English", "ja": "Japanese", "ko": "Korean", "yue": "Cantonese", "fr": "French",
+             "de": "German", "it": "Italian", "pt": "Portuguese", "ru": "Russian", "es": "Spanish"}
+    MAX_SECONDS = 300.0
 
     def __init__(self, model_dir: str, language: Optional[str]):
         from mlx_audio.stt.utils import load
 
         self.model = load(Path(model_dir))
-        self.language = self.NAMES.get((language or "").lower(), "Chinese" if not language or language == "auto" else "English")
+        self.language = self.name_for(language)
 
-    def align(self, clip: np.ndarray, text: str) -> List[Tuple[str, float, float]]:
-        result = self.model.generate(clip, text=text, language=self.language)
+    @classmethod
+    def name_for(cls, language: Optional[str]) -> Optional[str]:
+        """The aligner's name for a language code or name; None when it does not know the language."""
+        low = (language or "").strip().lower()
+        if low in cls.NAMES:
+            return cls.NAMES[low]
+        for name in cls.NAMES.values():
+            if low == name.lower():
+                return name
+        return None
+
+    def align(self, clip: np.ndarray, text: str, language: Optional[str] = None) -> List[Tuple[str, float, float]]:
+        name = self.name_for(language) or self.language
+        if not name or len(clip) / SAMPLE_RATE > self.MAX_SECONDS:
+            return []
+        result = self.model.generate(clip, text=text, language=name)
         if isinstance(result, list):
             result = result[0]
         return [(str(i.text), float(i.start_time), float(i.end_time)) for i in getattr(result, "items", [])]
@@ -378,7 +399,7 @@ def run(args: argparse.Namespace) -> dict:
             word_source = "engine"
         elif aligner and text:
             try:
-                words = aligner.align(clip, text)
+                words = aligner.align(clip, text, getattr(engine, "detected", None) if args.language in ("", "auto") else None)
                 if words:
                     word_source = "aligner" if word_source != "engine" else word_source
             except Exception as exc:

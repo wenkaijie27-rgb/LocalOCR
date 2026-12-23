@@ -224,7 +224,7 @@ public enum LocalModelScanner {
             result.append(DiscoveredModel(
                 id: isPrevious ? folder.path : repoID,
                 displayName: repoID.split(separator: "/").last.map(String.init) ?? repoID,
-                role: .transcribe,
+                role: SpeechModelKind.isAligner(repoID) ? .wordTimes : .transcribe,
                 runtime: .mlx,
                 location: isPrevious ? .previousVersion : .speechFolder,
                 path: folder.path,

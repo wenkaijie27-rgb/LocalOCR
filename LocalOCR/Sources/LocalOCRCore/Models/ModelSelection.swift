@@ -15,6 +15,7 @@ public extension AppSettings {
         case .transcribe: subtitleModel
         case .voiceActivity: selectedVADModel
         case .speakers: selectedSpeakersModel
+        case .wordTimes: selectedWordTimesModel
         case .inpaint: selectedInpaintModel
         }
     }
@@ -28,6 +29,7 @@ public extension AppSettings {
         case .transcribe: subtitleModel = id
         case .voiceActivity: selectedVADModel = id
         case .speakers: selectedSpeakersModel = id
+        case .wordTimes: selectedWordTimesModel = id
         case .inpaint: selectedInpaintModel = id
         }
     }
