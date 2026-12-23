@@ -336,7 +336,11 @@ struct ModelsSettingsPage: View {
             if li != ri { return li }
             return (order[lhs.id.lowercased()] ?? .max) < (order[rhs.id.lowercased()] ?? .max)
         }
-        let usable = groups.filter { $0.isUsable || $0.variants.contains(where: isInstalled) }
+        // Installed first, then models made for the task, then general models that can also do it.
+        let usableAll = groups.filter { $0.isUsable || $0.variants.contains(where: isInstalled) }
+        let installedFirst = usableAll.filter { $0.variants.contains(where: isInstalled) }
+        let rest = usableAll.filter { !$0.variants.contains(where: isInstalled) }
+        let usable = installedFirst + rest.filter { !$0.representative.generalPurpose } + rest.filter(\.representative.generalPurpose)
         let other = groups.filter { !($0.isUsable || $0.variants.contains(where: isInstalled)) }
         let system = ModelCatalog.systemEntry(for: role) != nil ? 1 : 0
         return RoleListing(
@@ -418,6 +422,7 @@ struct ModelsSettingsPage: View {
                         case .entry(let entry): entryRow(entry, family: nil)
                         case .family(let family): entryRow(shownVariant(family), family: family)
                         case .kept(let model): keptRow(model)
+                        case .heading(let text): HelpText(text).padding(.vertical, DS.Space.xs)
                         }
                     }
                     if rows.isEmpty {
@@ -445,8 +450,10 @@ struct ModelsSettingsPage: View {
         case entry(ModelEntry)
         case family(ModelFamilyGroup)
         case kept(DiscoveredModel)
+        case heading(String)
         var id: String {
             switch self {
+            case .heading(let text): "h:" + text
             case .entry(let e): "e:" + e.id
             case .family(let f): "f:" + f.key
             case .kept(let m): "k:" + m.id
@@ -457,7 +464,14 @@ struct ModelsSettingsPage: View {
     private func rowsFor(system: ModelEntry?, families: [ModelFamilyGroup], kept: [DiscoveredModel]) -> [GroupRow] {
         var rows: [GroupRow] = []
         if let system { rows.append(.entry(system)) }
-        rows += families.map { .family($0) }
+        for (index, family) in families.enumerated() {
+            let general = family.representative.generalPurpose && !family.variants.contains(where: isInstalled)
+            let previousGeneral = index > 0 && families[index - 1].representative.generalPurpose && !families[index - 1].variants.contains(where: isInstalled)
+            if general && !previousGeneral && index > 0 {
+                rows.append(.heading(t("下面是通用看图模型：也能识别文字，但不是专门为此训练的。", "General vision models below: they can read text, but were not trained for it.")))
+            }
+            rows.append(.family(family))
+        }
         rows += kept.map { .kept($0) }
         return rows
     }

@@ -281,6 +281,8 @@ public struct ModelEntry: Identifiable, Hashable, Sendable {
     public var familyOverride: String?
     /// For MLX speech models: the mlx-audio architecture that runs it (what it offers is read from the package).
     public var speechModule: String?
+    /// A general model that can also do this task (a vision model reading text), as opposed to one made for it.
+    public var generalPurpose = false
 
     public init(
         id: String,
@@ -850,6 +852,11 @@ public enum ModelCatalog {
             }
             if lhs.isLiveDiscovered != rhs.isLiveDiscovered {
                 return !lhs.isLiveDiscovered
+            }
+            // Among found models: made for the task first, then by how many people download them.
+            if lhs.isLiveDiscovered && rhs.isLiveDiscovered {
+                if lhs.generalPurpose != rhs.generalPurpose { return !lhs.generalPurpose }
+                if (lhs.downloadsCount ?? 0) != (rhs.downloadsCount ?? 0) { return (lhs.downloadsCount ?? 0) > (rhs.downloadsCount ?? 0) }
             }
             if lCompat == .recommended && lhs.recommendedMinMemoryGB != rhs.recommendedMinMemoryGB {
                 return lhs.recommendedMinMemoryGB > rhs.recommendedMinMemoryGB

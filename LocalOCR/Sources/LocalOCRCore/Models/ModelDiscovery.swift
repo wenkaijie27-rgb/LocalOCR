@@ -242,6 +242,9 @@ public struct ModelJudgement: Sendable, Equatable {
     public var belongsElsewhere: Bool
     /// For MLX speech models: the mlx-audio architecture that runs it.
     public var speechModule: String? = nil
+    /// Found by a general search and nothing in its name or tags says it is made for this task (a general
+    /// vision model that can also read text): listed after the dedicated ones.
+    public var generalPurpose: Bool = false
 
     public static func elsewhere() -> ModelJudgement {
         ModelJudgement(runtime: nil, support: .unsupported(zh: "", en: ""), allowPatterns: [], belongsElsewhere: true)
@@ -273,6 +276,21 @@ public enum ModelSupportJudge {
         let lowLeaf = model.leafName.lowercased()
         if let words = rules?.dropNameWords, words.contains(where: { lowLeaf.contains($0) }) { return .elsewhere() }
         if model.fromGenericQuery != true, let rules, !hasTaskEvidence(model, rules: rules) { return .elsewhere() }
+        var judgement = judgeFiles(model, role: role, architectures: architectures, rules: rules)
+        if model.fromGenericQuery == true, let rules, !hasTaskEvidence(model, rules: rules) {
+            judgement.generalPurpose = true
+        }
+        return judgement
+    }
+
+    private static func judgeFiles(
+        _ model: HFModelSummary,
+        role: ModelRole,
+        architectures: MLXArchitectures?,
+        rules: DiscoveryRules.Role?
+    ) -> ModelJudgement {
+        let lowID = model.id.lowercased()
+        let lowLeaf = model.leafName.lowercased()
 
         let files = model.files
         let lowFiles = files.map { $0.lowercased() }
@@ -442,7 +460,14 @@ public enum ModelSupportJudge {
                     return unsupported("需要语音识别包 mlx-audio，运行环境里还没有。", "Needs the mlx-audio speech package, which is not installed yet.")
                 }
                 if SpeechModelKind.isAligner(model.id) { return available(.mlx) }
-                if let module = architectures.audioModule(modelType: model.modelType, name: model.leafName) {
+                let module = architectures.audioModule(modelType: model.modelType, name: model.leafName)
+                if module == "whisper" {
+                    return unsupported(
+                        "Whisper 在 App 里用 whisper.cpp 运行（更快，带逐词时间）；列表里同名的 ggml 版本可以用。",
+                        "The app runs Whisper with whisper.cpp (faster, with word times); the ggml version with the same name works."
+                    )
+                }
+                if let module {
                     var judgement = available(.mlx)
                     judgement.speechModule = module
                     return judgement
@@ -457,7 +482,7 @@ public enum ModelSupportJudge {
                 return unsupported("原版 Whisper 权重；App 用 whisper.cpp 的 ggml 版本，列表里同名的那一行可以用。", "Original Whisper weights; the app uses whisper.cpp ggml files, and the row with the same name works.")
             }
             if hasConfig && hasSafetensors, let architectures, architectures.audioModule(modelType: model.modelType, name: model.leafName) != nil {
-                return unsupported("原版权重；App 用 MLX 转换版，列表里同名的 MLX 版本可以用。", "Original weights; the app runs the MLX conversion, and the MLX row with the same name works.")
+                return unsupported("原版权重，不是 MLX 格式；有同名 MLX 版本时那一行可以用。", "Original weights, not in MLX format; where an MLX version with the same name exists, that row works.")
             }
             return formatReason()
 
@@ -736,6 +761,7 @@ public enum DiscoveredEntryBuilder {
         entry.licenseName = model.license
         entry.lastModified = model.lastModified
         entry.speechModule = judgement.speechModule
+        entry.generalPurpose = judgement.generalPurpose
         (entry.description, entry.englishDescription) = factualDescription(model, runtime: judgement.runtime)
         return [entry]
     }
