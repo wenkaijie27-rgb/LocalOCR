@@ -147,6 +147,78 @@ class OnnxInpaintTests(unittest.TestCase):
         self.assertEqual(session.last_feed["image"].shape, (1, 3, 30, 50))
         self.assertTrue((out[hole] == 77).all() and (out[~hole] == 5).all())
 
+    @staticmethod
+    def _honest_model(range_, hole_value, premask, nhwc=False, single=False):
+        """A fake model that fills the hole with the mean of the known pixels, if it is fed its own way."""
+        def decode(x):
+            return x * 255.0 if range_ == "01" else (x + 1.0) * 127.5
+
+        def encode(x):
+            return x / 255.0 if range_ == "01" else x / 127.5 - 1.0
+
+        def run(feed):
+            if single:
+                both = next(iter(feed.values())).astype(np.float32)[0]
+                both = both if nhwc else np.transpose(both, (1, 2, 0))
+                img, mask = both[..., :3], both[..., 3]
+            else:
+                img = feed["image"].astype(np.float32)[0]
+                mask = feed["mask"].astype(np.float32)[0]
+                img = img if nhwc else np.transpose(img, (1, 2, 0))
+                mask = mask[..., 0] if nhwc else mask[0]
+            hole = mask > 0.5 if hole_value == 1 else mask < 0.5
+            pix = decode(img)
+            fill = pix[~hole].mean(axis=0) if (~hole).any() else np.zeros(3)
+            # A real network goes wrong when fed outside its range or with the hole not blanked; so does this one.
+            wrong_range = img.min() > -0.05 if range_ == "pm1" else (img.min() < -0.05 or img.max() > 1.5)
+            if wrong_range or (premask and not np.allclose(img[hole], 0)):
+                fill = fill * 0.2
+            pix[hole] = fill
+            out = encode(pix)
+            out = out if nhwc else np.transpose(out, (2, 0, 1))
+            return [out[None].astype(np.float32)]
+
+        return run
+
+    def _calibrated(self, session, path):
+        inp = OnnxInpainter(Path(path), "cpu", session=session)
+        inp.convention = inp.calibrate()
+        return inp
+
+    def test_calibration_finds_aot_gan_convention(self):
+        session = FakeSession(
+            [("image", [1, 3, 256, 256], "tensor(float)"), ("mask", [1, 1, 256, 256], "tensor(float)")],
+            [("output", [1, 3, 256, 256])],
+            self._honest_model("pm1", 1, True),
+        )
+        inp = self._calibrated(session, "aot.onnx")
+        self.assertEqual(inp.convention, {"range": "pm1", "hole": 1, "premask": True})
+
+    def test_calibration_finds_mask_that_marks_kept_pixels(self):
+        session = FakeSession(
+            [("image", [1, 3, 256, 256], "tensor(float)"), ("mask", [1, 1, 256, 256], "tensor(float)")],
+            [("output", [1, 3, 256, 256])],
+            self._honest_model("pm1", 0, False),
+        )
+        inp = self._calibrated(session, "mat.onnx")
+        self.assertEqual((inp.convention["range"], inp.convention["hole"]), ("pm1", 0))
+
+    def test_single_four_channel_nhwc_input(self):
+        session = FakeSession(
+            [("input", [1, 128, 128, 4], "tensor(float)")],
+            [("output", [1, 128, 128, 3])],
+            self._honest_model("01", 1, False, nhwc=True, single=True),
+        )
+        inp = self._calibrated(session, "x.onnx")
+        self.assertTrue(inp.single and inp.nhwc)
+        rgb = np.full((60, 60, 3), 100, np.uint8)
+        rgb[:, :30] = 50
+        hole = np.zeros((60, 60), bool)
+        hole[20:40, 20:40] = True
+        out = inp.inpaint(rgb, hole)
+        self.assertTrue((out[~hole] == rgb[~hole]).all())
+        self.assertTrue(abs(int(out[30, 30, 0]) - 75) <= 12)
+
 
 if __name__ == "__main__":
     unittest.main()

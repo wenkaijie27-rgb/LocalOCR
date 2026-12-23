@@ -1,0 +1,2203 @@
+{
+ "schema": 1,
+ "version": 1,
+ "updated": "2026-12-23",
+ "models": [
+  {
+   "description": {
+    "en": "Default recognition model: reads mixed Chinese, English and Japanese, tables and formulas, with a good balance of speed and accuracy.",
+    "zh": "默认的识别模型：中英日混排、表格和公式都能认，速度和准确度比较均衡。"
+   },
+   "id": "mlx-community/PaddleOCR-VL-1.6-5bit",
+   "name": {
+    "en": "PaddleOCR-VL-1.6-5bit (Default OCR)",
+    "zh": "PaddleOCR-VL-1.6-5bit (主力识别)"
+   },
+   "parameters": "0.9B · 5-bit",
+   "recommended": true,
+   "recommendedMemoryGB": 8,
+   "role": "recognizeText.fineOCR",
+   "size": "~774 MB",
+   "tier": {
+    "en": "Balanced",
+    "zh": "轻量主力"
+   }
+  },
+  {
+   "description": {
+    "en": "Splits a page into text, headings, tables and figures and puts them in reading order, so multi-column papers don't get mixed up.",
+    "zh": "先把页面分成正文、标题、表格、图片等区块，并排好阅读顺序，多栏论文不容易串行。"
+   },
+   "id": "HashNuke/pp-doclayout-v3-mlx",
+   "name": {
+    "en": "PP-DocLayoutV3 (Layout Analysis)",
+    "zh": "PP-DocLayoutV3 (版面分析)"
+   },
+   "parameters": "Layout",
+   "recommended": true,
+   "recommendedMemoryGB": 8,
+   "role": "recognizeText.layout",
+   "size": "~127 MB",
+   "tier": {
+    "en": "Layout Core",
+    "zh": "版面必需"
+   }
+  },
+  {
+   "description": {
+    "en": "The uncompressed original: more accurate than the default on tiny print, old books and blurry scans, but uses more memory.",
+    "zh": "没有压缩过的原版，比默认版更准，适合很小的字、古籍和模糊的扫描件，占用内存更多。"
+   },
+   "id": "PaddlePaddle/PaddleOCR-VL-1.6",
+   "minMemoryGB": 8,
+   "name": {
+    "en": "PaddleOCR-VL-1.6 (bf16 Full Precision)",
+    "zh": "PaddleOCR-VL-1.6 (bf16 全精度原版)"
+   },
+   "parameters": "0.9B · bf16",
+   "recommendedMemoryGB": 16,
+   "role": "recognizeText.fineOCR",
+   "size": "~1.9 GB",
+   "tier": {
+    "en": "Full Precision",
+    "zh": "无损高精度"
+   }
+  },
+  {
+   "description": {
+    "en": "The newer PaddleOCR-VL at full precision: catches more detail in mixed languages, formulas and seals.",
+    "zh": "PaddleOCR-VL 新一代原版，多语混排、公式和印章细节认得更全。"
+   },
+   "id": "mlx-community/PaddleOCR-VL-1.8-bf16",
+   "minMemoryGB": 8,
+   "name": {
+    "en": "PaddleOCR-VL-1.8 (bf16 Latest MLX)",
+    "zh": "PaddleOCR-VL-1.8 (bf16 新一代 MLX)"
+   },
+   "parameters": "0.9B · bf16",
+   "recommendedMemoryGB": 16,
+   "role": "recognizeText.fineOCR",
+   "size": "~1.9 GB",
+   "tier": {
+    "en": "Latest v1.8",
+    "zh": "新版原精"
+   }
+  },
+  {
+   "description": {
+    "en": "Light multilingual document recognition that runs smoothly on 8–16 GB Macs for long screenshots and notes.",
+    "zh": "轻量的多语言文档识别，8–16 GB 内存的 Mac 也能流畅识别长截图和笔记。"
+   },
+   "id": "mlx-community/GLM-OCR-4bit",
+   "name": {
+    "en": "GLM-OCR-4bit (Compact Multilingual OCR)",
+    "zh": "GLM-OCR-4bit (轻量多语 OCR)"
+   },
+   "parameters": "GLM · 4-bit",
+   "recommendedMemoryGB": 8,
+   "role": "recognizeText.fineOCR",
+   "size": "~1.1 GB",
+   "tier": {
+    "en": "Compact",
+    "zh": "轻量快速"
+   }
+  },
+  {
+   "description": {
+    "en": "The 8-bit GLM-OCR: more accurate than 4-bit and close to the original on small text, at 1.5 GB.",
+    "zh": "GLM-OCR 的 8-bit 版，比 4-bit 版更准，小字识别接近原版，体积只有 1.5 GB。"
+   },
+   "id": "mlx-community/GLM-OCR-8bit",
+   "minMemoryGB": 8,
+   "name": {
+    "en": "GLM-OCR-8bit (High Precision GLM-OCR)",
+    "zh": "GLM-OCR-8bit (高精量化多语 OCR)"
+   },
+   "parameters": "GLM · 8-bit",
+   "recommendedMemoryGB": 16,
+   "role": "recognizeText.fineOCR",
+   "size": "~1.5 GB",
+   "tier": {
+    "en": "8-bit High",
+    "zh": "8-bit 高精"
+   }
+  },
+  {
+   "description": {
+    "en": "The original GLM-OCR, for multilingual web screenshots where layout matters.",
+    "zh": "GLM-OCR 原版，适合多语混排的网页截图，排版保留得更好。"
+   },
+   "id": "mlx-community/GLM-OCR-bf16",
+   "minMemoryGB": 8,
+   "name": {
+    "en": "GLM-OCR (bf16 Multilingual)",
+    "zh": "GLM-OCR (bf16 多语言原版)"
+   },
+   "parameters": "GLM · bf16",
+   "recommendedMemoryGB": 16,
+   "role": "recognizeText.fineOCR",
+   "size": "~2.2 GB",
+   "tier": {
+    "en": "Full Precision",
+    "zh": "全精候选"
+   }
+  },
+  {
+   "description": {
+    "en": "Reads a whole page in one go; a 16 GB Mac can handle long English documents with formulas.",
+    "zh": "整页直接输出，16 GB 的 Mac 就能处理带公式的长英文文档。"
+   },
+   "id": "mlx-community/DeepSeek-OCR-4bit",
+   "minMemoryGB": 8,
+   "name": {
+    "en": "DeepSeek-OCR-4bit (Compact)",
+    "zh": "DeepSeek-OCR-4bit (轻量版)"
+   },
+   "parameters": "3B · 4-bit",
+   "recommendedMemoryGB": 16,
+   "role": "recognizeText.fineOCR",
+   "size": "~2.0 GB",
+   "tier": {
+    "en": "Compact VLM",
+    "zh": "进阶整页"
+   }
+  },
+  {
+   "description": {
+    "en": "The 8-bit DeepSeek-OCR: whole-page Markdown closer to the original, with moderate memory use.",
+    "zh": "DeepSeek-OCR 的 8-bit 版，整页 Markdown 输出更接近原版，内存占用适中。"
+   },
+   "id": "mlx-community/DeepSeek-OCR-8bit",
+   "name": {
+    "en": "DeepSeek-OCR-8bit (High Precision)",
+    "zh": "DeepSeek-OCR-8bit (高精版)"
+   },
+   "parameters": "3B · 8-bit",
+   "recommendedMemoryGB": 16,
+   "role": "recognizeText.fineOCR",
+   "size": "~3.6 GB",
+   "tier": {
+    "en": "High Precision",
+    "zh": "高精整页"
+   }
+  },
+  {
+   "description": {
+    "en": "Second-generation DeepSeek-OCR at 4-bit: 2.1 GB, understands whole-page layout and restores LaTeX formulas.",
+    "zh": "DeepSeek-OCR 第二代的 4-bit 版，2.1 GB，整页理解版面，能还原 LaTeX 公式。"
+   },
+   "id": "mlx-community/DeepSeek-OCR-2-4bit",
+   "minMemoryGB": 8,
+   "name": {
+    "en": "DeepSeek-OCR-2-4bit (2nd-Gen Compact)",
+    "zh": "DeepSeek-OCR-2-4bit (二代轻量整页)"
+   },
+   "parameters": "3.4B · 4-bit",
+   "recommendedMemoryGB": 16,
+   "role": "recognizeText.fineOCR",
+   "size": "~2.1 GB",
+   "tier": {
+    "en": "Gen-2 4-bit",
+    "zh": "二代轻量"
+   }
+  },
+  {
+   "description": {
+    "en": "Second-generation DeepSeek-OCR at 8-bit: about half the memory of the original, more accurate on charts and papers.",
+    "zh": "DeepSeek-OCR 第二代的 8-bit 版，内存比原版省一半左右，复杂图表和论文更准。"
+   },
+   "id": "mlx-community/DeepSeek-OCR-2-8bit",
+   "name": {
+    "en": "DeepSeek-OCR-2-8bit (2nd-Gen 8-bit)",
+    "zh": "DeepSeek-OCR-2-8bit (二代高精整页)"
+   },
+   "parameters": "3.4B · 8-bit",
+   "recommendedMemoryGB": 16,
+   "role": "recognizeText.fineOCR",
+   "size": "~3.8 GB",
+   "tier": {
+    "en": "Gen-2 8-bit",
+    "zh": "二代 8-bit"
+   }
+  },
+  {
+   "description": {
+    "en": "Second-generation DeepSeek-OCR at full precision: reads complex layouts and formulas without a layout step; needs a lot of memory.",
+    "zh": "DeepSeek-OCR 第二代原版，不用先分版面，直接看懂复杂排版和公式，需要大内存。"
+   },
+   "id": "mlx-community/DeepSeek-OCR-2-bf16",
+   "minMemoryGB": 16,
+   "name": {
+    "en": "DeepSeek-OCR-2 (bf16 Full-Page VLM)",
+    "zh": "DeepSeek-OCR-2 (bf16 原版整页大模型)"
+   },
+   "parameters": "3.4B · bf16",
+   "recommendedMemoryGB": 24,
+   "role": "recognizeText.fineOCR",
+   "size": "~6.5 GB",
+   "tier": {
+    "en": "Full-Page Pro",
+    "zh": "原版重型"
+   }
+  },
+  {
+   "description": {
+    "en": "General image model that reads handwriting, invoices and forms, and multilingual screenshots, and understands what they say.",
+    "zh": "通用的看图模型，手写字、发票表单、多语截图都能认，也能理解内容。"
+   },
+   "id": "mlx-community/Qwen2.5-VL-7B-Instruct-4bit",
+   "name": {
+    "en": "Qwen2.5-VL-7B-Instruct-4bit",
+    "zh": "Qwen2.5-VL-7B-4bit (全能视觉理解)"
+   },
+   "parameters": "7B · 4-bit",
+   "recommendedMemoryGB": 16,
+   "role": "recognizeText.fineOCR",
+   "size": "~4.8 GB",
+   "tier": {
+    "en": "Mid-Tier VLM",
+    "zh": "中大型 VLM"
+   }
+  },
+  {
+   "description": {
+    "en": "Qwen3-generation image model: more accurate than the last on small print, vertical Japanese, charts and formulas.",
+    "zh": "Qwen3 一代的看图模型，小字、日文竖排、图表和公式比上一代认得更准。"
+   },
+   "id": "mlx-community/Qwen3-VL-8B-Instruct-4bit",
+   "minMemoryGB": 16,
+   "name": {
+    "en": "Qwen3-VL-8B-Instruct-4bit",
+    "zh": "Qwen3-VL-8B-4bit (新一代视觉主力)"
+   },
+   "parameters": "8B · 4-bit",
+   "recommendedMemoryGB": 24,
+   "role": "recognizeText.fineOCR",
+   "size": "~5.5 GB",
+   "tier": {
+    "en": "Next-Gen VLM",
+    "zh": "新一代主力"
+   }
+  },
+  {
+   "description": {
+    "en": "8-bit version of the 7B image model: fewer mistakes on dense numbers and symbols; for 24 GB+ Macs.",
+    "zh": "7B 看图模型的 8-bit 版，密集数字和符号错得更少，适合 24 GB 以上的 Mac。"
+   },
+   "id": "mlx-community/Qwen2.5-VL-7B-Instruct-8bit",
+   "minMemoryGB": 16,
+   "name": {
+    "en": "Qwen2.5-VL-7B-Instruct-8bit",
+    "zh": "Qwen2.5-VL-7B-8bit (高精无损量化)"
+   },
+   "parameters": "7B · 8-bit",
+   "recommendedMemoryGB": 24,
+   "role": "recognizeText.fineOCR",
+   "size": "~8.8 GB",
+   "tier": {
+    "en": "8-bit Precision",
+    "zh": "高精 8-bit"
+   }
+  },
+  {
+   "description": {
+    "en": "30B mixture-of-experts model that uses only 3B at a time: large yet fast on Pro and Max chips.",
+    "zh": "30B 的混合专家模型，每次只用 3B，在 Pro / Max 芯片上又大又快。"
+   },
+   "id": "mlx-community/Qwen3-VL-30B-A3B-Instruct-4bit",
+   "minMemoryGB": 32,
+   "name": {
+    "en": "Qwen3-VL-30B-A3B-4bit (MoE Flagship)",
+    "zh": "Qwen3-VL-30B-A3B-4bit (MoE 旗舰)"
+   },
+   "parameters": "30B-A3B · MoE",
+   "recommendedMemoryGB": 36,
+   "role": "recognizeText.fineOCR",
+   "size": "~17 GB",
+   "tier": {
+    "en": "MoE Flagship",
+    "zh": "Pro/Max 旗舰"
+   }
+  },
+  {
+   "description": {
+    "en": "32B image model for 48–64 GB Macs: multi-column papers and handwritten old texts.",
+    "zh": "32B 看图模型，适合 48–64 GB 内存的 Mac 识别多栏文献和手写古籍。"
+   },
+   "id": "mlx-community/Qwen2.5-VL-32B-Instruct-4bit",
+   "minMemoryGB": 32,
+   "name": {
+    "en": "Qwen2.5-VL-32B-Instruct-4bit",
+    "zh": "Qwen2.5-VL-32B-4bit (工作站重器)"
+   },
+   "parameters": "32B · 4-bit",
+   "recommendedMemoryGB": 48,
+   "role": "recognizeText.fineOCR",
+   "size": "~19 GB",
+   "tier": {
+    "en": "Workstation 32B",
+    "zh": "工作站 32B"
+   }
+  },
+  {
+   "description": {
+    "en": "Qwen3-generation 32B image model: good on dense tables, tiny print, hand-drawn sound effects and engineering drawings.",
+    "zh": "Qwen3 一代的 32B 看图模型，密集表格、极小的字、手写拟声字和工程图纸都认得好。"
+   },
+   "id": "mlx-community/Qwen3-VL-32B-Instruct-4bit",
+   "minMemoryGB": 32,
+   "name": {
+    "en": "Qwen3-VL-32B-Instruct-4bit",
+    "zh": "Qwen3-VL-32B-4bit (新一代 32B 旗舰)"
+   },
+   "parameters": "32B · 4-bit",
+   "recommendedMemoryGB": 48,
+   "role": "recognizeText.fineOCR",
+   "size": "~20 GB",
+   "tier": {
+    "en": "Dense Flagship",
+    "zh": "工作站旗舰"
+   }
+  },
+  {
+   "description": {
+    "en": "72B image model for 64 GB+ Macs: the most this machine can do for recognition and understanding.",
+    "zh": "72B 看图模型，需要 64 GB 以上内存，本机能做到的识别和理解上限。"
+   },
+   "id": "mlx-community/Qwen2.5-VL-72B-Instruct-4bit",
+   "minMemoryGB": 64,
+   "name": {
+    "en": "Qwen2.5-VL-72B-Instruct-4bit (Ultra 72B)",
+    "zh": "Qwen2.5-VL-72B-4bit (Ultra 128GB 终极版)"
+   },
+   "parameters": "72B · 4-bit",
+   "recommendedMemoryGB": 96,
+   "role": "recognizeText.fineOCR",
+   "size": "~42 GB",
+   "tier": {
+    "en": "Ultra 72B",
+    "zh": "Ultra 终极"
+   }
+  },
+  {
+   "description": {
+    "en": "Default on-device translator (Tencent Hunyuan 2.0): more coherent across sentences, keeps slang and Markdown or subtitle formatting.",
+    "zh": "默认的本机翻译模型（腾讯混元 2.0）：上下文更连贯，俚语和 Markdown、字幕格式保得更好。"
+   },
+   "id": "mlx-community/Hy-MT2-1.8B-4bit",
+   "name": {
+    "en": "Hy-MT2-1.8B-4bit (Latest Gen-2 Recommended)",
+    "zh": "Hy-MT2-1.8B-4bit (最新二代推荐翻译)"
+   },
+   "parameters": "1.8B · 4-bit",
+   "recommended": true,
+   "recommendedMemoryGB": 8,
+   "role": "translate.local",
+   "size": "~1.0 GB",
+   "tier": {
+    "en": "Gen-2 Default",
+    "zh": "二代首选"
+   }
+  },
+  {
+   "description": {
+    "en": "8-bit Hunyuan 2.0: more accurate than 4-bit on technical terms and less common languages.",
+    "zh": "混元 2.0 的 8-bit 版，专业词和小语种比 4-bit 版译得更准。"
+   },
+   "id": "mlx-community/Hy-MT2-1.8B-8bit",
+   "minMemoryGB": 8,
+   "name": {
+    "en": "Hy-MT2-1.8B-8bit (Gen-2 High Precision)",
+    "zh": "Hy-MT2-1.8B-8bit (二代轻量高精)"
+   },
+   "parameters": "1.8B · 8-bit",
+   "recommendedMemoryGB": 16,
+   "role": "translate.local",
+   "size": "~1.9 GB",
+   "tier": {
+    "en": "Gen-2 8-bit",
+    "zh": "二代 8-bit"
+   }
+  },
+  {
+   "description": {
+    "en": "Hunyuan 1.5 light translator that runs smoothly on every Apple chip; an update moves it to 2.0.",
+    "zh": "混元 1.5 轻量翻译模型，各代 Apple 芯片都能流畅运行，可以通过更新换成 2.0。"
+   },
+   "id": "mlx-community/HY-MT1.5-1.8B-4bit",
+   "name": {
+    "en": "HY-MT1.5-1.8B-4bit (Classic Specialist)",
+    "zh": "HY-MT1.5-1.8B-4bit (经典轻量翻译)"
+   },
+   "parameters": "1.8B · 4-bit",
+   "recommendedMemoryGB": 8,
+   "role": "translate.local",
+   "size": "~1.1 GB",
+   "tier": {
+    "en": "Classic Fast",
+    "zh": "经典轻量"
+   }
+  },
+  {
+   "description": {
+    "en": "8-bit Hunyuan 1.5, compatible with older workflows.",
+    "zh": "混元 1.5 的 8-bit 版，和旧流程兼容。"
+   },
+   "id": "mlx-community/HY-MT1.5-1.8B-8bit",
+   "minMemoryGB": 8,
+   "name": {
+    "en": "HY-MT1.5-1.8B-8bit (High Precision)",
+    "zh": "HY-MT1.5-1.8B-8bit (轻量高精版)"
+   },
+   "parameters": "1.8B · 8-bit",
+   "recommendedMemoryGB": 16,
+   "role": "translate.local",
+   "size": "~2.0 GB",
+   "tier": {
+    "en": "8-bit Fast",
+    "zh": "轻量高精"
+   }
+  },
+  {
+   "description": {
+    "en": "Hunyuan 2.0 at 7B: better than 1.8B on paper PDFs, technical documents and long subtitles.",
+    "zh": "混元 2.0 的 7B 版，论文 PDF、技术文档和长字幕比 1.8B 译得更好。"
+   },
+   "id": "mlx-community/Hy-MT2-7B-4bit",
+   "name": {
+    "en": "Hy-MT2-7B-4bit (Gen-2 Flagship 7B)",
+    "zh": "Hy-MT2-7B-4bit (二代旗舰专项翻译)"
+   },
+   "parameters": "7B · 4-bit",
+   "recommendedMemoryGB": 16,
+   "role": "translate.local",
+   "size": "~4.2 GB",
+   "tier": {
+    "en": "Gen-2 7B",
+    "zh": "二代 7B"
+   }
+  },
+  {
+   "description": {
+    "en": "8-bit Hunyuan 2.0 7B for demanding professional translation on 24 GB+ Macs.",
+    "zh": "混元 2.0 7B 的 8-bit 版，适合 24 GB 以上的 Mac 做要求高的专业翻译。"
+   },
+   "id": "mlx-community/Hy-MT2-7B-8bit",
+   "minMemoryGB": 16,
+   "name": {
+    "en": "Hy-MT2-7B-8bit (Gen-2 Near-Lossless)",
+    "zh": "Hy-MT2-7B-8bit (二代无损量化顶配)"
+   },
+   "parameters": "7B · 8-bit",
+   "recommendedMemoryGB": 24,
+   "role": "translate.local",
+   "size": "~7.8 GB",
+   "tier": {
+    "en": "Gen-2 8-bit",
+    "zh": "二代顶配"
+   }
+  },
+  {
+   "description": {
+    "en": "Very small general model that runs on 8 GB: fixes homophone and name mistakes in subtitles, and does simple translation.",
+    "zh": "很小的通用模型，8 GB 内存也能跑，适合校对字幕里的同音错字和人名，也能做简单翻译。"
+   },
+   "id": "mlx-community/Qwen3-1.7B-4bit",
+   "name": {
+    "en": "Qwen3-1.7B-4bit (Fast Proofread & Compact LLM)",
+    "zh": "Qwen3-1.7B-4bit （快速字幕校对和轻量翻译）"
+   },
+   "parameters": "1.7B · 4-bit",
+   "recommendedMemoryGB": 8,
+   "role": "translate.local",
+   "size": "~1.1 GB",
+   "tier": {
+    "en": "Fast Proofread",
+    "zh": "快速校对小模型"
+   }
+  },
+  {
+   "description": {
+    "en": "3B general model that keeps formats and numbering exactly; for proofreading subtitle terms and Chinese–English–Japanese translation on 8–16 GB Macs.",
+    "zh": "3B 通用模型，严格按格式和编号输出，适合 8–16 GB 的 Mac 校对字幕术语和中英日互译。"
+   },
+   "id": "mlx-community/Qwen2.5-3B-Instruct-4bit",
+   "name": {
+    "en": "Qwen2.5-3B-Instruct-4bit (Proofread & MT)",
+    "zh": "Qwen2.5-3B-4bit (稳健字幕精校 & 译)"
+   },
+   "parameters": "3B · 4-bit",
+   "recommendedMemoryGB": 8,
+   "role": "translate.local",
+   "size": "~1.9 GB",
+   "tier": {
+    "en": "Proofread 3B",
+    "zh": "精校/翻译 3B"
+   }
+  },
+  {
+   "description": {
+    "en": "4B general model; even on 8 GB it can proofread subtitle terms, translate comic dialogue and translate between languages.",
+    "zh": "4B 通用模型，8 GB 的 Mac 也能用来校对字幕术语、翻漫画对白和多语互译。"
+   },
+   "id": "mlx-community/Qwen3-4B-4bit",
+   "name": {
+    "en": "Qwen3-4B-4bit (Proofread & Compact LLM MT)",
+    "zh": "Qwen3-4B-4bit (字幕精校 & 轻量精翻)"
+   },
+   "parameters": "4B · 4-bit",
+   "recommendedMemoryGB": 8,
+   "role": "translate.local",
+   "size": "~2.4 GB",
+   "tier": {
+    "en": "Compact LLM",
+    "zh": "轻量全能/精校"
+   }
+  },
+  {
+   "description": {
+    "en": "Google's translation model for 55 languages, with wide coverage of less common ones.",
+    "zh": "Google 的翻译专用模型，支持 55 种语言，小语种覆盖广。"
+   },
+   "id": "mlx-community/translategemma-4b-it-4bit",
+   "minMemoryGB": 8,
+   "name": {
+    "en": "TranslateGemma-4B-4bit (55 Languages)",
+    "zh": "TranslateGemma-4B-4bit (55 语种)"
+   },
+   "parameters": "4B · 55 Langs",
+   "recommendedMemoryGB": 16,
+   "role": "translate.local",
+   "size": "~2.5 GB",
+   "tier": {
+    "en": "55-Lang MT",
+    "zh": "55 语专项"
+   }
+  },
+  {
+   "description": {
+    "en": "Hunyuan 1.5 7B translator for long paper PDFs, training videos and business text.",
+    "zh": "混元 1.5 的 7B 翻译模型，适合长篇论文 PDF、培训视频和商务文本。"
+   },
+   "id": "mlx-community/HY-MT1.5-7B-4bit",
+   "name": {
+    "en": "HY-MT1.5-7B-4bit (Flagship Specialist MT)",
+    "zh": "HY-MT1.5-7B-4bit (旗舰高精翻译)"
+   },
+   "parameters": "7B · 4-bit",
+   "recommendedMemoryGB": 16,
+   "role": "translate.local",
+   "size": "~4.2 GB",
+   "tier": {
+    "en": "Specialist 7B",
+    "zh": "专项精翻"
+   }
+  },
+  {
+   "description": {
+    "en": "8B multilingual model: natural with manga slang, interjections and cultural references, consistent across pages.",
+    "zh": "8B 多语模型，日漫俚语、语气词和文化梗翻得自然，前后文连贯。"
+   },
+   "id": "mlx-community/Qwen3-8B-4bit",
+   "name": {
+    "en": "Qwen3-8B-4bit (Manga & Multilingual LLM)",
+    "zh": "Qwen3-8B-4bit (漫画/多语精翻)"
+   },
+   "parameters": "8B · 4-bit",
+   "recommendedMemoryGB": 16,
+   "role": "translate.local",
+   "size": "~4.5 GB",
+   "tier": {
+    "en": "Manga Tone",
+    "zh": "漫画人设"
+   }
+  },
+  {
+   "description": {
+    "en": "8-bit Hunyuan 1.5 7B for large professional documents on 24 GB+ Macs.",
+    "zh": "混元 1.5 7B 的 8-bit 版，适合 24 GB 以上的 Mac 翻译大型专业文献。"
+   },
+   "id": "mlx-community/HY-MT1.5-7B-8bit",
+   "minMemoryGB": 16,
+   "name": {
+    "en": "HY-MT1.5-7B-8bit (Near-Lossless MT)",
+    "zh": "HY-MT1.5-7B-8bit (无损量化专项)"
+   },
+   "parameters": "7B · 8-bit",
+   "recommendedMemoryGB": 24,
+   "role": "translate.local",
+   "size": "~7.8 GB",
+   "tier": {
+    "en": "8-bit MT",
+    "zh": "专项 8-bit"
+   }
+  },
+  {
+   "description": {
+    "en": "Google's 12B translation model: smoother long sentences than 4B in Japanese, Korean and other Eurasian languages.",
+    "zh": "Google 12B 翻译专用模型，日韩和欧亚语言的长句比 4B 版通顺。"
+   },
+   "id": "mlx-community/translategemma-12b-it-4bit",
+   "minMemoryGB": 16,
+   "name": {
+    "en": "TranslateGemma-12B-4bit (Pro Multilingual)",
+    "zh": "TranslateGemma-12B-4bit (高阶多语)"
+   },
+   "parameters": "12B · 4-bit",
+   "recommendedMemoryGB": 24,
+   "role": "translate.local",
+   "size": "~7.0 GB",
+   "tier": {
+    "en": "12B Specialist",
+    "zh": "12B 专项"
+   }
+  },
+  {
+   "description": {
+    "en": "Google Gemma 3 12B general model: good at polishing English and European languages and at conversational subtitles.",
+    "zh": "Google Gemma 3 12B 通用模型，擅长英文和欧洲语言的润色，以及口语化的字幕翻译。"
+   },
+   "id": "mlx-community/gemma-3-12b-it-4bit",
+   "minMemoryGB": 16,
+   "name": {
+    "en": "Gemma-3-12B-Instruct-4bit",
+    "zh": "Gemma-3-12B-4bit (140 语种文风润色)"
+   },
+   "parameters": "12B · 4-bit",
+   "recommendedMemoryGB": 24,
+   "role": "translate.local",
+   "size": "~7.2 GB",
+   "tier": {
+    "en": "Pro Fluency",
+    "zh": "多语润色"
+   }
+  },
+  {
+   "description": {
+    "en": "14B Chinese–English–Japanese model: steadier word order, names and character voice on 24–36 GB Macs.",
+    "zh": "14B 中英日翻译模型，24–36 GB 的 Mac 上长句语序、专有名词和人物口吻都更稳。"
+   },
+   "id": "mlx-community/Qwen3-14B-4bit",
+   "minMemoryGB": 16,
+   "name": {
+    "en": "Qwen3-14B-4bit (CJK Flagship LLM)",
+    "zh": "Qwen3-14B-4bit (中英日主力旗舰)"
+   },
+   "parameters": "14B · 4-bit",
+   "recommendedMemoryGB": 24,
+   "role": "translate.local",
+   "size": "~8.5 GB",
+   "tier": {
+    "en": "14B Sweet Spot",
+    "zh": "24G 黄金档"
+   }
+  },
+  {
+   "description": {
+    "en": "14B general model with very steady output format, for batch-translating technical documents with Markdown and LaTeX.",
+    "zh": "14B 通用模型，输出格式很稳，适合批量翻译带 Markdown 和 LaTeX 的技术文档。"
+   },
+   "id": "mlx-community/Qwen2.5-14B-Instruct-4bit",
+   "minMemoryGB": 16,
+   "name": {
+    "en": "Qwen2.5-14B-Instruct-4bit",
+    "zh": "Qwen2.5-14B-4bit (经典稳定版)"
+   },
+   "parameters": "14B · 4-bit",
+   "recommendedMemoryGB": 24,
+   "role": "translate.local",
+   "size": "~8.5 GB",
+   "tier": {
+    "en": "Structured 14B",
+    "zh": "工程文档"
+   }
+  },
+  {
+   "description": {
+    "en": "Google's 27B translation model for 32 GB+ Macs, strong across 55 languages.",
+    "zh": "Google 27B 翻译专用模型，需要 32 GB 以上内存，55 种语言都能译得很好。"
+   },
+   "id": "mlx-community/translategemma-27b-it-4bit",
+   "minMemoryGB": 32,
+   "name": {
+    "en": "TranslateGemma-27B-4bit (Flagship Specialist)",
+    "zh": "TranslateGemma-27B-4bit (专业专项顶配)"
+   },
+   "parameters": "27B · 4-bit",
+   "recommendedMemoryGB": 36,
+   "role": "translate.local",
+   "size": "~15.5 GB",
+   "tier": {
+    "en": "27B Specialist",
+    "zh": "32G+ 专项王"
+   }
+  },
+  {
+   "description": {
+    "en": "Google Gemma 3 27B general model: more natural long-dialogue subtitles and literary or comic translations.",
+    "zh": "Google Gemma 3 27B 通用模型，长对话字幕和文学、漫画译文读起来更自然。"
+   },
+   "id": "mlx-community/gemma-3-27b-it-4bit",
+   "minMemoryGB": 32,
+   "name": {
+    "en": "Gemma-3-27B-Instruct-4bit",
+    "zh": "Gemma-3-27B-4bit (文学与字幕顶配)"
+   },
+   "parameters": "27B · 4-bit",
+   "recommendedMemoryGB": 36,
+   "role": "translate.local",
+   "size": "~15.8 GB",
+   "tier": {
+    "en": "Literary 27B",
+    "zh": "文学级 27B"
+   }
+  },
+  {
+   "description": {
+    "en": "30B mixture-of-experts model that uses only 3B at a time: fast on large-memory Macs and consistent across a whole comic.",
+    "zh": "30B 的混合专家模型，每次只用 3B，大内存 Mac 上又快又能保持整本漫画用词一致。"
+   },
+   "id": "mlx-community/Qwen3-30B-A3B-4bit",
+   "minMemoryGB": 32,
+   "name": {
+    "en": "Qwen3-30B-A3B-4bit (MoE High-Speed)",
+    "zh": "Qwen3-30B-A3B-4bit （MoE，大而快）"
+   },
+   "parameters": "30B-A3B · MoE",
+   "recommendedMemoryGB": 36,
+   "role": "translate.local",
+   "size": "~17 GB",
+   "tier": {
+    "en": "MoE Flagship",
+    "zh": "MoE 高速大杯"
+   }
+  },
+  {
+   "description": {
+    "en": "32B general model for Max chips: handles puns, classical allusions and cross-discipline terms well.",
+    "zh": "32B 通用模型，适合 Max 芯片，双关语、古文典故和跨学科术语处理得好。"
+   },
+   "id": "mlx-community/Qwen3-32B-4bit",
+   "minMemoryGB": 32,
+   "name": {
+    "en": "Qwen3-32B-4bit (Workstation Flagship)",
+    "zh": "Qwen3-32B-4bit (工作站日漫/学术王牌)"
+   },
+   "parameters": "32B · 4-bit",
+   "recommendedMemoryGB": 48,
+   "role": "translate.local",
+   "size": "~18.5 GB",
+   "tier": {
+    "en": "Dense 32B",
+    "zh": "工作站 32B"
+   }
+  },
+  {
+   "description": {
+    "en": "32B general model that outputs no extra reasoning, for batch-translating long PDFs and subtitles on 48 GB+ Macs.",
+    "zh": "32B 通用模型，不输出多余的思考过程，适合 48 GB 以上的 Mac 批量翻译长 PDF 和字幕。"
+   },
+   "id": "mlx-community/Qwen2.5-32B-Instruct-4bit",
+   "minMemoryGB": 32,
+   "name": {
+    "en": "Qwen2.5-32B-Instruct-4bit",
+    "zh": "Qwen2.5-32B-4bit (高稳定 32B)"
+   },
+   "parameters": "32B · 4-bit",
+   "recommendedMemoryGB": 48,
+   "role": "translate.local",
+   "size": "~18.5 GB",
+   "tier": {
+    "en": "Batch 32B",
+    "zh": "批处理 32B"
+   }
+  },
+  {
+   "description": {
+    "en": "72B general model for 64 GB+ Macs, with offline translation close to cloud services.",
+    "zh": "72B 通用模型，需要 64 GB 以上内存，离线翻译质量接近云端服务。"
+   },
+   "id": "mlx-community/Qwen2.5-72B-Instruct-4bit",
+   "minMemoryGB": 64,
+   "name": {
+    "en": "Qwen2.5-72B-Instruct-4bit (Ultra 72B)",
+    "zh": "Qwen2.5-72B-4bit (Ultra 128GB 终极精翻)"
+   },
+   "parameters": "72B · 4-bit",
+   "recommendedMemoryGB": 96,
+   "role": "translate.local",
+   "size": "~41 GB",
+   "tier": {
+    "en": "Ultra 72B",
+    "zh": "Ultra 终极"
+   }
+  },
+  {
+   "allowPatterns": [
+    "detector_int8.onnx",
+    "config.json",
+    "preprocessor_config.json"
+   ],
+   "description": {
+    "en": "Finds speech bubbles, the text inside them and sound effects on the artwork, so each is handled its own way.",
+    "zh": "找出漫画页里的对话气泡、气泡里的文字和画面上的拟声字，分开处理。"
+   },
+   "id": "ogkalu/comic-text-and-bubble-detector",
+   "name": {
+    "en": "Comic Text & Bubble Detector",
+    "zh": "漫画气泡与文字检测"
+   },
+   "parameters": "RT-DETR",
+   "recommended": true,
+   "recommendedMemoryGB": 8,
+   "role": "recognizeText.textRegions",
+   "size": "~44 MB",
+   "tier": {
+    "en": "Bubble Seg",
+    "zh": "气泡分割"
+   }
+  },
+  {
+   "allowPatterns": [
+    "onnx/yolo26s.onnx"
+   ],
+   "description": {
+    "en": "Small; finds text boxes only, without telling bubbles from sound effects. Trained with Ultralytics, used under AGPL.",
+    "zh": "体积小，只找文字框，不区分气泡和拟声字。用 Ultralytics 训练，按 AGPL 使用。"
+   },
+   "id": "Kiuyha/Manga-Bubble-YOLO",
+   "licenseNotice": "AGPL",
+   "name": {
+    "en": "Manga Text Detector (YOLO26)",
+    "zh": "漫画文字框检测 YOLO26"
+   },
+   "parameters": "YOLO26s",
+   "recommendedMemoryGB": 8,
+   "role": "recognizeText.textRegions",
+   "size": "~20 MB",
+   "tier": {
+    "en": "Light",
+    "zh": "轻量"
+   }
+  },
+  {
+   "allowPatterns": [
+    "comic-text-detector.onnx"
+   ],
+   "description": {
+    "en": "Long-standing manga text detector that finds text blocks. The original code is GPL-3.0; the weights' license is unclear.",
+    "zh": "老牌漫画文字检测模型，按文字块找区域。原项目代码是 GPL-3.0，权重的许可证说法不一致。"
+   },
+   "id": "mayocream/comic-text-detector-onnx",
+   "licenseNotice": "许可证待确认",
+   "name": {
+    "en": "comic-text-detector",
+    "zh": "comic-text-detector"
+   },
+   "parameters": "YOLOv5",
+   "recommendedMemoryGB": 8,
+   "role": "recognizeText.textRegions",
+   "size": "~95 MB",
+   "tier": {
+    "en": "Text blocks",
+    "zh": "文字块"
+   }
+  },
+  {
+   "allowPatterns": [
+    "LaMa.mlpackage/*"
+   ],
+   "description": {
+    "en": "Erases text on screentone and artwork and fills the gap from the surrounding picture, leaving almost no trace.",
+    "zh": "擦掉气泡外和网点背景上的原文，按周围的画面把空白补上，几乎看不出痕迹。"
+   },
+   "id": "mlboydaisuke/LaMa-CoreML",
+   "name": {
+    "en": "LaMa Inpainting",
+    "zh": "LaMa 擦字补画"
+   },
+   "parameters": "Big-LaMa",
+   "recommended": true,
+   "recommendedMemoryGB": 8,
+   "role": "imageRepair.inpaint",
+   "size": "~216 MB",
+   "tier": {
+    "en": "LaMa Inpaint",
+    "zh": "无痕擦除"
+   }
+  },
+  {
+   "allowPatterns": [
+    "lama-manga.onnx"
+   ],
+   "description": {
+    "en": "LaMa further trained on 300k manga and anime images, for pages heavy with line art and screentone; about 3× slower than the standard one.",
+    "zh": "用 30 万张漫画和动画图继续训练过的 LaMa，适合线稿和网点多的页面；比标准版慢约 3 倍。"
+   },
+   "id": "mayocream/lama-manga-onnx",
+   "name": {
+    "en": "LaMa Manga",
+    "zh": "LaMa 漫画版"
+   },
+   "parameters": "LaMa · manga",
+   "recommendedMemoryGB": 8,
+   "role": "imageRepair.inpaint",
+   "runtime": "onnx",
+   "size": "~208 MB",
+   "tier": {
+    "en": "Manga tuned",
+    "zh": "漫画专用"
+   },
+   "notes": {
+    "zh": "我们在网点和细线多的漫画页上比过：线条和网点接得最自然。",
+    "en": "Compared on manga pages with screentone and fine lines: lines and screentone join most naturally."
+   }
+  },
+  {
+   "description": {
+    "en": "Default transcription model: fast and accurate in many languages, with an accelerator file that speeds it up on Apple chips.",
+    "zh": "默认的转写模型：速度快，多种语言都准，附带让 Apple 芯片转写更快的加速文件。"
+   },
+   "id": "ggml-large-v3-turbo-q5_0.bin",
+   "name": {
+    "en": "Whisper large-v3-turbo-q5_0 (Recommended)",
+    "zh": "Whisper large-v3-turbo-q5_0 (主力推荐)"
+   },
+   "recommended": true,
+   "recommendedMemoryGB": 8,
+   "role": "speechToText.transcribe",
+   "size": "~547 MB",
+   "source": {
+    "companionZip": "ggml-large-v3-turbo-encoder.mlmodelc.zip",
+    "file": "ggml-large-v3-turbo-q5_0.bin",
+    "kind": "file",
+    "repo": "ggerganov/whisper.cpp"
+   }
+  },
+  {
+   "description": {
+    "en": "8-bit Turbo: steadier on academic lectures and mixed-language names.",
+    "zh": "Turbo 的 8-bit 版，学术讲座和多语混杂的专有名词认得更稳。"
+   },
+   "id": "ggml-large-v3-turbo-q8_0.bin",
+   "minMemoryGB": 8,
+   "name": {
+    "en": "Whisper large-v3-turbo-q8_0 (High Precision)",
+    "zh": "Whisper large-v3-turbo-q8_0 (高精量化)"
+   },
+   "recommendedMemoryGB": 16,
+   "role": "speechToText.transcribe",
+   "size": "~874 MB",
+   "source": {
+    "companionZip": "ggml-large-v3-turbo-encoder.mlmodelc.zip",
+    "file": "ggml-large-v3-turbo-q8_0.bin",
+    "kind": "file",
+    "repo": "ggerganov/whisper.cpp"
+   }
+  },
+  {
+   "description": {
+    "en": "Uncompressed Turbo, for the most accurate subtitles on 16 GB+ Macs.",
+    "zh": "没有压缩过的 Turbo 原版，16 GB 以上的 Mac 想要最准的字幕时用它。"
+   },
+   "id": "ggml-large-v3-turbo.bin",
+   "minMemoryGB": 16,
+   "name": {
+    "en": "Whisper large-v3-turbo (Full fp16)",
+    "zh": "Whisper large-v3-turbo (fp16 全精原版)"
+   },
+   "recommendedMemoryGB": 24,
+   "role": "speechToText.transcribe",
+   "size": "~1.6 GB",
+   "source": {
+    "companionZip": "ggml-large-v3-turbo-encoder.mlmodelc.zip",
+    "file": "ggml-large-v3-turbo.bin",
+    "kind": "file",
+    "repo": "ggerganov/whisper.cpp"
+   }
+  },
+  {
+   "description": {
+    "en": "Full Large-V3, compressed: copes better with noise, background music and heavy accents.",
+    "zh": "完整的 Large-V3，压缩过：噪音大、背景音乐、口音重的音频更扛得住。"
+   },
+   "id": "ggml-large-v3-q5_0.bin",
+   "name": {
+    "en": "Whisper large-v3-q5_0 (Full Architecture)",
+    "zh": "Whisper large-v3-q5_0 (完整大模型量化)"
+   },
+   "recommendedMemoryGB": 16,
+   "role": "speechToText.transcribe",
+   "size": "~1.1 GB",
+   "source": {
+    "companionZip": "ggml-large-v3-encoder.mlmodelc.zip",
+    "file": "ggml-large-v3-q5_0.bin",
+    "kind": "file",
+    "repo": "ggerganov/whisper.cpp"
+   }
+  },
+  {
+   "description": {
+    "en": "The most accurate Large-V3, uncompressed, for hard-to-hear Japanese and English academic audio on large-memory Macs.",
+    "zh": "精度最高的 Large-V3 原版，适合大内存 Mac 处理难听清的日文和英文学术语音。"
+   },
+   "id": "ggml-large-v3.bin",
+   "minMemoryGB": 16,
+   "name": {
+    "en": "Whisper large-v3 (Ultimate Full fp16)",
+    "zh": "Whisper large-v3 (fp16 终极完全体)"
+   },
+   "recommendedMemoryGB": 24,
+   "role": "speechToText.transcribe",
+   "size": "~3.1 GB",
+   "source": {
+    "companionZip": "ggml-large-v3-encoder.mlmodelc.zip",
+    "file": "ggml-large-v3.bin",
+    "kind": "file",
+    "repo": "ggerganov/whisper.cpp"
+   }
+  },
+  {
+   "description": {
+    "en": "Compressed Medium for multilingual dictation on 8 GB Macs.",
+    "zh": "Medium 压缩版，8 GB 的 Mac 也能做多语听写。"
+   },
+   "id": "ggml-medium-q5_0.bin",
+   "name": {
+    "en": "Whisper medium-q5_0 (Compact)",
+    "zh": "Whisper medium-q5_0 (均衡轻量)"
+   },
+   "recommendedMemoryGB": 8,
+   "role": "speechToText.transcribe",
+   "size": "~539 MB",
+   "source": {
+    "companionZip": "ggml-medium-encoder.mlmodelc.zip",
+    "file": "ggml-medium-q5_0.bin",
+    "kind": "file",
+    "repo": "ggerganov/whisper.cpp"
+   }
+  },
+  {
+   "description": {
+    "en": "Uncompressed Medium: faster than Large-V3, with steady punctuation.",
+    "zh": "Medium 原版，比 Large-V3 快，标点比较稳。"
+   },
+   "id": "ggml-medium.bin",
+   "minMemoryGB": 8,
+   "name": {
+    "en": "Whisper medium (Full fp16)",
+    "zh": "Whisper medium (fp16 原版)"
+   },
+   "recommendedMemoryGB": 16,
+   "role": "speechToText.transcribe",
+   "size": "~1.5 GB",
+   "source": {
+    "companionZip": "ggml-medium-encoder.mlmodelc.zip",
+    "file": "ggml-medium.bin",
+    "kind": "file",
+    "repo": "ggerganov/whisper.cpp"
+   }
+  },
+  {
+   "description": {
+    "en": "Only 190 MB: quick subtitles for clear meeting recordings and English lectures.",
+    "zh": "只有 190 MB，适合清楚的会议录音和英语课程，很快出字幕。"
+   },
+   "id": "ggml-small-q5_1.bin",
+   "minMemoryGB": 4,
+   "name": {
+    "en": "Whisper small-q5_1 (Fast Lightweight)",
+    "zh": "Whisper small-q5_1 (超快轻量)"
+   },
+   "recommendedMemoryGB": 8,
+   "role": "speechToText.transcribe",
+   "size": "~190 MB",
+   "source": {
+    "companionZip": "ggml-small-encoder.mlmodelc.zip",
+    "file": "ggml-small-q5_1.bin",
+    "kind": "file",
+    "repo": "ggerganov/whisper.cpp"
+   }
+  },
+  {
+   "description": {
+    "en": "Uncompressed Small: small, with good sentence breaks on clear Chinese and English speech.",
+    "zh": "Small 原版，体积小，清楚的中英文人声断句准。"
+   },
+   "id": "ggml-small.bin",
+   "name": {
+    "en": "Whisper small (Full fp16)",
+    "zh": "Whisper small (fp16 原版)"
+   },
+   "recommendedMemoryGB": 8,
+   "role": "speechToText.transcribe",
+   "size": "~488 MB",
+   "source": {
+    "companionZip": "ggml-small-encoder.mlmodelc.zip",
+    "file": "ggml-small.bin",
+    "kind": "file",
+    "repo": "ggerganov/whisper.cpp"
+   }
+  },
+  {
+   "description": {
+    "en": "60 MB: a rough timeline draft quickly, even for hours-long recordings.",
+    "zh": "60 MB，几个小时的录屏也能很快出一份粗略的时间轴草稿。"
+   },
+   "id": "ggml-base-q5_1.bin",
+   "minMemoryGB": 4,
+   "name": {
+    "en": "Whisper base-q5_1 (Ultra-Fast Draft)",
+    "zh": "Whisper base-q5_1 （快速草稿）"
+   },
+   "recommendedMemoryGB": 8,
+   "role": "speechToText.transcribe",
+   "size": "~60 MB",
+   "source": {
+    "companionZip": "ggml-base-encoder.mlmodelc.zip",
+    "file": "ggml-base-q5_1.bin",
+    "kind": "file",
+    "repo": "ggerganov/whisper.cpp"
+   }
+  },
+  {
+   "description": {
+    "en": "Only 32 MB: for trying the workflow, or quick drafts of clear English speech.",
+    "zh": "只有 32 MB，用来试流程，或者很快转写清楚的英文语音。"
+   },
+   "id": "ggml-tiny-q5_1.bin",
+   "minMemoryGB": 4,
+   "name": {
+    "en": "Whisper tiny-q5_1 (Tiny Test)",
+    "zh": "Whisper tiny-q5_1 (极微测试版)"
+   },
+   "recommendedMemoryGB": 8,
+   "role": "speechToText.transcribe",
+   "size": "~32 MB",
+   "source": {
+    "companionZip": "ggml-tiny-encoder.mlmodelc.zip",
+    "file": "ggml-tiny-q5_1.bin",
+    "kind": "file",
+    "repo": "ggerganov/whisper.cpp"
+   }
+  },
+  {
+   "description": {
+    "en": "Sends only the stretches with speech to transcription: faster on silence or music, no phantom subtitles.",
+    "zh": "只把有人说话的片段送去转写：静音和音乐多的视频更快，空白处不会冒出字幕。"
+   },
+   "id": "ggml-silero-v6.2.0.bin",
+   "name": {
+    "en": "Silero VAD v6.2.0",
+    "zh": "Silero VAD v6.2.0"
+   },
+   "parameters": "VAD",
+   "recommended": true,
+   "recommendedMemoryGB": 4,
+   "role": "speechToText.voiceActivity",
+   "size": "~0.9 MB",
+   "source": {
+    "file": "ggml-silero-v6.2.0.bin",
+    "kind": "file",
+    "repo": "ggml-org/whisper-vad"
+   }
+  },
+  {
+   "description": {
+    "en": "The previous Silero model, for when the newer one splits speech badly.",
+    "zh": "上一代 Silero 模型，新版切分有问题时可以换回它。"
+   },
+   "id": "ggml-silero-v5.1.2.bin",
+   "name": {
+    "en": "Silero VAD v5.1.2",
+    "zh": "Silero VAD v5.1.2"
+   },
+   "parameters": "VAD",
+   "recommendedMemoryGB": 4,
+   "role": "speechToText.voiceActivity",
+   "size": "~0.9 MB",
+   "source": {
+    "file": "ggml-silero-v5.1.2.bin",
+    "kind": "file",
+    "repo": "ggml-org/whisper-vad"
+   }
+  },
+  {
+   "allowPatterns": [
+    "Segmentation.mlmodelc/*",
+    "FBank.mlmodelc/*",
+    "Embedding.mlmodelc/*",
+    "PldaRho.mlmodelc/*",
+    "plda-parameters.json",
+    "config.json",
+    "LICENSE",
+    "NOTICE.md"
+   ],
+   "attribution": "pyannote/speaker-diarization-community-1 © pyannoteAI, CC-BY-4.0; Core ML conversion by FluidInference",
+   "description": {
+    "en": "Hears how many people are in a recording and who said each line, and labels subtitles Speaker 1, Speaker 2. No need to give the number of people.",
+    "zh": "听出录音里有几个人、每句话是谁说的，给字幕标上「说话人 1」「说话人 2」。不用先告诉它人数。"
+   },
+   "id": "FluidInference/speaker-diarization-coreml",
+   "name": {
+    "en": "pyannote Community-1 Speakers",
+    "zh": "pyannote Community-1 说话人区分"
+   },
+   "parameters": "Community-1",
+   "recommended": true,
+   "recommendedMemoryGB": 8,
+   "role": "speechToText.speakers",
+   "size": "~22 MB",
+   "tier": {
+    "en": "Meetings",
+    "zh": "会议"
+   }
+  },
+  {
+   "id": "andraniksargsyan/migan",
+   "role": "imageRepair.inpaint",
+   "runtime": "onnx",
+   "name": {
+    "zh": "MI-GAN 快速补画",
+    "en": "MI-GAN Fast Inpainting"
+   },
+   "description": {
+    "zh": "体积小（约 28 MB）、速度快，适合页数多的漫画。",
+    "en": "Small (about 28 MB) and fast, good for long comics."
+   },
+   "notes": {
+    "zh": "我们在网点和细线多的漫画页上比过：补出的网点会糊成一片，明显不如 LaMa 漫画版；纯色背景上差别不大。",
+    "en": "Compared on manga pages with screentone and fine lines: the filled screentone comes out blurred, clearly weaker than LaMa Manga; on flat backgrounds the difference is small."
+   },
+   "size": "~28 MB",
+   "recommendedMemoryGB": 8,
+   "parameters": "MI-GAN",
+   "tier": {
+    "zh": "快速",
+    "en": "Fast"
+   },
+   "allowPatterns": [
+    "migan_pipeline_v2.onnx"
+   ]
+  }
+ ],
+ "discovery": {
+  "roles": {
+   "recognizeText.fineOCR": {
+    "queries": [
+     {
+      "search": "ocr",
+      "filter": "mlx",
+      "pages": 3
+     },
+     {
+      "search": "ocr",
+      "pipelineTag": "image-text-to-text",
+      "pages": 2
+     },
+     {
+      "search": "ocr",
+      "pipelineTag": "image-to-text",
+      "pages": 1
+     },
+     {
+      "search": "docling",
+      "filter": "mlx"
+     },
+     {
+      "search": "document",
+      "filter": "mlx"
+     },
+     {
+      "search": "parse",
+      "filter": "mlx"
+     },
+     {
+      "pipelineTag": "image-text-to-text",
+      "filter": "mlx",
+      "pages": 2,
+      "generic": true,
+      "author": "mlx-community"
+     },
+     {
+      "pipelineTag": "image-text-to-text",
+      "filter": "mlx",
+      "author": "lmstudio-community",
+      "pages": 1,
+      "generic": true
+     },
+     {
+      "filter": "ocr",
+      "pages": 3
+     },
+     {
+      "filter": "document-parsing",
+      "pages": 1
+     },
+     {
+      "search": "HunyuanOCR",
+      "pages": 1
+     },
+     {
+      "search": "LightOnOCR",
+      "pages": 1
+     },
+     {
+      "search": "MinerU",
+      "pages": 1
+     },
+     {
+      "search": "dots.mocr",
+      "pages": 1
+     },
+     {
+      "search": "PaddleOCR-VL",
+      "pages": 1
+     },
+     {
+      "search": "olmOCR",
+      "pages": 1
+     },
+     {
+      "search": "Nanonets-OCR",
+      "pages": 1
+     },
+     {
+      "search": "Falcon-OCR",
+      "pages": 1
+     },
+     {
+      "search": "granite-docling",
+      "pages": 1
+     },
+     {
+      "search": "Unlimited-OCR",
+      "pages": 1
+     },
+     {
+      "search": "MiniCPM-OCR",
+      "pages": 1
+     },
+     {
+      "search": "FireRed-OCR",
+      "pages": 1
+     },
+     {
+      "search": "Qianfan-OCR",
+      "pages": 1
+     },
+     {
+      "search": "GOT-OCR",
+      "pages": 1
+     }
+    ],
+    "dropPipelineTags": [
+     "text-to-speech",
+     "text-to-audio",
+     "feature-extraction",
+     "sentence-similarity",
+     "text-classification",
+     "token-classification",
+     "fill-mask",
+     "text-ranking",
+     "zero-shot-classification",
+     "image-classification",
+     "image-feature-extraction",
+     "text-to-image",
+     "text-to-video",
+     "video-to-video",
+     "image-to-video",
+     "image-to-3d",
+     "text-to-3d",
+     "depth-estimation",
+     "image-segmentation",
+     "mask-generation",
+     "reinforcement-learning",
+     "robotics",
+     "tabular-classification",
+     "time-series-forecasting",
+     "audio-classification",
+     "audio-to-audio",
+     "any-to-any",
+     "text-generation",
+     "automatic-speech-recognition",
+     "object-detection",
+     "translation"
+    ],
+    "dropNameWords": [
+     "-mic",
+     "abliterated",
+     "embedding",
+     "for-testing",
+     "grpo",
+     "guard",
+     "heretic",
+     "layout",
+     "nsfw",
+     "rerank",
+     "svg",
+     "testing",
+     "tiny-random",
+     "tinyrandom",
+     "tts",
+     "uncensored"
+    ],
+    "minDownloads": 30,
+    "minDownloadsUnsupported": 500,
+    "requireWords": [
+     "ocr",
+     "docling",
+     "document",
+     "parse",
+     "parsing",
+     "doc"
+    ],
+    "requirePipelineTags": [],
+    "requireTags": [
+     "ocr"
+    ],
+    "genericLimit": 25,
+    "alwaysListFamilies": [
+     "dotsocr",
+     "dotsmocr",
+     "unlimitedocr",
+     "falconocr",
+     "granitedocling",
+     "minicpm",
+     "hunyuanocr",
+     "mineru",
+     "olmocr",
+     "lightonocr",
+     "nanonets",
+     "paddleocrvl",
+     "deepseekocr",
+     "glmocr"
+    ]
+   },
+   "recognizeText.layout": {
+    "queries": [
+     {
+      "search": "layout",
+      "filter": "mlx",
+      "pages": 1
+     },
+     {
+      "search": "layout",
+      "pipelineTag": "object-detection",
+      "pages": 1
+     },
+     {
+      "search": "doclayout",
+      "pages": 1
+     }
+    ],
+    "dropPipelineTags": [
+     "text-to-speech",
+     "text-to-audio",
+     "feature-extraction",
+     "sentence-similarity",
+     "text-classification",
+     "token-classification",
+     "fill-mask",
+     "text-ranking",
+     "zero-shot-classification",
+     "image-classification",
+     "image-feature-extraction",
+     "text-to-image",
+     "text-to-video",
+     "video-to-video",
+     "image-to-video",
+     "image-to-3d",
+     "text-to-3d",
+     "depth-estimation",
+     "image-segmentation",
+     "mask-generation",
+     "reinforcement-learning",
+     "robotics",
+     "tabular-classification",
+     "time-series-forecasting",
+     "audio-classification",
+     "audio-to-audio",
+     "any-to-any",
+     "text-generation",
+     "image-text-to-text",
+     "automatic-speech-recognition"
+    ],
+    "dropNameWords": [
+     "lora",
+     "generator"
+    ],
+    "minDownloads": 0,
+    "minDownloadsUnsupported": 100,
+    "modelTypes": [
+     "pp_doclayout_v3"
+    ],
+    "requireWords": [
+     "layout"
+    ],
+    "requireTags": [
+     "layout"
+    ]
+   },
+   "recognizeText.textRegions": {
+    "queries": [
+     {
+      "search": "comic",
+      "pipelineTag": "object-detection"
+     },
+     {
+      "search": "manga",
+      "pipelineTag": "object-detection"
+     },
+     {
+      "search": "bubble"
+     },
+     {
+      "search": "text-detect"
+     },
+     {
+      "search": "text_detect"
+     },
+     {
+      "search": "textdet"
+     },
+     {
+      "search": "text-region"
+     },
+     {
+      "search": "text",
+      "pipelineTag": "object-detection",
+      "filter": "onnx"
+     },
+     {
+      "search": "manga",
+      "filter": "onnx"
+     }
+    ],
+    "dropPipelineTags": [
+     "text-to-speech",
+     "text-to-audio",
+     "feature-extraction",
+     "sentence-similarity",
+     "text-classification",
+     "token-classification",
+     "fill-mask",
+     "text-ranking",
+     "zero-shot-classification",
+     "image-classification",
+     "image-feature-extraction",
+     "text-to-image",
+     "text-to-video",
+     "video-to-video",
+     "image-to-video",
+     "image-to-3d",
+     "text-to-3d",
+     "depth-estimation",
+     "image-segmentation",
+     "mask-generation",
+     "reinforcement-learning",
+     "robotics",
+     "tabular-classification",
+     "time-series-forecasting",
+     "audio-classification",
+     "audio-to-audio",
+     "any-to-any",
+     "text-generation",
+     "image-text-to-text",
+     "automatic-speech-recognition",
+     "translation",
+     "image-to-text"
+    ],
+    "dropNameWords": [
+     "lora",
+     "sdxl",
+     "flux",
+     "diffusion",
+     "tts",
+     "nsfw",
+     "panel",
+     "char",
+     "toxic",
+     "classifier",
+     "aigc",
+     "ai-detector",
+     "ai-text",
+     "sam3",
+     "layout"
+    ],
+    "minDownloads": 0,
+    "minDownloadsUnsupported": 50,
+    "requireWords": [
+     "comic",
+     "manga",
+     "bubble",
+     "balloon",
+     "text",
+     "ocr",
+     "speech"
+    ],
+    "requireTags": [
+     "comics",
+     "manga"
+    ]
+   },
+   "translate.local": {
+    "queries": [
+     {
+      "pipelineTag": "translation",
+      "filter": "mlx",
+      "pages": 2
+     },
+     {
+      "search": "translat",
+      "filter": "mlx",
+      "pages": 2
+     },
+     {
+      "search": "-mt",
+      "filter": "mlx"
+     },
+     {
+      "search": "mt-",
+      "filter": "mlx"
+     },
+     {
+      "pipelineTag": "translation",
+      "pages": 1
+     },
+     {
+      "search": "translat",
+      "pipelineTag": "text-generation",
+      "pages": 1
+     },
+     {
+      "pipelineTag": "text-generation",
+      "filter": "mlx",
+      "author": "mlx-community",
+      "pages": 3,
+      "generic": true
+     }
+    ],
+    "dropPipelineTags": [
+     "text-to-speech",
+     "text-to-audio",
+     "feature-extraction",
+     "sentence-similarity",
+     "text-classification",
+     "token-classification",
+     "fill-mask",
+     "text-ranking",
+     "zero-shot-classification",
+     "image-classification",
+     "image-feature-extraction",
+     "text-to-image",
+     "text-to-video",
+     "video-to-video",
+     "image-to-video",
+     "image-to-3d",
+     "text-to-3d",
+     "depth-estimation",
+     "image-segmentation",
+     "mask-generation",
+     "reinforcement-learning",
+     "robotics",
+     "tabular-classification",
+     "time-series-forecasting",
+     "audio-classification",
+     "audio-to-audio",
+     "any-to-any",
+     "image-text-to-text",
+     "image-to-text",
+     "automatic-speech-recognition",
+     "object-detection"
+    ],
+    "dropNameWords": [
+     "-mic",
+     "-vl",
+     "abliterated",
+     "asr",
+     "coder",
+     "draft",
+     "eagle",
+     "embedding",
+     "grpo",
+     "guard",
+     "heretic",
+     "math",
+     "nsfw",
+     "ocr",
+     "prost",
+     "rerank",
+     "reward",
+     "router",
+     "tts",
+     "uncensored",
+     "vision"
+    ],
+    "minDownloads": 50,
+    "minDownloadsUnsupported": 2000,
+    "requireWords": [
+     "translat",
+     "mt",
+     "nllb",
+     "madlad",
+     "tower",
+     "seedx"
+    ],
+    "requirePipelineTags": [
+     "translation"
+    ],
+    "requireTags": [
+     "translation"
+    ],
+    "genericLimit": 40
+   },
+   "speechToText.transcribe": {
+    "queries": [
+     {
+      "search": "ggml",
+      "pipelineTag": "automatic-speech-recognition"
+     },
+     {
+      "search": "whisper",
+      "filter": "whisper.cpp"
+     },
+     {
+      "pipelineTag": "automatic-speech-recognition",
+      "pages": 2
+     },
+     {
+      "pipelineTag": "automatic-speech-recognition",
+      "filter": "mlx",
+      "pages": 1
+     },
+     {
+      "search": "SenseVoice",
+      "pages": 1
+     },
+     {
+      "search": "FireRedASR",
+      "pages": 1
+     },
+     {
+      "search": "Qwen3-ASR",
+      "pages": 1
+     },
+     {
+      "search": "parakeet",
+      "pages": 1
+     },
+     {
+      "search": "whisper-large-v3-turbo",
+      "pages": 1
+     }
+    ],
+    "fileListings": [
+     {
+      "repo": "ggerganov/whisper.cpp",
+      "prefix": "ggml-",
+      "suffix": ".bin"
+     }
+    ],
+    "dropPipelineTags": [
+     "text-to-speech",
+     "text-to-audio",
+     "feature-extraction",
+     "sentence-similarity",
+     "text-classification",
+     "token-classification",
+     "fill-mask",
+     "text-ranking",
+     "zero-shot-classification",
+     "image-classification",
+     "image-feature-extraction",
+     "text-to-image",
+     "text-to-video",
+     "video-to-video",
+     "image-to-video",
+     "image-to-3d",
+     "text-to-3d",
+     "depth-estimation",
+     "image-segmentation",
+     "mask-generation",
+     "reinforcement-learning",
+     "robotics",
+     "tabular-classification",
+     "time-series-forecasting",
+     "audio-classification",
+     "audio-to-audio",
+     "any-to-any",
+     "text-generation",
+     "voice-activity-detection"
+    ],
+    "dropNameWords": [
+     "diariz",
+     "nsfw"
+    ],
+    "minDownloads": 0,
+    "minDownloadsUnsupported": 10000,
+    "requireWords": [
+     "whisper",
+     "asr",
+     "speech",
+     "transcri",
+     "stt",
+     "parakeet",
+     "sensevoice",
+     "paraformer",
+     "canary",
+     "voxtral",
+     "wav2vec"
+    ],
+    "requirePipelineTags": [
+     "automatic-speech-recognition"
+    ],
+    "alwaysListFamilies": [
+     "qwen3asr",
+     "sensevoice",
+     "fireredasr",
+     "parakeet",
+     "whisper:"
+    ]
+   },
+   "speechToText.voiceActivity": {
+    "queries": [
+     {
+      "pipelineTag": "voice-activity-detection",
+      "pages": 1
+     },
+     {
+      "search": "vad",
+      "pages": 1
+     }
+    ],
+    "fileListings": [
+     {
+      "repo": "ggml-org/whisper-vad",
+      "prefix": "ggml-silero",
+      "suffix": ".bin"
+     }
+    ],
+    "dropPipelineTags": [
+     "text-to-speech",
+     "text-to-audio",
+     "feature-extraction",
+     "sentence-similarity",
+     "text-classification",
+     "token-classification",
+     "fill-mask",
+     "text-ranking",
+     "zero-shot-classification",
+     "image-classification",
+     "image-feature-extraction",
+     "text-to-image",
+     "text-to-video",
+     "video-to-video",
+     "image-to-video",
+     "image-to-3d",
+     "text-to-3d",
+     "depth-estimation",
+     "image-segmentation",
+     "mask-generation",
+     "reinforcement-learning",
+     "robotics",
+     "tabular-classification",
+     "time-series-forecasting",
+     "audio-classification",
+     "audio-to-audio",
+     "any-to-any",
+     "text-generation",
+     "image-text-to-text"
+    ],
+    "dropNameWords": [
+     "diariz",
+     "vader",
+     "canvas",
+     "nsfw",
+     "turn",
+     "asr",
+     "diariz",
+     "qwen"
+    ],
+    "minDownloads": 0,
+    "minDownloadsUnsupported": 1000,
+    "requireWords": [
+     "vad",
+     "silero",
+     "voice",
+     "segmentation",
+     "speech"
+    ],
+    "requirePipelineTags": [
+     "voice-activity-detection"
+    ]
+   },
+   "speechToText.speakers": {
+    "queries": [
+     {
+      "search": "diariz",
+      "pages": 1
+     },
+     {
+      "search": "speaker",
+      "filter": "coreml"
+     },
+     {
+      "search": "speaker-embedding"
+     },
+     {
+      "search": "wespeaker"
+     }
+    ],
+    "dropPipelineTags": [
+     "text-generation",
+     "image-text-to-text",
+     "text-to-speech",
+     "text-to-audio"
+    ],
+    "dropNameWords": [
+     "nsfw",
+     "diarizationlm",
+     "transcribe"
+    ],
+    "minDownloads": 0,
+    "minDownloadsUnsupported": 1000,
+    "requireWords": [
+     "diariz",
+     "speaker",
+     "wespeaker",
+     "ecapa",
+     "embedding"
+    ],
+    "requirePipelineTags": []
+   },
+   "imageRepair.inpaint": {
+    "queries": [
+     {
+      "search": "inpaint",
+      "pages": 3
+     },
+     {
+      "pipelineTag": "image-to-image",
+      "filter": "onnx",
+      "pages": 2
+     },
+     {
+      "pipelineTag": "image-to-image",
+      "filter": "coreml",
+      "pages": 1
+     },
+     {
+      "search": "lama"
+     },
+     {
+      "search": "migan"
+     },
+     {
+      "search": "mi-gan"
+     },
+     {
+      "search": "aot-gan"
+     },
+     {
+      "search": "aotgan"
+     },
+     {
+      "search": "zits"
+     },
+     {
+      "search": "fcf"
+     },
+     {
+      "search": "mat-inpaint"
+     },
+     {
+      "search": "powerpaint"
+     },
+     {
+      "search": "brushnet"
+     },
+     {
+      "search": "fill",
+      "pipelineTag": "image-to-image"
+     },
+     {
+      "search": "moebius"
+     },
+     {
+      "search": "object-removal"
+     },
+     {
+      "search": "erase"
+     },
+     {
+      "filter": "inpainting",
+      "pages": 2
+     }
+    ],
+    "dropPipelineTags": [
+     "text-generation",
+     "image-text-to-text",
+     "image-to-text",
+     "text-classification",
+     "feature-extraction",
+     "automatic-speech-recognition",
+     "text-to-speech",
+     "sentence-similarity",
+     "translation",
+     "object-detection",
+     "image-segmentation",
+     "depth-estimation",
+     "image-classification",
+     "text-ranking"
+    ],
+    "dropNameWords": [
+     "lora",
+     "controlnet",
+     "nsfw",
+     "lustify",
+     "boobs",
+     "urpm",
+     "lamarck",
+     "llama",
+     "lamapi",
+     "mini-lama",
+     "lama3",
+     "vton",
+     "upscal",
+     "assets",
+     "style",
+     "lora"
+    ],
+    "minDownloads": 0,
+    "minDownloadsUnsupported": 800,
+    "requireWords": [
+     "inpaint",
+     "lama",
+     "migan",
+     "aotgan",
+     "zits",
+     "fcf",
+     "mat",
+     "moebius",
+     "powerpaint",
+     "brushnet",
+     "fill",
+     "erase",
+     "remov",
+     "objectclear",
+     "deepfill",
+     "clean"
+    ],
+    "requireTags": [
+     "inpainting",
+     "image-inpainting"
+    ],
+    "alwaysListFamilies": [
+     "lama",
+     "migan",
+     "aotgan",
+     "moebius",
+     "zits",
+     "powerpaint",
+     "brushnet",
+     "deepfill"
+    ]
+   }
+  },
+  "familyAliases": {
+   "biglama": "lama",
+   "lamainpainting": "lama",
+   "miganplaces2": "migan",
+   "migan512": "migan",
+   "miganpipeline": "migan",
+   "aotganplaces2": "aotgan"
+  },
+  "familyPatterns": [
+   {
+    "pattern": "^opusmt",
+    "family": "opusmt",
+    "roles": [
+     "translate.local"
+    ]
+   },
+   {
+    "pattern": "^ppocrv\\d",
+    "family": "ppocr",
+    "roles": [
+     "recognizeText.fineOCR"
+    ]
+   },
+   {
+    "pattern": "ppocrv\\d(mobile|server)(rec|det)$",
+    "family": "ppocr",
+    "roles": [
+     "recognizeText.fineOCR"
+    ]
+   },
+   {
+    "pattern": "^nllb200",
+    "family": "nllb200",
+    "roles": [
+     "translate.local"
+    ]
+   },
+   {
+    "pattern": "^indictrans2",
+    "family": "indictrans2",
+    "roles": [
+     "translate.local"
+    ]
+   },
+   {
+    "pattern": "^invoicelayoutyolo",
+    "family": "invoicelayoutyolo",
+    "roles": [
+     "recognizeText.layout"
+    ]
+   },
+   {
+    "pattern": "^moebius(?!.*(style|lora|giraud|flux))",
+    "family": "moebius",
+    "roles": [
+     "imageRepair.inpaint"
+    ]
+   },
+   {
+    "pattern": "^(?!.*(manga|anime)).*migan",
+    "family": "migan",
+    "roles": [
+     "imageRepair.inpaint"
+    ]
+   },
+   {
+    "pattern": "^(?!.*(manga|anime)).*lama(?!3)",
+    "family": "lama",
+    "roles": [
+     "imageRepair.inpaint"
+    ]
+   },
+   {
+    "pattern": "^wav2vec2",
+    "family": "wav2vec2",
+    "roles": [
+     "speechToText.transcribe"
+    ]
+   },
+   {
+    "pattern": "^fasterwhisper",
+    "family": "fasterwhisper",
+    "roles": [
+     "speechToText.transcribe"
+    ]
+   },
+   {
+    "pattern": "^wespeaker",
+    "family": "wespeaker",
+    "roles": [
+     "speechToText.speakers"
+    ]
+   }
+  ]
+ }
+}
