@@ -600,6 +600,26 @@ struct ModelsSettingsPage: View {
 
     // MARK: Rows
 
+    /// For speech models: whether the term list reaches the model and where word times come from.
+    private func speechNote(_ entry: ModelEntry) -> String? {
+        guard entry.role == .transcribe, !entry.isSystem else { return nil }
+        if SpeechModelKind.isAligner(entry.id) {
+            return t("对齐模型：不单独转写。装上后，只出文字的语音模型会用它补逐词时间，区分说话人更准。",
+                     "Aligner: does not transcribe. Once installed, speech models that give only text use it for word times, so speaker labels are more precise.")
+        }
+        let alignerInstalled = uiState.installedModels.models(for: .transcribe).contains { SpeechModelKind.isAligner($0.id) }
+        switch entry.runtime {
+        case .whisperCpp:
+            return SpeechModelFeatures.whisperCpp.note(alignerInstalled: alignerInstalled, lang)
+        case .mlx:
+            let arch = uiState.catalogDiscovery.architectures
+            let module = entry.speechModule ?? arch?.audioModule(modelType: nil, name: entry.id)
+            return SpeechModelFeatures.mlx(module: module, architectures: arch)?.note(alignerInstalled: alignerInstalled, lang)
+        default:
+            return nil
+        }
+    }
+
     private func entryRow(_ entry: ModelEntry, family: ModelFamilyGroup?) -> some View {
         let installed = isInstalled(entry)
         let discovered = entry.isSystem ? nil : uiState.installedModels.model(id: entry.id)
@@ -643,6 +663,12 @@ struct ModelsSettingsPage: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if let note = speechNote(entry) {
+                    Text(note)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if let attribution = entry.attribution {
                     Text(t("模型来源：", "Model: ") + attribution)
                         .font(.caption2)
@@ -677,7 +703,9 @@ struct ModelsSettingsPage: View {
                         .controlSize(.small)
                 }
                 if installed {
-                    if active {
+                    if SpeechModelKind.isAligner(entry.id) {
+                        TagLabel(t("辅助模型", "Helper"), color: .secondary)
+                    } else if active {
                         TagLabel(t("正在使用", "In use"), color: .green)
                     } else {
                         Button(t("使用", "Use")) { use(entry.id, role: entry.role) }

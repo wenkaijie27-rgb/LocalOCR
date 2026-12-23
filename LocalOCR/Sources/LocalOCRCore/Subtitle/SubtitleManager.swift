@@ -210,16 +210,20 @@ public final class SubtitleManager {
         let whisperBinOpt = LocalModelScanner.findWhisperCLI(transcribeBasePath: basePath)
         let ffmpegBin = LocalModelScanner.findExecutable("ffmpeg")
 
-        guard let whisperBin = whisperBinOpt else {
-            setJobState(.failed("未找到 whisper-cli，请在设置或引导向导中安装视频字幕引擎"))
-            return
-        }
         // Chain voiceActivity -> transcribe: each step reads its role's current model, with the fallback
-        // chain (previous version) when the selected one is missing or damaged.
-        guard let modelPath = ModelResolver.loadablePath(.transcribe, settings: settings)?.path else {
+        // chain (previous version, then a whisper.cpp model) when the selected one is missing, damaged or fails.
+        let chain = TranscribeChain.make(settings: settings)
+        guard chain.primary != nil else {
             setJobState(.failed("未找到可用的转写模型：\(settings.subtitleModel)（在设置 › 模型里下载或换一个）"))
             return
         }
+        guard !chain.runnable(whisperCLI: whisperBinOpt).isEmpty else {
+            setJobState(.failed(chain.primary?.isMLX == true
+                ? "运行环境里缺少语音识别脚本或 Python，请在设置里重新安装运行环境"
+                : "未找到 whisper-cli，请在设置或引导向导中安装视频字幕引擎"))
+            return
+        }
+        let whisperBin = whisperBinOpt ?? ""
         let vadModel = await WhisperVADSupport.resolvedModel(settings: settings)
         guard let ffmpegBin else {
             setJobState(.failed("未找到 ffmpeg，请检查 Homebrew 环境 (/opt/homebrew/bin/ffmpeg)"))
@@ -379,7 +383,7 @@ public final class SubtitleManager {
                         outDirURL: outDirURL,
                         ffmpegBin: ffmpegBin,
                         whisperBin: whisperBin,
-                        modelPath: modelPath,
+                        chain: chain,
                         vadModel: vadModel,
                         language: language.rawValue,
                         formats: effectiveFormats,
@@ -659,11 +663,13 @@ public final class SubtitleManager {
         onProgress: ((Int, Int) -> Void)? = nil
     ) async throws -> [String] {
         let basePath = (settings.transcribeBasePath as NSString).expandingTildeInPath
-        guard let whisperBin = LocalModelScanner.findWhisperCLI(transcribeBasePath: basePath) else {
-            throw SubtitleRunnerError.message("未找到 whisper-cli")
-        }
-        guard let modelPath = ModelResolver.loadablePath(.transcribe, settings: settings)?.path else {
+        let whisperBin = LocalModelScanner.findWhisperCLI(transcribeBasePath: basePath) ?? ""
+        let chain = TranscribeChain.make(settings: settings)
+        guard chain.primary != nil else {
             throw SubtitleRunnerError.message("未找到可用的转写模型：\(settings.subtitleModel)")
+        }
+        guard !chain.runnable(whisperCLI: whisperBin).isEmpty else {
+            throw SubtitleRunnerError.message("未找到 whisper-cli")
         }
         guard let ffmpegBin = LocalModelScanner.findExecutable("ffmpeg") else {
             throw SubtitleRunnerError.message("未找到 ffmpeg")
@@ -707,9 +713,9 @@ public final class SubtitleManager {
         // 3. One Whisper run with timestamps, split back by clip.
         onProgress?(ranges.count, ranges.count + 1)
         let prefix = tmpDir.appendingPathComponent("joined").path
-        try await Self.runWhisperCLI(
+        try await Self.runTranscription(
+            chain: chain,
             whisperBin: whisperBin,
-            modelPath: modelPath,
             language: language.rawValue,
             formats: [.srt],
             forceSRT: true,
@@ -828,7 +834,7 @@ public final class SubtitleManager {
         outDirURL: URL,
         ffmpegBin: String,
         whisperBin: String,
-        modelPath: String,
+        chain: TranscribeChain,
         vadModel: URL?,
         language: String,
         formats: [SubtitleExportFormat],
@@ -889,11 +895,11 @@ public final class SubtitleManager {
         }
         let outPrefix = outDirURL.appendingPathComponent(effectiveStem).path
         onStageProgress(10, cpuOnly ? "正在用处理器识别语音" : "正在加速识别语音")
-        let vadArgs = WhisperVADSupport.arguments(whisperBin: whisperBin, vadModel: vadModel)
+        let vadArgs = whisperBin.isEmpty ? [] : WhisperVADSupport.arguments(whisperBin: whisperBin, vadModel: vadModel)
 
-        try await runWhisperCLI(
+        try await runTranscription(
+            chain: chain,
             whisperBin: whisperBin,
-            modelPath: modelPath,
             language: language,
             formats: formats,
             forceSRT: forceInternalSRT,
@@ -1008,6 +1014,105 @@ public final class SubtitleManager {
                 throw SubtitleRunnerError.message(msg?.isEmpty == false ? msg! : "ffmpeg 提取音轨失败")
             }
         }.value
+    }
+
+    /// Transcribes with the chain's first model that runs: whisper.cpp through whisper-cli, other models through
+    /// `speech_worker.py`. Both write the same files. A failure moves on to the next model and posts a notice;
+    /// cancelling stops at once.
+    private nonisolated static func runTranscription(
+        chain: TranscribeChain,
+        whisperBin: String,
+        language: String,
+        formats: [SubtitleExportFormat],
+        forceSRT: Bool,
+        outPrefix: String,
+        prompt: String,
+        threads: Int,
+        cpuOnly: Bool,
+        vadArgs: [String] = [],
+        extraArgs: [String] = [],
+        wavPath: String,
+        box: ActiveProcessBox,
+        onWhisperPercent: @escaping @Sendable (Int) -> Void
+    ) async throws {
+        let steps = chain.runnable(whisperCLI: whisperBin)
+        var lastError: Error = SubtitleRunnerError.message("没有能运行的转写模型")
+        for (index, step) in steps.enumerated() {
+            do {
+                if step.isMLX, let python = chain.python, let script = chain.workerScript {
+                    var wanted = formats.compactMap { $0 == .ass ? nil : $0.rawValue }
+                    if (formats.contains(.ass) || forceSRT) && !wanted.contains("srt") { wanted.append("srt") }
+                    if extraArgs.contains("-ojf") { wanted.append("json") }
+                    try await runSpeechWorker(
+                        python: python,
+                        arguments: SpeechWorkerRunner.arguments(
+                            script: script, model: step.path, wav: wavPath, outPrefix: outPrefix, formats: wanted,
+                            language: language, prompt: prompt, aligner: extraArgs.contains("-ojf") ? chain.aligner : nil
+                        ),
+                        box: box,
+                        onPercent: onWhisperPercent
+                    )
+                } else {
+                    try await runWhisperCLI(
+                        whisperBin: whisperBin, modelPath: step.path, language: language, formats: formats, forceSRT: forceSRT,
+                        outPrefix: outPrefix, prompt: prompt, threads: threads, cpuOnly: cpuOnly, vadArgs: vadArgs,
+                        extraArgs: extraArgs, wavPath: wavPath, box: box, onWhisperPercent: onWhisperPercent
+                    )
+                }
+                return
+            } catch {
+                if box.isCancelled || Task.isCancelled || error is CancellationError { throw error }
+                lastError = error
+                if index + 1 < steps.count {
+                    let notice = ModelFallbackNotice(role: .transcribe, failedID: step.id, usedID: steps[index + 1].id, reason: error.localizedDescription)
+                    Task { @MainActor in ModelNoticeCenter.shared.post(notice) }
+                }
+            }
+        }
+        throw lastError
+    }
+
+    private nonisolated static func runSpeechWorker(
+        python: String,
+        arguments: [String],
+        box: ActiveProcessBox,
+        onPercent: @escaping @Sendable (Int) -> Void
+    ) async throws {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: python)
+        proc.arguments = arguments
+        let outPipe = Pipe()
+        let errPipe = Pipe()
+        proc.standardOutput = outPipe
+        proc.standardError = errPipe
+        box.set(proc)
+        try proc.run()
+        let stdout = Task.detached(priority: .utility) { () -> String in
+            String(decoding: (try? outPipe.fileHandleForReading.readToEnd()) ?? Data(), as: UTF8.self)
+        }
+        var lastLines: [String] = []
+        do {
+            for try await line in errPipe.fileHandleForReading.bytes.lines {
+                if box.isCancelled { break }
+                let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                if let pct = WhisperProgressParser.parsePercent(from: trimmed) {
+                    onPercent(pct)
+                } else if !trimmed.isEmpty {
+                    lastLines.append(trimmed)
+                    if lastLines.count > 20 { lastLines.removeFirst() }
+                }
+            }
+        } catch {
+            if !box.isCancelled { throw error }
+        }
+        await Task.detached(priority: .utility) { proc.waitUntilExit() }.value
+        box.set(nil)
+        if box.isCancelled { throw CancellationError() }
+        let output = await stdout.value
+        if proc.terminationStatus != 0 || SpeechWorkerRunner.summary(fromOutput: output) == nil {
+            let tail = lastLines.suffix(2).joined(separator: " | ")
+            throw SubtitleRunnerError.message(tail.isEmpty ? "语音识别失败 (code \(proc.terminationStatus))" : tail)
+        }
     }
 
     private nonisolated static func runWhisperCLI(

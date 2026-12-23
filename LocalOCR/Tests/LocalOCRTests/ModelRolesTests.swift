@@ -94,7 +94,8 @@ struct ModelRolesTests {
         #expect(ModelRuntimeAdapters.detectRuntime(fileNames: ["model.gguf"]) == nil)
         // A role only takes runtimes it can run.
         #expect(ModelRuntimeAdapters.runtime(for: .inpaint, fileNames: ["LaMa.mlpackage/Manifest.json"]) == .coreML)
-        #expect(ModelRuntimeAdapters.runtime(for: .transcribe, fileNames: ["config.json", "model.safetensors"]) == nil)
+        #expect(ModelRuntimeAdapters.runtime(for: .voiceActivity, fileNames: ["config.json", "model.safetensors"]) == nil)
+        #expect(ModelRuntimeAdapters.runtime(for: .transcribe, fileNames: ["config.json", "model.safetensors"]) == .mlx)
     }
 
     @Test("Adapters validate files on disk and pick the file to load")
@@ -205,7 +206,7 @@ struct ModelRolesTests {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("localocr_install_refuse_\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let paths = ModelInstallPaths(ocrBasePath: root.path, transcribeBasePath: root.path)
-        let entry = ModelEntry(id: "someone/whisper-mlx", displayName: "x", role: .transcribe, runtime: .mlx, source: .hfRepo, sizeDescription: "", description: "")
+        let entry = ModelEntry(id: "someone/vad-mlx", displayName: "x", role: .voiceActivity, runtime: .mlx, source: .hfRepo, sizeDescription: "", description: "")
         let outcome = await ModelInstallPipeline.run(
             entry, paths: paths, fetcher: FakeRepoFetcher(snapshot: "a", weights: "b"), useMirror: false,
             smokeTest: { _ in .passed }, progress: { _, _ in }

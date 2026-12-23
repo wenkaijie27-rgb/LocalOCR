@@ -215,6 +215,22 @@ public enum LocalModelScanner {
                 hasAccelerator: role == .transcribe && hasMatchingCoreMLEncoder(for: fileURL)
             ))
         }
+        // MLX speech models: folders named after their repository ("mlx-community--Qwen3-ASR-0.6B-8bit").
+        let skip: Set<String> = [previousFolderName, stagingFolderName]
+        for (folder, isPrevious) in current + kept where isDirectory(folder) && !skip.contains(folder.lastPathComponent) {
+            guard MLXRuntimeAdapter().accepts(fileNames: ModelRuntimeAdapters.fileNames(in: folder)) else { continue }
+            let name = folder.lastPathComponent
+            let repoID = SpeechModelKind.repoID(forFolder: name.components(separatedBy: "@").first ?? name)
+            result.append(DiscoveredModel(
+                id: isPrevious ? folder.path : repoID,
+                displayName: repoID.split(separator: "/").last.map(String.init) ?? repoID,
+                role: .transcribe,
+                runtime: .mlx,
+                location: isPrevious ? .previousVersion : .speechFolder,
+                path: folder.path,
+                sizeMB: directorySizeMB(at: folder)
+            ))
+        }
         result.sort {
             let lhsDefault = ($0.id == AppSettings.defaultWhisperModel || $0.id == ModelCatalog.defaultModelID(for: .voiceActivity)) ? 0 : 1
             let rhsDefault = ($1.id == AppSettings.defaultWhisperModel || $1.id == ModelCatalog.defaultModelID(for: .voiceActivity)) ? 0 : 1

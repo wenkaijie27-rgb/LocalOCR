@@ -84,7 +84,7 @@ public enum ModelRole: String, CaseIterable, Identifiable, Sendable {
         case .layout: [.mlx]
         case .textRegions: [.onnx]
         case .translateLocal: [.mlx, .system]
-        case .transcribe: [.whisperCpp]
+        case .transcribe: [.whisperCpp, .mlx]
         case .voiceActivity: [.whisperCpp]
         case .speakers: [.coreML]
         case .inpaint: [.coreML, .onnx]

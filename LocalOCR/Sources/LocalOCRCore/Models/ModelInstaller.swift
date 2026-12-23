@@ -250,16 +250,30 @@ public enum ModelInstallPipeline {
         let stamp = Self.stamp()
 
         if entry.role.storesInSpeechFolder {
-            let dest = paths.speechModelsDir.appendingPathComponent(staged.lastPathComponent)
+            // whisper.cpp files keep their file name; an MLX speech model is a folder named after its repository
+            // ("mlx-community--Qwen3-ASR-0.6B-8bit"), with the download's links into the blob store resolved.
+            var isDir: ObjCBool = false
+            fm.fileExists(atPath: staged.path, isDirectory: &isDir)
+            let fromHubCache = isDir.boolValue && staged.deletingLastPathComponent().lastPathComponent == "snapshots"
+            let name = fromHubCache ? SpeechModelKind.folderName(for: entry.id) : staged.lastPathComponent
+            let dest = paths.speechModelsDir.appendingPathComponent(name)
             try fm.createDirectory(at: paths.speechModelsDir, withIntermediateDirectories: true)
             var kept: URL?
             if fm.fileExists(atPath: dest.path) {
                 try fm.createDirectory(at: previousDir, withIntermediateDirectories: true)
-                let keptURL = previousDir.appendingPathComponent("\(dest.deletingPathExtension().lastPathComponent)@\(stamp).\(dest.pathExtension)")
+                let ext = dest.pathExtension
+                let keptName = isDir.boolValue || ext.isEmpty
+                    ? "\(name)@\(stamp)"
+                    : "\(dest.deletingPathExtension().lastPathComponent)@\(stamp).\(ext)"
+                let keptURL = previousDir.appendingPathComponent(keptName)
                 try fm.moveItem(at: dest, to: keptURL)
                 kept = keptURL
             }
-            try fm.moveItem(at: staged, to: dest)
+            if fromHubCache {
+                try SpeechModelKind.materialize(snapshot: staged, into: dest)
+            } else {
+                try fm.moveItem(at: staged, to: dest)
+            }
             // Encoders extracted next to the staged file: add them if missing (shared between quantizations).
             for item in (try? fm.contentsOfDirectory(at: staging, includingPropertiesForKeys: nil)) ?? [] where item.pathExtension == "mlmodelc" {
                 let target = paths.speechModelsDir.appendingPathComponent(item.lastPathComponent)
@@ -562,6 +576,8 @@ public final class ModelInstaller {
         activation: ModelActivationPolicy,
         settings: AppSettings
     ) {
+        // An aligner only helps other speech models; it is never the model a job transcribes with.
+        if role == .transcribe && SpeechModelKind.isAligner(newID) { return }
         let current = settings.selectedModelID(for: role)
         if current.lowercased() == newID.lowercased() {
             // Same model, newer files: the old files are the previous version.

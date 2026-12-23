@@ -279,6 +279,8 @@ public struct ModelEntry: Identifiable, Hashable, Sendable {
     public var lastModified: String?
     /// Puts this entry in a given family instead of the one its name gives.
     public var familyOverride: String?
+    /// For MLX speech models: the mlx-audio architecture that runs it (what it offers is read from the package).
+    public var speechModule: String?
 
     public init(
         id: String,

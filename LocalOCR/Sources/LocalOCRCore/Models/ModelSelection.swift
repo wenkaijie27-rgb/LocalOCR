@@ -76,7 +76,8 @@ public enum ModelLocator {
         if role.storesInSpeechFolder {
             let dir = URL(fileURLWithPath: (transcribeBasePath as NSString).expandingTildeInPath, isDirectory: true)
                 .appendingPathComponent("models", isDirectory: true)
-            let file = dir.appendingPathComponent(trimmed)
+            // A whisper.cpp file name, or a speech model folder named after its repository.
+            let file = dir.appendingPathComponent(trimmed.contains("/") ? SpeechModelKind.folderName(for: trimmed) : trimmed)
             return fm.fileExists(atPath: file.path) ? file : nil
         }
         let hub = URL(fileURLWithPath: (ocrBasePath as NSString).expandingTildeInPath, isDirectory: true)

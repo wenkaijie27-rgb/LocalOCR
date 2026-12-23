@@ -106,6 +106,30 @@ def smoke_onnx_generic(path: str) -> None:
     session.run(None, feed)
 
 
+def _speech_worker():
+    """speech_worker.py from this folder (the app runs Python isolated, so the folder is not on the path)."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("speech_worker", Path(__file__).with_name("speech_worker.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def smoke_speech(path: str) -> None:
+    """Loads an MLX speech model and transcribes two seconds of a synthetic voice-like sound."""
+    import numpy as np
+
+    worker = _speech_worker()
+    t = np.arange(32000) / 16000
+    clip = (0.2 * np.sin(2 * np.pi * 180 * t) * (1 + np.sin(2 * np.pi * 3 * t))).astype(np.float32)
+    flat = "".join(ch for ch in Path(path).name.lower() if ch.isalnum())
+    if "forcedaligner" in flat or "forcealign" in flat:
+        worker.Aligner(path, "zh").align(clip, "你好")
+        return
+    worker.Engine(path, None, "").transcribe(clip)
+
+
 def list_architectures() -> dict:
     """Model types the installed mlx-vlm and mlx-lm can load, read from the packages themselves.
 
@@ -149,7 +173,18 @@ def list_architectures() -> dict:
         "lmTypes": [m for m in lm if m not in helpers],
         "lmRemap": remap("mlx_lm.utils"),
         "versions": f"mlx-vlm {version('mlx-vlm')} · mlx-lm {version('mlx-lm')}",
+        **_speech_types(),
     }
+
+
+def _speech_types() -> dict:
+    try:
+        info = _speech_worker().list_types(with_features=True)
+    except Exception:
+        return {}
+    if not info.pop("ok", False):
+        return {}
+    return info
 
 
 def main() -> int:
@@ -185,6 +220,8 @@ def main() -> int:
             smoke_text_model(args.path)
         elif role == "recognizeText.textRegions":
             smoke_text_regions(args.path)
+        elif role == "speechToText.transcribe" and args.runtime == "mlx":
+            smoke_speech(args.path)
         else:
             _emit(False, f"没有这个角色的检查：{role}")
             return 0

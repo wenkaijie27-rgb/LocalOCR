@@ -2,6 +2,8 @@
 mlx>=0.32.0
 mlx-lm>=0.32.0
 mlx-vlm>=0.8.0
+# Speech models other than whisper.cpp (Qwen3-ASR, SenseVoice, FireRedASR2, Parakeet …); pinned below 0.7 until tested
+mlx-audio>=0.6.9,<0.7
 
 # CoreML GPU/NPU ONNX runtime & HF ecosystem
 onnxruntime>=1.22.0

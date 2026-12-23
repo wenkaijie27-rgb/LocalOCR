@@ -436,7 +436,11 @@ public final class ModelCatalogDiscoveryService {
             vlmRemap: obj["vlmRemap"] as? [String: String] ?? [:],
             lmTypes: Set(obj["lmTypes"] as? [String] ?? []),
             lmRemap: obj["lmRemap"] as? [String: String] ?? [:],
-            versions: obj["versions"] as? String ?? ""
+            versions: obj["versions"] as? String ?? "",
+            audioTypes: (obj["audioTypes"] as? [String]).map(Set.init),
+            audioRemap: obj["audioRemap"] as? [String: String],
+            audioFeatures: obj["audioFeatures"] as? [String: [String]],
+            audioVersion: obj["audioVersion"] as? String
         )
     }
 

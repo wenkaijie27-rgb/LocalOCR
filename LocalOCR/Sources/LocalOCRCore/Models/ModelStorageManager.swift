@@ -262,7 +262,9 @@ public enum ModelStorageManager {
             throw ModelStorageError.unsafePathOutsideModelsRoot(target.deleteRootURL.path)
         }
 
-        var reclaimedBytes = singleFileBytes(at: target.deleteRootURL)
+        var isDir: ObjCBool = false
+        fm.fileExists(atPath: target.deleteRootURL.path, isDirectory: &isDir)
+        var reclaimedBytes = isDir.boolValue ? recursiveAllocatedBytes(at: target.deleteRootURL, followSymlinks: false) : singleFileBytes(at: target.deleteRootURL)
         try removeItem(target.deleteRootURL, mode: mode)
 
         var removedEncoder = false

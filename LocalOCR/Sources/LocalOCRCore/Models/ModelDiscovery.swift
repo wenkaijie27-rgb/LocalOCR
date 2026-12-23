@@ -171,13 +171,47 @@ public struct MLXArchitectures: Codable, Hashable, Sendable {
     public var lmRemap: [String: String]
     /// "mlx-vlm 0.8.1 · mlx-lm 0.32.2", for the page.
     public var versions: String
+    /// Speech-to-text architectures of mlx-audio (optional: lists saved before speech models were read lack them).
+    public var audioTypes: Set<String>?
+    public var audioRemap: [String: String]?
+    /// Per architecture: "terms" (takes the term list), "words" (reports word times).
+    public var audioFeatures: [String: [String]]?
+    public var audioVersion: String?
 
-    public init(vlmTypes: Set<String>, vlmRemap: [String: String] = [:], lmTypes: Set<String>, lmRemap: [String: String] = [:], versions: String = "") {
+    public init(vlmTypes: Set<String>, vlmRemap: [String: String] = [:], lmTypes: Set<String>, lmRemap: [String: String] = [:], versions: String = "",
+                audioTypes: Set<String>? = nil, audioRemap: [String: String]? = nil, audioFeatures: [String: [String]]? = nil, audioVersion: String? = nil) {
         self.vlmTypes = vlmTypes
         self.vlmRemap = vlmRemap
         self.lmTypes = lmTypes
         self.lmRemap = lmRemap
         self.versions = versions
+        self.audioTypes = audioTypes
+        self.audioRemap = audioRemap
+        self.audioFeatures = audioFeatures
+        self.audioVersion = audioVersion
+    }
+
+    /// The mlx-audio module for a speech model: its config's model_type, else an architecture its name spells
+    /// out (some conversions write no model_type, or one spelled differently). Mirrors `speech_worker.resolve_type`.
+    public func audioModule(modelType: String?, name: String) -> String? {
+        guard let types = audioTypes, !types.isEmpty else { return nil }
+        let low = (modelType ?? "").lowercased()
+        if !low.isEmpty {
+            for candidate in [audioRemap?[low] ?? low, low, low.replacingOccurrences(of: "-", with: "_")] where types.contains(candidate) {
+                return candidate
+            }
+        }
+        let flat = name.lowercased().replacingOccurrences(of: #"[^a-z0-9]+"#, with: "_", options: .regularExpression)
+        for type in types.sorted(by: { $0.count > $1.count }) {
+            if flat.contains(type) || flat.replacingOccurrences(of: "_", with: "").contains(type.replacingOccurrences(of: "_", with: "")) {
+                return type
+            }
+        }
+        return nil
+    }
+
+    public func audioFeatures(for module: String) -> Set<String> {
+        Set(audioFeatures?[module] ?? [])
     }
 
     private static func normalized(_ type: String) -> String { type.lowercased() }
@@ -206,6 +240,8 @@ public struct ModelJudgement: Sendable, Equatable {
     public var allowPatterns: [String]
     /// When set the result does not belong to this role at all and is left out.
     public var belongsElsewhere: Bool
+    /// For MLX speech models: the mlx-audio architecture that runs it.
+    public var speechModule: String? = nil
 
     public static func elsewhere() -> ModelJudgement {
         ModelJudgement(runtime: nil, support: .unsupported(zh: "", en: ""), allowPatterns: [], belongsElsewhere: true)
@@ -400,13 +436,30 @@ public enum ModelSupportJudge {
             let ggml = files.filter { ($0 as NSString).lastPathComponent.lowercased().hasPrefix("ggml-") && $0.lowercased().hasSuffix(".bin") }
             if ggml.contains(where: { DiscoveredEntryBuilder.isWhisperFile(($0 as NSString).lastPathComponent.lowercased()) }) { return available(.whisperCpp) }
             let type = model.modelType?.lowercased() ?? ""
+            let isMLX = model.libraryName == "mlx" || model.libraryName == "mlx-audio" || model.tags.contains("mlx") || model.tags.contains("mlx-audio") || lowID.hasPrefix("mlx-community/")
+            if hasConfig && hasSafetensors && isMLX {
+                guard let architectures, architectures.audioTypes != nil else {
+                    return unsupported("需要语音识别包 mlx-audio，运行环境里还没有。", "Needs the mlx-audio speech package, which is not installed yet.")
+                }
+                if SpeechModelKind.isAligner(model.id) { return available(.mlx) }
+                if let module = architectures.audioModule(modelType: model.modelType, name: model.leafName) {
+                    var judgement = available(.mlx)
+                    judgement.speechModule = module
+                    return judgement
+                }
+                let version = architectures.audioVersion ?? "mlx-audio"
+                return unsupported(
+                    "模型结构 \(type.isEmpty ? model.leafName : type) 还不受支持；本机的语音识别包（\(version)）更新后会自动重新判断。",
+                    "Architecture \(type.isEmpty ? model.leafName : type) is not supported yet; it is checked again when the speech package (\(version)) is updated."
+                )
+            }
             if type == "whisper" || lowID.contains("whisper") {
                 return unsupported("原版 Whisper 权重；App 用 whisper.cpp 的 ggml 版本，列表里同名的那一行可以用。", "Original Whisper weights; the app uses whisper.cpp ggml files, and the row with the same name works.")
             }
-            return unsupported(
-                "需要另一种语音识别引擎，App 目前只接了 whisper.cpp；这类模型计划下一步接入。",
-                "Needs another speech engine; the app only runs whisper.cpp so far. Models like this are planned next."
-            )
+            if hasConfig && hasSafetensors, let architectures, architectures.audioModule(modelType: model.modelType, name: model.leafName) != nil {
+                return unsupported("原版权重；App 用 MLX 转换版，列表里同名的 MLX 版本可以用。", "Original weights; the app runs the MLX conversion, and the MLX row with the same name works.")
+            }
+            return formatReason()
 
         case .voiceActivity:
             let ggml = files.filter { ($0 as NSString).lastPathComponent.lowercased().hasPrefix("ggml-") && $0.lowercased().hasSuffix(".bin") }
@@ -682,6 +735,7 @@ public enum DiscoveredEntryBuilder {
         entry.support = judgement.support
         entry.licenseName = model.license
         entry.lastModified = model.lastModified
+        entry.speechModule = judgement.speechModule
         (entry.description, entry.englishDescription) = factualDescription(model, runtime: judgement.runtime)
         return [entry]
     }
