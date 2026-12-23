@@ -17,6 +17,14 @@ and, for sound effects and narration, the stage that lost them: OCR line, region
 
 Usage: manga_bench.py PAGES_DIR --repo REPO [--regions MODEL.onnx] [--inpaint MODEL] [--sfx replace]
                       [--fine-ocr MODEL_ID] [--out results.json] [--render DIR] [--text "译文"]
+
+Real pages (kept outside the repo): a folder per page with the page image and a hand-made truth.json:
+  {"image": "page.png",
+   "items": [{"kind": "bubble" | "narration" | "sfx", "text": "…", "box": [x0, y0, x1, y1]}, …],
+   "outlines": [[[x, y], [x, y], …], …]}     # optional: bubble / caption outlines as polygons
+Pixels are in the image's own size. With no clean page, "residue" is the share of ink pixels in erased
+text boxes (pixels far from the box's own background) the output left unchanged; outline and art use
+the polygons (drawn 4 px wide) and the text boxes.
 """
 
 from __future__ import annotations
@@ -103,6 +111,36 @@ def dilate(mask: np.ndarray, r: int) -> np.ndarray:
     return np.asarray(img.filter(ImageFilter.MaxFilter(2 * r + 1))) > 0
 
 
+def load_real_page(pdir: Path, truth: dict, tmp: Path):
+    """Masks, page.pdf and size for a hand-annotated real page (no clean page)."""
+    from PIL import ImageDraw
+
+    img = Image.open(pdir / truth.get("image", "page.png")).convert("RGB")
+    w, h = img.size
+    truth["size"] = [w, h]
+    pdf = tmp / "page.pdf"
+    img.save(pdf, resolution=150.0)
+    lum = np.asarray(img.convert("L")).astype(np.int16)
+    text = np.zeros((h, w), bool)
+    for it in truth["items"]:
+        x0, y0, x1, y1 = [int(v) for v in it["box"]]
+        box = lum[y0:y1, x0:x1]
+        if box.size == 0:
+            continue
+        bg = int(np.median(box))
+        text[y0:y1, x0:x1] = np.abs(box - bg) > 60
+    outline_img = Image.new("L", (w, h), 0)
+    interior_img = Image.new("L", (w, h), 0)
+    for poly in truth.get("outlines", []):
+        pts = [tuple(p) for p in poly]
+        if len(pts) >= 3:
+            ImageDraw.Draw(interior_img).polygon(pts, fill=255)
+            ImageDraw.Draw(outline_img).line(pts + [pts[0]], fill=255, width=4)
+    outline = np.asarray(outline_img) > 0
+    interior = (np.asarray(interior_img) > 0) & ~outline
+    return {"text": text, "outline": outline, "interior": interior}, pdf, None
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("pages", type=Path)
@@ -162,17 +200,23 @@ def main() -> int:
     per_page = []
     for pdir in sorted(p for p in args.pages.iterdir() if (p / "truth.json").is_file()):
         truth = json.loads((pdir / "truth.json").read_text())
-        size = tuple(truth["size"])
-        masks = np.load(pdir / "masks.npz")
         with tempfile.TemporaryDirectory(prefix="mbench_") as tmp_s:
             tmp = Path(tmp_s)
-            clean_pdf = tmp / "clean.pdf"
-            Image.open(pdir / "clean.png").convert("RGB").save(clean_pdf, resolution=150.0)
+            real = not (pdir / "masks.npz").is_file()
+            if real:
+                masks, page_pdf, _ = load_real_page(pdir, truth, tmp)
+                clean_pdf = None
+            else:
+                masks = np.load(pdir / "masks.npz")
+                page_pdf = pdir / "page.pdf"
+                clean_pdf = tmp / "clean.pdf"
+                Image.open(pdir / "clean.png").convert("RGB").save(clean_pdf, resolution=150.0)
+            size = tuple(truth["size"])
             t0 = time.perf_counter()
-            ev = vision_page(repo, pdir / "page.pdf")
+            ev = vision_page(repo, page_pdf)
             t_ocr = time.perf_counter() - t0
             page = types.SimpleNamespace(lines=ev.get("lines") or [], blocks=ev.get("blocks") or [], regions=[], is_vertical=bool(ev.get("is_vertical")))
-            doc = types.SimpleNamespace(file=str(pdir / "page.pdf"), pages=[page])
+            doc = types.SimpleNamespace(file=str(page_pdf), pages=[page])
             detections_log.clear()
             cbz = tmp / "out.cbz"
             kwargs = dict(target_lang="zh-Hans", engine="google", sfx_strategy=args.sfx, export_cbz_path=cbz,
@@ -183,8 +227,8 @@ def main() -> int:
             pdf_translator.export_translated_pdf(doc, tmp / "out.pdf", **kwargs)
             t_rest = time.perf_counter() - t1
             out_img = read_cbz_page(cbz)
-            plain = render_plain(repo, pdir / "page.pdf", tmp)
-            clean = render_plain(repo, clean_pdf, tmp)
+            plain = render_plain(repo, page_pdf, tmp)
+            clean = render_plain(repo, clean_pdf, tmp) if clean_pdf is not None else None
         osz = out_img.size
         if args.render:
             args.render.mkdir(parents=True, exist_ok=True)
@@ -196,7 +240,7 @@ def main() -> int:
         text_m, outline_m, interior_m = rs(masks["text"]), rs(masks["outline"]), rs(masks["interior"])
         out_a = np.asarray(out_img).astype(np.int16)
         plain_a = np.asarray(plain.resize(osz)).astype(np.int16)
-        clean_a = np.asarray(clean.resize(osz)).astype(np.int16)
+        clean_a = np.asarray(clean.resize(osz)).astype(np.int16) if clean is not None else None
         changed = np.abs(out_a - plain_a).max(axis=2) > 48
         # Outline pixels right next to text strokes may have to change (text touching the outline).
         outline_eval = outline_m & ~dilate(text_m, 2)
@@ -250,7 +294,11 @@ def main() -> int:
                 region[int(y0 * sy):int(y1 * sy) + 1, int(x0 * sx):int(x1 * sx) + 1] = True
                 tm = text_m & region
                 residue_px += int(tm.sum())
-                residue += int((tm & (np.abs(out_a - clean_a).max(axis=2) > 60)).sum())
+                if clean_a is not None:
+                    residue += int((tm & (np.abs(out_a - clean_a).max(axis=2) > 60)).sum())
+                else:
+                    # No clean page: ink the erase left as it was.
+                    residue += int((tm & (np.abs(out_a - plain_a).max(axis=2) <= 48)).sum())
         for i, b in enumerate(final):
             if i in used:
                 continue
