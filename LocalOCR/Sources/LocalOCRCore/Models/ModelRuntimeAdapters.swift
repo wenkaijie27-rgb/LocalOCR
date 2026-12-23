@@ -20,13 +20,16 @@ public struct ModelSmokeEnvironment: Sendable {
     public var whisperCLI: String?
     /// A transcription model to run a voice activity model with (whisper-cli needs both).
     public var transcribeModel: URL?
+    /// The speaker-diarize tool that runs speaker models.
+    public var speakerTool: String?
     public var timeout: TimeInterval
 
-    public init(pythonURL: URL? = nil, helperScript: URL? = nil, whisperCLI: String? = nil, transcribeModel: URL? = nil, timeout: TimeInterval = 900) {
+    public init(pythonURL: URL? = nil, helperScript: URL? = nil, whisperCLI: String? = nil, transcribeModel: URL? = nil, speakerTool: String? = nil, timeout: TimeInterval = 900) {
         self.pythonURL = pythonURL
         self.helperScript = helperScript
         self.whisperCLI = whisperCLI
         self.transcribeModel = transcribeModel
+        self.speakerTool = speakerTool
         self.timeout = timeout
     }
 
@@ -41,7 +44,8 @@ public struct ModelSmokeEnvironment: Sendable {
             pythonURL: fm.isExecutableFile(atPath: python.path) ? python : nil,
             helperScript: fm.fileExists(atPath: script.path) ? script : nil,
             whisperCLI: LocalModelScanner.findWhisperCLI(transcribeBasePath: settings.transcribeBasePath),
-            transcribeModel: transcribe
+            transcribeModel: transcribe,
+            speakerTool: SpeakerDiarizerTool.locate(ocrBasePath: settings.ocrBasePath)
         )
     }
 }
@@ -206,9 +210,17 @@ public struct CoreMLRuntimeAdapter: ModelRuntimeAdapter {
         }
     }
 
+    /// Files of a speaker pipeline: several models loaded together, so the folder itself is what loads.
+    static let speakerPipelineFiles = ["Segmentation.mlmodelc", "FBank.mlmodelc", "Embedding.mlmodelc", "PldaRho.mlmodelc", "plda-parameters.json"]
+
+    static func isSpeakerPipeline(_ folder: URL) -> Bool {
+        FileManager.default.fileExists(atPath: folder.appendingPathComponent("Segmentation.mlmodelc").path)
+    }
+
     public func loadablePath(in installed: URL) -> URL? {
         let ext = installed.pathExtension.lowercased()
         if ext == "mlpackage" || ext == "mlmodelc" { return installed }
+        if Self.isSpeakerPipeline(installed) { return validate(installed).ok ? installed : nil }
         let names = ((try? FileManager.default.contentsOfDirectory(atPath: installed.path)) ?? []).sorted()
         // A compiled model loads faster; take it when both are there.
         if let compiled = names.first(where: { $0.lowercased().hasSuffix(".mlmodelc") }) {
@@ -221,8 +233,15 @@ public struct CoreMLRuntimeAdapter: ModelRuntimeAdapter {
     }
 
     public func validate(_ installed: URL) -> ModelCheckResult {
-        guard let model = loadablePath(in: installed) else { return .failed("没有 Core ML 模型文件") }
         let fm = FileManager.default
+        if Self.isSpeakerPipeline(installed) {
+            let missing = Self.speakerPipelineFiles.filter { !fm.fileExists(atPath: installed.appendingPathComponent($0).path) }
+            if !missing.isEmpty { return .failed("缺少 \(missing.joined(separator: "、"))") }
+            let parts = Self.speakerPipelineFiles.filter { $0.hasSuffix(".mlmodelc") }
+            let complete = parts.allSatisfy { fm.fileExists(atPath: installed.appendingPathComponent($0).appendingPathComponent("coremldata.bin").path) }
+            return complete ? .passed : .failed("编译后的模型不完整")
+        }
+        guard let model = loadablePath(in: installed) else { return .failed("没有 Core ML 模型文件") }
         if model.pathExtension.lowercased() == "mlpackage" {
             return fm.fileExists(atPath: model.appendingPathComponent("Manifest.json").path) ? .passed : .failed("模型包不完整")
         }
@@ -232,6 +251,11 @@ public struct CoreMLRuntimeAdapter: ModelRuntimeAdapter {
 
     public func smokeTest(_ installed: URL, role: ModelRole, environment: ModelSmokeEnvironment) async -> ModelCheckResult {
         let check = validate(installed)
+        if role == .speakers || Self.isSpeakerPipeline(installed) {
+            guard check.ok else { return check }
+            guard let tool = environment.speakerTool else { return .passed("没有 speaker-diarize，只检查了文件") }
+            return await SpeakerDiarizerTool(executable: tool, models: installed).check(timeout: min(environment.timeout, 300))
+        }
         guard check.ok, let model = loadablePath(in: installed) else { return check }
         return await Task.detached(priority: .utility) { Self.loadAndPredict(model) }.value
     }

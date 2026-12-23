@@ -86,7 +86,7 @@ public enum ModelRole: String, CaseIterable, Identifiable, Sendable {
         case .translateLocal: [.mlx, .system]
         case .transcribe: [.whisperCpp]
         case .voiceActivity: [.whisperCpp]
-        case .speakers: [.coreML, .onnx]
+        case .speakers: [.coreML]
         case .inpaint: [.coreML, .onnx]
         }
     }
@@ -104,8 +104,8 @@ public enum ModelRole: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Declared so the chain and the page know about it; no model can be installed yet.
-    public var isComingSoon: Bool { self == .speakers }
+    /// Declared so the chain and the page know about it before any model can be installed.
+    public var isComingSoon: Bool { false }
 
     /// The built-in model that takes over when every downloaded model of this role fails.
     public var systemFallbackID: String? {
@@ -141,6 +141,7 @@ public enum ModelRole: String, CaseIterable, Identifiable, Sendable {
         case .textRegions: L10n.t("不使用（按文字行排版）", "Off (use text lines)", lang)
         case .voiceActivity: L10n.t("不使用（整段送去转写）", "Off (transcribe everything)", lang)
         case .inpaint: L10n.t("不使用（用底色填充）", "Off (fill with background)", lang)
+        case .speakers: L10n.t("不使用（字幕不标说话人）", "Off (no speaker labels)", lang)
         default: L10n.t("不使用", "Off", lang)
         }
     }
@@ -185,7 +186,10 @@ public enum ModelFeature: String, CaseIterable, Identifiable, Sendable {
                 Step(role: .inpaint, optional: true),
             ]
         case .subtitles:
-            [Step(role: .voiceActivity, optional: true), Step(role: .transcribe, optional: false), Step(role: .translateLocal, optional: true)]
+            [
+                Step(role: .voiceActivity, optional: true), Step(role: .transcribe, optional: false),
+                Step(role: .speakers, optional: true), Step(role: .translateLocal, optional: true),
+            ]
         case .meetings:
             [Step(role: .voiceActivity, optional: true), Step(role: .transcribe, optional: false), Step(role: .speakers, optional: true)]
         }

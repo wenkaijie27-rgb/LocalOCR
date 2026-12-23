@@ -236,10 +236,54 @@ public enum ModelInstallPipeline {
                 keptFolder = previousDir.appendingPathComponent("\(dest.lastPathComponent)@\(tag)-\(stamp)", isDirectory: true)
             }
             try fm.moveItem(at: dest, to: keptFolder)
+            pinSharedBlobLinks(in: keptFolder, hub: paths.hubDir)
             kept = oldSnapshot.map { keptFolder.appendingPathComponent("snapshots/\($0.lastPathComponent)", isDirectory: true) } ?? keptFolder
         }
+        // huggingface_hub 2.x keeps large files once per cache, in <hub>/blobs/xx/<sha256>, and links the repo's blobs
+        // there ("../../blobs/xx/…"). Those live in the staging cache and must come along.
+        mergeSharedBlobs(from: repoFolder.deletingLastPathComponent().appendingPathComponent("blobs", isDirectory: true),
+                         into: paths.hubDir.appendingPathComponent("blobs", isDirectory: true))
         try fm.moveItem(at: repoFolder, to: dest)
         return (dest.appendingPathComponent("snapshots/\(staged.lastPathComponent)", isDirectory: true), kept)
+    }
+
+    /// Moves the cache-wide blob store of a staging cache into the real one: missing files are moved, reference
+    /// lists (`.refs`) are joined.
+    static func mergeSharedBlobs(from source: URL, into target: URL) {
+        let fm = FileManager.default
+        guard let items = try? fm.contentsOfDirectory(atPath: source.path) else { return }
+        try? fm.createDirectory(at: target, withIntermediateDirectories: true)
+        for name in items {
+            let src = source.appendingPathComponent(name)
+            let dst = target.appendingPathComponent(name)
+            var isDir: ObjCBool = false
+            fm.fileExists(atPath: src.path, isDirectory: &isDir)
+            if isDir.boolValue {
+                mergeSharedBlobs(from: src, into: dst)
+            } else if !fm.fileExists(atPath: dst.path) {
+                try? fm.moveItem(at: src, to: dst)
+            } else if name.hasSuffix(".refs"),
+                      let add = try? String(contentsOf: src, encoding: .utf8),
+                      let have = try? String(contentsOf: dst, encoding: .utf8) {
+                let lines = have.split(separator: "\n").map(String.init)
+                let extra = add.split(separator: "\n").map(String.init).filter { !lines.contains($0) }
+                if !extra.isEmpty { try? (lines + extra).joined(separator: "\n").appending("\n").write(to: dst, atomically: true, encoding: .utf8) }
+            }
+        }
+    }
+
+    /// A repo folder moved out of the cache (kept as the previous version) points its blobs at the cache-wide
+    /// store with relative links; make them absolute so they still resolve from the new place.
+    static func pinSharedBlobLinks(in repoFolder: URL, hub: URL) {
+        let fm = FileManager.default
+        let blobs = repoFolder.appendingPathComponent("blobs", isDirectory: true)
+        for name in (try? fm.contentsOfDirectory(atPath: blobs.path)) ?? [] {
+            let link = blobs.appendingPathComponent(name)
+            guard let target = try? fm.destinationOfSymbolicLink(atPath: link.path), target.hasPrefix("../../blobs/") else { continue }
+            let absolute = hub.appendingPathComponent(String(target.dropFirst("../../".count))).path
+            try? fm.removeItem(at: link)
+            try? fm.createSymbolicLink(atPath: link.path, withDestinationPath: absolute)
+        }
     }
 
     private static func stamp() -> String {

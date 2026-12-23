@@ -146,7 +146,7 @@ public final class EnvironmentSetupManager {
             }
 
             let bundledBin = bundledRuntime.appendingPathComponent("bin", isDirectory: true)
-            for tool in ["vision-ocr", "searchable-pdf", "translated-pdf"] {
+            for tool in ["vision-ocr", "searchable-pdf", "translated-pdf", "speaker-diarize"] {
                 let src = bundledBin.appendingPathComponent(tool)
                 let dst = binTarget.appendingPathComponent(tool)
                 if fm.fileExists(atPath: src.path) {

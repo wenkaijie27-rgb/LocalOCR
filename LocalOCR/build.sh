@@ -68,6 +68,16 @@ ensure_helper_binaries() {
         swiftc -O "$swift_dir/translated_pdf.swift" -o "$bin_dir/translated-pdf" \
             -framework AppKit -framework CoreGraphics -framework CoreText -framework ImageIO -framework PDFKit -framework UniformTypeIdentifiers -framework CoreML -framework CoreVideo
     fi
+    # Speaker labels (FluidAudio, pinned in swift/speaker_diarize). Optional: without it subtitles get no labels.
+    local diar_dir="$swift_dir/speaker_diarize"
+    if [ ! -x "$bin_dir/speaker-diarize" ] || [ -n "$(find "$diar_dir/Sources" "$diar_dir/Package.swift" -newer "$bin_dir/speaker-diarize" 2>/dev/null | head -1)" ]; then
+        echo "Building speaker-diarize (FluidAudio)..."
+        if "$diar_dir/fetch_fluidaudio.sh" && swift build --package-path "$diar_dir" -c release --product speaker-diarize; then
+            cp -X "$diar_dir/.build/release/speaker-diarize" "$bin_dir/speaker-diarize"
+        else
+            echo "Warning: speaker-diarize was not built; subtitles will have no speaker labels." >&2
+        fi
+    fi
 }
 
 stage_runtime_bundle() {
@@ -82,6 +92,10 @@ stage_runtime_bundle() {
         cp -X "$ROOT_DIR/bin/$tool" "$target_bin/$tool"
         chmod 755 "$target_bin/$tool"
     done
+    if [ -x "$ROOT_DIR/bin/speaker-diarize" ]; then
+        cp -X "$ROOT_DIR/bin/speaker-diarize" "$target_bin/speaker-diarize"
+        chmod 755 "$target_bin/speaker-diarize"
+    fi
 }
 
 resolve_signing_identity() {

@@ -195,6 +195,10 @@ struct MainWindowView: View {
                     uiState.lexiconBrowser.section = .tree
                     uiState.selectedSettingsTab = .lexicon
                     openSettings()
+                },
+                openModels: {
+                    uiState.selectedSettingsTab = .models
+                    openSettings()
                 }
             )
         case .meeting:
@@ -212,6 +216,10 @@ struct MainWindowView: View {
                     SubtitleEditorView.open(url: subtitle, outputs: [subtitle], mediaURL: media, session: uiState.subtitleProofread)
                     openWindow(id: "subtitleEditor")
                     NSApp.activate(ignoringOtherApps: true)
+                },
+                onOpenModels: {
+                    uiState.selectedSettingsTab = .models
+                    openSettings()
                 }
             )
         }

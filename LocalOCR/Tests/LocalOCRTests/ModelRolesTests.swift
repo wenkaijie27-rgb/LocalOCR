@@ -36,7 +36,7 @@ struct ModelRolesTests {
             #expect(role.capability.roles.contains(role))
             #expect(role.runtimes.contains(role.defaultRuntime))
         }
-        #expect(ModelRole.speakers.isComingSoon)
+        #expect(!ModelRole.speakers.isComingSoon)  // installable since the speaker model joined the catalog
         #expect(ModelRole.fineOCR.systemFallbackID == ModelCatalog.appleVisionID)
         #expect(ModelRole.translateLocal.systemFallbackID == ModelCatalog.appleTranslationID)
         #expect(ModelCatalog.systemEntry(for: .fineOCR)?.isSystem == true)

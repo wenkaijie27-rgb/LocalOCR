@@ -269,6 +269,8 @@ public struct ModelEntry: Identifiable, Hashable, Sendable {
     /// Set when the weights' license limits how they may be used (AGPL, or unclear). Such a model is never
     /// recommended or downloaded by default: the page shows the notice and asks before downloading it.
     public let licenseNotice: String?
+    /// Credit the weights' license asks for (CC-BY), shown with the model.
+    public let attribution: String?
 
     public init(
         id: String,
@@ -290,7 +292,8 @@ public struct ModelEntry: Identifiable, Hashable, Sendable {
         isLiveDiscovered: Bool = false,
         isLocalCustomOnly: Bool = false,
         downloadsCount: Int? = nil,
-        licenseNotice: String? = nil
+        licenseNotice: String? = nil,
+        attribution: String? = nil
     ) {
         self.id = id
         self.displayName = displayName
@@ -312,6 +315,7 @@ public struct ModelEntry: Identifiable, Hashable, Sendable {
         self.isLocalCustomOnly = isLocalCustomOnly
         self.downloadsCount = downloadsCount
         self.licenseNotice = licenseNotice
+        self.attribution = attribution
     }
 
     /// A whisper.cpp ggml file from the official repository (transcription).
@@ -1315,9 +1319,36 @@ public enum ModelCatalog {
         ),
     ]
 
+    /// pyannote Community-1 (CC-BY-4.0) converted to Core ML by FluidInference; the app must show this attribution.
+    public static let speakerDiarizationRepo = "FluidInference/speaker-diarization-coreml"
+    public static let speakerModelAttribution = "pyannote/speaker-diarization-community-1 © pyannoteAI, CC-BY-4.0; Core ML conversion by FluidInference"
+
+    public static let speakerItems: [ModelEntry] = [
+        ModelEntry(
+            id: speakerDiarizationRepo,
+            displayName: "pyannote Community-1 说话人区分",
+            englishDisplayName: "pyannote Community-1 Speakers",
+            role: .speakers,
+            runtime: .coreML,
+            sizeDescription: "~22 MB",
+            description: "听出录音里有几个人、每句话是谁说的，给字幕标上「说话人 1」「说话人 2」。不用先告诉它人数。",
+            englishDescription: "Hears how many people are in a recording and who said each line, and labels subtitles Speaker 1, Speaker 2. No need to give the number of people.",
+            isRecommendedDefault: true,
+            recommendedMinMemoryGB: 8,
+            parameterLabel: "Community-1",
+            tierLabelZH: "会议",
+            tierLabelEN: "Meetings",
+            allowPatterns: [
+                "Segmentation.mlmodelc/*", "FBank.mlmodelc/*", "Embedding.mlmodelc/*", "PldaRho.mlmodelc/*",
+                "plda-parameters.json", "config.json", "LICENSE", "NOTICE.md",
+            ],
+            attribution: speakerModelAttribution
+        ),
+    ]
+
     /// Every curated downloadable entry, all roles.
     public static var downloadableEntries: [ModelEntry] {
-        recommendedItems + whisperItems + voiceActivityItems
+        recommendedItems + whisperItems + voiceActivityItems + speakerItems
     }
 
     public static func entries(for role: ModelRole) -> [ModelEntry] {
@@ -1336,8 +1367,7 @@ public enum ModelCatalog {
         case .layout: AppSettings.defaultLayoutModel
         case .translateLocal: AppSettings.defaultTranslationModel
         case .transcribe: AppSettings.defaultWhisperModel
-        case .speakers: ""
-        case .textRegions, .voiceActivity, .inpaint:
+        case .textRegions, .voiceActivity, .speakers, .inpaint:
             entries(for: role).first(where: \.isRecommendedDefault)?.id ?? ""
         }
     }

@@ -10,19 +10,22 @@ struct SubtitleWindowView: View {
     let lexiconStore: LexiconStore?
     let uiState: UIInteractionState
     let openSubtitleSettings: (() -> Void)?
+    let openModels: (() -> Void)?
 
     init(
         settings: AppSettings,
         subtitleManager: SubtitleManager,
         lexiconStore: LexiconStore? = nil,
         uiState: UIInteractionState,
-        openSubtitleSettings: (() -> Void)? = nil
+        openSubtitleSettings: (() -> Void)? = nil,
+        openModels: (() -> Void)? = nil
     ) {
         self.settings = settings
         self.subtitleManager = subtitleManager
         self.lexiconStore = lexiconStore
         self.uiState = uiState
         self.openSubtitleSettings = openSubtitleSettings
+        self.openModels = openModels
     }
 
     private var lang: AppLanguage { settings.appLanguage }
@@ -261,6 +264,8 @@ struct SubtitleWindowView: View {
                     .toggleStyle(.checkbox)
                     .font(.caption)
             }
+
+            SpeakerLabelsControl(settings: settings, disabled: subtitleManager.jobState.isRunning, onOpenModels: openModels)
 
             HStack(spacing: 8) {
                 Text(t("这次用的词", "Terms for this job"))

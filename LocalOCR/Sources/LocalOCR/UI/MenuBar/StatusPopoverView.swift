@@ -349,6 +349,10 @@ struct StatusPopoverView: View {
                 autoTranscribe: Binding(
                     get: { settings.meetingAutoTranscribe },
                     set: { settings.meetingAutoTranscribe = $0 }
+                ),
+                speakerLabels: Binding(
+                    get: { settings.subtitleSpeakerLabels },
+                    set: { settings.subtitleSpeakerLabels = $0 }
                 )
             )
         case .batchEntry, .subtitleEntry:

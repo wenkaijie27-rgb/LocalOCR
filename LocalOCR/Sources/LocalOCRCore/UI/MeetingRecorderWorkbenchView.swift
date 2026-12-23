@@ -10,6 +10,7 @@ public struct MeetingRecorderWorkbenchView: View {
     public let transcriptionProgress: ((URL) -> MeetingTranscriptionProgress?)?
     /// Opens a finished subtitle (the file, then the recording it belongs to) for proofreading.
     public let onOpenSubtitle: ((URL, URL) -> Void)?
+    public let onOpenModels: (() -> Void)?
 
     public init(
         recorder: MeetingRecorderService,
@@ -17,7 +18,8 @@ public struct MeetingRecorderWorkbenchView: View {
         lexiconStore: LexiconStore? = nil,
         onSendToSubtitles: ((URL) -> Void)? = nil,
         transcriptionProgress: ((URL) -> MeetingTranscriptionProgress?)? = nil,
-        onOpenSubtitle: ((URL, URL) -> Void)? = nil
+        onOpenSubtitle: ((URL, URL) -> Void)? = nil,
+        onOpenModels: (() -> Void)? = nil
     ) {
         self.recorder = recorder
         self.settings = settings
@@ -25,6 +27,7 @@ public struct MeetingRecorderWorkbenchView: View {
         self.onSendToSubtitles = onSendToSubtitles
         self.transcriptionProgress = transcriptionProgress
         self.onOpenSubtitle = onOpenSubtitle
+        self.onOpenModels = onOpenModels
     }
 
     private var lang: AppLanguage { settings.appLanguage }
@@ -197,6 +200,8 @@ public struct MeetingRecorderWorkbenchView: View {
                         .toggleStyle(.checkbox)
                         .font(.caption)
                     InfoButton(t("停止录制后，录音会自动排进「视频生成字幕」的队列，字幕保存在录音旁边，用下面「这次用的词」。关掉时只录音，之后也可以在列表里点「转字幕」。", "When recording stops, the file joins the subtitle queue; subtitles are saved next to it and use the terms below. Turn this off to only record; you can still choose Make Subtitles in the list later."))
+                    Divider().frame(height: 14)
+                    SpeakerLabelsControl(settings: settings, onOpenModels: onOpenModels)
                 }
 
                 HStack(spacing: 12) {

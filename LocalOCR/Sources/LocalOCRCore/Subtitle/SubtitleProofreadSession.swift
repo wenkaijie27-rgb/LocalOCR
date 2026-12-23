@@ -29,6 +29,11 @@ public final class SubtitleProofreadSession {
     public private(set) var retranscribeDone = 0
     public private(set) var retranscribeTotal = 0
     public private(set) var undoDepth = 0
+    /// Speaker names this transcript knows (from `<name>.speakers.json`, the default labels, and renames).
+    public private(set) var knownSpeakers: [String] = []
+    /// The speaker being renamed in the editor, and the name typed so far.
+    public var renamingSpeaker: String?
+    public var renameDraft = ""
 
     /// Cue texts as last opened or saved; "dirty" means the document differs from this.
     private var savedTexts: [String] = []
@@ -67,6 +72,7 @@ public final class SubtitleProofreadSession {
         editBase = [:]
         savedTexts = doc.cues.map(\.text)
         suggestions = []
+        knownSpeakers = SpeakerNamesFile.load(for: doc.fileURL) ?? []
         dismissPair()
         statusMessage = nil
     }
@@ -273,6 +279,10 @@ public final class SubtitleProofreadSession {
         guard let doc = document else { return [] }
         let written = try doc.save()
         savedTexts = doc.cues.map(\.text)
+        let speakers = speakerSummary.map(\.name)
+        if !speakers.isEmpty || FileManager.default.fileExists(atPath: SpeakerNamesFile.url(for: doc.fileURL).path) {
+            SpeakerNamesFile.save(speakers, for: doc.fileURL)
+        }
         statusMessage = "已保存 \(written.count) 个文件"
         return written
     }
@@ -294,3 +304,85 @@ public struct SubtitleRetranscribeSuggestion: Identifiable, Equatable, Sendable 
     /// Whether the new text contains the corrected word.
     public let containsTerm: Bool
 }
+
+// MARK: - Speakers
+
+public extension SubtitleProofreadSession {
+    struct SpeakerCount: Identifiable, Equatable, Sendable {
+        public let name: String
+        public let lines: Int
+        public var id: String { name }
+    }
+
+    /// The speaker label at the start of a line ("说话人 1：…" / "Speaker 1: …"), and the rest of the line.
+    static func splitSpeaker(_ text: String, known: [String]) -> (name: String, body: String)? {
+        for name in known.sorted(by: { $0.count > $1.count }) {
+            for sep in ["：", ": ", ":"] where text.hasPrefix(name + sep) {
+                return (name, String(text.dropFirst(name.count + sep.count)))
+            }
+        }
+        // Default labels, also in files without a names file.
+        guard let match = text.firstMatch(of: /^(说话人 (?:\d+|\?)|Speaker (?:\d+|\?))(：|: ?)/) else { return nil }
+        return (String(match.1), String(text[match.range.upperBound...]))
+    }
+
+    /// Speakers in order of first appearance with how many lines each has.
+    var speakerSummary: [SpeakerCount] {
+        guard let doc = document else { return [] }
+        var order: [String] = []
+        var counts: [String: Int] = [:]
+        for cue in doc.cues {
+            guard let name = Self.splitSpeaker(cue.text, known: knownSpeakers)?.name else { continue }
+            if counts[name] == nil { order.append(name) }
+            counts[name, default: 0] += 1
+        }
+        return order.map { SpeakerCount(name: $0, lines: counts[$0] ?? 0) }
+    }
+
+    var hasSpeakers: Bool { !speakerSummary.isEmpty }
+
+    /// Renames a speaker in every line. Renaming to a name already in use merges the two. Returns the lines changed.
+    @discardableResult
+    func renameSpeaker(_ old: String, to new: String) -> Int {
+        let name = new.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "：", with: "")
+        for i in Array(debounceTasks.keys) { commit(i) }
+        guard var doc = document, !name.isEmpty, name != old else { return 0 }
+        var known = knownSpeakers
+        if !known.contains(old) { known.append(old) }
+        var changed: [Int] = []
+        var cues = doc.cues
+        for i in cues.indices {
+            guard let split = Self.splitSpeaker(cues[i].text, known: known), split.name == old else { continue }
+            let sep = cues[i].text.dropFirst(old.count).hasPrefix("：") ? "：" : ": "
+            cues[i] = SubtitleCue(index: cues[i].index, timing: cues[i].timing, text: name + sep + split.body)
+            changed.append(i)
+        }
+        guard !changed.isEmpty else { return 0 }
+        pushUndo(doc.cues)
+        doc.cues = cues
+        document = doc
+        drafts = cues.map(\.text)
+        if !known.contains(name) { known.append(name) }
+        knownSpeakers = known
+        let merged = speakerSummary.filter { $0.name == name }.first?.lines ?? 0 > changed.count
+        statusMessage = merged ? "已把「\(old)」合并到「\(name)」，改了 \(changed.count) 行" : "已把「\(old)」改名为「\(name)」，改了 \(changed.count) 行"
+        return changed.count
+    }
+
+    /// Puts one line under another speaker (for a line marked "说话人 ?").
+    func setSpeaker(at index: Int, to name: String) {
+        for i in Array(debounceTasks.keys) { commit(i) }
+        guard var doc = document, doc.cues.indices.contains(index) else { return }
+        let cue = doc.cues[index]
+        let body = Self.splitSpeaker(cue.text, known: knownSpeakers)?.body ?? cue.text
+        let chinese = !name.hasPrefix("Speaker")
+        let text = SpeakerCueLabeler.prefix(name, chinese: chinese) + body
+        guard text != cue.text else { return }
+        pushUndo(doc.cues)
+        doc.cues[index] = SubtitleCue(index: cue.index, timing: cue.timing, text: text)
+        document = doc
+        drafts = doc.cues.map(\.text)
+        if !knownSpeakers.contains(name) { knownSpeakers.append(name) }
+    }
+}
+

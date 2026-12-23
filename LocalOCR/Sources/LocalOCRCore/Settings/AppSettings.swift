@@ -78,6 +78,8 @@ public final class AppSettings {
         static let selectedInpaintModel = "localocr.selectedInpaintModel"
         static let selectedVADModel = "localocr.selectedVADModel"
         static let selectedSpeakersModel = "localocr.selectedSpeakersModel"
+        static let subtitleSpeakerLabels = "localocr.subtitleSpeakerLabels"
+        static let subtitleSpeakerCount = "localocr.subtitleSpeakerCount"
         static let previousModelByRole = "localocr.previousModelByRole"
         static let meetingOutputDir = "localocr.meetingOutputDir"
         static let appAppearanceMode = "localocr.appAppearanceMode"
@@ -447,9 +449,19 @@ public final class AppSettings {
         didSet { defaults.set(selectedVADModel, forKey: Keys.selectedVADModel) }
     }
 
-    /// Speaker separation (declared; no model can be installed yet).
+    /// Speaker separation model ("" = off).
     public var selectedSpeakersModel: String {
         didSet { defaults.set(selectedSpeakersModel, forKey: Keys.selectedSpeakersModel) }
+    }
+
+    /// Put "说话人 1：" in front of subtitle lines (meetings and video subtitles). Off by default.
+    public var subtitleSpeakerLabels: Bool {
+        didSet { defaults.set(subtitleSpeakerLabels, forKey: Keys.subtitleSpeakerLabels) }
+    }
+
+    /// How many people speak, if the user knows (0 = unknown). Only a hint for merging voices.
+    public var subtitleSpeakerCount: Int {
+        didSet { defaults.set(subtitleSpeakerCount, forKey: Keys.subtitleSpeakerCount) }
     }
 
     /// For each role (`ModelRole.rawValue`), the model it used before the last update or switch.
@@ -885,7 +897,9 @@ public final class AppSettings {
         self.selectedTextRegionsModel = defaults.string(forKey: Keys.selectedTextRegionsModel) ?? ModelCatalog.defaultModelID(for: .textRegions)
         self.selectedInpaintModel = defaults.string(forKey: Keys.selectedInpaintModel) ?? ModelCatalog.defaultModelID(for: .inpaint)
         self.selectedVADModel = defaults.string(forKey: Keys.selectedVADModel) ?? ModelCatalog.defaultModelID(for: .voiceActivity)
-        self.selectedSpeakersModel = defaults.string(forKey: Keys.selectedSpeakersModel) ?? ""
+        self.selectedSpeakersModel = defaults.string(forKey: Keys.selectedSpeakersModel) ?? ModelCatalog.defaultModelID(for: .speakers)
+        self.subtitleSpeakerLabels = defaults.bool(forKey: Keys.subtitleSpeakerLabels)
+        self.subtitleSpeakerCount = max(0, defaults.integer(forKey: Keys.subtitleSpeakerCount))
         self.previousModelByRole = (defaults.dictionary(forKey: Keys.previousModelByRole) as? [String: String]) ?? [:]
         if defaults.object(forKey: Keys.meetingCaptureMicrophone) != nil {
             self.meetingCaptureMicrophone = defaults.bool(forKey: Keys.meetingCaptureMicrophone)

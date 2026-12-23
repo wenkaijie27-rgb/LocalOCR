@@ -403,6 +403,13 @@ struct ModelsSettingsPage: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if let attribution = entry.attribution {
+                    Text(t("模型来源：", "Model: ") + attribution)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
                 if let reason = compat.localizedReason(lang), !installed {
                     Text(reason).font(.caption2).foregroundStyle(.orange)
                 } else if !entry.isSystem {

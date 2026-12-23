@@ -34,6 +34,12 @@ struct SubtitleEditorView: View {
                     .padding(.bottom, 12)
             }
 
+            if session.hasDocument && session.hasSpeakers {
+                speakersBar
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, DS.Space.s)
+            }
+
             if session.hasDocument && session.pendingPair == nil && session.suggestions.isEmpty {
                 Text(t("直接在下面改字：改完按回车或停顿 1 秒，会自动在全片查找相同或读音相近的错写。", "Edit a line below; press Return or pause for a second and the same mistake is searched across the file."))
                     .font(.caption)
@@ -110,6 +116,76 @@ struct SubtitleEditorView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(24)
+    }
+
+    // MARK: Speakers
+
+    private var speakersBar: some View {
+        let speakers = session.speakerSummary
+        return HStack(spacing: DS.Space.s) {
+            Image(systemName: "person.2")
+                .foregroundStyle(.secondary)
+            Text(t("说话人", "Speakers"))
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            HStack(spacing: DS.Space.xs) {
+                    ForEach(speakers) { speaker in
+                        Menu {
+                            Button(t("改名…", "Rename…")) {
+                                session.renameDraft = speaker.name
+                                session.renamingSpeaker = speaker.name
+                            }
+                            let others = speakers.filter { $0.name != speaker.name }
+                            if !others.isEmpty {
+                                Menu(t("合并到", "Merge into")) {
+                                    ForEach(others) { other in
+                                        Button(other.name) { session.renameSpeaker(speaker.name, to: other.name) }
+                                    }
+                                }
+                            }
+                        } label: {
+                            Text("\(speaker.name) · \(speaker.lines)")
+                                .font(.caption)
+                        }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                        .padding(.horizontal, DS.Space.s)
+                        .padding(.vertical, DS.Space.xs)
+                        .background(Color.primary.opacity(0.06), in: Capsule())
+                        .help(t("改名或合并这个说话人", "Rename or merge this speaker"))
+                    }
+            }
+            InfoButton(t("改名会改掉全文件里这个说话人的每一行；把两个说话人合并成一个，选「合并到」。标着「说话人 ?」的行是没把握的短句，可以在那一行右边选是谁。都能撤销。", "Renaming changes every line of that speaker. To make two speakers one, use Merge into. Lines marked \"Speaker ?\" were unclear; pick who it was at the right of the line. All can be undone."))
+        }
+        .alert(t("给说话人改名", "Rename Speaker"), isPresented: Binding(get: { session.renamingSpeaker != nil }, set: { if !$0 { session.renamingSpeaker = nil } })) {
+            TextField(t("名字", "Name"), text: $session.renameDraft)
+            Button(t("改名", "Rename")) {
+                if let old = session.renamingSpeaker { session.renameSpeaker(old, to: session.renameDraft) }
+                session.renamingSpeaker = nil
+            }
+            Button(t("取消", "Cancel"), role: .cancel) { session.renamingSpeaker = nil }
+        } message: {
+            Text(t("全文件里「\(session.renamingSpeaker ?? "")」的每一行都会改；用已有的名字就是合并。", "Every line of \"\(session.renamingSpeaker ?? "")\" changes; an existing name merges the two."))
+        }
+    }
+
+    @ViewBuilder
+    private func unsureSpeakerMenu(_ i: Int) -> some View {
+        if let doc = session.document, doc.cues.indices.contains(i),
+           let split = SubtitleProofreadSession.splitSpeaker(doc.cues[i].text, known: session.knownSpeakers),
+           split.name.hasSuffix("?") {
+            Menu {
+                ForEach(session.speakerSummary.filter { !$0.name.hasSuffix("?") }) { speaker in
+                    Button(speaker.name) { session.setSpeaker(at: i, to: speaker.name) }
+                }
+            } label: {
+                Text(t("是谁？", "Who?"))
+                    .font(.caption)
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help(t("这句没把握是谁说的，选一个说话人", "Unclear who said this; pick a speaker"))
+        }
     }
 
     // MARK: Correction panel
@@ -343,6 +419,7 @@ struct SubtitleEditorView: View {
             .textFieldStyle(.plain)
             .font(.body)
             .onSubmit { session.commit(i) }
+            unsureSpeakerMenu(i)
         }
         .padding(.vertical, 4)
         .padding(.horizontal, 8)

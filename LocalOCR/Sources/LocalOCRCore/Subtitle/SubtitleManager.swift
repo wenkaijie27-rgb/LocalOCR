@@ -260,7 +260,8 @@ public final class SubtitleManager {
         let trTargetLang = settings.translationTargetLang
         let trEngine = settings.translationEngine
         let trMode = settings.subtitleTranslateMode
-        let needsInternalSRT = wantSRT || wantASS || trMode != .none || phoneticEnabled || llmProofreadMode != .off
+        let speakerJob = SpeakerJob.prepare(settings: settings)
+        let needsInternalSRT = wantSRT || wantASS || trMode != .none || phoneticEnabled || llmProofreadMode != .off || speakerJob != nil
 
         let useCustomOut = settings.subtitleUseCustomOutputDir
         let customOutDir = (settings.subtitleCustomOutputDir as NSString).expandingTildeInPath
@@ -373,7 +374,7 @@ public final class SubtitleManager {
                     )
                     outputs = trURLs.map { BatchOutputFile(name: $0.lastPathComponent, path: $0.path) }
                 } else {
-                    let (rawOutputs, internalSRT) = try await Self.processSingleMedia(
+                    let (rawOutputs, internalSRT, speakerOutcome) = try await Self.processSingleMedia(
                         sourceURL: item.sourceURL,
                         outDirURL: outDirURL,
                         ffmpegBin: ffmpegBin,
@@ -387,6 +388,7 @@ public final class SubtitleManager {
                         threads: pCores,
                         cpuOnly: cpuOnly,
                         preloadedWavTask: preloadedWavTask,
+                        speakerJob: speakerJob,
                         box: box,
                         onStageProgress: { [weak self] pct, stage in
                             Task { @MainActor in
@@ -504,6 +506,19 @@ public final class SubtitleManager {
                         }
                     }
 
+                    var speakerNames: [String] = []
+                    switch speakerOutcome {
+                    case .labelled(let result, let notice):
+                        if let srtURL = internalSRT {
+                            speakerNames = Self.applySpeakers(result, to: srtURL, formats: effectiveFormats, chinese: language == .zh)
+                        }
+                        if let notice { ModelNoticeCenter.shared.post(notice) } else { ModelNoticeCenter.shared.clear(role: .speakers) }
+                    case .failed(let notice):
+                        ModelNoticeCenter.shared.post(notice)
+                    case .off:
+                        break
+                    }
+
                     if trMode != .none, let srtURL = internalSRT {
                         updateRunningProgress(
                             completedFiles: doneSoFar,
@@ -531,6 +546,9 @@ public final class SubtitleManager {
 
                     if let internalSRT {
                         let editable = wantSRT ? internalSRT : Self.stashForProofreading(internalSRT)
+                        if let editable, !speakerNames.isEmpty {
+                            SpeakerNamesFile.save(speakerNames, for: editable)
+                        }
                         if let idx = items.firstIndex(where: { $0.id == itemID }) {
                             items[idx].editableSubtitlePath = editable?.path
                         }
@@ -721,6 +739,26 @@ public final class SubtitleManager {
         }
     }
 
+    /// Puts speaker names on the finished transcript and rewrites the text exports from it. Returns the names.
+    nonisolated static func applySpeakers(_ result: SpeakerAttributionResult, to srtURL: URL, formats: [SubtitleExportFormat], chinese: Bool) -> [String] {
+        guard let raw = try? String(contentsOf: srtURL, encoding: .utf8) else { return [] }
+        let cues = TranslationService.parseSubtitleCues(raw, fileExtension: "srt")
+        guard !cues.isEmpty else { return [] }
+        let (labelled, names) = result.apply(to: cues, chinese: chinese)
+        let stem = srtURL.deletingPathExtension().path
+        try? SubtitleTermProcessor.renderSRT(cues: labelled).write(to: srtURL, atomically: true, encoding: .utf8)
+        if formats.contains(.vtt) {
+            try? SubtitleTermProcessor.renderVTT(cues: labelled).write(toFile: stem + ".vtt", atomically: true, encoding: .utf8)
+        }
+        if formats.contains(.txt) {
+            try? SubtitleTermProcessor.renderTXT(cues: labelled).write(toFile: stem + ".txt", atomically: true, encoding: .utf8)
+        }
+        if formats.contains(.ass) {
+            try? TranslationService.writeASSFile(cues: labelled, translations: nil, to: URL(fileURLWithPath: stem + ".ass"), mode: .none)
+        }
+        return names
+    }
+
     /// Whisper often answers Chinese in Traditional characters; the app's Chinese output is Simplified.
     public nonisolated static func simplifiedChinese(_ text: String) -> String {
         text.applyingTransform(StringTransform("Hant-Hans"), reverse: false) ?? text
@@ -799,9 +837,10 @@ public final class SubtitleManager {
         threads: Int,
         cpuOnly: Bool,
         preloadedWavTask: Task<URL, Error>?,
+        speakerJob: SpeakerJob? = nil,
         box: ActiveProcessBox,
         onStageProgress: @escaping @Sendable (Int, String) -> Void
-    ) async throws -> ([BatchOutputFile], URL?) {
+    ) async throws -> ([BatchOutputFile], URL?, SpeakerOutcome) {
         try FileManager.default.createDirectory(at: outDirURL, withIntermediateDirectories: true)
         let tmpDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("localocr_sub_\(UUID().uuidString)", isDirectory: true)
@@ -863,10 +902,11 @@ public final class SubtitleManager {
             threads: threads,
             cpuOnly: cpuOnly,
             vadArgs: vadArgs,
+            extraArgs: speakerJob?.isRunnable == true ? ["-ojf"] : [],
             wavPath: wavPath,
             box: box,
             onWhisperPercent: { pct in
-                let mapped = 10 + Int((Double(pct) * 0.88).rounded())
+                let mapped = 10 + Int((Double(pct) * (speakerJob?.isRunnable == true ? 0.84 : 0.88)).rounded())
                 onStageProgress(mapped, "生成字幕中 (\(pct)%)")
             }
         )
@@ -877,6 +917,17 @@ public final class SubtitleManager {
         if language == SubtitleLanguage.zh.rawValue {
             simplifyOutputs(prefix: outPrefix)
         }
+
+        // Who spoke when: word times come from whisper's JSON, which the user did not ask for and is moved away.
+        var speakerOutcome = SpeakerOutcome.off
+        if let speakerJob {
+            let json = tmpDir.appendingPathComponent("words.json")
+            try? FileManager.default.moveItem(atPath: "\(outPrefix).json", toPath: json.path)
+            if speakerJob.isRunnable { onStageProgress(95, "正在区分说话人") }
+            speakerOutcome = await speakerJob.run(wavPath: wavPath, whisperJSON: json, chinese: language == SubtitleLanguage.zh.rawValue)
+            if box.isCancelled || Task.isCancelled { throw CancellationError() }
+        }
+
         let tidySRTPath = "\(outPrefix).srt"
         if let rawSRT = try? String(contentsOfFile: tidySRTPath, encoding: .utf8) {
             let tidy = SubtitleTidy.tidySRT(rawSRT, chinese: language == SubtitleLanguage.zh.rawValue ? true : nil)
@@ -920,7 +971,7 @@ public final class SubtitleManager {
             throw SubtitleRunnerError.message("未生成字幕文件，请检查音轨或模型配置")
         }
         let internalSRT = (wantSRT || wantASS || forceInternalSRT) && FileManager.default.fileExists(atPath: srtURL.path) ? srtURL : nil
-        return (written, internalSRT)
+        return (written, internalSRT, speakerOutcome)
     }
 
     private nonisolated static func runFFmpeg(
@@ -970,6 +1021,7 @@ public final class SubtitleManager {
         threads: Int,
         cpuOnly: Bool,
         vadArgs: [String] = [],
+        extraArgs: [String] = [],
         wavPath: String,
         box: ActiveProcessBox,
         onWhisperPercent: @escaping @Sendable (Int) -> Void
@@ -998,6 +1050,7 @@ public final class SubtitleManager {
             args.append(contentsOf: ["--prompt", prompt])
         }
         args.append(contentsOf: vadArgs)
+        args.append(contentsOf: extraArgs)
         args.append(wavPath)
         proc.arguments = args
 

@@ -1312,6 +1312,8 @@ public struct MeetingRecorderPopoverWidget: View {
     public let onOpenWorkbench: () -> Void
     /// 「同时生成字幕」; nil hides it (Lite has no speech recognition).
     public let autoTranscribe: Binding<Bool>?
+    /// 「区分说话人」 for those subtitles; nil hides it.
+    public let speakerLabels: Binding<Bool>?
 
     public init(
         span: PopoverWidgetSpan,
@@ -1323,9 +1325,11 @@ public struct MeetingRecorderPopoverWidget: View {
         onToggleRecording: @escaping () -> Void,
         onCycleMode: @escaping () -> Void,
         onOpenWorkbench: @escaping () -> Void,
-        autoTranscribe: Binding<Bool>? = nil
+        autoTranscribe: Binding<Bool>? = nil,
+        speakerLabels: Binding<Bool>? = nil
     ) {
         self.autoTranscribe = autoTranscribe
+        self.speakerLabels = speakerLabels
         self.span = span
         self.recorder = recorder
         self.mode = mode
@@ -1344,6 +1348,10 @@ public struct MeetingRecorderPopoverWidget: View {
     private var subtitleMenu: some View {
         if let autoTranscribe {
             Toggle(t("同时生成字幕", "Make subtitles"), isOn: autoTranscribe)
+            if let speakerLabels {
+                Toggle(t("字幕区分说话人", "Label speakers in subtitles"), isOn: speakerLabels)
+                    .disabled(!autoTranscribe.wrappedValue)
+            }
         }
         Button(t("打开会议录制页", "Open Meeting Recorder"), action: onOpenWorkbench)
     }
