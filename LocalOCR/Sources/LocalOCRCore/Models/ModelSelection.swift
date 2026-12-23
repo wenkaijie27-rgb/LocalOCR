@@ -11,6 +11,7 @@ public extension AppSettings {
         case .fineOCR: selectedVLMModel
         case .layout: selectedLayoutModel
         case .textRegions: selectedTextRegionsModel
+        case .cropText: selectedCropTextModel
         case .translateLocal: selectedTranslationModel
         case .transcribe: subtitleModel
         case .voiceActivity: selectedVADModel
@@ -25,6 +26,7 @@ public extension AppSettings {
         case .fineOCR: selectedVLMModel = id
         case .layout: selectedLayoutModel = id
         case .textRegions: selectedTextRegionsModel = id
+        case .cropText: selectedCropTextModel = id
         case .translateLocal: selectedTranslationModel = id
         case .transcribe: subtitleModel = id
         case .voiceActivity: selectedVADModel = id

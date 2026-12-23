@@ -12,7 +12,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import threading
-from typing import Callable, List, Optional
+from typing import Callable, List, Optional, Tuple
 
 from PIL import Image
 
@@ -159,6 +159,28 @@ def _render_light_page_images(src_path: Path, page_count: int, tmp_dir: Path) ->
     return out
 
 
+def _crop_reader_callable(path: Optional[str]) -> Optional[Callable[[Image.Image], Tuple[str, float]]]:
+    """The recognizeText.crops model the app selected, as image -> (text, confidence); None when there is none or it
+    cannot be loaded (pages are then read as without it)."""
+    if not path:
+        return None
+    try:
+        from crop_reader import load_crop_reader
+
+        reader = load_crop_reader(path)
+    except Exception as exc:  # a broken model must not stop the job
+        print(f"crop reader unavailable: {exc}", file=sys.stderr, flush=True)
+        return None
+    if reader is None:
+        return None
+
+    def read(image: Image.Image) -> Tuple[str, float]:
+        r = reader.read(image)
+        return r.text, r.confidence
+
+    return read
+
+
 def export_translated_pdf(
     doc_res,
     out_path: Optional[Path] = None,
@@ -177,6 +199,7 @@ def export_translated_pdf(
     export_cbz_path: Optional[Path] = None,
     text_regions_model: Optional[str] = None,
     inpaint_model: Optional[str] = None,
+    crop_reader_model: Optional[str] = None,
     compute_device: Optional[str] = None,
     comic_workers: Optional[int] = None,
     lama_workers: Optional[int] = None,
@@ -211,6 +234,7 @@ def export_translated_pdf(
     detector = get_comic_detector(text_regions_model, compute_device=eff_compute)
     detector_model_path = Path(text_regions_model) if detector is not None and text_regions_model else None
     lama_path = Path(inpaint_model).expanduser() if inpaint_model and Path(inpaint_model).expanduser().exists() else None
+    crop_reader = _crop_reader_callable(crop_reader_model)
 
     with tempfile.TemporaryDirectory(prefix="localocr_tr_pdf_") as tmp_str:
         tmp_dir = Path(tmp_str)
@@ -242,7 +266,7 @@ def export_translated_pdf(
                 img_path = page_img_paths[idx] if idx < len(page_img_paths) else None
                 if img_path is not None and img_path.is_file():
                     with Image.open(img_path) as pim:
-                        return idx, classify_page_blocks(raw_blocks, page_image=pim, detector=det, raw_lines=raw_lines, fine_ocr=fine_ocr)
+                        return idx, classify_page_blocks(raw_blocks, page_image=pim, detector=det, raw_lines=raw_lines, fine_ocr=fine_ocr, crop_reader=crop_reader)
                 return idx, classify_page_blocks(raw_blocks, page_image=None, detector=None, raw_lines=raw_lines)
 
             ordered: List[Optional[list[dict]]] = [None] * total_pages
@@ -261,7 +285,7 @@ def export_translated_pdf(
                 if img_path is not None and img_path.is_file():
                     with Image.open(img_path) as pim:
                         classified_pages.append(
-                            classify_page_blocks(raw_blocks, page_image=pim, detector=detector, raw_lines=raw_lines, fine_ocr=fine_ocr)
+                            classify_page_blocks(raw_blocks, page_image=pim, detector=detector, raw_lines=raw_lines, fine_ocr=fine_ocr, crop_reader=crop_reader)
                         )
                 else:
                     classified_pages.append(

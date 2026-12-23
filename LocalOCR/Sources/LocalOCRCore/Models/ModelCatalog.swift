@@ -546,7 +546,7 @@ public enum ModelCatalog {
 
     /// Curated recognition, translation, text-region and inpainting models.
     public static var recommendedItems: [ModelEntry] {
-        CuratedModelCatalog.entries.filter { [.fineOCR, .layout, .textRegions, .translateLocal, .inpaint].contains($0.role) }
+        CuratedModelCatalog.entries.filter { [.fineOCR, .layout, .textRegions, .cropText, .translateLocal, .inpaint].contains($0.role) }
     }
 
     public static var whisperItems: [ModelEntry] { CuratedModelCatalog.entries.filter { $0.role == .transcribe && $0.runtime == .whisperCpp } }
@@ -577,7 +577,7 @@ public enum ModelCatalog {
         case .layout: AppSettings.defaultLayoutModel
         case .translateLocal: AppSettings.defaultTranslationModel
         case .transcribe: AppSettings.defaultTranscribeModel
-        case .textRegions, .voiceActivity, .speakers, .wordTimes, .inpaint:
+        case .textRegions, .cropText, .voiceActivity, .speakers, .wordTimes, .inpaint:
             entries(for: role).first(where: \.isRecommendedDefault)?.id ?? ""
         }
     }
@@ -648,6 +648,7 @@ public enum ModelCatalog {
         let low = rawID.lowercased()
         let guess: ModelRole = {
             if low.contains("forcedaligner") || low.contains("forced-aligner") || low.contains("forcealign") { return .wordTimes }
+            if low.contains("hayai") || low.contains("manga-ocr") || low.contains("manga_ocr") || low.contains("mangaocr") { return .cropText }
             if low.contains("silero") || low.contains("-vad") || low.contains("_vad") { return .voiceActivity }
             if low.contains("whisper") || (low.hasPrefix("ggml-") && low.hasSuffix(".bin")) { return .transcribe }
             if low.contains("diariz") || low.contains("speaker") || low.contains("pyannote") { return .speakers }

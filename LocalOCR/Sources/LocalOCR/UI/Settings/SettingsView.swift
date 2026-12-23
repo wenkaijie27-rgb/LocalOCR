@@ -1549,10 +1549,13 @@ struct SettingsView: View {
                 settingRow(title: t("找文字区域", "Find text regions")) {
                     currentModelLink(currentModelLabel(.textRegions), capability: .recognizeText)
                 }
+                settingRow(title: t("读小块文字", "Read small text")) {
+                    currentModelLink(currentModelLabel(.cropText), capability: .recognizeText)
+                }
                 settingRow(title: t("擦字补画", "Erase text")) {
                     currentModelLink(currentModelLabel(.inpaint), capability: .imageRepair)
                 }
-                HelpText(t("这两项不用也能翻译，只是排版和去字会粗一些", "Both are optional; without them layout and text removal are rougher"))
+                HelpText(t("这三项不用也能翻译，只是排版、拟声字和去字会粗一些", "All three are optional; without them layout, sound effects and text removal are rougher"))
             }
         }
     }

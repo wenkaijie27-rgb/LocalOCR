@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "version": 5,
+ "version": 6,
  "updated": "2026-12-23",
  "models": [
   {
@@ -944,6 +944,46 @@
      "sha256": "ef4697d18fcdab4e9237e1e6890ea6e7efe4efa063f0088e3600e43fb72a7c29"
     }
    ]
+  },
+  {
+   "id": "artsaraiva/hayai-ocr-v2.7-onnx",
+   "role": "recognizeText.cropText",
+   "name": {
+    "zh": "Hayai 漫画小字识别 v2.7",
+    "en": "Hayai OCR v2.7"
+   },
+   "description": {
+    "zh": "专门读日漫里的小块文字：画面上的拟声字、手写字、网点上的旁白。系统识别读不出或读成乱码的方框，交给它再读一次。只认日文。",
+    "en": "Reads small pieces of Japanese manga lettering: sound effects on the artwork, handwriting and captions on screentone. Boxes the built-in recognizer cannot read, or reads as garble, are read again with it. Japanese only."
+   },
+   "notes": {
+    "zh": "JustANormalTinkerer/hayai-ocr-v2.7-supernova（Apache-2.0）转成 ONNX 的版本，用 CPU 运行，一小块约 0.1–0.3 秒。",
+    "en": "ONNX conversion of JustANormalTinkerer/hayai-ocr-v2.7-supernova (Apache-2.0), run on the CPU, about 0.1–0.3 s per crop."
+   },
+   "size": "~199 MB",
+   "parameters": "SigLIP2 NaFlex + decoder",
+   "tier": {
+    "zh": "拟声字、手写",
+    "en": "Sound effects, handwriting"
+   },
+   "recommended": true,
+   "recommendedMemoryGB": 8,
+   "allowPatterns": [
+    "hayai_prefill_int4.onnx",
+    "hayai_decode_int8.onnx",
+    "tokenizer.json",
+    "pos_embedding.npy",
+    "LICENSE",
+    "README.md"
+   ],
+   "attribution": "Hayai OCR v2.7 Supernova © JustANormalTinkerer, Apache-2.0; ONNX conversion by artsaraiva",
+   "revision": "faa0433c8d5150f1745ea1e3b711ecc674498fdc",
+   "sha256": {
+    "hayai_prefill_int4.onnx": "53a26559a9180c9c0a2c01a475b0b19b91e54578e3991fa82db3dcd7d7990a83",
+    "hayai_decode_int8.onnx": "0b96dc072b147123636d643db6708cab991e26345383e2b0efc4a034c268e32a",
+    "tokenizer.json": "f8a0a909c628a684fe463094614e236a8b1d3609e7770f77e7beafaf1056bf13",
+    "pos_embedding.npy": "39f018f1ad06c8183d0eaa1531186b7241706678304f1bf50814604211ac1039"
+   }
   },
   {
    "allowPatterns": [
@@ -2249,6 +2289,72 @@
     ],
     "requirePipelineTags": [],
     "requireTags": []
+   },
+   "recognizeText.cropText": {
+    "queries": [
+     {
+      "search": "hayai-ocr"
+     },
+     {
+      "search": "manga-ocr"
+     },
+     {
+      "search": "manga_ocr"
+     },
+     {
+      "search": "baberu"
+     },
+     {
+      "search": "PaddleOCR-VL",
+      "filter": "manga"
+     },
+     {
+      "search": "PaddleOCR-VL-For-Manga"
+     },
+     {
+      "search": "paddleocr-vl manga"
+     },
+     {
+      "search": "PP-OCRv6 manga"
+     },
+     {
+      "search": "PP-OCRv6_manga"
+     },
+     {
+      "search": "PP-OCRv6-Manga"
+     },
+     {
+      "search": "PP-OCRv6_small_rec_manga"
+     }
+    ],
+    "dropPipelineTags": [
+     "text-generation",
+     "text-to-speech",
+     "text-to-audio",
+     "automatic-speech-recognition",
+     "translation",
+     "object-detection",
+     "text-to-image"
+    ],
+    "dropNameWords": [
+     "lora",
+     "detector",
+     "detection",
+     "translat"
+    ],
+    "minDownloads": 0,
+    "minDownloadsUnsupported": 0,
+    "requireWords": [
+     "ocr",
+     "manga"
+    ],
+    "requirePipelineTags": [
+     "image-to-text"
+    ],
+    "requireTags": [
+     "ocr",
+     "manga"
+    ]
    }
   },
   "familyAliases": {

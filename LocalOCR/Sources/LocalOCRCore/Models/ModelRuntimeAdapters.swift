@@ -342,7 +342,8 @@ public struct ONNXRuntimeAdapter: ModelRuntimeAdapter {
 
     public func validate(_ installed: URL) -> ModelCheckResult {
         guard let file = loadablePath(in: installed) else { return .failed("没有 ONNX 模型文件") }
-        let size = ((try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? NSNumber)?.intValue ?? 0
+        // Files in the Hugging Face cache are links to blobs: measure the blob.
+        let size = ((try? FileManager.default.attributesOfItem(atPath: file.resolvingSymlinksInPath().path))?[.size] as? NSNumber)?.intValue ?? 0
         return size > 1024 ? .passed : .failed("模型文件不完整")
     }
 

@@ -309,6 +309,7 @@ extension AppSettings {
             transcribeBasePath: transcribeBasePath,
             extraModelSelections: [
                 ModelRole.textRegions.rawValue: selectedTextRegionsModel,
+                ModelRole.cropText.rawValue: selectedCropTextModel,
                 ModelRole.inpaint.rawValue: selectedInpaintModel,
                 ModelRole.voiceActivity.rawValue: selectedVADModel,
                 ModelRole.speakers.rawValue: selectedSpeakersModel,

@@ -425,6 +425,7 @@ public enum ModelSupportJudge {
 
         case .textRegions:
             if isDiffusion || (hasGGUF && !hasSafetensors && onnxFiles.isEmpty) { return .elsewhere() }
+            if CropReaderFormat.detect(fileNames: files) != nil || Self.isCropReaderFamily(lowID) { return .elsewhere() }  // listed under 读小块文字
             if !onnxFiles.isEmpty {
                 // The app reads detectors that output boxes (YOLO, RT-DETR style), not text-outline maps.
                 let words = ["yolo", "detr", "ultralytics", "object-detection", "bubble-detector"]
@@ -435,6 +436,40 @@ public enum ModelSupportJudge {
                 return unsupported(
                     "App 读得懂输出方框的检测模型（YOLO、RT-DETR 这类）；这个模型没写明是这种，可能输出的是文字轮廓图。",
                     "The app reads detectors that output boxes (YOLO, RT-DETR style); this one does not say so and may output text outlines."
+                )
+            }
+            return formatReason()
+
+        case .cropText:
+            if let format = CropReaderFormat.detect(fileNames: files) { return available(.onnx, allow: format.allowPatterns) }
+            if lowID.contains("paddleocr-vl") || lowID.contains("paddleocr_vl") {
+                return unsupported(
+                    "这是整页识别的看图模型（PaddleOCR-VL），一次读整页而不是一小块；MLX 版本可以放到「精细识别」里用。",
+                    "A whole-page vision model (PaddleOCR-VL) that reads pages, not small crops; an MLX version can be used under Fine recognition."
+                )
+            }
+            if lowID.contains("pp-ocr") || lowID.contains("pp_ocr") || lowID.contains("ppocr") {
+                return unsupported(
+                    "PaddleOCR 的单行识别模型，要配它自己的检测模型和字表才能用；App 还不会运行这一套。",
+                    "A PaddleOCR line recognizer, which needs its own detector and character list; the app cannot run that set yet."
+                )
+            }
+            if lowID.contains("manga-ocr") || lowID.contains("manga_ocr") || lowID.contains("mangaocr") {
+                return unsupported(
+                    "manga-ocr 这一类（图像编码器加文字解码器，分成几个文件）App 还不会运行；目前只会运行 Hayai 导出的格式。",
+                    "manga-ocr style models (an image encoder and a text decoder in separate files) cannot run yet; the app runs the Hayai export format."
+                )
+            }
+            if lowID.contains("hayai") && onnxFiles.isEmpty {
+                return unsupported(
+                    "原版权重，不是 App 能运行的 ONNX 格式；列表里转好的 ONNX 版可以用。",
+                    "Original weights, not in the ONNX format the app runs; the converted ONNX version in the list works."
+                )
+            }
+            if !onnxFiles.isEmpty {
+                return unsupported(
+                    "ONNX 文件，但组成和 App 会运行的格式（Hayai 导出：两个 ONNX 图、分词表、位置表）不一样。",
+                    "ONNX files, but not laid out like the format the app runs (the Hayai export: two ONNX graphs, a tokenizer and a position table)."
                 )
             }
             return formatReason()
@@ -535,6 +570,11 @@ public enum ModelSupportJudge {
             }
             return unsupported("说话人区分目前只用 Core ML 版本；这个是 \(model.libraryName ?? "PyTorch") 版，需要转换后才能用。", "Speaker separation uses Core ML versions; this one is \(model.libraryName ?? "PyTorch") and needs converting first.")
         }
+    }
+
+    /// Repositories of models that read small text crops, whatever their format.
+    static func isCropReaderFamily(_ lowID: String) -> Bool {
+        ["hayai", "manga-ocr", "manga_ocr", "mangaocr", "baberu"].contains { lowID.contains($0) }
     }
 
     /// Typical memory for a diffusion editor when its size is not listed.

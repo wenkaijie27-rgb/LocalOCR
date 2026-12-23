@@ -16,7 +16,7 @@ Per page and in total it reports:
 and, for sound effects and narration, the stage that lost them: OCR line, region box, final block.
 
 Usage: manga_bench.py PAGES_DIR --repo REPO [--regions MODEL.onnx] [--inpaint MODEL] [--sfx replace]
-                      [--fine-ocr MODEL_ID] [--out results.json] [--render DIR] [--text "译文"]
+                      [--fine-ocr MODEL_ID] [--crop-reader FOLDER] [--out results.json] [--render DIR] [--text "译文"]
 
 Real pages (kept outside the repo): a folder per page with the page image and a hand-made truth.json:
   {"image": "page.png",
@@ -162,6 +162,7 @@ def main() -> int:
     ap.add_argument("--inpaint", default=None)
     ap.add_argument("--sfx", default="replace")
     ap.add_argument("--fine-ocr", default=None, help="MLX OCR model id or folder for regions Vision cannot read")
+    ap.add_argument("--crop-reader", default=None, help="crop reader model folder (recognizeText.cropText)")
     ap.add_argument("--out", type=Path, default=None)
     ap.add_argument("--render", type=Path, default=None, help="save the output pages here")
     ap.add_argument("--text", default="\u2060", help="placeholder translation (default: invisible word joiner)")
@@ -234,6 +235,8 @@ def main() -> int:
             cbz = tmp / "out.cbz"
             kwargs = dict(target_lang="zh-Hans", engine="google", sfx_strategy=args.sfx, export_cbz_path=cbz,
                           text_regions_model=args.regions, inpaint_model=args.inpaint, compress_jpeg=False)
+            if args.crop_reader:
+                kwargs["crop_reader_model"] = args.crop_reader
             if fine_ocr is not None:
                 kwargs["fine_ocr"] = fine_ocr
             t1 = time.perf_counter()

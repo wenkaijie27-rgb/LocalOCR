@@ -316,6 +316,10 @@ public enum LocalModelScanner {
             }
             return (.fineOCR, .mlx)
         }
+        // Crop readers are recognized by their files (see crop_reader.py), whatever the folder is called.
+        if runtime == .onnx, CropReaderFormat.detect(fileNames: names) != nil {
+            return (.cropText, .onnx)
+        }
         guard let role = ModelCatalog.inferRole(fromRepoID: hint, runtime: runtime) else { return nil }
         return (role, runtime)
     }

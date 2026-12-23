@@ -60,6 +60,8 @@ public enum ModelRole: String, CaseIterable, Identifiable, Sendable {
     case fineOCR = "recognizeText.fineOCR"
     case layout = "recognizeText.layout"
     case textRegions = "recognizeText.textRegions"
+    /// Small crops of lettering and handwriting (sound effects, captions) that Apple Vision misreads.
+    case cropText = "recognizeText.cropText"
     case translateLocal = "translate.local"
     case transcribe = "speechToText.transcribe"
     case voiceActivity = "speechToText.voiceActivity"
@@ -72,7 +74,7 @@ public enum ModelRole: String, CaseIterable, Identifiable, Sendable {
 
     public var capability: ModelCapability {
         switch self {
-        case .fineOCR, .layout, .textRegions: .recognizeText
+        case .fineOCR, .layout, .textRegions, .cropText: .recognizeText
         case .translateLocal: .translate
         case .transcribe, .voiceActivity, .speakers, .wordTimes: .speechToText
         case .inpaint: .imageRepair
@@ -85,6 +87,7 @@ public enum ModelRole: String, CaseIterable, Identifiable, Sendable {
         case .fineOCR: [.mlx, .system]
         case .layout: [.mlx]
         case .textRegions: [.onnx]
+        case .cropText: [.onnx]
         case .translateLocal: [.mlx, .system]
         case .transcribe: [.whisperCpp, .mlx]
         case .voiceActivity: [.whisperCpp]
@@ -103,7 +106,7 @@ public enum ModelRole: String, CaseIterable, Identifiable, Sendable {
     public var isOptional: Bool {
         switch self {
         case .fineOCR, .translateLocal, .transcribe: false
-        case .layout, .textRegions, .voiceActivity, .speakers, .wordTimes, .inpaint: true
+        case .layout, .textRegions, .cropText, .voiceActivity, .speakers, .wordTimes, .inpaint: true
         }
     }
 
@@ -129,6 +132,7 @@ public enum ModelRole: String, CaseIterable, Identifiable, Sendable {
         case .fineOCR: L10n.t("精细识别", "Fine recognition", lang)
         case .layout: L10n.t("版面分析", "Page layout", lang)
         case .textRegions: L10n.t("找文字区域", "Find text regions", lang)
+        case .cropText: L10n.t("读小块文字", "Read small text", lang)
         case .translateLocal: L10n.t("本机翻译", "On-device translation", lang)
         case .transcribe: L10n.t("转写", "Transcribe", lang)
         case .voiceActivity: L10n.t("找出有人说话的片段", "Find speech", lang)
@@ -143,6 +147,7 @@ public enum ModelRole: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .layout: L10n.t("不分块，整页识别", "Whole page, no layout split", lang)
         case .textRegions: L10n.t("不使用（按文字行排版）", "Off (use text lines)", lang)
+        case .cropText: L10n.t("不使用（只用系统识别和精细识别）", "Off (built-in and fine recognition only)", lang)
         case .voiceActivity: L10n.t("不使用（整段送去转写）", "Off (transcribe everything)", lang)
         case .inpaint: L10n.t("不使用（用底色填充）", "Off (fill with background)", lang)
         case .speakers: L10n.t("不使用（字幕不标说话人）", "Off (no speaker labels)", lang)
@@ -187,6 +192,7 @@ public enum ModelFeature: String, CaseIterable, Identifiable, Sendable {
             [
                 Step(role: .textRegions, optional: true),
                 Step(role: .fineOCR, optional: false),
+                Step(role: .cropText, optional: true),
                 Step(role: .translateLocal, optional: false),
                 Step(role: .inpaint, optional: true),
             ]

@@ -114,7 +114,8 @@ struct OnboardingView: View {
     }
 
     private var ocrCatalogItems: [ModelEntry] {
-        ModelCatalog.recommendedItems.filter { $0.capability == .recognizeText }
+        // The crop reader is an optional extra for manga, recommended on the models page, not part of first setup.
+        ModelCatalog.recommendedItems.filter { $0.capability == .recognizeText && $0.role != .cropText }
     }
 
     private var missingSelectedOCRRepos: [ModelEntry] {

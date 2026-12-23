@@ -76,6 +76,7 @@ public final class AppSettings {
         static let meetingCaptureMicrophone = "localocr.meetingCaptureMicrophone"
         static let meetingAutoTranscribe = "localocr.meetingAutoTranscribe"
         static let selectedTextRegionsModel = "localocr.selectedTextRegionsModel"
+        static let selectedCropTextModel = "localocr.selectedCropTextModel"
         static let selectedInpaintModel = "localocr.selectedInpaintModel"
         static let selectedVADModel = "localocr.selectedVADModel"
         static let selectedSpeakersModel = "localocr.selectedSpeakersModel"
@@ -456,6 +457,16 @@ public final class AppSettings {
     /// Text region detector for comic and PDF translation ("" = off, lay out by text lines).
     public var selectedTextRegionsModel: String {
         didSet { defaults.set(selectedTextRegionsModel, forKey: Keys.selectedTextRegionsModel) }
+    }
+
+    /// Reader for small crops of lettering and handwriting in comics ("" = off: Apple Vision and fine recognition only).
+    public var selectedCropTextModel: String {
+        didSet { defaults.set(selectedCropTextModel, forKey: Keys.selectedCropTextModel) }
+    }
+
+    /// The user turned the crop reader off (as opposed to never having installed one).
+    public var hasTurnedOffCropText: Bool {
+        defaults.object(forKey: Keys.selectedCropTextModel) != nil && selectedCropTextModel.isEmpty
     }
 
     /// Inpainting model that erases text from images ("" = off, fill with the background colour).
@@ -916,6 +927,7 @@ public final class AppSettings {
         self.meetingAutoTranscribe = defaults.object(forKey: Keys.meetingAutoTranscribe) as? Bool ?? true
         self.selectedTextRegionsModel = defaults.string(forKey: Keys.selectedTextRegionsModel) ?? ModelCatalog.defaultModelID(for: .textRegions)
         self.selectedInpaintModel = defaults.string(forKey: Keys.selectedInpaintModel) ?? ModelCatalog.defaultModelID(for: .inpaint)
+        self.selectedCropTextModel = defaults.string(forKey: Keys.selectedCropTextModel) ?? ModelCatalog.defaultModelID(for: .cropText)
         self.selectedVADModel = defaults.string(forKey: Keys.selectedVADModel) ?? ModelCatalog.defaultModelID(for: .voiceActivity)
         self.selectedSpeakersModel = defaults.string(forKey: Keys.selectedSpeakersModel) ?? ModelCatalog.defaultModelID(for: .speakers)
         self.selectedWordTimesModel = defaults.string(forKey: Keys.selectedWordTimesModel) ?? ModelCatalog.defaultModelID(for: .wordTimes)

@@ -116,6 +116,33 @@ def _speech_worker():
     return module
 
 
+def smoke_crop_reader(path: str) -> None:
+    """Loads the crop reader and reads a drawn word: it must come back right (not only run)."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    from crop_reader import load_crop_reader
+
+    reader = load_crop_reader(path)
+    if reader is None:
+        raise RuntimeError("不是 App 会运行的小块文字模型格式")
+    font = None
+    for name in ("/System/Library/Fonts/ヒラギノ角ゴシック W6.ttc", "/System/Library/Fonts/Hiragino Sans GB.ttc"):
+        if Path(name).exists():
+            font = ImageFont.truetype(name, 40)
+            break
+    if font is None:
+        reader.read(Image.new("RGB", (64, 64), "white"))
+        return
+    word = "テスト"
+    img = Image.new("RGB", (60, 20 + 44 * len(word)), "white")
+    draw = ImageDraw.Draw(img)
+    for i, ch in enumerate(word):
+        draw.text((10, 10 + 44 * i), ch, font=font, fill="black")
+    got = reader.read(img).text
+    if word not in got:
+        raise RuntimeError(f"读错了测试字：{got!r}")
+
+
 def smoke_aligner(path: str) -> None:
     """Loads a forced aligner and aligns a short text to two seconds of a voice-like sound."""
     import numpy as np
@@ -220,6 +247,8 @@ def main() -> int:
         role = args.role
         if args.runtime == "onnx" and role == "imageRepair.inpaint":
             smoke_inpaint(args.path)
+        elif role == "recognizeText.cropText":
+            smoke_crop_reader(args.path)
         elif args.runtime == "onnx" and role != "recognizeText.textRegions":
             smoke_onnx_generic(args.path)
         elif role == "recognizeText.fineOCR":

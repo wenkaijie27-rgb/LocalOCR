@@ -46,6 +46,14 @@ class PlausibleTextTests(unittest.TestCase):
         self.assertFalse(ct.plausible_text("卷卷卷卷卷卷卷卷", (0, 0, 60, 400)))
         self.assertFalse(ct.plausible_text("...", (0, 0, 60, 60)))
 
+    def test_repeated_kana_passes_only_with_that_many_drawn_shapes(self):
+        box = (0, 0, 80, 480)
+        self.assertTrue(ct.plausible_text("ゴゴゴゴゴゴ", box, glyphs=6))
+        self.assertFalse(ct.plausible_text("ゴゴゴゴゴゴ", box, glyphs=1))
+        self.assertFalse(ct.plausible_text("ゴゴゴゴゴゴ", box))
+        self.assertFalse(ct.plausible_text("卷卷卷卷卷卷卷卷", (0, 0, 60, 400), glyphs=8))
+        self.assertFalse(ct.plausible_text("ゴ" * 20, (0, 0, 80, 2000), glyphs=20))
+
     def test_rejects_more_text_than_the_box_can_hold(self):
         self.assertFalse(ct.plausible_text("This is a whole paragraph of made up words", (0, 0, 80, 80)))
 
@@ -107,6 +115,67 @@ class HardCropTests(unittest.TestCase):
             out = ct.read_hard_crops(page, [self.BOX], Path(tmp), fine_ocr=fail)
         self.assertEqual(out[0][:1], ("BOOM",))
         self.assertEqual(out[0][2], "vision-cleaned")
+
+
+class CropReaderTests(unittest.TestCase):
+    BOX = [300.0, 100.0, 733.0, 900.0]
+
+    def _run(self, reader, page=None, box=None, weak=None):
+        page = page or _page_with_word()
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(ct, "_vision_images", lambda imgs, *_a, **_k: [None] * len(imgs)):
+            return ct.read_hard_crops(page, [box or self.BOX], Path(tmp), crop_reader=reader, weak=weak)
+
+    def test_confident_reading_is_used(self):
+        out = self._run(lambda _img: ("BOOM", 0.95))
+        self.assertEqual(out[0][0], "BOOM")
+        self.assertEqual(out[0][2], "crop-reader")
+
+    def test_unsure_reading_is_not_used(self):
+        self.assertEqual(self._run(lambda _img: ("BOOM", 0.5))[0][0], "")
+
+    def test_reading_on_hatching_is_dropped(self):
+        page = Image.new("RGB", (400, 600), "white")
+        page.paste(_hatching((60, 460)), (170, 70))
+        out = self._run(lambda _img: ("ゴゴゴゴゴゴ", 0.99), page=page, box=[100.0, 400.0, 900.0, 600.0])
+        self.assertEqual(out[0][0], "")
+
+    def test_weak_boxes_need_kana_and_more_confidence(self):
+        self.assertEqual(self._run(lambda _img: ("BOOM", 0.99), weak=[True])[0][0], "")
+        self.assertEqual(self._run(lambda _img: ("ドドドド", 0.85), weak=[True])[0][0], "")
+
+    def test_a_failing_reader_falls_back(self):
+        def broken(_img):
+            raise RuntimeError("model gone")
+
+        self.assertEqual(self._run(broken)[0][0], "")
+
+
+class DoubtfulReadingTests(unittest.TestCase):
+    def test_japanese_page(self):
+        texts = ["大丈夫ですか", "ありがとう", "そうだね"]
+        self.assertTrue(ct.is_japanese_page(texts))
+        self.assertTrue(ct.doubtful_reading("石山山", True))
+        self.assertTrue(ct.doubtful_reading("lol", True))
+        self.assertTrue(ct.doubtful_reading("…", True))
+        self.assertFalse(ct.doubtful_reading("大丈夫ですか", True))
+        self.assertFalse(ct.doubtful_reading("ゴゴゴゴ", True))
+        self.assertFalse(ct.doubtful_reading("先生、今日の手術は", True))
+
+    def test_other_pages_are_left_alone(self):
+        self.assertFalse(ct.is_japanese_page(["WHAM", "Look out!", "我们走吧"]))
+        self.assertFalse(ct.doubtful_reading("WHAM", False))
+        self.assertFalse(ct.doubtful_reading("我们走", False))
+
+    def test_second_opinion_replaces_only_doubtful_region_text(self):
+        page = _page_with_word()
+        items = [
+            {"text": "石山山", "bbox": [300.0, 100.0, 733.0, 900.0], "force_type": "free", "from_detector": True},
+            {"text": "大丈夫ですか", "bbox": [300.0, 100.0, 733.0, 900.0], "force_type": "bubble", "bubble_bbox": None, "from_detector": True},
+            {"text": "石山山", "bbox": [300.0, 100.0, 733.0, 900.0], "force_type": "auto", "from_detector": False},
+        ]
+        changed = ct.second_opinion(page, items, lambda _img: ("プルル", 0.97), True)
+        self.assertEqual(changed, 1)
+        self.assertEqual([i["text"] for i in items], ["プルル", "大丈夫ですか", "石山山"])
 
 
 class ScatteredBlockTests(unittest.TestCase):

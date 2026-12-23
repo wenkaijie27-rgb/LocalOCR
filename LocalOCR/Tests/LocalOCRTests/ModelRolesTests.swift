@@ -42,8 +42,8 @@ struct ModelRolesTests {
         #expect(ModelCatalog.systemEntry(for: .fineOCR)?.isSystem == true)
 
         let manga = ModelFeature.comicTranslation.chain
-        #expect(manga.map(\.role) == [.textRegions, .fineOCR, .translateLocal, .inpaint])
-        #expect(manga.filter(\.optional).map(\.role) == [.textRegions, .inpaint])
+        #expect(manga.map(\.role) == [.textRegions, .fineOCR, .cropText, .translateLocal, .inpaint])
+        #expect(manga.filter(\.optional).map(\.role) == [.textRegions, .cropText, .inpaint])
         #expect(ModelFeature.subtitles.chain.first?.role == .voiceActivity)
         #expect(ModelRole.voiceActivity.isOptional && ModelRole.inpaint.isOptional && !ModelRole.transcribe.isOptional)
         #expect(ModelRole.textRegions.localizedUsedIn(.zhHans).contains("漫画"))

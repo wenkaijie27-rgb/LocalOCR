@@ -35,6 +35,11 @@ SUPPORTED_FORMATS = {"md", "txt", "json", "html", "docx", "searchable_pdf", "tra
 _KATAKANA_RE = re.compile(r"^[\u30A0-\u30FF\u30FC\s!！?？…・ー]+$")
 _EN_SFX_RE = re.compile(r"^[A-Z0-9\s!*~.\-]{1,16}$")
 _CJK_RE = re.compile(r"[\u4E00-\u9FFF\u3400-\u4DBF\u3040-\u309F\u30A0-\u30FF]")
+_KANA_RE = re.compile(r"[\u3040-\u309F\u30A0-\u30FF]")
+# A crop reader's reading replaces or fills in a box only at this confidence (mean probability of its tokens);
+# boxes the region model was unsure of (weak) need more.
+CROP_READER_MIN_CONFIDENCE = 0.80
+CROP_READER_WEAK_CONFIDENCE = 0.92
 _PUNCT_ONLY_RE = re.compile(r"^[\s.,;:!?'\u201c\u201d\u2018\u2019_=+*~·•\-]+$")
 _NOISE_BULLET_PREFIX_RE = re.compile(r"^[•·°*]+\s*")
 _VALID_OCR_CHAR_RE = re.compile(r"[A-Za-z0-9\u4E00-\u9FFF\u3400-\u4DBF\u3040-\u309F\u30A0-\u30FF\uAC00-\uD7AF\s.,;:!?'\u201c\u201d\u2018\u2019_=+*~·•…—–/()\[\]\-]")
@@ -796,9 +801,10 @@ def _same_reading(a: str, b: str) -> bool:
     return bool(na) and bool(nb) and difflib.SequenceMatcher(None, na, nb).ratio() >= 0.6
 
 
-def plausible_text(text: str, box_px: Tuple[int, int, int, int]) -> bool:
+def plausible_text(text: str, box_px: Tuple[int, int, int, int], glyphs: Optional[int] = None) -> bool:
     """Rejects what a model makes up for artwork: no letters, far more characters than the box can hold,
-    one character repeated, or markup."""
+    one character repeated, or markup. A kana sound effect drawn as one repeated letter (ゴゴゴゴゴゴ) passes when
+    the crop holds about that many separate shapes (`glyphs`); a model stuck on one letter does not."""
     t = (text or "").strip()
     if not t or re.search(r"[|#<>$\\]{1,}", t):
         return False
@@ -811,8 +817,12 @@ def plausible_text(text: str, box_px: Tuple[int, int, int, int]) -> bool:
     short = min(w, h)
     if len(letters) > 6 + 4 * (w * h) / float(short * short):
         return False
-    if len(letters) >= 6 and max(letters.count(c) for c in set(letters)) > 0.6 * len(letters):
-        return False
+    if len(letters) >= 6:
+        top = max(set(letters), key=letters.count)
+        if letters.count(top) > 0.6 * len(letters):
+            drawn = glyphs is not None and glyphs >= len(letters) // 2
+            if not (_KANA_RE.match(top) and len(letters) <= 16 and drawn):
+                return False
     return True
 
 
@@ -848,9 +858,12 @@ def read_hard_crops(
     tmp_dir: Path,
     fine_ocr: Optional[Callable[[Image.Image], str]] = None,
     allow_fine: Optional[List[bool]] = None,
+    crop_reader: Optional[Callable[[Image.Image], Tuple[str, float]]] = None,
+    weak: Optional[List[bool]] = None,
 ) -> List[Tuple[str, float, str]]:
-    """Second try for region boxes Apple Vision read nothing in: cleaned-up crops through Vision, then
-    (where allowed) the selected fine-OCR model. Returns (text, confidence, how) per box; "" when unread."""
+    """Second try for region boxes Apple Vision read nothing in: the crop reader (lettering and handwriting) when
+    one is installed and confident, cleaned-up crops through Vision, then (where allowed) the selected fine-OCR
+    model. Returns (text, confidence, how) per box; "" when unread."""
     out: List[Tuple[str, float, str]] = [("", 0.0, "")] * len(norm_boxes)
     crops: List[Tuple[int, Image.Image, Tuple[int, int, int, int]]] = []
     for idx, nb in enumerate(norm_boxes):
@@ -881,7 +894,13 @@ def read_hard_crops(
         if txt and conf > best.get(idx, ("", 0.0))[1]:
             best[idx] = (txt, conf)
     for idx, crop, px in crops:
-        if idx in best and plausible_text(best[idx][0], px):
+        glyphs = glyph_count(crop)
+        if crop_reader is not None:
+            reading = _confident_crop_reading(crop_reader, crop, px, glyphs, weak=bool(weak and weak[idx]))
+            if reading is not None:
+                out[idx] = (reading[0], reading[1], "crop-reader")
+                continue
+        if idx in best and plausible_text(best[idx][0], px, glyphs):
             out[idx] = (best[idx][0], best[idx][1], "vision-cleaned")
             continue
         if fine_ocr is not None and (allow_fine is None or allow_fine[idx]):
@@ -897,6 +916,79 @@ def read_hard_crops(
                     and glyph_count(crop) >= max(2, n_letters // 3)):
                 out[idx] = (txt, 1.0, "fine-ocr")
     return out
+
+
+def _confident_crop_reading(
+    crop_reader: Callable[[Image.Image], Tuple[str, float]],
+    crop: Image.Image,
+    px: Tuple[int, int, int, int],
+    glyphs: int,
+    weak: bool = False,
+) -> Optional[Tuple[str, float]]:
+    """The crop reader's text for a crop when it is confident and fits the crop: real letters, no more than the box
+    holds, and drawn shapes behind them (artwork read as text has few). None otherwise."""
+    try:
+        text, conf = crop_reader(crop)
+    except Exception:
+        return None
+    text = _clean_ocr_text(text or "")
+    if not text or conf < (CROP_READER_WEAK_CONFIDENCE if weak else CROP_READER_MIN_CONFIDENCE):
+        return None
+    n_letters = len(re.findall(r"[A-Za-z0-9\u4E00-\u9FFF\u3400-\u4DBF\u3040-\u309F\u30A0-\u30FF\uAC00-\uD7AF]", text))
+    if not plausible_text(text, px, glyphs) or glyphs < max(1, n_letters // 4):
+        return None
+    if weak and not _KANA_RE.search(text):
+        return None
+    return text, conf
+
+
+def is_japanese_page(texts: List[str]) -> bool:
+    """Japanese lettering on the page: a few kana among what Apple Vision read."""
+    return sum(len(_KANA_RE.findall(t or "")) for t in texts) >= 4
+
+
+def doubtful_reading(text: str, japanese: bool) -> bool:
+    """Apple Vision's reading of a box on a Japanese page looks wrong: no letters, mostly Latin letters, a short
+    kanji-only string (hollow katakana read as 「石山山」), or one non-kana letter repeated."""
+    letters = re.findall(r"[A-Za-z0-9\u4E00-\u9FFF\u3400-\u4DBF\u3040-\u309F\u30A0-\u30FF]", text or "")
+    if not letters:
+        return True
+    if not japanese:
+        return False
+    kana = sum(1 for c in letters if _KANA_RE.match(c))
+    latin = sum(1 for c in letters if c.isascii() and c.isalpha())
+    if latin and latin >= 0.5 * len(letters):
+        return True
+    if kana == 0 and len(letters) <= 4:
+        return True
+    top = max(set(letters), key=letters.count)
+    return len(letters) >= 3 and not _KANA_RE.match(top) and letters.count(top) > 0.5 * len(letters)
+
+
+def second_opinion(
+    page_image: Image.Image,
+    items: List[dict],
+    crop_reader: Callable[[Image.Image], Tuple[str, float]],
+    japanese: bool,
+) -> int:
+    """Replaces Apple Vision's text in region boxes where it looks wrong (see `doubtful_reading`) with the crop
+    reader's, when the reader is confident and reads something else. Returns how many boxes changed."""
+    changed = 0
+    for item in items:
+        if not item.get("from_detector") or not doubtful_reading(item["text"], japanese):
+            continue
+        box = item.get("bubble_bbox") if item.get("force_type") == "bubble" and item.get("bubble_bbox") else item["bbox"]
+        px = _crop_px(page_image, box, pad=8)
+        if px is None:
+            continue
+        crop = page_image.crop(px)
+        reading = _confident_crop_reading(crop_reader, crop, px, glyph_count(crop))
+        if reading is None or _same_reading(reading[0], item["text"]):
+            continue
+        item["text"] = reading[0]
+        item["read_by"] = "crop-reader"
+        changed += 1
+    return changed
 
 
 def _ocr_crops_batch(page_image: Image.Image, norm_boxes: List[List[float]], tmp_dir: Path, confidences: Optional[List[float]] = None) -> List[str]:
@@ -1037,8 +1129,12 @@ def classify_page_blocks(
     detector: Any = None,
     raw_lines: Optional[List[dict]] = None,
     fine_ocr: Optional[Callable[[Image.Image], str]] = None,
+    crop_reader: Optional[Callable[[Image.Image], Tuple[str, float]]] = None,
 ) -> List[dict]:
-    """Merge Vision OCR lines cleanly into ogkalu bubbles/containers & classify bubble/narration/sfx."""
+    """Merge Vision OCR lines cleanly into ogkalu bubbles/containers & classify bubble/narration/sfx.
+
+    With a crop reader (lettering and handwriting, Japanese) on a Japanese page: it reads boxes Vision read nothing
+    in, and boxes where Vision's text looks wrong. Without one, or on other pages, reading is as before."""
     detections = detector.detect(page_image, score_thresh=0.30) if (detector is not None and page_image is not None) else None
     page_arr = np.asarray(page_image.convert("RGB")) if page_image is not None else None
 
@@ -1060,6 +1156,8 @@ def classify_page_blocks(
         clean_blocks = _split_scattered_blocks(clean_blocks, clean_lines)
 
     candidate_items: List[dict] = []
+    japanese = is_japanese_page([l["text"] for l in clean_lines] + [b["text"] for b in clean_blocks])
+    page_reader = crop_reader if (crop_reader is not None and japanese) else None
 
     if detections is not None and (clean_lines or clean_blocks):
         lines_src = clean_lines if clean_lines else clean_blocks
@@ -1164,6 +1262,8 @@ def classify_page_blocks(
                     crop_tmp,
                     fine_ocr=fine_ocr,
                     allow_fine=[pending[k][1] != "weak" for k in hard],
+                    crop_reader=page_reader,
+                    weak=[pending[k][1] == "weak" for k in hard],
                 ) if hard else []
                 retry_by_idx = {k: r for k, r in zip(hard, retried)}
                 for k, ((ubox, ukind), crop_txt) in enumerate(zip(pending, crop_texts)):
@@ -1171,11 +1271,14 @@ def classify_page_blocks(
                     if any(_box_iou(ubox, c["bbox"]) >= 0.45 for c in candidate_items):
                         continue
                     if not crop_txt and k in retry_by_idx:
-                        txt, conf, _how = retry_by_idx[k]
+                        txt, conf, how = retry_by_idx[k]
                         if ukind == "weak" and conf < WEAK_REGION_MIN_CONFIDENCE:
                             txt = ""
                         crop_txt = txt
-                    if crop_txt and ukind == "weak" and not plausible_text(crop_txt, _crop_px(page_image, ubox) or (0, 0, 1, 1)):
+                    else:
+                        how = ""
+                    # The crop reader's text was already checked against the crop's shapes.
+                    if crop_txt and ukind == "weak" and how != "crop-reader" and not plausible_text(crop_txt, _crop_px(page_image, ubox) or (0, 0, 1, 1)):
                         crop_txt = ""
                     if crop_txt:
                         candidate_items.append({
@@ -1185,6 +1288,10 @@ def classify_page_blocks(
                             "force_type": "free" if ukind == "weak" else ukind,
                             "from_detector": True,
                         })
+
+        # 3b. A second reading where Vision's text in a region box looks wrong (Japanese pages, crop reader installed).
+        if page_reader is not None and page_image is not None:
+            second_opinion(page_image, candidate_items, page_reader, japanese)
 
         # 4. Leftover unused Vision lines clustered cleanly (non-gutter-jumping) before unmatched clean_blocks
         existing_boxes = [c["bbox"] for c in candidate_items]

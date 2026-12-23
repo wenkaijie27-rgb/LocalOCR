@@ -133,6 +133,7 @@ public final class EnvironmentSetupManager {
                 "download_model.py",
                 "model_smoke.py",
                 "onnx_inpaint.py",
+                "crop_reader.py",
                 "web_ui.html",
                 "requirements.txt",
                 "requirements.lock",

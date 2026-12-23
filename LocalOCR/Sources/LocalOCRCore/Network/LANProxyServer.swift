@@ -118,6 +118,7 @@ public final class LANProxyServer {
             // "" turns the step off on the server (no detector / fill instead of inpainting).
             "text_regions_model": ModelResolver.loadablePath(.textRegions, settings: settings)?.path ?? "",
             "inpaint_model": ModelResolver.loadablePath(.inpaint, settings: settings)?.path ?? "",
+            "crop_reader_model": ModelResolver.loadablePath(.cropText, settings: settings)?.path ?? "",
         ]
         req.httpBody = try? JSONSerialization.data(withJSONObject: body)
         _ = try? await URLSession.shared.data(for: req)
