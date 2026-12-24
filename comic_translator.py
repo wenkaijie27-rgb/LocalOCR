@@ -8,6 +8,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import threading
 import zipfile
@@ -628,8 +629,33 @@ def get_comic_detector(
     key = (str(model_path), eff_device)
     with _DETECTOR_LOCK:
         if key not in _DETECTOR_CACHE:
-            _DETECTOR_CACHE[key] = create_region_detector(model_path, compute_device=eff_device)
+            try:
+                _DETECTOR_CACHE[key] = create_region_detector(model_path, compute_device=eff_device)
+            except Exception as exc:
+                # The selected model is there but does not run: use the default region model when it is
+                # installed beside it, otherwise skip the step (text lines instead of regions).
+                fallback = default_region_model_beside(Path(model_path))
+                print(f"[comic] text-region model {Path(model_path).name} failed to load ({exc}); "
+                      f"{'using ' + fallback.name if fallback else 'using text lines'}", file=sys.stderr, flush=True)
+                _DETECTOR_CACHE[key] = create_region_detector(fallback, compute_device=eff_device) if fallback else None
         return _DETECTOR_CACHE[key]
+
+
+DEFAULT_REGION_REPO = "ogkalu/comic-text-and-bubble-detector"
+DEFAULT_REGION_FILE = "detector_int8.onnx"
+
+
+def default_region_model_beside(model_path: Path) -> Optional[Path]:
+    """The default region model's file in the same model cache as `model_path` (…/hub/models--<org>--<name>/
+    snapshots/<rev>/<file>), or None when it is not installed or is the model itself."""
+    hub = next((p for p in model_path.parents if p.name == "hub"), None)
+    if hub is None:
+        return None
+    repo = hub / ("models--" + DEFAULT_REGION_REPO.replace("/", "--")) / "snapshots"
+    found = sorted(repo.glob(f"*/{DEFAULT_REGION_FILE}"), key=lambda f: f.stat().st_mtime, reverse=True) if repo.is_dir() else []
+    if not found or found[0].resolve() == model_path.resolve():
+        return None
+    return found[0]
 
 
 def _box_iou(a: List[float], b: List[float]) -> float:

@@ -128,6 +128,35 @@ class CombinedDetectorTests(unittest.TestCase):
         self.assertIsNone(ct.get_comic_detector("", second_model_path="/nonexistent.onnx"))
 
 
+class LoadFailureTests(unittest.TestCase):
+    def test_a_region_model_that_does_not_load_falls_back_to_the_default(self):
+        hub = Path(tempfile.mkdtemp()) / "hub"
+        bad = hub / "models--ImSakushi--typer-text-detect" / "snapshots" / "r1" / "typer-text-detect-v5.onnx"
+        good = hub / "models--ogkalu--comic-text-and-bubble-detector" / "snapshots" / "r2" / "detector_int8.onnx"
+        for f in (bad, good):
+            f.parent.mkdir(parents=True)
+            f.write_bytes(b"x")
+        self.assertEqual(ct.default_region_model_beside(bad), good)
+        self.assertIsNone(ct.default_region_model_beside(good))  # the default itself has nothing to fall back to
+        made = []
+
+        def fake_create(path, compute_device="auto"):
+            if Path(path) == bad:
+                raise RuntimeError("cannot load")
+            made.append(Path(path))
+            return SimpleNamespace(family="rtdetr")
+
+        real = ct.create_region_detector
+        ct.create_region_detector = fake_create
+        try:
+            det = ct.get_comic_detector(str(bad))
+        finally:
+            ct.create_region_detector = real
+            ct._DETECTOR_CACHE.clear()
+        self.assertEqual(det.family, "rtdetr")
+        self.assertEqual(made, [good])
+
+
 if __name__ == "__main__":
     unittest.main()
 
