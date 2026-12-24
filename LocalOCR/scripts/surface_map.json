@@ -1,0 +1,521 @@
+{
+ "_说明": "LocalOCR 的波及面登记表。加功能时在 features 里加一行；每个入口写代码里能找到的关键字，或写「不适用：理由」。",
+ "root": "../..",
+ "surfaces": {
+  "menu": {
+   "name": "顶部菜单栏",
+   "files": [
+    "LocalOCR/Sources/LocalOCR/App/LocalOCRApp.swift"
+   ],
+   "after": "struct LocalOCRMenuCommands"
+  },
+  "status": {
+   "name": "状态栏右键菜单",
+   "files": [
+    "LocalOCR/Sources/LocalOCR/UI/MenuBar/StatusBarController.swift"
+   ],
+   "after": "func showContextMenu()",
+   "until": "@objc private func triggerCapture"
+  },
+  "popover": {
+   "name": "状态栏弹窗",
+   "files": [
+    "LocalOCR/Sources/LocalOCR/UI/MenuBar/StatusPopoverView.swift",
+    "LocalOCR/Sources/LocalOCRCore/Models/PopoverWidgetModels.swift"
+   ]
+  },
+  "hotkey": {
+   "name": "全局快捷键",
+   "files": [
+    "LocalOCR/Sources/LocalOCRCore/HotKey/HotKeyManager.swift"
+   ],
+   "after": "enum HotKeyAction",
+   "until": "public var id"
+  },
+  "search": {
+   "name": "设置搜索",
+   "files": [
+    "LocalOCR/Sources/LocalOCR/UI/Settings/SettingsSearch.swift"
+   ]
+  },
+  "onboarding": {
+   "name": "首次引导",
+   "files": [
+    "LocalOCR/Sources/LocalOCR/UI/Onboarding/OnboardingView.swift"
+   ]
+  },
+  "readme": {
+   "name": "README",
+   "files": [
+    "README.md"
+   ]
+  },
+  "qa": {
+   "name": "实机测试清单",
+   "files": [
+    "LocalOCR/QA_COMPUTER_USE_PROMPT.md"
+   ]
+  },
+  "lite_menu": {
+   "name": "Lite 顶部菜单栏",
+   "files": [
+    "LocalOCR/Sources/LocalOCRLite/LocalOCRLiteApp.swift"
+   ],
+   "after": "func setupMainMenu()",
+   "until": "@objc private func menuShowMainWindow"
+  },
+  "lite_status": {
+   "name": "Lite 状态栏右键菜单",
+   "files": [
+    "LocalOCR/Sources/LocalOCRLite/LiteStatusBarController.swift"
+   ],
+   "after": "func showContextMenu()",
+   "until": "@objc private func triggerOpenMainWindow"
+  }
+ },
+ "features": [
+  {
+   "id": "capture",
+   "name": "截屏识别",
+   "claims": [
+    "hotkey.screenshotOCR",
+    "widget.captureHero",
+    "widget.latestResult",
+    "widget.recentHistory",
+    "widget.statusBanner",
+    "window.main"
+   ],
+   "on": {
+    "menu": "startScreenshotOCR",
+    "status": "triggerCapture",
+    "popover": "captureHero",
+    "hotkey": "screenshotOCR",
+    "search": "截屏识别",
+    "onboarding": "屏幕录制",
+    "readme": "截屏|截图",
+    "qa": "截屏识别",
+    "lite_menu": "menuCaptureOCR",
+    "lite_status": "triggerCapture"
+   }
+  },
+  {
+   "id": "scroll",
+   "name": "滚动长截屏",
+   "claims": [
+    "hotkey.scrollCapture",
+    "widget.scrollCapture"
+   ],
+   "on": {
+    "menu": "startScrollCapture",
+    "status": "triggerScrollCapture",
+    "popover": "scrollCapture",
+    "hotkey": "scrollCapture",
+    "search": "长截屏",
+    "onboarding": "不适用：不需要额外安装，权限和截屏识别相同",
+    "readme": "长截屏|滚动截",
+    "qa": "长截屏|滚动截",
+    "lite_menu": "menuScrollCapture",
+    "lite_status": "triggerScrollCapture"
+   }
+  },
+  {
+   "id": "color",
+   "name": "屏幕取色",
+   "claims": [
+    "hotkey.colorPicker",
+    "widget.colorPicker"
+   ],
+   "on": {
+    "menu": "startColorPicker",
+    "status": "triggerColorPicker",
+    "popover": "colorPicker",
+    "hotkey": "colorPicker",
+    "search": "取色",
+    "onboarding": "不适用：不需要额外安装，权限和截屏识别相同",
+    "readme": "取色",
+    "qa": "取色",
+    "lite_menu": "menuColorPicker",
+    "lite_status": "triggerColorPicker"
+   }
+  },
+  {
+   "id": "meeting",
+   "name": "会议录制",
+   "claims": [
+    "widget.meetingRecorder"
+   ],
+   "on": {
+    "menu": "toggleRecording",
+    "status": "triggerToggleMeetingRecording",
+    "popover": "meetingRecorder",
+    "hotkey": "meeting",
+    "search": "会议录|录音",
+    "onboarding": "麦克风|[Mm]icrophone",
+    "readme": "会议",
+    "qa": "会议",
+    "lite_menu": "[Mm]eeting",
+    "lite_status": "triggerToggleMeetingRecording"
+   }
+  },
+  {
+   "id": "batch",
+   "name": "批量识别和漫画翻译",
+   "claims": [
+    "widget.batchEntry",
+    "widget.dropZone",
+    "window.batch"
+   ],
+   "on": {
+    "menu": "showBatchWindow",
+    "status": "triggerUploadBatch",
+    "popover": "batchEntry",
+    "hotkey": "不适用：不是高频操作，留给用户从菜单进入",
+    "search": "批量识别",
+    "onboarding": "漫画",
+    "readme": "漫画|批",
+    "qa": "批量 OCR",
+    "lite_menu": "不适用：Lite 没有这个功能",
+    "lite_status": "不适用：Lite 没有这个功能"
+   }
+  },
+  {
+   "id": "subtitle",
+   "name": "音视频字幕",
+   "claims": [
+    "widget.subtitleEntry",
+    "window.subtitle"
+   ],
+   "on": {
+    "menu": "showSubtitleWindow",
+    "status": "triggerUploadSubtitle",
+    "popover": "subtitleEntry",
+    "hotkey": "不适用：不是高频操作，留给用户从菜单进入",
+    "search": "字幕格式",
+    "onboarding": "whisper",
+    "readme": "字幕",
+    "qa": "字幕",
+    "lite_menu": "不适用：Lite 没有这个功能",
+    "lite_status": "不适用：Lite 没有这个功能"
+   }
+  },
+  {
+   "id": "proofread",
+   "name": "字幕校对",
+   "claims": [
+    "window.subtitleEditor"
+   ],
+   "on": {
+    "menu": "校对|[Pp]roofread",
+    "status": "不适用：从字幕窗口进入，不属于高频操作",
+    "popover": "不适用：需要大窗口",
+    "hotkey": "不适用：不是高频操作，留给用户从菜单进入",
+    "search": "校对",
+    "onboarding": "不适用：用到时再学",
+    "readme": "校对",
+    "qa": "校对",
+    "lite_menu": "不适用：Lite 没有这个功能",
+    "lite_status": "不适用：Lite 没有这个功能"
+   }
+  },
+  {
+   "id": "lexicon",
+   "name": "领域词库",
+   "claims": [],
+   "on": {
+    "menu": "词库|lexicon",
+    "status": "不适用：不属于高频操作",
+    "popover": "不适用：需要大窗口",
+    "hotkey": "不适用：不是高频操作，留给用户从菜单进入",
+    "search": "词库源",
+    "onboarding": "词库|术语",
+    "readme": "词库|术语",
+    "qa": "词库|术语",
+    "lite_menu": "不适用：Lite 没有这个功能",
+    "lite_status": "不适用：Lite 没有这个功能"
+   }
+  },
+  {
+   "id": "translate",
+   "name": "截屏翻译",
+   "claims": [
+    "widget.translationControls"
+   ],
+   "on": {
+    "menu": "翻译结果|复制最新译文|autoTranslate",
+    "status": "复制最新译文|autoTranslate",
+    "popover": "translationControls",
+    "hotkey": "不适用：不是高频操作，留给用户从菜单进入",
+    "search": "翻译引擎",
+    "onboarding": "翻译",
+    "readme": "翻译",
+    "qa": "翻译",
+    "lite_menu": "menuCopyLatestTranslation",
+    "lite_status": "triggerCopyLatestTranslation"
+   }
+  },
+  {
+   "id": "models",
+   "name": "模型管理",
+   "claims": [
+    "widget.mlxStatusBar"
+   ],
+   "on": {
+    "menu": "检查.*模型更新",
+    "status": "triggerUnloadMLX",
+    "popover": "mlxStatusBar",
+    "hotkey": "不适用：不是高频操作，留给用户从菜单进入",
+    "search": "模型管理",
+    "onboarding": "模型",
+    "readme": "模型",
+    "qa": "模型",
+    "lite_menu": "不适用：Lite 没有这个功能",
+    "lite_status": "不适用：Lite 没有这个功能"
+   }
+  },
+  {
+   "id": "lan",
+   "name": "局域网服务",
+   "claims": [],
+   "on": {
+    "menu": "局域网|LAN",
+    "status": "局域网|LAN",
+    "popover": "局域网|LAN",
+    "hotkey": "不适用：不是高频操作，留给用户从菜单进入",
+    "search": "局域网服务",
+    "onboarding": "不适用：默认关闭，用到时在设置里打开",
+    "readme": "局域网|LAN",
+    "qa": "局域网",
+    "lite_menu": "不适用：Lite 没有这个功能",
+    "lite_status": "不适用：Lite 没有这个功能"
+   }
+  },
+  {
+   "id": "update",
+   "name": "应用更新",
+   "claims": [],
+   "on": {
+    "menu": "检查应用更新",
+    "status": "检查.*更新",
+    "popover": "应用更新|appUpdater",
+    "hotkey": "不适用：不是高频操作，留给用户从菜单进入",
+    "search": "\"更新\"",
+    "onboarding": "不适用：默认自动检查",
+    "readme": "更新|升级",
+    "qa": "检查更新|应用更新|升级",
+    "lite_menu": "menuCheckForUpdates",
+    "lite_status": "检查.*更新"
+   }
+  },
+  {
+   "id": "settings",
+   "name": "设置",
+   "claims": [
+    "window.settings"
+   ],
+   "on": {
+    "menu": "showSettingsWindow",
+    "status": "triggerSettings",
+    "popover": "openSettings",
+    "hotkey": "不适用：App 内用 ⌘,",
+    "search": "界面语言",
+    "onboarding": "不适用：引导本身就在设置",
+    "readme": "设置",
+    "qa": "设置",
+    "lite_menu": "menuShowSettings",
+    "lite_status": "triggerSettings"
+   }
+  },
+  {
+   "id": "backup",
+   "name": "设置备份",
+   "claims": [],
+   "on": {
+    "menu": "不适用：放在设置里，一年用不到几次",
+    "status": "不适用：不属于高频操作",
+    "popover": "不适用：不属于高频操作",
+    "hotkey": "不适用：不是高频操作，留给用户从菜单进入",
+    "search": "备份与迁移",
+    "onboarding": "不适用：默认不需要",
+    "readme": "不适用：细节功能",
+    "qa": "备份|导出设置",
+    "lite_menu": "不适用：放在设置里",
+    "lite_status": "不适用：不属于高频操作"
+   }
+  },
+  {
+   "id": "onboard",
+   "name": "引导和权限",
+   "claims": [
+    "window.onboarding"
+   ],
+   "on": {
+    "menu": "showOnboardingWindow",
+    "status": "triggerOnboarding",
+    "popover": "不适用：不属于高频操作",
+    "hotkey": "不适用：不是高频操作，留给用户从菜单进入",
+    "search": "引导",
+    "onboarding": "permissions",
+    "readme": "首次打开",
+    "qa": "引导",
+    "lite_menu": "menuShowOnboarding",
+    "lite_status": "triggerOnboarding"
+   }
+  }
+ ],
+ "enumerations": [
+  {
+   "id": "hotkey",
+   "name": "全局快捷键动作",
+   "files": [
+    "LocalOCR/Sources/LocalOCRCore/HotKey/HotKeyManager.swift"
+   ],
+   "after": "enum HotKeyAction",
+   "until": "public var id",
+   "pattern": "case (\\w+) ="
+  },
+  {
+   "id": "widget",
+   "name": "弹窗组件",
+   "files": [
+    "LocalOCR/Sources/LocalOCRCore/Models/PopoverWidgetModels.swift"
+   ],
+   "after": "enum PopoverWidgetID",
+   "until": "public var id",
+   "pattern": "case (\\w+)"
+  },
+  {
+   "id": "window",
+   "name": "窗口",
+   "files": [
+    "LocalOCR/Sources/LocalOCR/App/LocalOCRApp.swift"
+   ],
+   "pattern": "Window\\(\"[^\"]+\", id: \"(\\w+)\""
+  }
+ ],
+ "pairs": [
+  {
+   "id": "backup",
+   "name": "设置项没有进备份",
+   "each": {
+    "files": [
+     "LocalOCR/Sources/LocalOCRCore/Settings/AppSettings.swift"
+    ],
+    "pattern": "static let (\\w+) = \"localocr"
+   },
+   "must_appear_in": "LocalOCR/Sources/LocalOCRCore/Settings/SettingsBackupCodec.swift",
+   "ignore": {
+    "lanAccessCode": "访问码是凭据，不导出",
+    "hasCompletedOnboarding": "换 Mac 后要重走引导",
+    "dismissedUpgradeIDs": "本机状态",
+    "lastModelUpdateCheckTime": "本机状态",
+    "previousModelByRole": "本机回退记录",
+    "lastAppUpdateCheckTime": "本机状态",
+    "skippedAppUpdateVersion": "本机状态"
+   }
+  },
+  {
+   "id": "card_to_search",
+   "name": "设置卡片搜不到",
+   "each": {
+    "files": [
+     "LocalOCR/Sources/LocalOCR/UI/Settings/SettingsView.swift",
+     "LocalOCR/Sources/LocalOCR/UI/Settings/ModelsSettingsPage.swift",
+     "LocalOCR/Sources/LocalOCR/UI/Settings/Lexicon*.swift"
+    ],
+    "pattern": "(?:settingsCard|SettingsCard|[^\\w.]card)\\(\\s*(?:title:\\s*)?t\\(\"([^\"]+)\""
+   },
+   "must_appear_in": "LocalOCR/Sources/LocalOCR/UI/Settings/SettingsSearch.swift",
+   "as": "\"{name}\", \"",
+   "ignore": {
+    "有模型没能用上": "只在出错时出现",
+    "筛选": "工具条",
+    "你自己装的来源": "没有自装来源时不出现"
+   }
+  },
+  {
+   "id": "search_to_card",
+   "name": "搜索结果指向的卡片已经不存在或改了名",
+   "each": {
+    "files": [
+     "LocalOCR/Sources/LocalOCR/UI/Settings/SettingsSearch.swift"
+    ],
+    "pattern": "\\.init\\(\\.\\w+, \"([^\"]+)\""
+   },
+   "must_appear_in": {
+    "files": [
+     "LocalOCR/Sources/LocalOCR/UI/Settings/SettingsView.swift",
+     "LocalOCR/Sources/LocalOCR/UI/Settings/ModelsSettingsPage.swift",
+     "LocalOCR/Sources/LocalOCR/UI/Settings/Lexicon*.swift"
+    ]
+   },
+   "as": "t\\(\"{name}\"",
+   "ignore": {
+    "词库源": "对应词库页的一个分区，不是卡片"
+   }
+  },
+  {
+   "id": "readme_version",
+   "name": "README 没有写当前版本号",
+   "each": {
+    "files": [
+     "LocalOCR/Resources/Info.plist"
+    ],
+    "pattern": "CFBundleShortVersionString</key>\\s*<string>([\\d.]+)"
+   },
+   "must_appear_in": "README.md",
+   "as": "v?{name}\\b"
+  }
+ ],
+ "rules": [
+  {
+   "id": "quit_guard",
+   "files": [
+    "LocalOCR/Sources/LocalOCR/App/AppLifecycle.swift"
+   ],
+   "must": "applicationShouldTerminate\\(",
+   "message": "退出 App 前没有检查正在录音、任务或未保存的修改"
+  },
+  {
+   "id": "lite_quit_guard",
+   "files": [
+    "LocalOCR/Sources/LocalOCRLite/LocalOCRLiteApp.swift"
+   ],
+   "must": "applicationShouldTerminate\\(",
+   "message": "Lite 退出前没有检查正在录音"
+  },
+  {
+   "id": "help_menu",
+   "files": [
+    "LocalOCR/Sources/LocalOCR/App/LocalOCRApp.swift"
+   ],
+   "must": "replacing: \\.help",
+   "message": "没有自己的帮助菜单"
+  },
+  {
+   "id": "dock_menu",
+   "files": [
+    "LocalOCR/Sources/LocalOCR/App/AppLifecycle.swift"
+   ],
+   "must": "applicationDockMenu",
+   "message": "Dock 图标没有右键菜单"
+  },
+  {
+   "id": "error_as_result",
+   "files": [
+    "LocalOCR/Sources/LocalOCRCore/Coordinator/OCRCoordinator.swift",
+    "LocalOCR/Sources/LocalOCRLite/LiteState.swift"
+   ],
+   "must_not": "translatedText = (\"翻译失败|error\\.)",
+   "message": "翻译失败的报错被当成译文保存，可以被复制走"
+  },
+  {
+   "id": "ignored_hotkey",
+   "files": [
+    "LocalOCR/Sources/LocalOCR/App/AppLifecycle.swift",
+    "LocalOCR/Sources/LocalOCRLite/LocalOCRLiteApp.swift"
+   ],
+   "must_not": "_ = hotKeyManager\\.register",
+   "message": "启动时快捷键注册失败没有告诉用户"
+  }
+ ]
+}

@@ -183,6 +183,9 @@ sign_app_bundle() {
 # Layout and copy rules (.agents/rules/macos-swiftui-hig.md §5): no new problems may be added.
 python3 "$APP_DIR/scripts/ui_lint.py" --check
 
+# Every feature is reachable where it should be: menus, status bar, search, backup, docs (scripts/surface_map.json).
+python3 "$APP_DIR/scripts/surface_check.py" --check
+
 if [ "$LITE_INTEL" = true ]; then
     PRODUCT_NAME="LocalOCRLite"
     APP_DISPLAY_NAME="LocalOCR Lite.app"

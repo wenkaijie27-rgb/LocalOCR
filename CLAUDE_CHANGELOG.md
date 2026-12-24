@@ -6,6 +6,24 @@
 
 ---
 
+## 2026-12-24 · 会话 26：接入变更核查规范和波及面检查（分支 `claude/change-gate`）
+
+**动机**：新功能常漏掉菜单栏、重试、检查更新、备份这类配套，要等主人自己发现。
+
+### 改动
+| 文件 | 改动 |
+|---|---|
+| `.agents/rules/mac-app-change-gate.md` | 通用核查规范：先定改动类型，再查对应的组，最后交带证据的核对记录 |
+| `.agents/rules/APP_PROFILE.md`、`CLAUDE.md` | LocalOCR 专属的文件位置和硬规则；`CLAUDE.md` 引用三份规则 |
+| `LocalOCR/scripts/surface_check.py`、`surface_map.json` | 对照登记表检查每个功能有没有进菜单栏、右键菜单、弹窗、快捷键、设置搜索、备份、引导、README、实机测试清单 |
+| `LocalOCR/scripts/surface_map_baseline.json` | 接入时已有的 48 个缺口。只减不增；要留新缺口须用 `--accept 编号 --reason 理由` |
+| `LocalOCR/build.sh`、`tests/test_surface_check.py` | 构建和 Python 测试都跑这项检查，有新增缺口就失败 |
+
+### 验证
+- 云端：新增的 7 个测试和 `ui_lint` 测试通过；没有改 Swift 代码。
+
+---
+
 ## 2026-12-24 · 会话 25：擦拟声字跟着区域模型画出的字形走；擦不干净就保留原字（分支 `claude/sfx-erase`）
 
 **动机**：会话 24 之后大部分拟声字能框出、能读出，但擦字时留下的笔画很多（旧 11 页上 72–87% 的拟声字墨迹没擦掉）。默认区域模型仍是 RT-DETR。
