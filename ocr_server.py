@@ -718,6 +718,7 @@ _runtime_comic_pdf_compression: bool = True
 _runtime_text_regions_model: str = ""
 _runtime_inpaint_model: str = ""
 _runtime_crop_reader_model: str = ""
+_runtime_second_text_regions_model: str = ""
 _batch_jobs: dict[str, dict] = {}
 _batch_lock = threading.Lock()
 _subtitle_jobs: dict[str, dict] = {}
@@ -740,6 +741,7 @@ class ServerConfigUpdate(BaseModel):
     text_regions_model: Optional[str] = None
     inpaint_model: Optional[str] = None
     crop_reader_model: Optional[str] = None
+    second_text_regions_model: Optional[str] = None
 
 
 @app.post("/config")
@@ -748,7 +750,7 @@ def update_server_config(cfg: ServerConfigUpdate) -> dict:
     global _runtime_translation_persona, _runtime_custom_persona_prompt, _runtime_translation_glossary
     global _runtime_byok_base_url, _runtime_byok_model, _runtime_byok_api_key
     global _runtime_comic_sfx_strategy, _runtime_comic_vertical_typesetting, _runtime_comic_pdf_compression
-    global _runtime_text_regions_model, _runtime_inpaint_model, _runtime_crop_reader_model
+    global _runtime_text_regions_model, _runtime_inpaint_model, _runtime_crop_reader_model, _runtime_second_text_regions_model
     if cfg.web_save_dir:
         _runtime_web_save_dir = Path(cfg.web_save_dir).expanduser().resolve()
     if cfg.transcribe_base_dir:
@@ -779,6 +781,8 @@ def update_server_config(cfg: ServerConfigUpdate) -> dict:
         _runtime_inpaint_model = cfg.inpaint_model
     if cfg.crop_reader_model is not None:
         _runtime_crop_reader_model = cfg.crop_reader_model
+    if cfg.second_text_regions_model is not None:
+        _runtime_second_text_regions_model = cfg.second_text_regions_model
     return {
         "web_save_dir": str(_runtime_web_save_dir),
         "transcribe_base_dir": str(_runtime_transcribe_dir),
@@ -820,6 +824,7 @@ class BatchLocalRequest(BaseModel):
     text_regions_model: Optional[str] = None
     inpaint_model: Optional[str] = None
     crop_reader_model: Optional[str] = None
+    second_text_regions_model: Optional[str] = None
 
 
 def _sanitize_formats(formats: List[str]) -> List[str]:
@@ -1047,6 +1052,7 @@ def _run_batch_worker(
     text_regions_model: Optional[str] = None,
     inpaint_model: Optional[str] = None,
     crop_reader_model: Optional[str] = None,
+    second_text_regions_model: Optional[str] = None,
 ) -> None:
     job_t0 = time.perf_counter()
     try:
@@ -1164,6 +1170,7 @@ def _run_batch_worker(
                             text_regions_model=text_regions_model if text_regions_model is not None else _runtime_text_regions_model,
                             inpaint_model=inpaint_model if inpaint_model is not None else _runtime_inpaint_model,
                             crop_reader_model=crop_reader_model if crop_reader_model is not None else _runtime_crop_reader_model,
+                            second_text_regions_model=second_text_regions_model if second_text_regions_model is not None else _runtime_second_text_regions_model,
                             compute_device=_runtime_compute_device,
                             fine_ocr=_fine_ocr_crop_reader(model_id, layout_model_id, mode, engine_mode),
                             progress_cb=_on_tr_pdf_progress,
@@ -1337,6 +1344,7 @@ def start_batch_local(req: BatchLocalRequest) -> dict:
             req.text_regions_model,
             req.inpaint_model,
             req.crop_reader_model,
+            req.second_text_regions_model,
         ),
         daemon=True,
     )

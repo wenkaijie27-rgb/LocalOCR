@@ -80,5 +80,44 @@ class RFDETRAdapterTests(unittest.TestCase):
         self.assertTrue({"dets", "labels"} <= names)
 
 
+
+class ClassNameTests(unittest.TestCase):
+    def test_classes_of_several_exports_map_to_region_kinds(self):
+        cases = {
+            "text_bubble": "text_bubbles", "text_free": "text_free", "sfx": "text_free", "text_object": "text_free",
+            "onomatopoeia": "text_free", "bubble": "bubbles", "balloon": "bubbles", "text": "text_bubbles",
+            "panel": None, "frame": None, "sign": "text_free",
+        }
+        for name, kind in cases.items():
+            self.assertEqual(ct._region_kind(name), kind, name)
+
+
+class _FixedDetector:
+    def __init__(self, res):
+        self.res = res
+
+    def detect(self, image, score_thresh=0.35):
+        return {k: [list(b) for b in v] for k, v in self.res.items()}
+
+
+class CombinedDetectorTests(unittest.TestCase):
+    def test_second_model_adds_only_what_the_first_lacks(self):
+        first = _FixedDetector({"bubbles": [[100, 100, 300, 300]], "text_bubbles": [[120, 120, 280, 280]], "text_free": [], "weak_free": [[500, 500, 560, 560]]})
+        second = _FixedDetector({
+            "bubbles": [[102, 98, 301, 302]],            # the same bubble: dropped
+            "text_bubbles": [[125, 125, 270, 270]],      # inside the first's text box: dropped
+            "text_free": [[600, 600, 700, 700], [505, 505, 558, 558]],  # new sound effect; a strong box for the weak one
+            "weak_free": [[600, 600, 700, 700]],         # weak copy of a box already there: dropped
+        })
+        res = ct.CombinedRegionDetector([first, second]).detect(Image.new("RGB", (100, 100)))
+        self.assertEqual(len(res["bubbles"]), 1)
+        self.assertEqual(len(res["text_bubbles"]), 1)
+        self.assertEqual(len(res["text_free"]), 2)
+        self.assertEqual(res["weak_free"], [])
+
+    def test_one_model_missing_uses_the_other(self):
+        self.assertIsNone(ct.get_comic_detector("", second_model_path="/nonexistent.onnx"))
+
+
 if __name__ == "__main__":
     unittest.main()

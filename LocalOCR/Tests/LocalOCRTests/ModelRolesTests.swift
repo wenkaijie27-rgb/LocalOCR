@@ -297,7 +297,7 @@ struct ModelRolesTests {
             #expect(count >= 2, "\(role.rawValue) has \(count) choices")
         }
         let limited = ModelCatalog.downloadableEntries.filter { $0.licenseNotice != nil }
-        #expect(limited.map(\.id).sorted() == ["Kiuyha/Manga-Bubble-YOLO", "mayocream/comic-text-detector-onnx"])
+        #expect(limited.map(\.id).sorted() == ["ImSakushi/typer-text-detect", "Kiuyha/Manga-Bubble-YOLO", "mayocream/comic-text-detector-onnx"])
         let hardware = HardwareProfile(brandString: "Apple M4 Max", architecture: "arm64", chipFamily: .m4, chipTier: .max, memoryGB: 128, performanceCores: 12, efficiencyCores: 4)
         for entry in limited {
             #expect(!entry.isRecommendedDefault)

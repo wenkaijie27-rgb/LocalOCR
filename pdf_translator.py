@@ -200,6 +200,7 @@ def export_translated_pdf(
     text_regions_model: Optional[str] = None,
     inpaint_model: Optional[str] = None,
     crop_reader_model: Optional[str] = None,
+    second_text_regions_model: Optional[str] = None,
     compute_device: Optional[str] = None,
     comic_workers: Optional[int] = None,
     lama_workers: Optional[int] = None,
@@ -231,8 +232,13 @@ def export_translated_pdf(
 
     # Chain textRegions -> recognizeText -> translate -> inpaint: the app passes the model selected for each
     # optional role; a missing one skips its step (text lines instead of regions, fill instead of inpainting).
-    detector = get_comic_detector(text_regions_model, compute_device=eff_compute)
-    detector_model_path = Path(text_regions_model) if detector is not None and text_regions_model else None
+    detector = get_comic_detector(text_regions_model, compute_device=eff_compute, second_model_path=second_text_regions_model)
+    # Worker threads load their own copy of one model; two combined models run on the calling thread.
+    detector_model_path = (
+        Path(text_regions_model)
+        if detector is not None and text_regions_model and getattr(detector, "family", "") != "combined"
+        else None
+    )
     lama_path = Path(inpaint_model).expanduser() if inpaint_model and Path(inpaint_model).expanduser().exists() else None
     crop_reader = _crop_reader_callable(crop_reader_model)
 

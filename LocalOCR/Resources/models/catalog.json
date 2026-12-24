@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "version": 6,
+ "version": 7,
  "updated": "2026-12-23",
  "models": [
   {
@@ -944,6 +944,39 @@
      "sha256": "ef4697d18fcdab4e9237e1e6890ea6e7efe4efa063f0088e3600e43fb72a7c29"
     }
    ]
+  },
+  {
+   "id": "ImSakushi/typer-text-detect",
+   "role": "recognizeText.textRegions",
+   "name": {
+    "zh": "Moji 漫画文字检测 v5",
+    "en": "Moji Text Detect v5"
+   },
+   "description": {
+    "zh": "分开找出气泡里的字、画面上的字、拟声字和物体上的字；对拟声字和气泡外的字比默认模型找得全。一页约 0.5 秒。按 AGPL-3.0 使用。",
+    "en": "Finds text in bubbles, text on the art, sound effects and text on objects separately; finds more sound effects and text outside bubbles than the default model. About 0.5 seconds per page. Used under AGPL-3.0."
+   },
+   "notes": {
+    "zh": "YOLO11s 分割模型，作者在 49 部作品的 169 页上测得找到 93% 的文字块。只用它的方框，不用遮罩。",
+    "en": "A YOLO11s segmentation model; its author reports 93% of text blocks found on 169 pages from 49 titles. The app uses its boxes, not its masks."
+   },
+   "size": "~41 MB",
+   "parameters": "YOLO11s-seg",
+   "tier": {
+    "zh": "拟声字",
+    "en": "Sound effects"
+   },
+   "recommendedMemoryGB": 8,
+   "licenseNotice": "AGPL",
+   "allowPatterns": [
+    "typer-text-detect-v5.onnx",
+    "README.md"
+   ],
+   "attribution": "Moji (TypeR Text Detect v5) © TypeR, AGPL-3.0; based on Ultralytics YOLO11",
+   "revision": "f8f6a57bf7bcb895d014e106c485a107a87cbee2",
+   "sha256": {
+    "typer-text-detect-v5.onnx": "70f233466cdcd874cf69138311d34cdea3592932d99944c023f70f1cec65896c"
+   }
   },
   {
    "id": "artsaraiva/hayai-ocr-v2.7-onnx",

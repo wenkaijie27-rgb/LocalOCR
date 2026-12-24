@@ -46,6 +46,12 @@ struct SettingsView: View {
         return URL(fileURLWithPath: id).lastPathComponent
     }
 
+    /// Installed text-region models other than the one in use, for the second-model picker.
+    private var secondRegionChoices: [DiscoveredModel] {
+        let first = settings.selectedTextRegionsModel.lowercased()
+        return uiState.installedModels.models(for: .textRegions).filter { $0.id.lowercased() != first }
+    }
+
     private var installedLowerIDs: Set<String> {
         Set(uiState.installedModels.all.map { $0.id.lowercased() })
     }
@@ -1549,6 +1555,18 @@ struct SettingsView: View {
                 settingRow(title: t("找文字区域", "Find text regions")) {
                     currentModelLink(currentModelLabel(.textRegions), capability: .recognizeText)
                 }
+                settingRow(title: t("第二个找文字区域模型", "Second text-region model")) {
+                    Picker("", selection: $settings.secondTextRegionsModel) {
+                        Text(t("不使用", "Off")).tag("")
+                        ForEach(secondRegionChoices, id: \.id) { model in
+                            Text(ModelCatalog.entry(id: model.id)?.localizedName(lang) ?? model.displayName).tag(model.id)
+                        }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    .disabled(secondRegionChoices.isEmpty)
+                }
+                HelpText(t("再用一个已装的区域模型补上第一个漏掉的框，比如拟声字；会慢一些", "Adds the boxes another installed region model finds and the first misses, such as sound effects; slower"))
                 settingRow(title: t("读小块文字", "Read small text")) {
                     currentModelLink(currentModelLabel(.cropText), capability: .recognizeText)
                 }

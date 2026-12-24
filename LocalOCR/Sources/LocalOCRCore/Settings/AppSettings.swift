@@ -77,6 +77,7 @@ public final class AppSettings {
         static let meetingAutoTranscribe = "localocr.meetingAutoTranscribe"
         static let selectedTextRegionsModel = "localocr.selectedTextRegionsModel"
         static let selectedCropTextModel = "localocr.selectedCropTextModel"
+        static let secondTextRegionsModel = "localocr.secondTextRegionsModel"
         static let selectedInpaintModel = "localocr.selectedInpaintModel"
         static let selectedVADModel = "localocr.selectedVADModel"
         static let selectedSpeakersModel = "localocr.selectedSpeakersModel"
@@ -462,6 +463,11 @@ public final class AppSettings {
     /// Reader for small crops of lettering and handwriting in comics ("" = off: Apple Vision and fine recognition only).
     public var selectedCropTextModel: String {
         didSet { defaults.set(selectedCropTextModel, forKey: Keys.selectedCropTextModel) }
+    }
+
+    /// A second text-region model whose boxes are added to the first's ("" = off, the default).
+    public var secondTextRegionsModel: String {
+        didSet { defaults.set(secondTextRegionsModel, forKey: Keys.secondTextRegionsModel) }
     }
 
     /// The user turned the crop reader off (as opposed to never having installed one).
@@ -928,6 +934,7 @@ public final class AppSettings {
         self.selectedTextRegionsModel = defaults.string(forKey: Keys.selectedTextRegionsModel) ?? ModelCatalog.defaultModelID(for: .textRegions)
         self.selectedInpaintModel = defaults.string(forKey: Keys.selectedInpaintModel) ?? ModelCatalog.defaultModelID(for: .inpaint)
         self.selectedCropTextModel = defaults.string(forKey: Keys.selectedCropTextModel) ?? ModelCatalog.defaultModelID(for: .cropText)
+        self.secondTextRegionsModel = defaults.string(forKey: Keys.secondTextRegionsModel) ?? ""
         self.selectedVADModel = defaults.string(forKey: Keys.selectedVADModel) ?? ModelCatalog.defaultModelID(for: .voiceActivity)
         self.selectedSpeakersModel = defaults.string(forKey: Keys.selectedSpeakersModel) ?? ModelCatalog.defaultModelID(for: .speakers)
         self.selectedWordTimesModel = defaults.string(forKey: Keys.selectedWordTimesModel) ?? ModelCatalog.defaultModelID(for: .wordTimes)

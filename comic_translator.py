@@ -195,8 +195,8 @@ def _region_kind(name: str) -> Optional[str]:
     low = name.strip().lower()
     if any(k in low for k in ("frame", "panel")):
         return None
-    if any(k in low for k in ("onomatopoeia", "sfx", "free", "effect")):
-        return "text_free"
+    if any(k in low for k in ("onomatopoeia", "sfx", "free", "effect", "object", "sign")):
+        return "text_free"  # text on the art, on objects and signs: not in any bubble
     if any(k in low for k in ("bubble", "balloon")) and "text" not in low:
         return "bubbles"
     if "text" in low or "dialog" in low:
@@ -458,6 +458,41 @@ class RFDETRRegionDetector:
         return [items[i][0] for i in _nms(boxes, scores, 0.6)]
 
 
+class CombinedRegionDetector:
+    """Two or more region models as one: the boxes of the first, plus the boxes of the others that it lacks.
+
+    A later model's box is dropped when an earlier box of the same group (bubble outlines, or text of any kind)
+    already covers it (IoU >= 0.5, or 70% of either inside the other). A later strong box replaces an earlier weak
+    one it matches. Each model keeps its own classes and thresholds."""
+
+    family = "combined"
+
+    def __init__(self, detectors: List[Any]):
+        self.detectors = [d for d in detectors if d is not None]
+
+    @staticmethod
+    def _same(a: List[float], b: List[float]) -> bool:
+        return _box_iou(a, b) >= 0.5 or _containment(a, b) >= 0.7 or _containment(b, a) >= 0.7
+
+    def detect(self, image: Image.Image, score_thresh: float = 0.35) -> dict:
+        merged: Dict[str, List[List[float]]] = {"bubbles": [], "text_bubbles": [], "text_free": [], "weak_free": []}
+        for det in self.detectors:
+            res = det.detect(image, score_thresh=score_thresh)
+            for b in res.get("bubbles", []):
+                if not any(self._same(b, m) for m in merged["bubbles"]):
+                    merged["bubbles"].append(b)
+            for kind in ("text_bubbles", "text_free"):
+                for b in res.get(kind, []):
+                    if any(self._same(b, m) for k in ("text_bubbles", "text_free") for m in merged[k]):
+                        continue
+                    merged["weak_free"] = [w for w in merged["weak_free"] if not self._same(b, w)]
+                    merged[kind].append(b)
+            for b in res.get("weak_free", []):
+                if not any(self._same(b, m) for k in ("text_bubbles", "text_free", "weak_free") for m in merged[k]):
+                    merged["weak_free"].append(b)
+        return merged
+
+
 def create_region_detector(onnx_path: Path, compute_device: str = "auto"):
     """The detector class that reads this export, chosen from its inputs and outputs."""
     device = "cpu" if str(compute_device).strip().lower() == "cpu" else "auto"
@@ -482,9 +517,15 @@ def create_worker_comic_detector(onnx_path: Path, compute_device: str = "auto"):
 def get_comic_detector(
     model_path: Optional[str] = None,
     compute_device: Optional[str] = None,
+    second_model_path: Optional[str] = None,
 ):
-    """Detector for the selected text-region model, cached per file and device (None = step skipped)."""
-    model_path = _existing(model_path)
+    """Detector for the selected text-region model, cached per file and device (None = step skipped). With a second
+    region model, the two are combined (see CombinedRegionDetector); without the first, the second is used alone."""
+    first = _existing(model_path)
+    second = _existing(second_model_path)
+    if first and second and str(first) != str(second):
+        return CombinedRegionDetector([get_comic_detector(str(first), compute_device), get_comic_detector(str(second), compute_device)])
+    model_path = first or second
     if not model_path:
         return None
     eff_device = "cpu" if (compute_device or os.environ.get("LOCALOCR_COMPUTE_DEVICE", "auto")).strip().lower() == "cpu" else "auto"

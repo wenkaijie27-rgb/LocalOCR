@@ -119,6 +119,7 @@ public final class LANProxyServer {
             "text_regions_model": ModelResolver.loadablePath(.textRegions, settings: settings)?.path ?? "",
             "inpaint_model": ModelResolver.loadablePath(.inpaint, settings: settings)?.path ?? "",
             "crop_reader_model": ModelResolver.loadablePath(.cropText, settings: settings)?.path ?? "",
+            "second_text_regions_model": ModelResolver.secondTextRegionsPath(settings: settings)?.path ?? "",
         ]
         req.httpBody = try? JSONSerialization.data(withJSONObject: body)
         _ = try? await URLSession.shared.data(for: req)

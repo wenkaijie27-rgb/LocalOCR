@@ -163,6 +163,7 @@ def main() -> int:
     ap.add_argument("--sfx", default="replace")
     ap.add_argument("--fine-ocr", default=None, help="MLX OCR model id or folder for regions Vision cannot read")
     ap.add_argument("--crop-reader", default=None, help="crop reader model folder (recognizeText.cropText)")
+    ap.add_argument("--regions2", default=None, help="a second text-region model, combined with --regions")
     ap.add_argument("--out", type=Path, default=None)
     ap.add_argument("--render", type=Path, default=None, help="save the output pages here")
     ap.add_argument("--text", default="\u2060", help="placeholder translation (default: invisible word joiner)")
@@ -192,7 +193,7 @@ def main() -> int:
 
     detections_log: list = []
     if args.regions:
-        det = comic_translator.get_comic_detector(args.regions)
+        det = comic_translator.get_comic_detector(args.regions, second_model_path=args.regions2)
         real_detect = det.detect
 
         def logged_detect(image, score_thresh=0.35):
@@ -237,6 +238,8 @@ def main() -> int:
                           text_regions_model=args.regions, inpaint_model=args.inpaint, compress_jpeg=False)
             if args.crop_reader:
                 kwargs["crop_reader_model"] = args.crop_reader
+            if args.regions2:
+                kwargs["second_text_regions_model"] = args.regions2
             if fine_ocr is not None:
                 kwargs["fine_ocr"] = fine_ocr
             t1 = time.perf_counter()

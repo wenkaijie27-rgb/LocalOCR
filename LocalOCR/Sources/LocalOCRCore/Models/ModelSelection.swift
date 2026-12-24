@@ -253,6 +253,17 @@ public enum ModelResolver {
         return result.model
     }
 
+    /// The second text-region model's file, when one is set, installed and not the same as the first; else nil.
+    @MainActor
+    public static func secondTextRegionsPath(settings: AppSettings) -> URL? {
+        let id = settings.secondTextRegionsModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty, id.lowercased() != settings.selectedTextRegionsModel.lowercased(),
+              let folder = ModelLocator.locate(id: id, role: .textRegions, settings: settings) else { return nil }
+        let first = loadablePath(.textRegions, settings: settings)
+        let second = ONNXRuntimeAdapter().loadablePath(in: folder)
+        return second == first ? nil : second
+    }
+
     /// The path a pipeline loads for a role (the adapter picks the file inside the model folder).
     @MainActor
     public static func loadablePath(_ role: ModelRole, settings: AppSettings) -> URL? {

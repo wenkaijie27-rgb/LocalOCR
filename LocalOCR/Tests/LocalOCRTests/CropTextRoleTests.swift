@@ -95,3 +95,32 @@ struct CropTextRoleTests {
         #expect(hit?.0 == .cropText && hit?.1 == .onnx)
     }
 }
+
+@Suite("Second text-region model")
+struct SecondRegionModelTests {
+    @Test("off by default; the same model as the first, or a missing one, gives nothing")
+    @MainActor
+    func offByDefault() {
+        let suite = "second-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.secondTextRegionsModel == "")
+        #expect(ModelResolver.secondTextRegionsPath(settings: settings) == nil)
+        settings.secondTextRegionsModel = settings.selectedTextRegionsModel
+        #expect(ModelResolver.secondTextRegionsPath(settings: settings) == nil)
+        settings.secondTextRegionsModel = "someone/not-installed"
+        #expect(ModelResolver.secondTextRegionsPath(settings: settings) == nil)
+    }
+
+    @Test("Moji is pinned, carries its AGPL notice and is not recommended")
+    func moji() throws {
+        let entry = try #require(ModelCatalog.entry(id: "ImSakushi/typer-text-detect"))
+        #expect(entry.role == .textRegions && entry.runtime == .onnx)
+        #expect(!entry.isRecommendedDefault)
+        #expect(entry.licenseNotice == "AGPL")
+        #expect((entry.pinnedRevision ?? "").count == 40)
+        #expect(entry.fileHashes["typer-text-detect-v5.onnx"]?.count == 64)
+        #expect(ModelCatalog.defaultModelID(for: .textRegions) == "ogkalu/comic-text-and-bubble-detector")
+    }
+}

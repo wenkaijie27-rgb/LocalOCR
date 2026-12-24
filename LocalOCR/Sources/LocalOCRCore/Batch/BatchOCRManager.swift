@@ -28,6 +28,7 @@ private struct BatchStartPayload: Encodable {
     let text_regions_model: String?
     let inpaint_model: String?
     let crop_reader_model: String?
+    let second_text_regions_model: String?
 }
 
 private struct BatchStartResponse: Decodable {
@@ -234,7 +235,8 @@ public final class BatchOCRManager {
                 comic_pdf_compression: settings.comicPDFCompressionEnabled,
                 text_regions_model: ModelResolver.loadablePath(.textRegions, settings: settings)?.path ?? "",
                 inpaint_model: ModelResolver.loadablePath(.inpaint, settings: settings)?.path ?? "",
-                crop_reader_model: ModelResolver.loadablePath(.cropText, settings: settings)?.path ?? ""
+                crop_reader_model: ModelResolver.loadablePath(.cropText, settings: settings)?.path ?? "",
+                second_text_regions_model: ModelResolver.secondTextRegionsPath(settings: settings)?.path ?? ""
             )
 
             var req = URLRequest(url: baseURL.appendingPathComponent("api/batch_local"))
