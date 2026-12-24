@@ -84,7 +84,7 @@ struct StatusPopoverView: View {
 
     private var shouldShowSplitTranslation: Bool {
         guard let latest = coordinator.latestItem else { return false }
-        return settings.autoTranslateScreenshot || latest.translatedText != nil || latest.isTranslating
+        return settings.autoTranslateScreenshot || latest.translatedText != nil || latest.isTranslating || latest.translationError != nil
     }
 
     private var displayedWidgets: [PopoverWidgetID] {
@@ -1020,6 +1020,8 @@ struct StatusPopoverView: View {
                         .lineSpacing(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)
+                } else if let failure = item.translationError {
+                    TranslationErrorNote(message: failure, lang: lang)
                 } else {
                     Text(t("点击下方“立即翻译”获取译文", "Click \"Translate\" below"))
                         .font(.caption)
@@ -1045,7 +1047,7 @@ struct StatusPopoverView: View {
 
                 HoverGlassPillButton(
                     id: "popover-retranslate",
-                    title: item.translatedText == nil ? t("立即翻译", "Translate") : t("重翻", "Retry"),
+                    title: item.translationError != nil ? t("重试", "Retry") : (item.translatedText == nil ? t("立即翻译", "Translate") : t("重新翻译", "Re-translate")),
                     copiedTitle: nil,
                     systemImage: "arrow.triangle.2.circlepath",
                     uiState: uiState,

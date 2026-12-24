@@ -140,6 +140,9 @@ public final class AppUpdateManager {
     public private(set) var lastCheckedDate: Date? = nil
     public private(set) var currentVersion: SemanticVersion
 
+    /// Asks before the app is replaced and restarted (recording, running jobs, unsaved edits).
+    @ObservationIgnored public var quitGuard: QuitGuard?
+
     private var activeTask: Task<Void, Never>?
     private var stagingRootDir: URL?
 
@@ -336,10 +339,24 @@ public final class AppUpdateManager {
         }
     }
 
-    public func installAndRelaunch() {
+    /// Confirms first; the script that replaces the app only starts once nothing would be lost.
+    public func installAndRelaunch(settings: AppSettings) {
+        guard case .readyToRestart = state else { return }
+        let lang = settings.appLanguage
+        guard let quitGuard else {
+            performInstallAndRelaunch(lang: lang)
+            return
+        }
+        let start = quitGuard.begin(.update) { [weak self] ok in
+            if ok { self?.performInstallAndRelaunch(lang: lang) }
+        }
+        if start == .proceed { performInstallAndRelaunch(lang: lang) }
+    }
+
+    private func performInstallAndRelaunch(lang: AppLanguage) {
         guard case .readyToRestart(let release, let stagedAppPath) = state else { return }
         guard canSelfReplaceCurrentBundle else {
-            state = .failed("当前运行环境不支持原地覆盖更新。")
+            state = .failed(L10n.t("App 现在的位置不能直接升级，请从 Releases 页面下载。", "The app cannot be replaced where it is now. Download it from the Releases page.", lang))
             return
         }
 
@@ -379,7 +396,7 @@ public final class AppUpdateManager {
                 try proc.run()
                 proc.waitUntilExit()
                 guard proc.terminationStatus == 0 else {
-                    state = .failed("未获管理员权限，无法替换受保护目录中的 \(release.assetName ?? "应用")。")
+                    state = .failed(L10n.t("没有管理员权限，无法替换 \(release.assetName ?? "App")。", "Administrator permission is needed to replace \(release.assetName ?? "the app").", lang))
                     return
                 }
             }
@@ -391,9 +408,10 @@ public final class AppUpdateManager {
             launcher.standardError = FileHandle.nullDevice
             try launcher.run()
 
+            quitGuard?.markConfirmed()
             NSApp.terminate(nil)
         } catch {
-            state = .failed("启动更新替换器失败：\(error.localizedDescription)")
+            state = .failed(L10n.t("没能开始升级：\(error.localizedDescription)", "Could not start the update: \(error.localizedDescription)", lang))
         }
     }
 
@@ -684,12 +702,17 @@ public final class AppUpdateManager {
         return """
         #!/usr/bin/env bash
         set -u
-        for _ in $(seq 1 100); do
+        for _ in $(seq 1 600); do
           if ! kill -0 \(oldPID) 2>/dev/null; then
             break
           fi
           sleep 0.1
         done
+        # Never replace the app while it is still running (the quit was cancelled or is stuck).
+        if kill -0 \(oldPID) 2>/dev/null; then
+          rm -f "$0"
+          exit 0
+        fi
         \(swapBlock)
         rm -rf '\(escStageDir)' "$0" 2>/dev/null || true
         open -n '\(escTarget)'

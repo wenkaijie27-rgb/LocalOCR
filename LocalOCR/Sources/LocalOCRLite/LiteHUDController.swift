@@ -2,35 +2,13 @@ import AppKit
 import LocalOCRCore
 import SwiftUI
 
-public struct LiteHUDPayload: Equatable, Sendable {
-    public let title: String
-    public let badge: String?
-    public let preview: String
-    public let iconName: String
-    public let isError: Bool
-    public let latestItemID: UUID?
-    public let canTranslate: Bool
-    public let hasTranslation: Bool
-
-    public init(
-        title: String,
-        badge: String? = nil,
-        preview: String,
-        iconName: String = "checkmark.circle.fill",
-        isError: Bool = false,
-        latestItemID: UUID? = nil,
-        canTranslate: Bool = false,
-        hasTranslation: Bool = false
-    ) {
-        self.title = title
-        self.badge = badge
-        self.preview = preview
-        self.iconName = iconName
-        self.isError = isError
-        self.latestItemID = latestItemID
-        self.canTranslate = canTranslate
-        self.hasTranslation = hasTranslation
-    }
+struct LiteHUDPayload {
+    let title: String
+    var badge: String?
+    let preview: String
+    var iconName = "checkmark.circle.fill"
+    var tone: HUDNotice.Tone = .success
+    var actions: [HUDAction] = []
 }
 
 @MainActor
@@ -40,19 +18,51 @@ final class LiteHUDController {
     private var hostingView: NSHostingView<LiteHUDToastView>?
     private var dismissTask: Task<Void, Never>?
     private var isHovered = false
-    private var currentPayload: LiteHUDPayload?
+    private var isFadingOut = false
+    private var stayAfterHover: Duration?
 
     init(coordinator: LiteOCRCoordinator) {
         self.coordinator = coordinator
     }
 
-    func show(payload: LiteHUDPayload, autoDismissAfter delay: Duration = .seconds(3.2)) {
-        currentPayload = payload
+    func show(_ notice: HUDNotice) {
+        show(
+            payload: LiteHUDPayload(title: notice.title, preview: notice.detail, iconName: notice.symbolName, tone: notice.tone, actions: notice.actions),
+            autoDismissAfter: notice.dwell
+        )
+    }
+
+    func showTranslation(itemID: UUID, _ announcement: TranslationAnnouncement) {
+        guard let notice = HUDNotice.translation(
+            announcement,
+            lang: coordinator.settings.appLanguage,
+            retry: { [weak self] in
+                self?.coordinator.translateItem(id: itemID, overwriteClipboardIfConfigured: true, origin: .hud)
+            },
+            copy: { [weak self] in
+                self?.coordinator.copyTranslation(id: itemID)
+                self?.dismissTask?.cancel()
+                self?.hideHUD()
+            }
+        ) else {
+            dismissTask?.cancel()
+            hideHUD()
+            return
+        }
+        show(notice)
+    }
+
+    private func show(payload: LiteHUDPayload, autoDismissAfter delay: Duration?) {
         let panel = ensurePanel()
-        hostingView?.rootView = makeToastView(payload: payload)
+        if let hostingView {
+            hostingView.rootView = makeToastView(payload: payload)
+            panel.setContentSize(hostingView.fittingSize)
+        }
+        stayAfterHover = delay == nil ? nil : HUDTiming.afterHover
         positionPanelAtTopCenter(panel)
 
-        if !panel.isVisible {
+        if !panel.isVisible || isFadingOut {
+            isFadingOut = false
             panel.alphaValue = 0
             panel.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { ctx in
@@ -67,53 +77,70 @@ final class LiteHUDController {
         let lang = coordinator.settings.appLanguage
         func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
 
+        let coordinator = self.coordinator
+        func recapture(prominent: Bool) -> [HUDAction] {
+            guard coordinator.lastInputWasCapture else { return [] }
+            return [HUDAction(id: "recapture", title: t("重新截图", "Capture Again"), prominent: prominent) { coordinator.startScreenshotOCR() }]
+        }
+
         switch status {
-        case .idle, .capturing:
+        case .idle:
             break
-        case .analyzing:
+        case .capturing, .analyzing:
             dismissTask?.cancel()
             hideHUD()
         case .completed(let ms, _, let isVertJP):
             guard let latest = coordinator.latestItem else { return }
-            let clipped = Self.makePreview(latest.sourceText)
             let badge = isVertJP ? "\(ms) ms · \(t("竖排", "Vert"))" : "\(ms) ms"
+            var actions: [HUDAction] = []
+            if !coordinator.settings.autoTranslateScreenshot {
+                actions.append(HUDAction(id: "translate", title: t("翻译", "Translate")) {
+                    coordinator.translateItem(id: latest.id, overwriteClipboardIfConfigured: true, origin: .hud)
+                })
+            }
             show(payload: LiteHUDPayload(
                 title: t("已复制到剪贴板 · Vision", "Copied to clipboard · Vision"),
                 badge: badge,
-                preview: clipped,
-                iconName: "checkmark.circle.fill",
-                isError: false,
-                latestItemID: latest.id,
-                canTranslate: !coordinator.settings.autoTranslateScreenshot,
-                hasTranslation: !(latest.translatedText ?? "").isEmpty
-            ), autoDismissAfter: .seconds(3.0))
+                preview: HUDNotice.preview(latest.sourceText),
+                actions: actions
+            ), autoDismissAfter: HUDTiming.dwell(.seconds(3.0), actionCount: actions.count, failed: false))
         case .emptyCapture:
+            let actions = recapture(prominent: true)
             show(payload: LiteHUDPayload(
                 title: t("未检测到文字", "No text detected"),
-                badge: nil,
-                preview: t("所选区域内没有可识别的文本内容", "No recognizable text inside selection"),
+                preview: t("所选区域内没有可识别的文字", "No recognizable text inside selection"),
                 iconName: "text.viewfinder",
-                isError: false
-            ), autoDismissAfter: .seconds(1.8))
+                tone: .warning,
+                actions: actions
+            ), autoDismissAfter: HUDTiming.dwell(.seconds(1.8), actionCount: actions.count, failed: true))
         case .error(let msg):
+            var actions: [HUDAction] = []
+            if coordinator.canRetryLast {
+                actions.append(HUDAction(id: "retry", title: t("重试", "Retry"), prominent: true) { coordinator.retryLast() })
+            }
+            actions += recapture(prominent: actions.isEmpty)
             show(payload: LiteHUDPayload(
-                title: t("截图识别失败", "OCR failed"),
-                badge: nil,
+                title: t("识别失败", "OCR failed"),
                 preview: msg,
                 iconName: "exclamationmark.triangle.fill",
-                isError: true
-            ), autoDismissAfter: .seconds(3.2))
+                tone: .error,
+                actions: actions
+            ), autoDismissAfter: HUDTiming.dwell(.seconds(3.2), actionCount: actions.count, failed: true))
         }
     }
 
     private func hideHUD() {
         guard let panel, panel.isVisible else { return }
+        isFadingOut = true
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.18
             panel.animator().alphaValue = 0
         } completionHandler: { [weak self] in
             Task { @MainActor in
-                self?.panel?.orderOut(nil)
+                // Shown again while fading out: leave it.
+                guard let self, self.isFadingOut else { return }
+                self.isFadingOut = false
+                self.panel?.orderOut(nil)
             }
         }
     }
@@ -164,23 +191,13 @@ final class LiteHUDController {
         LiteHUDToastView(
             payload: payload,
             lang: coordinator.settings.appLanguage,
-            onCopyTranslation: { [weak self] in
-                if let id = payload.latestItemID {
-                    self?.coordinator.copyTranslation(id: id)
-                }
-            },
-            onTranslateNow: { [weak self] in
-                if let id = payload.latestItemID {
-                    self?.coordinator.translateItem(id: id, overwriteClipboardIfConfigured: true)
-                }
-            },
             onHoverChanged: { [weak self] hovering in
                 guard let self else { return }
                 self.isHovered = hovering
                 if hovering {
                     self.dismissTask?.cancel()
                 } else {
-                    self.scheduleDismiss(after: .seconds(1.8))
+                    self.scheduleDismiss(after: self.stayAfterHover)
                 }
             },
             onClose: { [weak self] in
@@ -203,35 +220,35 @@ final class LiteHUDController {
         let y = visible.maxY - size.height - 18
         panel.setFrameOrigin(NSPoint(x: x, y: y))
     }
-
-    static func makePreview(_ text: String) -> String {
-        let singleLine = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: "\n", with: " ")
-        if singleLine.count <= 120 { return singleLine }
-        return String(singleLine.prefix(120)) + "…"
-    }
 }
 
 struct LiteHUDToastView: View {
     let payload: LiteHUDPayload
     let lang: AppLanguage
-    let onCopyTranslation: () -> Void
-    let onTranslateNow: () -> Void
     let onHoverChanged: (Bool) -> Void
     let onClose: () -> Void
 
     private func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
+
+    private var tint: Color {
+        switch payload.tone {
+        case .progress: .accentColor
+        case .success: .green
+        case .warning: .orange
+        case .error: .red
+        }
+    }
 
     var body: some View {
         GlassEffectContainer(spacing: 10) {
             HStack(alignment: .center, spacing: 12) {
                 ZStack {
                     Circle()
-                        .fill((payload.isError ? Color.red : Color.green).opacity(0.18))
+                        .fill(tint.opacity(0.18))
                         .frame(width: 34, height: 34)
                     Image(systemName: payload.iconName)
                         .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(payload.isError ? Color.red : Color.green)
+                        .foregroundStyle(tint)
                 }
 
                 VStack(alignment: .leading, spacing: 3) {
@@ -259,15 +276,15 @@ struct LiteHUDToastView: View {
                 Spacer(minLength: 4)
 
                 HStack(spacing: 5) {
-                    if payload.hasTranslation {
-                        Button(t("复制译文", "Copy Trans"), action: onCopyTranslation)
-                            .buttonStyle(.glass)
-                            .controlSize(.small)
-                    } else if payload.canTranslate {
-                        Button(t("翻译", "Translate"), action: onTranslateNow)
-                            .buttonStyle(.glass)
-                            .controlSize(.small)
+                    ForEach(payload.actions) { action in
+                        if action.prominent {
+                            Button(action.title) { action.perform() }.buttonStyle(.glassProminent)
+                        } else {
+                            Button(action.title) { action.perform() }.buttonStyle(.glass)
+                        }
                     }
+                    .controlSize(.small)
+                    .fixedSize()
 
                     Button(action: onClose) {
                         Image(systemName: "xmark")
@@ -275,11 +292,12 @@ struct LiteHUDToastView: View {
                     }
                     .buttonStyle(.glass)
                     .controlSize(.small)
+                    .accessibilityLabel(t("关闭", "Close"))
                 }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
-            .frame(width: 420)
+            .frame(width: payload.actions.count > 1 ? 480 : 420)
             .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
         .padding(8)

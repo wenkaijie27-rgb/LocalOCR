@@ -83,6 +83,8 @@ public struct AppSettingsSnapshot: Codable, Equatable, Sendable {
     public var lanWebPort: Int
     public var lanWebOutputDir: String
     public var lanShowQRCode: Bool
+    /// Whether a code is needed. The code itself is a credential and is never exported.
+    public var lanRequireAccessCode: Bool?
     public var useHFMirror: Bool
 
     public var autoCheckAppUpdates: Bool
@@ -94,6 +96,17 @@ public struct AppSettingsSnapshot: Codable, Equatable, Sendable {
     /// Selections of the roles added with the model page reorganisation (text regions, inpaint, voice
     /// activity, speakers), keyed by `ModelRole.rawValue`. Optional so older backups still restore.
     public var extraModelSelections: [String: String]?
+    /// "" means no second model; nil (older backup) keeps the current one.
+    public var secondTextRegionsModel: String?
+
+    /// Settings this backup carries (a value an older backup does not have is not counted).
+    var fieldCount: Int {
+        Mirror(reflecting: self).children.reduce(0) { count, child in
+            if child.label == "extraModelSelections" { return count + (extraModelSelections?.count ?? 0) }
+            let value = Mirror(reflecting: child.value)
+            return value.displayStyle == .optional && value.children.isEmpty ? count : count + 1
+        }
+    }
 }
 
 public struct SettingsBackupEnvelope: Codable, Equatable, Sendable {
@@ -302,6 +315,7 @@ extension AppSettings {
             lanWebPort: lanWebPort,
             lanWebOutputDir: lanWebOutputDir,
             lanShowQRCode: lanShowQRCode,
+            lanRequireAccessCode: lanRequireAccessCode,
             useHFMirror: useHFMirror,
             autoCheckAppUpdates: autoCheckAppUpdates,
             autoDownloadAppUpdates: autoDownloadAppUpdates,
@@ -313,7 +327,9 @@ extension AppSettings {
                 ModelRole.inpaint.rawValue: selectedInpaintModel,
                 ModelRole.voiceActivity.rawValue: selectedVADModel,
                 ModelRole.speakers.rawValue: selectedSpeakersModel,
-            ]
+                ModelRole.wordTimes.rawValue: selectedWordTimesModel,
+            ],
+            secondTextRegionsModel: secondTextRegionsModel
         )
     }
 
@@ -434,6 +450,8 @@ extension AppSettings {
             if let role = ModelRole(rawValue: key) { setSelectedModelID(value, for: role) }
         }
 
+        if let second = s.secondTextRegionsModel { secondTextRegionsModel = second }
+
         comicSFXStrategy = s.comicSFXStrategy
         comicVerticalTypesetting = s.comicVerticalTypesetting
         comicPDFCompressionEnabled = s.comicPDFCompressionEnabled
@@ -441,6 +459,7 @@ extension AppSettings {
         lanWebEnabled = s.lanWebEnabled
         if s.lanWebPort > 0 { lanWebPort = s.lanWebPort }
         lanShowQRCode = s.lanShowQRCode
+        if let required = s.lanRequireAccessCode { lanRequireAccessCode = required }
         useHFMirror = s.useHFMirror
 
         autoCheckAppUpdates = s.autoCheckAppUpdates
@@ -479,7 +498,7 @@ extension AppSettings {
         }
 
         return SettingsBackupImportResult(
-            restoredFieldCount: 54 - skippedPaths.count,
+            restoredFieldCount: s.fieldCount - skippedPaths.count,
             importedGlossaryCount: glossaryCount,
             importedPresetCount: presetCount,
             skippedUnwritablePaths: skippedPaths,

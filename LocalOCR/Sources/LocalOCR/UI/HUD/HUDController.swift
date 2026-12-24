@@ -9,54 +9,138 @@ final class HUDController {
     private var hostingView: NSHostingView<HUDView>?
     private var dismissTask: Task<Void, Never>?
     private var isHovered = false
-    private var overrideTitle: String?
-    private var overridePreview: String?
+    private var isFadingOut = false
+    /// What the HUD shows. A copy, because the coordinator goes back to idle while the HUD is still up.
+    private var shownStatus: OCRStatus = .idle
+    private var notice: HUDNotice?
+    private var stayAfterHover: Duration?
 
     init(coordinator: OCRCoordinator) {
         self.coordinator = coordinator
     }
 
     func handleStatusChange(_ status: OCRStatus) {
-        overrideTitle = nil
-        overridePreview = nil
         switch status {
-        case .idle, .capturing:
+        case .idle:
+            // The status resets by itself after a moment; the HUD keeps its own time. Only a HUD that
+            // waits for a result (now cancelled) has to go.
+            if notice == nil, dismissTask == nil, !isHovered { hideHUD() }
+            return
+        case .capturing:
+            notice = nil
             dismissTask?.cancel()
+            dismissTask = nil
             hideHUD()
+            return
         case .analyzingVision:
-            // Show subtle processing toast if analyzing runs long; otherwise Vision completes instantly
+            return
+        default:
             break
-        case .visionCopiedRefiningMLX:
-            dismissTask?.cancel()
-            showHUD(autoDismissAfter: nil)
-        case .completedVision:
-            showHUD(autoDismissAfter: .seconds(2.8))
-        case .completedMLX:
-            showHUD(autoDismissAfter: .seconds(3.6))
-        case .fallbackVision:
-            showHUD(autoDismissAfter: .seconds(3.2))
-        case .emptyCapture:
-            showHUD(autoDismissAfter: .seconds(1.8))
-        case .error:
-            showHUD(autoDismissAfter: .seconds(3.2))
+        }
+        notice = nil
+        shownStatus = status
+        let count = statusActions(for: status).count
+        switch status {
+        case .visionCopiedRefiningMLX: showHUD(autoDismissAfter: nil)
+        case .completedVision: showHUD(autoDismissAfter: HUDTiming.dwell(.seconds(2.8), actionCount: count, failed: false))
+        case .completedMLX: showHUD(autoDismissAfter: HUDTiming.dwell(.seconds(3.6), actionCount: count, failed: false))
+        case .emptyCapture: showHUD(autoDismissAfter: HUDTiming.dwell(.seconds(1.8), actionCount: count, failed: true))
+        default: showHUD(autoDismissAfter: HUDTiming.dwell(.seconds(3.2), actionCount: count, failed: true))
         }
     }
 
-    func showClipboardTranslationNotice(preview: String) {
+    func show(_ notice: HUDNotice) {
+        self.notice = notice
+        showHUD(autoDismissAfter: notice.dwell)
+    }
+
+    func showTranslation(itemID: UUID, _ announcement: TranslationAnnouncement) {
+        guard let notice = HUDNotice.translation(
+            announcement,
+            lang: coordinator.settings.appLanguage,
+            retry: { [weak self] in
+                self?.coordinator.translateHistoryItem(id: itemID, overwriteClipboardIfConfigured: true, origin: .hud)
+            },
+            copy: { [weak self] in
+                self?.coordinator.copyTranslation(itemID: itemID)
+                self?.close()
+            }
+        ) else {
+            close()
+            return
+        }
+        show(notice)
+    }
+
+    private func close() {
+        dismissTask?.cancel()
+        dismissTask = nil
+        hideHUD()
+    }
+
+    /// The buttons for a recognition status: retry where the failure is shown, translate where the text is shown.
+    private func statusActions(for status: OCRStatus) -> [HUDAction] {
         let lang = coordinator.settings.appLanguage
-        overrideTitle = L10n.t("译文已写入剪贴板 · \(coordinator.settings.translationEngine.localizedShortLabel(lang))", "Translation copied · \(coordinator.settings.translationEngine.localizedShortLabel(lang))", lang)
-        let compact = preview.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ")
-        overridePreview = compact.count <= 120 ? compact : String(compact.prefix(120)) + "…"
-        showHUD(autoDismissAfter: .seconds(3.4))
+        func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
+        let coordinator = self.coordinator
+        var actions: [HUDAction] = []
+
+        func addRetry() {
+            guard coordinator.canRetryLast else { return }
+            actions.append(HUDAction(id: "retry", title: t("重试", "Retry"), prominent: true) { coordinator.retryLast() })
+        }
+        func addRecapture() {
+            guard coordinator.lastInputWasCapture else { return }
+            actions.append(HUDAction(id: "recapture", title: t("重新截图", "Capture Again"), prominent: actions.isEmpty) {
+                coordinator.startScreenshotOCR(hideMainWindowIfNeeded: false)
+            })
+        }
+        func addTranslate(_ item: OCRHistoryItem) {
+            guard !coordinator.settings.autoTranslateScreenshot, item.translatedText == nil else { return }
+            actions.append(HUDAction(id: "translate", title: t("翻译", "Translate")) {
+                coordinator.translateHistoryItem(id: item.id, overwriteClipboardIfConfigured: true, origin: .hud)
+            })
+        }
+
+        switch status {
+        case .completedVision:
+            guard let latest = coordinator.latestItem else { break }
+            actions.append(HUDAction(id: "refine", title: t("精识别", "Refine")) { coordinator.reprocessWithMLX(itemID: latest.id) })
+            addTranslate(latest)
+        case .completedMLX(_, _, let isMarkdown, let overwritten, _):
+            guard let latest = coordinator.latestItem else { break }
+            if !overwritten {
+                actions.append(HUDAction(id: "copy", title: isMarkdown ? t("复制 MD", "Copy MD") : t("复制", "Copy"), prominent: true) {
+                    coordinator.copy(itemID: latest.id, format: isMarkdown ? .markdown : .plainText)
+                })
+            } else if isMarkdown {
+                actions.append(HUDAction(id: "plain", title: t("纯文本", "Plain")) { coordinator.copy(itemID: latest.id, format: .plainText) })
+            }
+            addTranslate(latest)
+        case .fallbackVision:
+            addRetry()
+            if let latest = coordinator.latestItem { addTranslate(latest) }
+        case .emptyCapture:
+            addRecapture()
+        case .error:
+            addRetry()
+            addRecapture()
+        default:
+            break
+        }
+        return actions
     }
 
     private func showHUD(autoDismissAfter delay: Duration?) {
         let panel = ensurePanel()
         if let hostingView {
             hostingView.rootView = makeHUDView()
+            panel.setContentSize(hostingView.fittingSize)
         }
+        stayAfterHover = delay == nil ? nil : HUDTiming.afterHover
         positionPanelAtTopCenter(panel)
-        if !panel.isVisible {
+        if !panel.isVisible || isFadingOut {
+            isFadingOut = false
             panel.alphaValue = 0
             panel.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { ctx in
@@ -69,12 +153,16 @@ final class HUDController {
 
     private func hideHUD() {
         guard let panel, panel.isVisible else { return }
+        isFadingOut = true
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.18
             panel.animator().alphaValue = 0
         } completionHandler: { [weak self] in
             Task { @MainActor in
-                self?.panel?.orderOut(nil)
+                // Shown again while fading out: leave it.
+                guard let self, self.isFadingOut else { return }
+                self.isFadingOut = false
+                self.panel?.orderOut(nil)
             }
         }
     }
@@ -122,21 +210,21 @@ final class HUDController {
 
     private func makeHUDView() -> HUDView {
         HUDView(
-            coordinator: coordinator,
-            overrideTitle: overrideTitle,
-            overridePreview: overridePreview,
+            status: shownStatus,
+            notice: notice,
+            actions: notice?.actions ?? statusActions(for: shownStatus),
+            lang: coordinator.settings.appLanguage,
             onHoverChanged: { [weak self] hovering in
                 guard let self else { return }
                 self.isHovered = hovering
                 if hovering {
                     self.dismissTask?.cancel()
                 } else {
-                    self.scheduleDismiss(after: .seconds(1.6))
+                    self.scheduleDismiss(after: self.stayAfterHover)
                 }
             },
             onClose: { [weak self] in
-                self?.dismissTask?.cancel()
-                self?.hideHUD()
+                self?.close()
             }
         )
     }

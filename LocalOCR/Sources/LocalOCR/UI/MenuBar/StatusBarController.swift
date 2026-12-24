@@ -356,7 +356,7 @@ final class StatusBarController: NSObject {
         }
 
         let hasResult = coordinator.latestItem != nil
-        let showSplit = hasResult && (settings.autoTranslateScreenshot || coordinator.latestItem?.translatedText != nil || coordinator.latestItem?.isTranslating == true)
+        let showSplit = hasResult && (settings.autoTranslateScreenshot || coordinator.latestItem?.translatedText != nil || coordinator.latestItem?.isTranslating == true || coordinator.latestItem?.translationError != nil)
         let defaultW: CGFloat = showSplit ? 540 : 368
         let widgetCount = max(2, settings.popoverWidgets.count)
         let estimatedH: CGFloat = min(maxH, max(minH, CGFloat(160 + widgetCount * 52 + (hasResult ? 150 : 0))))

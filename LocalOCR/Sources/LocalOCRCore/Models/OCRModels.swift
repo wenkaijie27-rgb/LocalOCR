@@ -111,6 +111,8 @@ public struct OCRHistoryItem: Identifiable, Equatable, Sendable {
     public var translationEngineLabel: String?
     public var translationTargetLang: String?
     public var isTranslating: Bool
+    /// Why the last translation failed. Kept apart from `translatedText` so it can never be copied as a translation.
+    public var translationError: String?
 
     public init(
         id: UUID = UUID(),
@@ -130,7 +132,8 @@ public struct OCRHistoryItem: Identifiable, Equatable, Sendable {
         translatedText: String? = nil,
         translationEngineLabel: String? = nil,
         translationTargetLang: String? = nil,
-        isTranslating: Bool = false
+        isTranslating: Bool = false,
+        translationError: String? = nil
     ) {
         self.id = id
         self.timestamp = timestamp
@@ -150,6 +153,7 @@ public struct OCRHistoryItem: Identifiable, Equatable, Sendable {
         self.translationEngineLabel = translationEngineLabel
         self.translationTargetLang = translationTargetLang
         self.isTranslating = isTranslating
+        self.translationError = translationError
     }
 
     public var currentText: String {

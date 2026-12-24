@@ -2,13 +2,13 @@ import LocalOCRCore
 import SwiftUI
 
 struct HUDView: View {
-    let coordinator: OCRCoordinator
-    let overrideTitle: String?
-    let overridePreview: String?
+    let status: OCRStatus
+    let notice: HUDNotice?
+    let actions: [HUDAction]
+    let lang: AppLanguage
     let onHoverChanged: (Bool) -> Void
     let onClose: () -> Void
 
-    private var lang: AppLanguage { coordinator.settings.appLanguage }
     private func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
 
     var body: some View {
@@ -44,7 +44,7 @@ struct HUDView: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
-            .frame(width: 420)
+            .frame(width: actions.count > 1 ? 480 : 420)
             .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .padding(8)
@@ -69,32 +69,15 @@ struct HUDView: View {
     @ViewBuilder
     private var actionButtons: some View {
         HStack(spacing: 8) {
-            if let latest = coordinator.latestItem {
-                switch coordinator.status {
-                case .completedVision:
-                    Button(t("精识别", "Refine")) {
-                        coordinator.reprocessWithMLX(itemID: latest.id)
-                    }
-                    .buttonStyle(.glass)
-                    .controlSize(.small)
-                case .completedMLX(_, _, let isMD, let overwritten, _):
-                    if !overwritten {
-                        Button(isMD ? t("复制 MD", "Copy MD") : t("复制", "Copy")) {
-                            coordinator.copy(itemID: latest.id, format: isMD ? .markdown : .plainText)
-                        }
-                        .buttonStyle(.glassProminent)
-                        .controlSize(.small)
-                    } else if isMD {
-                        Button(t("纯文本", "Plain")) {
-                            coordinator.copy(itemID: latest.id, format: .plainText)
-                        }
-                        .buttonStyle(.glass)
-                        .controlSize(.small)
-                    }
-                default:
-                    EmptyView()
+            ForEach(actions) { action in
+                if action.prominent {
+                    Button(action.title) { action.perform() }.buttonStyle(.glassProminent)
+                } else {
+                    Button(action.title) { action.perform() }.buttonStyle(.glass)
                 }
             }
+            .controlSize(.small)
+            .fixedSize()
 
             Button {
                 onClose()
@@ -104,40 +87,49 @@ struct HUDView: View {
             }
             .buttonStyle(.glass)
             .controlSize(.small)
+            .accessibilityLabel(t("关闭", "Close"))
         }
     }
 
     private var isRefining: Bool {
-        if case .visionCopiedRefiningMLX = coordinator.status { return true }
+        if let notice { return notice.tone == .progress }
+        if case .visionCopiedRefiningMLX = status { return true }
         return false
     }
 
     private var iconName: String {
-        switch coordinator.status {
-        case .visionCopiedRefiningMLX: "sparkles"
-        case .completedVision: "checkmark.circle.fill"
-        case .completedMLX(_, _, let isMD, _, _): isMD ? "doc.richtext.fill" : "checkmark.seal.fill"
-        case .fallbackVision, .error: "exclamationmark.triangle.fill"
-        case .emptyCapture: "text.viewfinder"
-        default: "text.viewfinder"
+        if let notice { return notice.symbolName }
+        switch status {
+        case .visionCopiedRefiningMLX: return "sparkles"
+        case .completedVision: return "checkmark.circle.fill"
+        case .completedMLX(_, _, let isMD, _, _): return isMD ? "doc.richtext.fill" : "checkmark.seal.fill"
+        case .fallbackVision, .error: return "exclamationmark.triangle.fill"
+        case .emptyCapture: return "text.viewfinder"
+        default: return "text.viewfinder"
         }
     }
 
     private var accentColor: Color {
-        switch coordinator.status {
-        case .visionCopiedRefiningMLX: .cyan
-        case .completedVision, .completedMLX: .green
-        case .fallbackVision, .emptyCapture: .orange
-        case .error: .red
-        default: .accentColor
+        if let notice {
+            switch notice.tone {
+            case .progress: return .accentColor
+            case .success: return .green
+            case .warning: return .orange
+            case .error: return .red
+            }
+        }
+        switch status {
+        case .visionCopiedRefiningMLX: return .cyan
+        case .completedVision, .completedMLX: return .green
+        case .fallbackVision, .emptyCapture: return .orange
+        case .error: return .red
+        default: return .accentColor
         }
     }
 
     private var titleText: String {
-        if let overrideTitle, !overrideTitle.isEmpty {
-            return overrideTitle
-        }
-        switch coordinator.status {
+        if let notice { return notice.title }
+        switch status {
         case .visionCopiedRefiningMLX:
             return t("已复制快速文本 · MLX 精识别中…", "Quick text copied · Refining via MLX…")
         case .completedVision:
@@ -159,8 +151,8 @@ struct HUDView: View {
     }
 
     private var timingBadge: String? {
-        if overrideTitle != nil { return nil }
-        switch coordinator.status {
+        if notice != nil { return nil }
+        switch status {
         case .completedVision(let ms, _, _):
             return "\(ms) ms"
         case .completedMLX(let sec, _, _, _, _):
@@ -171,10 +163,8 @@ struct HUDView: View {
     }
 
     private var subtitleText: String? {
-        if let overridePreview, !overridePreview.isEmpty {
-            return overridePreview
-        }
-        switch coordinator.status {
+        if let notice { return notice.detail }
+        switch status {
         case .visionCopiedRefiningMLX(let preview, let reasons):
             let reason = reasons.first ?? t("复杂排版", "Complex layout")
             return "[\(reason)] \(preview)"

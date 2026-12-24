@@ -28,9 +28,6 @@
  "feature:update:popover": "接入检查时就有",
  "feature:update:qa": "接入检查时就有",
  "feature:update:status": "接入检查时就有",
- "pair:backup:lanRequireAccessCode": "接入检查时就有",
- "pair:backup:secondTextRegionsModel": "接入检查时就有",
- "pair:backup:selectedWordTimesModel": "接入检查时就有",
  "pair:card_to_search:LocalOCR 整理的分层词库": "接入检查时就有",
  "pair:card_to_search:专业程度": "接入检查时就有",
  "pair:card_to_search:从 GitHub、链接或文件安装": "接入检查时就有",
@@ -42,9 +39,6 @@
  "pair:readme_version:1.4.0": "接入检查时就有",
  "pair:search_to_card:模型管理": "接入检查时就有",
  "rule:dock_menu": "接入检查时就有",
- "rule:error_as_result": "接入检查时就有",
  "rule:help_menu": "接入检查时就有",
- "rule:ignored_hotkey": "接入检查时就有",
- "rule:lite_quit_guard": "接入检查时就有",
- "rule:quit_guard": "接入检查时就有"
+ "rule:ignored_hotkey": "接入检查时就有"
 }

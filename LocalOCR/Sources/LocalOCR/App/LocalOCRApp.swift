@@ -127,6 +127,7 @@ struct LocalOCRApp: App {
                     lifecycle.registerAllGlobalHotKeys()
                     lifecycle.syncPopoverSizeFromSettings()
                     lifecycle.refreshAllScannedState()
+                    Task { await lifecycle.lanProxy.applySettings() }
                 }
             )
             .frame(minWidth: 820, minHeight: 600)

@@ -666,6 +666,8 @@ struct LiteMainWindowView: View {
                             .font(.callout)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                    } else if let failure = item.translationError {
+                        TranslationErrorNote(message: failure, lang: lang)
                     } else {
                         Text(item.isTranslating ? t("正在翻译…", "Translating…") : t("点击下方按钮即时翻译", "Click below to translate"))
                             .font(.caption)
@@ -682,7 +684,7 @@ struct LiteMainWindowView: View {
                         coordinator.translateItem(id: item.id, overwriteClipboardIfConfigured: true)
                     } label: {
                         Label(
-                            item.translatedText == nil ? t("立即翻译", "Translate") : t("重新翻译", "Re-translate"),
+                            item.translationError != nil ? t("重试", "Retry") : (item.translatedText == nil ? t("立即翻译", "Translate") : t("重新翻译", "Re-translate")),
                             systemImage: "arrow.triangle.2.circlepath"
                         )
                         .font(.caption2.weight(.semibold))

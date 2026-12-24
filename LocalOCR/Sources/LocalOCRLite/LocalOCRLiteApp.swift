@@ -14,6 +14,14 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate 
     let meetingRecorder = MeetingRecorderService()
     let uiState = LiteInteractionState()
 
+    private lazy var quitGuard = QuitGuard(
+        blockers: { [meetingRecorder] in
+            meetingRecorder.state.isBusy ? [.recording(elapsed: meetingRecorder.formattedElapsed)] : []
+        },
+        language: { [settings] in settings.appLanguage },
+        finishRecording: { [meetingRecorder, settings] in await meetingRecorder.stopForQuit(settings: settings) }
+    )
+
     private var statusBarController: LiteStatusBarController?
     private var hudController: LiteHUDController?
     private var colorHUDController: ColorPickedHUDController?
@@ -63,9 +71,17 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate 
             self?.statusBarController?.update(for: status)
             self?.hudController?.handleStatusChange(status)
         }
-        coordinator.onHUDUpdate = { [weak self] payload in
-            self?.hudController?.show(payload: payload)
+        coordinator.onTranslatingChanged = { [weak self] in
+            guard let self else { return }
+            self.statusBarController?.update(for: self.coordinator.status)
         }
+        coordinator.onTranslationAnnounced = { [weak self] itemID, announcement in
+            self?.hudController?.showTranslation(itemID: itemID, announcement)
+        }
+        meetingRecorder.onAttentionNeeded = { [weak self] title, detail in
+            self?.showMeetingNotice(title: title, detail: detail)
+        }
+        appUpdater.quitGuard = quitGuard
         controller.update(for: coordinator.status)
 
         registerAllGlobalHotKeys()
@@ -84,6 +100,18 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate 
                 self?.showOnboardingWindow()
             }
         }
+    }
+
+    private func showMeetingNotice(title: String, detail: String) {
+        hudController?.show(HUDNotice(title: title, detail: detail, tone: .warning, actions: [
+            HUDAction(id: "openMeeting", title: L10n.t("查看", "Show", settings.appLanguage)) { [weak self] in
+                self?.showMainWindow(tab: .meeting)
+            },
+        ]))
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        quitGuard.terminateReply(sender)
     }
 
     func applicationWillTerminate(_ notification: Notification) {

@@ -63,6 +63,8 @@ public struct LiteOCRItem: Identifiable, Equatable, Sendable {
     public var translationEngineLabel: String?
     public var targetLangBadge: String?
     public var isTranslating: Bool
+    /// Why the last translation failed. Kept apart from `translatedText` so it can never be copied as a translation.
+    public var translationError: String?
 
     public init(
         id: UUID = UUID(),
@@ -179,7 +181,11 @@ public final class LiteOCRCoordinator {
 
     public let settings: AppSettings
     public var onStatusChanged: ((LiteOCRStatus) -> Void)?
-    public var onHUDUpdate: ((LiteHUDPayload) -> Void)?
+    /// A translation started or ended: the status bar redraws, the HUD does not start over.
+    public var onTranslatingChanged: (() -> Void)?
+    public var onTranslationAnnounced: ((_ itemID: UUID, _ announcement: TranslationAnnouncement) -> Void)?
+    /// The last run started from a screenshot (not a dropped file), so capturing again makes sense.
+    public private(set) var lastInputWasCapture = false
 
     private let captureProvider: any ScreenCaptureProviding = SystemScreenCaptureProvider()
     private let visionEngine = VisionOCREngine()
@@ -189,6 +195,13 @@ public final class LiteOCRCoordinator {
     private var activeTask: Task<Void, Never>?
     private var translateTask: Task<Void, Never>?
     private var idleResetTask: Task<Void, Never>?
+    /// Only the newest translation run may write its outcome.
+    private var translateRun = 0
+    private var translatingItemID: UUID?
+    /// The item whose translation the HUD is waiting for.
+    private var hudTranslationID: UUID?
+    /// The original of a failed run. `owned` files are our own captures and are deleted when no longer needed.
+    private var retrySource: (url: URL, owned: Bool)?
 
     public init(settings: AppSettings) {
         self.settings = settings
@@ -214,9 +227,32 @@ public final class LiteOCRCoordinator {
         }
     }
 
+    /// The original of the failed run is still there.
+    public var canRetryLast: Bool {
+        retrySource.map { FileManager.default.fileExists(atPath: $0.url.path) } ?? false
+    }
+
+    /// Runs the failed recognition again on the same original.
+    public func retryLast() {
+        guard canRetryLast, let source = retrySource else { return }
+        retrySource = nil
+        activeTask?.cancel()
+        idleResetTask?.cancel()
+        activeTask = Task { [weak self] in
+            await self?.recognize(source.url, owned: source.owned)
+        }
+    }
+
+    private func dropRetrySource() {
+        if let source = retrySource, source.owned { try? FileManager.default.removeItem(at: source.url) }
+        retrySource = nil
+    }
+
     public func startScreenshotOCR() {
         activeTask?.cancel()
         idleResetTask?.cancel()
+        dropRetrySource()
+        lastInputWasCapture = true
 
         activeTask = Task { [weak self] in
             guard let self else { return }
@@ -227,43 +263,11 @@ public final class LiteOCRCoordinator {
                     return
                 }
                 SoundFeedbackService.shared.play(.captureShutter, enabled: self.settings.playSound)
-                defer { try? FileManager.default.removeItem(at: captured.fileURL) }
-                guard !Task.isCancelled else { return }
-
-                self.setStatus(.analyzing)
-                let res = try await self.visionEngine.recognize(
-                    imageURL: captured.fileURL,
-                    cpuOnly: self.settings.computeDeviceMode == .cpuOnly
-                )
-                guard !Task.isCancelled else { return }
-
-                let cleaned = res.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !cleaned.isEmpty else {
-                    self.setStatus(.emptyCapture)
-                    self.scheduleIdleReset(after: .seconds(1.8))
+                guard !Task.isCancelled else {
+                    try? FileManager.default.removeItem(at: captured.fileURL)
                     return
                 }
-
-                self.clipboard.write(cleaned)
-                SoundFeedbackService.shared.play(.ocrComplete, enabled: self.settings.playSound)
-
-                let item = LiteOCRItem(
-                    sourceText: cleaned,
-                    elapsedMs: res.elapsedMs,
-                    isVerticalJapanese: res.isVerticalJapanese
-                )
-                self.history.insert(item, at: 0)
-                if self.history.count > 10 {
-                    self.history.removeLast()
-                }
-
-                let chars = cleaned.unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) }.count
-                self.setStatus(.completed(elapsedMs: res.elapsedMs, charCount: chars, isVerticalJP: res.isVerticalJapanese))
-
-                if self.settings.autoTranslateScreenshot {
-                    self.translateItem(id: item.id, overwriteClipboardIfConfigured: true)
-                }
-                self.scheduleIdleReset(after: .seconds(2.4))
+                await self.recognize(captured.fileURL, owned: true)
             } catch is CancellationError {
                 self.setStatus(.idle)
             } catch {
@@ -276,61 +280,86 @@ public final class LiteOCRCoordinator {
     public func recognizeImageFile(_ url: URL) {
         activeTask?.cancel()
         idleResetTask?.cancel()
+        dropRetrySource()
+        lastInputWasCapture = false
 
         activeTask = Task { [weak self] in
-            guard let self else { return }
-            self.setStatus(.analyzing)
-            do {
-                let res = try await self.visionEngine.recognize(
-                    imageURL: url,
-                    cpuOnly: self.settings.computeDeviceMode == .cpuOnly
-                )
-                guard !Task.isCancelled else { return }
-
-                let cleaned = res.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !cleaned.isEmpty else {
-                    self.setStatus(.emptyCapture)
-                    self.scheduleIdleReset(after: .seconds(1.8))
-                    return
-                }
-
-                self.clipboard.write(cleaned)
-                SoundFeedbackService.shared.play(.ocrComplete, enabled: self.settings.playSound)
-
-                let item = LiteOCRItem(
-                    sourceText: cleaned,
-                    elapsedMs: res.elapsedMs,
-                    isVerticalJapanese: res.isVerticalJapanese
-                )
-                self.history.insert(item, at: 0)
-                if self.history.count > 10 {
-                    self.history.removeLast()
-                }
-
-                let chars = cleaned.unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) }.count
-                self.setStatus(.completed(elapsedMs: res.elapsedMs, charCount: chars, isVerticalJP: res.isVerticalJapanese))
-
-                if self.settings.autoTranslateScreenshot {
-                    self.translateItem(id: item.id, overwriteClipboardIfConfigured: true)
-                }
-                self.scheduleIdleReset(after: .seconds(2.4))
-            } catch is CancellationError {
-                self.setStatus(.idle)
-            } catch {
-                self.setStatus(.error(error.localizedDescription))
-                self.scheduleIdleReset(after: .seconds(3.0))
-            }
+            await self?.recognize(url, owned: false)
         }
     }
 
-    public func translateItem(id: UUID, overwriteClipboardIfConfigured: Bool = false) {
+    private func recognize(_ url: URL, owned: Bool) async {
+        setStatus(.analyzing)
+        do {
+            let res = try await visionEngine.recognize(
+                imageURL: url,
+                cpuOnly: settings.computeDeviceMode == .cpuOnly
+            )
+            if owned { try? FileManager.default.removeItem(at: url) }
+            guard !Task.isCancelled else { return }
+
+            let cleaned = res.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !cleaned.isEmpty else {
+                setStatus(.emptyCapture)
+                scheduleIdleReset(after: .seconds(1.8))
+                return
+            }
+
+            clipboard.write(cleaned)
+            SoundFeedbackService.shared.play(.ocrComplete, enabled: settings.playSound)
+
+            let item = LiteOCRItem(
+                sourceText: cleaned,
+                elapsedMs: res.elapsedMs,
+                isVerticalJapanese: res.isVerticalJapanese
+            )
+            history.insert(item, at: 0)
+            if history.count > 10 {
+                history.removeLast()
+            }
+
+            let chars = cleaned.unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) }.count
+            setStatus(.completed(elapsedMs: res.elapsedMs, charCount: chars, isVerticalJP: res.isVerticalJapanese))
+
+            if settings.autoTranslateScreenshot {
+                translateItem(id: item.id, overwriteClipboardIfConfigured: true, origin: .automatic)
+            }
+            scheduleIdleReset(after: .seconds(2.4))
+        } catch {
+            guard !Task.isCancelled, !(error is CancellationError) else {
+                if owned { try? FileManager.default.removeItem(at: url) }
+                return
+            }
+            retrySource = (url, owned)
+            setStatus(.error(error.localizedDescription))
+            scheduleIdleReset(after: .seconds(3.0))
+        }
+    }
+
+    public func translateItem(id: UUID, overwriteClipboardIfConfigured: Bool = false, origin: TranslationOrigin = .window) {
         guard let item = history.first(where: { $0.id == id }) else { return }
         let source = item.sourceText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !source.isEmpty else { return }
 
         translateTask?.cancel()
-        mutateItem(id: id) { $0.isTranslating = true }
-        onStatusChanged?(status)
+        if let previous = translatingItemID, previous != id {
+            mutateItem(id: previous) { $0.isTranslating = false }
+        }
+        if let waiting = hudTranslationID, origin != .hud { onTranslationAnnounced?(waiting, .superseded) }
+        hudTranslationID = origin == .hud ? id : nil
+        translateRun += 1
+        let run = translateRun
+        translatingItemID = id
+        mutateItem(id: id) { entry in
+            // The old translation goes away now, so a failure can never leave it looking like the new one.
+            entry.translatedText = nil
+            entry.translationEngineLabel = nil
+            entry.targetLangBadge = nil
+            entry.translationError = nil
+            entry.isTranslating = true
+        }
+        onTranslatingChanged?()
+        if origin == .hud { onTranslationAnnounced?(id, .translating) }
 
         let liteEngine = LiteTranslationEngine(from: settings.translationEngine)
         let targetLang = settings.translationTargetLang
@@ -346,7 +375,6 @@ public final class LiteOCRCoordinator {
             fallbackToOnlineOnAppleUnavailable: true
         )
         let service = self.translationService
-        let lang = settings.appLanguage
 
         translateTask = Task { [weak self] in
             guard let self else { return }
@@ -358,40 +386,37 @@ public final class LiteOCRCoordinator {
                     mlxManager: nil,
                     options: options
                 )
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, self.translateRun == run else { return }
+                self.hudTranslationID = nil
                 self.mutateItem(id: id) { entry in
                     entry.translatedText = res.translatedText
                     entry.translationEngineLabel = res.engineLabel
                     entry.targetLangBadge = targetLang.shortBadge
                     entry.isTranslating = false
                 }
-                self.onStatusChanged?(self.status)
+                self.onTranslatingChanged?()
 
-                if overwriteClipboardIfConfigured && self.settings.copyTranslationToClipboard && !res.translatedText.isEmpty {
+                let copied = overwriteClipboardIfConfigured && self.settings.copyTranslationToClipboard && !res.translatedText.isEmpty
+                if copied {
                     self.clipboard.write(res.translatedText)
                     SoundFeedbackService.shared.play(.copyClick, enabled: self.settings.playSound)
-                    self.onHUDUpdate?(LiteHUDPayload(
-                        title: L10n.t("译文已写入剪贴板 · \(res.engineLabel)", "Translation copied · \(res.engineLabel)", lang),
-                        badge: "\(res.elapsedMs) ms",
-                        preview: LiteHUDController.makePreview(res.translatedText),
-                        iconName: "checkmark.seal.fill",
-                        isError: false,
-                        latestItemID: id,
-                        canTranslate: false,
-                        hasTranslation: true
-                    ))
                 }
-            } catch is CancellationError {
-                self.mutateItem(id: id) { $0.isTranslating = false }
-                self.onStatusChanged?(self.status)
+                if copied || origin == .hud {
+                    self.onTranslationAnnounced?(id, .done(text: res.translatedText, engineLabel: res.engineLabel, copied: copied))
+                }
             } catch {
+                guard self.translateRun == run else { return }
+                self.hudTranslationID = nil
+                // A cancelled request surfaces as CancellationError or as URLError.cancelled.
+                let cancelled = Task.isCancelled || error is CancellationError
                 self.mutateItem(id: id) { entry in
-                    entry.translatedText = error.localizedDescription
-                    entry.translationEngineLabel = "Error"
-                    entry.targetLangBadge = targetLang.shortBadge
                     entry.isTranslating = false
+                    entry.translationError = cancelled ? nil : error.localizedDescription
                 }
-                self.onStatusChanged?(self.status)
+                self.onTranslatingChanged?()
+                if !cancelled, origin != .window {
+                    self.onTranslationAnnounced?(id, .failed(message: error.localizedDescription))
+                }
             }
         }
     }

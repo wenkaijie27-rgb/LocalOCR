@@ -28,6 +28,13 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     var openOnboardingWindowAction: (() -> Void)?
     var openSettingsWindow: (() -> Void)?
 
+    private lazy var quitGuard = QuitGuard(
+        blockers: { [weak self] in self?.quitBlockers() ?? [] },
+        language: { [settings] in settings.appLanguage },
+        finishRecording: { [meetingRecorder, settings] in await meetingRecorder.stopForQuit(settings: settings) },
+        saveEdits: { [uiState] in try uiState.subtitleProofread.save() }
+    )
+
     private var statusBarController: StatusBarController?
     private var hudController: HUDController?
     private var colorHUDController: ColorPickedHUDController?
@@ -130,9 +137,13 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
             self?.statusBarController?.update(for: newStatus)
             self?.hudController?.handleStatusChange(newStatus)
         }
-        coordinator.onClipboardTranslationUpdated = { [weak self] _, translatedText in
-            self?.hudController?.showClipboardTranslationNotice(preview: translatedText)
+        coordinator.onTranslationAnnounced = { [weak self] itemID, announcement in
+            self?.hudController?.showTranslation(itemID: itemID, announcement)
         }
+        meetingRecorder.onAttentionNeeded = { [weak self] title, detail in
+            self?.showMeetingNotice(title: title, detail: detail)
+        }
+        appUpdater.quitGuard = quitGuard
         batchManager.onProgressChanged = { [weak self] _ in
             guard let self else { return }
             self.statusBarController?.update(for: self.coordinator.status)
@@ -186,12 +197,8 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
             }
         }
 
-        if settings.lanWebEnabled {
-            let proxy = lanProxy
-            let port = settings.lanWebPort
-            Task {
-                await proxy.start(port: port)
-            }
+        Task { [lanProxy] in
+            await lanProxy.applySettings()
         }
 
         if !settings.hasCompletedOnboarding {
@@ -199,6 +206,42 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
                 self?.showOnboardingWindow()
             }
         }
+    }
+
+    /// What would be lost by quitting now.
+    private func quitBlockers() -> [QuitBlocker] {
+        let lang = settings.appLanguage
+        func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
+        var found: [QuitBlocker] = []
+        if meetingRecorder.state.isBusy { found.append(.recording(elapsed: meetingRecorder.formattedElapsed)) }
+        switch batchManager.jobState {
+        case .starting: found.append(.task(t("批量识别", "Batch OCR")))
+        case .running(let p): found.append(.task(t("批量识别（完成 \(p.completedFiles)/\(p.totalFiles) 个文件）", "Batch OCR (\(p.completedFiles) of \(p.totalFiles) files done)")))
+        default: break
+        }
+        if case .running(let p) = subtitleManager.jobState {
+            found.append(.task(t("生成字幕（完成 \(p.completedFiles)/\(p.totalFiles) 个文件）", "Subtitles (\(p.completedFiles) of \(p.totalFiles) files done)")))
+        }
+        if uiState.subtitleProofread.isRetranscribing { found.append(.task(t("字幕重新识别", "Subtitle re-recognition"))) }
+        if modelInstaller.isWorking { found.append(.task(t("模型下载", "The model download"))) }
+        if setupManager.isWorking || setupManager.isConfiguringSubtitle { found.append(.task(t("组件安装", "Component setup"))) }
+        if termPackManager.downloadingPackID != nil { found.append(.task(t("词库下载", "The word list download"))) }
+        if uiState.subtitleProofread.isDirty {
+            found.append(.unsavedEdits(fileName: uiState.subtitleProofread.document?.fileURL.lastPathComponent ?? ""))
+        }
+        return found
+    }
+
+    private func showMeetingNotice(title: String, detail: String) {
+        hudController?.show(HUDNotice(title: title, detail: detail, tone: .warning, actions: [
+            HUDAction(id: "openMeeting", title: L10n.t("查看", "Show", settings.appLanguage)) { [weak self] in
+                self?.showMainWindow(tab: .meeting)
+            },
+        ]))
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        quitGuard.terminateReply(sender)
     }
 
     func applicationWillTerminate(_ notification: Notification) {

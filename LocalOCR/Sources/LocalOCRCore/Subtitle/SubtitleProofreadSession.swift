@@ -45,10 +45,10 @@ public final class SubtitleProofreadSession {
     public init() {}
 
     public var hasDocument: Bool { document != nil }
-    /// Unsaved changes (an undo back to the saved state makes this false again).
+    /// Unsaved changes, including a line still being typed (an undo back to the saved state makes this false again).
     public var isDirty: Bool {
         guard let document else { return false }
-        return document.cues.map(\.text) != savedTexts
+        return document.cues.map(\.text) != savedTexts || drafts != savedTexts
     }
     public var canUndo: Bool { undoDepth > 0 }
     public var checkedCount: Int { candidates.filter { checked.contains($0.id) }.count }

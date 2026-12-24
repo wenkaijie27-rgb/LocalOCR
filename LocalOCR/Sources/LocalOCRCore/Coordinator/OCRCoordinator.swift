@@ -13,16 +13,30 @@ public final class OCRCoordinator {
     private let lexiconStore: LexiconStore?
     public var onStatusChanged: ((OCRStatus) -> Void)?
     public var onRequestHideMainWindow: (() -> Bool)?
-    public var onClipboardTranslationUpdated: ((_ itemID: UUID, _ translatedText: String) -> Void)?
+    public var onTranslationAnnounced: ((_ itemID: UUID, _ announcement: TranslationAnnouncement) -> Void)?
+    /// The last run started from a screenshot (not a dropped file), so capturing again makes sense.
+    public private(set) var lastInputWasCapture = false
 
     private let captureProvider: any ScreenCaptureProviding
     private let visionEngine = VisionOCREngine()
     private let mlxClient = MLXOCRClient()
-    private let translationService = TranslationService()
-    private let clipboard = ClipboardService()
+    private let translationService: any ScreenshotTranslating
+    private let clipboard: ClipboardService
+
+    /// What "重试" runs again after a failure.
+    private enum RetrySource {
+        case image(url: URL, width: Int, height: Int)
+        case item(UUID)
+    }
+    private var retrySource: RetrySource?
 
     private var activeTask: Task<Void, Never>?
     private var translateTask: Task<Void, Never>?
+    /// Only the newest translation run may write its outcome.
+    private var translateRun = 0
+    private var translatingItemID: UUID?
+    /// The item whose translation the HUD is waiting for.
+    private var hudTranslationID: UUID?
     private var resetStatusTask: Task<Void, Never>?
     private let maxHistoryCount = 12
 
@@ -35,21 +49,60 @@ public final class OCRCoordinator {
         settings: AppSettings,
         mlxManager: MLXServerManager,
         lexiconStore: LexiconStore? = nil,
-        captureProvider: any ScreenCaptureProviding = SystemScreenCaptureProvider()
+        captureProvider: any ScreenCaptureProviding = SystemScreenCaptureProvider(),
+        translationService: any ScreenshotTranslating = TranslationService(),
+        clipboard: ClipboardService = ClipboardService()
     ) {
         self.settings = settings
         self.mlxManager = mlxManager
         self.lexiconStore = lexiconStore
         self.captureProvider = captureProvider
+        self.translationService = translationService
+        self.clipboard = clipboard
     }
+
+    private func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, settings.appLanguage) }
 
     public var latestItem: OCRHistoryItem? {
         history.first
     }
 
+    /// The original of the failed run is still there.
+    public var canRetryLast: Bool {
+        switch retrySource {
+        case .image(let url, _, _): FileManager.default.fileExists(atPath: url.path)
+        case .item(let id): history.first { $0.id == id }.map { FileManager.default.fileExists(atPath: $0.sourceImagePath) } ?? false
+        case nil: false
+        }
+    }
+
+    /// Runs the failed recognition again on the same original.
+    public func retryLast() {
+        guard canRetryLast, let source = retrySource else { return }
+        switch source {
+        case .item(let id):
+            reprocessWithMLX(itemID: id)
+        case .image(let url, let width, let height):
+            retrySource = nil
+            activeTask?.cancel()
+            resetStatusTask?.cancel()
+            activeTask = Task { [weak self] in
+                await self?.runImagePipeline(fileURL: url, pixelWidth: width, pixelHeight: height)
+            }
+        }
+    }
+
+    /// Forgets the failed original; one that never made it into the history is deleted.
+    private func dropRetrySource() {
+        if case .image(let url, _, _) = retrySource { try? FileManager.default.removeItem(at: url) }
+        retrySource = nil
+    }
+
     public func startScreenshotOCR(hideMainWindowIfNeeded: Bool = false) {
         activeTask?.cancel()
         resetStatusTask?.cancel()
+        dropRetrySource()
+        lastInputWasCapture = true
 
         activeTask = Task { [weak self] in
             guard let self else { return }
@@ -81,8 +134,10 @@ public final class OCRCoordinator {
 
     public func processDroppedFile(_ url: URL) {
         let ext = url.pathExtension.lowercased()
+        dropRetrySource()
+        lastInputWasCapture = false
         guard Self.supportedDropExtensions.contains(ext) else {
-            setStatus(.error("不支持的文件格式: .\(ext)"))
+            setStatus(.error(t("不支持的文件格式：.\(ext)", "Unsupported file type: .\(ext)")))
             scheduleIdleReset(after: .seconds(2.5))
             return
         }
@@ -117,13 +172,14 @@ public final class OCRCoordinator {
         guard let item = history.first(where: { $0.id == itemID }) else { return }
         let fileURL = URL(fileURLWithPath: item.sourceImagePath)
         guard FileManager.default.fileExists(atPath: fileURL.path) else {
-            setStatus(.error("原图缓存已清理"))
+            setStatus(.error(t("原图已经清理掉了", "The original image is no longer there")))
             scheduleIdleReset(after: .seconds(2.5))
             return
         }
 
         activeTask?.cancel()
         resetStatusTask?.cancel()
+        retrySource = nil
 
         var expectedChangeCount: Int? = nil
         if !item.visionText.isEmpty {
@@ -167,15 +223,29 @@ public final class OCRCoordinator {
         SoundFeedbackService.shared.play(.copyClick, enabled: settings.playSound)
     }
 
-    public func translateHistoryItem(id: UUID, overwriteClipboardIfConfigured: Bool = false) {
+    public func translateHistoryItem(id: UUID, overwriteClipboardIfConfigured: Bool = false, origin: TranslationOrigin = .window) {
         guard let item = history.first(where: { $0.id == id }) else { return }
         let sourceText = item.currentText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !sourceText.isEmpty else { return }
 
         translateTask?.cancel()
+        if let previous = translatingItemID, previous != id {
+            updateHistoryItem(id: previous) { $0.isTranslating = false }
+        }
+        if let waiting = hudTranslationID, origin != .hud { onTranslationAnnounced?(waiting, .superseded) }
+        hudTranslationID = origin == .hud ? id : nil
+        translateRun += 1
+        let run = translateRun
+        translatingItemID = id
         updateHistoryItem(id: id) { entry in
+            // The old translation goes away now, so a failure can never leave it looking like the new one.
+            entry.translatedText = nil
+            entry.translationEngineLabel = nil
+            entry.translationTargetLang = nil
+            entry.translationError = nil
             entry.isTranslating = true
         }
+        if origin == .hud { onTranslationAnnounced?(id, .translating) }
 
         // The on-device translation role falls back like any role: previous version, then Apple translation.
         let localModel = settings.translationEngine == .localMLX ? ModelResolver.resolve(.translateLocal, settings: settings) : nil
@@ -205,28 +275,33 @@ public final class OCRCoordinator {
                     mlxManager: mlxManager,
                     options: options
                 )
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, self.translateRun == run else { return }
+                self.hudTranslationID = nil
                 self.updateHistoryItem(id: id) { entry in
                     entry.translatedText = res.translatedText
                     entry.translationEngineLabel = res.engineLabel
                     entry.translationTargetLang = targetLang.displayName
                     entry.isTranslating = false
                 }
-                if overwriteClipboardIfConfigured && self.settings.copyTranslationToClipboard && !res.translatedText.isEmpty {
+                let copied = overwriteClipboardIfConfigured && self.settings.copyTranslationToClipboard && !res.translatedText.isEmpty
+                if copied {
                     self.clipboard.write(res.translatedText)
                     SoundFeedbackService.shared.play(.copyClick, enabled: self.settings.playSound)
-                    self.onClipboardTranslationUpdated?(id, res.translatedText)
                 }
-            } catch is CancellationError {
-                self.updateHistoryItem(id: id) { entry in
-                    entry.isTranslating = false
+                if copied || origin == .hud {
+                    self.onTranslationAnnounced?(id, .done(text: res.translatedText, engineLabel: res.engineLabel, copied: copied))
                 }
             } catch {
+                guard self.translateRun == run else { return }
+                self.hudTranslationID = nil
+                // A cancelled request surfaces as CancellationError or as URLError.cancelled.
+                let cancelled = Task.isCancelled || error is CancellationError
                 self.updateHistoryItem(id: id) { entry in
-                    entry.translatedText = "翻译失败: \(error.localizedDescription)"
-                    entry.translationEngineLabel = "错误"
-                    entry.translationTargetLang = targetLang.displayName
                     entry.isTranslating = false
+                    entry.translationError = cancelled ? nil : error.localizedDescription
+                }
+                if !cancelled, origin != .window {
+                    self.onTranslationAnnounced?(id, .failed(message: error.localizedDescription))
                 }
             }
         }
@@ -307,6 +382,8 @@ public final class OCRCoordinator {
                 customWords: customWords
             )
         } catch {
+            guard !Task.isCancelled else { return }
+            retrySource = .image(url: fileURL, width: pixelWidth, height: pixelHeight)
             setStatus(.error(error.localizedDescription))
             scheduleIdleReset(after: .seconds(3.0))
             return
@@ -374,7 +451,7 @@ public final class OCRCoordinator {
                 preview: Self.makePreview(visionText)
             ))
             if settings.autoTranslateScreenshot {
-                translateHistoryItem(id: item.id, overwriteClipboardIfConfigured: true)
+                translateHistoryItem(id: item.id, overwriteClipboardIfConfigured: true, origin: .automatic)
             }
             scheduleIdleReset(after: .seconds(2.4))
             return
@@ -530,14 +607,14 @@ public final class OCRCoordinator {
                 let normalizedChosen = chosenText.trimmingCharacters(in: .whitespacesAndNewlines)
                 let existing = history.first(where: { $0.id == itemID })
                 let alreadyTranslatedSame = (existing?.translatedText?.isEmpty == false)
-                    && existing?.translationEngineLabel != "错误"
                     && normalizedVision == normalizedChosen
-                if alreadyTranslatedSame,
-                   let tr = existing?.translatedText,
-                   settings.copyTranslationToClipboard {
-                    clipboard.write(tr)
+                if alreadyTranslatedSame, let tr = existing?.translatedText {
+                    if settings.copyTranslationToClipboard {
+                        clipboard.write(tr)
+                        onTranslationAnnounced?(itemID, .done(text: tr, engineLabel: existing?.translationEngineLabel ?? "", copied: true))
+                    }
                 } else {
-                    translateHistoryItem(id: itemID, overwriteClipboardIfConfigured: true)
+                    translateHistoryItem(id: itemID, overwriteClipboardIfConfigured: true, origin: .automatic)
                 }
             }
             scheduleIdleReset(after: .seconds(4.0))
@@ -549,8 +626,11 @@ public final class OCRCoordinator {
         } catch {
             updateHistoryItem(id: itemID) { entry in
                 entry.isRefiningMLX = false
-                entry.engineLabel = visionText.isEmpty ? "MLX 失败" : "Vision (兜底)"
+                entry.engineLabel = visionText.isEmpty ? t("MLX 失败", "MLX failed") : t("Vision（兜底）", "Vision (fallback)")
             }
+            // A newer run took over (a cancelled request can also arrive here as a network error).
+            guard !Task.isCancelled else { return }
+            retrySource = .item(itemID)
             if visionText.isEmpty {
                 setStatus(.error(error.localizedDescription))
             } else {
@@ -576,7 +656,7 @@ public final class OCRCoordinator {
         return dest
     }
 
-    private func insertHistoryItem(_ item: OCRHistoryItem) {
+    func insertHistoryItem(_ item: OCRHistoryItem) {
         history.insert(item, at: 0)
         if history.count > maxHistoryCount {
             let dropped = history.removeLast()

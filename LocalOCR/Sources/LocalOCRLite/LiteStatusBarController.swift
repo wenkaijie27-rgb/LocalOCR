@@ -252,7 +252,7 @@ final class LiteStatusBarController: NSObject {
         }
 
         let hasLatest = coordinator.latestItem != nil
-        let showSplit = hasLatest && (settings.autoTranslateScreenshot || coordinator.latestItem?.translatedText != nil || coordinator.latestItem?.isTranslating == true)
+        let showSplit = hasLatest && (settings.autoTranslateScreenshot || coordinator.latestItem?.translatedText != nil || coordinator.latestItem?.isTranslating == true || coordinator.latestItem?.translationError != nil)
         let defaultW: CGFloat = showSplit ? 540 : 360
         let widgetCount = max(2, settings.litePopoverWidgets.count)
         let estimatedH = min(maxH, max(minH, CGFloat(130 + widgetCount * 46 + (hasLatest ? 145 : 0))))

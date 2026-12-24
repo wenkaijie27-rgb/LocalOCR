@@ -14,6 +14,8 @@ public final class LANProxyServer {
     private let mlxManager: MLXServerManager
     private let lexiconStore: LexiconStore?
     private var listener: NWListener?
+    /// Goes up with every start and stop; work of an older run is ignored.
+    private var startRun = 0
     private let queue = DispatchQueue(label: "localocr.lan.proxy", qos: .userInitiated)
 
     public init(settings: AppSettings, mlxManager: MLXServerManager, lexiconStore: LexiconStore? = nil) {
@@ -22,16 +24,29 @@ public final class LANProxyServer {
         self.lexiconStore = lexiconStore
     }
 
+    /// Makes the service match the settings: on (restarted with the current port and access code) or off.
+    /// Used at launch and after a settings import.
+    public func applySettings() async {
+        if settings.lanWebEnabled {
+            await start(port: settings.lanWebPort)
+        } else {
+            stop()
+        }
+    }
+
     public func start(port: Int) async {
         stop()
+        let run = startRun
         lastError = nil
 
         do {
             let backendURL = try await mlxManager.ensureRunning()
             await syncArchiveDirectory(to: backendURL)
+            // Stopped or started again while the backend was loading: the newer call decides.
+            guard run == startRun else { return }
 
             guard let nwPort = NWEndpoint.Port(rawValue: UInt16(clamping: port)) else {
-                lastError = "无效端口号: \(port)"
+                lastError = L10n.t("端口号无效：\(port)", "Invalid port: \(port)", settings.appLanguage)
                 settings.lanWebEnabled = false
                 return
             }
@@ -40,7 +55,8 @@ public final class LANProxyServer {
             let newListener = try NWListener(using: .tcp, on: nwPort)
             newListener.stateUpdateHandler = { [weak self] state in
                 Task { @MainActor in
-                    guard let self else { return }
+                    // A replaced listener still reports "cancelled" later; it must not mark the new one as off.
+                    guard let self, run == self.startRun else { return }
                     switch state {
                     case .ready:
                         let ip = Self.primaryLANIPv4() ?? "127.0.0.1"
@@ -71,6 +87,7 @@ public final class LANProxyServer {
             newListener.start(queue: queue)
             listener = newListener
         } catch {
+            guard run == startRun else { return }
             lastError = error.localizedDescription
             isRunning = false
             listenURL = nil
@@ -79,6 +96,7 @@ public final class LANProxyServer {
     }
 
     public func stop() {
+        startRun += 1
         listener?.cancel()
         listener = nil
         isRunning = false

@@ -129,9 +129,61 @@ public enum StereoPCMStreamMixer {
     }
 }
 
+/// How a recording came to its end.
+enum MeetingRecordingEnding: Equatable, Sendable {
+    case stoppedByUser
+    /// "Stop sharing" in the system's own menu.
+    case stoppedFromSystemMenu
+    case interrupted(String)
+}
+
+/// What to tell the user when a recording is over.
+struct MeetingRecordingOutcome: Equatable, Sendable {
+    let title: String
+    let detail: String
+    let failed: Bool
+    /// The user did not end it here, or it was lost: show it outside the recorder page too.
+    let needsAttention: Bool
+
+    static func make(ending: MeetingRecordingEnding, savedFileName: String?, lang: AppLanguage) -> MeetingRecordingOutcome {
+        func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
+        var reason = ""
+        if case .interrupted(let text) = ending { reason = text }
+        guard let savedFileName else {
+            return .init(
+                title: t("会议录制没有保存", "Meeting recording was not saved"),
+                detail: reason.isEmpty
+                    ? t("没有写出可以播放的文件。请检查磁盘空间和屏幕录制权限，再录一次。", "No playable file was written. Check disk space and the Screen Recording permission, then record again.")
+                    : t("录制中断，没有写出可以播放的文件：\(reason)", "Recording was interrupted and no playable file was written: \(reason)"),
+                failed: true,
+                needsAttention: true
+            )
+        }
+        switch ending {
+        case .stoppedByUser:
+            return .init(title: t("会议录制已保存", "Meeting recording saved"), detail: t("已保存：\(savedFileName)", "Saved: \(savedFileName)"), failed: false, needsAttention: false)
+        case .stoppedFromSystemMenu:
+            return .init(title: t("会议录制已停止", "Meeting recording stopped"), detail: t("已从系统菜单停止，已保存：\(savedFileName)", "Stopped from the system menu. Saved: \(savedFileName)"), failed: false, needsAttention: true)
+        case .interrupted:
+            return .init(title: t("会议录制中断了", "Meeting recording was interrupted"), detail: t("中断前的内容已保存：\(savedFileName)。原因：\(reason)", "Saved up to that point: \(savedFileName). Reason: \(reason)"), failed: false, needsAttention: true)
+        }
+    }
+}
+
+enum MeetingRecordingFile {
+    /// The file is there, opens as media, and has audio or video with a length.
+    static func isPlayable(_ url: URL) async -> Bool {
+        guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 0 else { return false }
+        let asset = AVURLAsset(url: url)
+        guard let duration = try? await asset.load(.duration), CMTimeGetSeconds(duration) > 0,
+              let tracks = try? await asset.load(.tracks) else { return false }
+        return !tracks.isEmpty
+    }
+}
+
 // MARK: - Serial Audio Engine (runs exclusively on a dedicated serial DispatchQueue)
 
-private final class MeetingAudioEngine: NSObject, SCStreamOutput, SCRecordingOutputDelegate, @unchecked Sendable {
+private final class MeetingAudioEngine: NSObject, SCStreamOutput, SCStreamDelegate, SCRecordingOutputDelegate, @unchecked Sendable {
     let sampleQueue = DispatchQueue(label: "localocr.meeting.recorder.samples", qos: .userInitiated)
     private let captureSystem: Bool
     private let captureMic: Bool
@@ -159,7 +211,12 @@ private final class MeetingAudioEngine: NSObject, SCStreamOutput, SCRecordingOut
     private var lastMeterDispatch: CFAbsoluteTime = 0
 
     var onLevelsUpdate: ((_ sys: Double, _ mic: Double) -> Void)?
-    var onRecordingFailed: ((_ message: String) -> Void)?
+    /// The system or the writer ended the recording; nil means the user stopped it from the system's own menu.
+    var onInterrupted: ((_ reason: String?) -> Void)?
+    /// Guards the flags that ScreenCaptureKit sets from its own queues.
+    private let flagLock = NSLock()
+    private var interruptionReported = false
+    private var movieFileClosed = false
 
     init(
         outputURL: URL?,
@@ -228,6 +285,28 @@ private final class MeetingAudioEngine: NSObject, SCStreamOutput, SCRecordingOut
         }
     }
 
+    /// Reports the first interruption only: a failed writer and a stopped stream often arrive together.
+    private func reportInterruption(_ reason: String?) {
+        let first = flagLock.withLock {
+            defer { interruptionReported = true }
+            return !interruptionReported
+        }
+        if first { onInterrupted?(reason) }
+    }
+
+    func stream(_ stream: SCStream, didStopWithError error: any Error) {
+        let userStopped = (error as? SCStreamError)?.code == .userStopped
+        reportInterruption(userStopped ? nil : error.localizedDescription)
+    }
+
+    /// The .mp4 is closed by ScreenCaptureKit after the capture stops; wait for it before checking the file.
+    func waitUntilMovieFileClosed(timeout: Duration = .seconds(15)) async {
+        let deadline = ContinuousClock.now + timeout
+        while !flagLock.withLock({ movieFileClosed }), ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
     func finish() async {
         await withCheckedContinuation { continuation in
             sampleQueue.async { [self] in
@@ -239,8 +318,8 @@ private final class MeetingAudioEngine: NSObject, SCStreamOutput, SCRecordingOut
 
                 self.drainAllPendingAudio()
                 input.markAsFinished()
-                if !self.sessionStarted {
-                    writer.cancelWriting()
+                if !self.sessionStarted || writer.status != .writing {
+                    if writer.status == .writing { writer.cancelWriting() }
                     continuation.resume()
                     return
                 }
@@ -256,10 +335,13 @@ private final class MeetingAudioEngine: NSObject, SCStreamOutput, SCRecordingOut
     func recordingOutputDidStartRecording(_ recordingOutput: SCRecordingOutput) {}
 
     func recordingOutput(_ recordingOutput: SCRecordingOutput, didFailWithError error: any Error) {
-        onRecordingFailed?(error.localizedDescription)
+        flagLock.withLock { movieFileClosed = true }
+        reportInterruption(error.localizedDescription)
     }
 
-    func recordingOutputDidFinishRecording(_ recordingOutput: SCRecordingOutput) {}
+    func recordingOutputDidFinishRecording(_ recordingOutput: SCRecordingOutput) {
+        flagLock.withLock { movieFileClosed = true }
+    }
 
     // MARK: - Internal Audio Mixing & SampleBuffer Construction
 
@@ -343,6 +425,10 @@ private final class MeetingAudioEngine: NSObject, SCStreamOutput, SCRecordingOut
             if input.append(sampleBuf) {
                 framesWritten += Int64(frameCount)
             }
+        }
+        // For example the disk is full: say so now instead of recording into nothing.
+        if writer.status == .failed {
+            reportInterruption(writer.error?.localizedDescription ?? "AVAssetWriter failed")
         }
     }
 
@@ -466,7 +552,9 @@ private final class MeetingAudioEngine: NSObject, SCStreamOutput, SCRecordingOut
 @MainActor
 @Observable
 public final class MeetingRecorderService {
-    public private(set) var state: MeetingRecorderState = .idle
+    public private(set) var state: MeetingRecorderState = .idle {
+        didSet { if state != oldValue { onStateChanged?(state) } }
+    }
     public private(set) var elapsedSeconds: TimeInterval = 0
     public private(set) var systemAudioLevel: Double = 0
     public private(set) var micAudioLevel: Double = 0
@@ -474,12 +562,18 @@ public final class MeetingRecorderService {
     public var selectedDisplayID: CGDirectDisplayID = CGMainDisplayID()
     public private(set) var recordings: [MeetingRecordingItem] = []
     public private(set) var statusMessage: String?
+    /// Why the last recording could not be saved; nil once it was, or a new one starts.
+    public private(set) var saveFailure: String?
     /// Delete confirmation + undo toast for the recordings list.
     public let deletions = DestructiveActionCenter()
     /// 「这次用的词」 editor shown in the workbench (used when the recording is transcribed).
     public let termsEditor = SessionTermsEditorState()
     /// Called with the saved file after each recording stops. The full app uses it to queue subtitles.
     @ObservationIgnored public var onRecordingSaved: ((URL) -> Void)?
+    /// Called with a text for the user when a recording ended without them stopping it, or was not saved.
+    @ObservationIgnored public var onAttentionNeeded: ((_ title: String, _ detail: String) -> Void)?
+    /// Called whenever `state` changes (menu titles, the status bar icon).
+    @ObservationIgnored public var onStateChanged: ((MeetingRecorderState) -> Void)?
 
     @ObservationIgnored private var stream: SCStream?
     @ObservationIgnored private var recordingOutput: SCRecordingOutput?
@@ -558,6 +652,7 @@ public final class MeetingRecorderService {
         let lang = settings.appLanguage
         state = .preparing
         statusMessage = nil
+        saveFailure = nil
 
         let wantSys = settings.meetingCaptureSystemAudio
         var wantMic = settings.meetingCaptureMicrophone
@@ -631,13 +726,17 @@ public final class MeetingRecorderService {
                     if mic >= 0 { self.micAudioLevel = mic }
                 }
             }
-            engine.onRecordingFailed = { [weak self] msg in
+            engine.onInterrupted = { [weak self, weak engine] reason in
                 Task { @MainActor [weak self] in
-                    self?.state = .error(msg)
+                    guard let self, let engine, self.audioEngine === engine else { return }
+                    // Stopped before the start finished: let the start settle first.
+                    while self.state == .preparing { try? await Task.sleep(for: .milliseconds(50)) }
+                    await self.finishRecording(settings: settings, ending: reason.map(MeetingRecordingEnding.interrupted) ?? .stoppedFromSystemMenu)
                 }
             }
+            self.audioEngine = engine
 
-            let newStream = SCStream(filter: filter, configuration: config, delegate: nil)
+            let newStream = SCStream(filter: filter, configuration: config, delegate: engine)
             if wantSys {
                 try newStream.addStreamOutput(engine, type: .audio, sampleHandlerQueue: engine.sampleQueue)
             }
@@ -663,7 +762,6 @@ public final class MeetingRecorderService {
             try await newStream.startCapture()
 
             self.stream = newStream
-            self.audioEngine = engine
             self.currentOutputURL = outputURL
             let startedAt = Date()
             self.elapsedSeconds = 0
@@ -671,12 +769,26 @@ public final class MeetingRecorderService {
             SoundFeedbackService.shared.play(.captureShutter, enabled: settings.playSound)
             startElapsedTimer(startedAt: startedAt)
         } catch {
+            await audioEngine?.finish()
             await cleanupCaptureObjects()
             state = .error(error.localizedDescription)
         }
     }
 
     public func stopRecording(settings: AppSettings) async {
+        await finishRecording(settings: settings, ending: .stoppedByUser)
+    }
+
+    /// Before quitting: waits for a start or a stop that is under way, stops the recording, and returns
+    /// why the file could not be saved (nil when it was, or there was nothing to save).
+    public func stopForQuit(settings: AppSettings) async -> String? {
+        while state == .preparing { try? await Task.sleep(for: .milliseconds(50)) }
+        await finishRecording(settings: settings, ending: .stoppedByUser)
+        while state == .finishing { try? await Task.sleep(for: .milliseconds(50)) }
+        return saveFailure
+    }
+
+    func finishRecording(settings: AppSettings, ending: MeetingRecordingEnding) async {
         guard case .recording = state else { return }
         let lang = settings.appLanguage
         state = .finishing
@@ -691,20 +803,31 @@ public final class MeetingRecorderService {
         }
         if let engine = audioEngine {
             await engine.finish()
+            if recordingOutput != nil { await engine.waitUntilMovieFileClosed() }
         }
-        let savedURL = currentOutputURL
+        let outputURL = currentOutputURL
         await cleanupCaptureObjects()
         systemAudioLevel = 0
         micAudioLevel = 0
         elapsedSeconds = 0
-        state = .idle
-        SoundFeedbackService.shared.play(.ocrComplete, enabled: settings.playSound)
 
+        // "Saved" is only said after the file was read back.
+        var savedURL: URL?
+        if let outputURL, await MeetingRecordingFile.isPlayable(outputURL) { savedURL = outputURL }
+        let outcome = MeetingRecordingOutcome.make(ending: ending, savedFileName: savedURL?.lastPathComponent, lang: lang)
         refreshRecordings(settings: settings)
-        if let savedURL {
-            statusMessage = L10n.t("已保存：\(savedURL.lastPathComponent)", "Saved: \(savedURL.lastPathComponent)", lang)
-            onRecordingSaved?(savedURL)
-        }
+        saveFailure = outcome.failed ? outcome.detail : nil
+        state = outcome.failed ? .error(outcome.detail) : .idle
+        statusMessage = outcome.failed ? nil : outcome.detail
+        SoundFeedbackService.shared.play(outcome.failed ? .error : .ocrComplete, enabled: settings.playSound)
+        if outcome.needsAttention { onAttentionNeeded?(outcome.title, outcome.detail) }
+        if let savedURL { onRecordingSaved?(savedURL) }
+    }
+
+    /// Puts the service into the state it has while recording into `outputURL`, without capturing anything.
+    func simulateRecordingForTesting(to outputURL: URL) {
+        currentOutputURL = outputURL
+        state = .recording(startedAt: Date())
     }
 
     public func openRecording(_ item: MeetingRecordingItem) {

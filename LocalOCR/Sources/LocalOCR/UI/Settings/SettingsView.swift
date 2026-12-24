@@ -778,7 +778,7 @@ struct SettingsView: View {
                             .foregroundStyle(.green)
                         Spacer()
                         Button(t("重启并升级", "Restart & update")) {
-                            appUpdater.installAndRelaunch()
+                            appUpdater.installAndRelaunch(settings: settings)
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
