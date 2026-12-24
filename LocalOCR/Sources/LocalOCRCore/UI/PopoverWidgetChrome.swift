@@ -1359,6 +1359,67 @@ public struct MeetingRecorderPopoverWidget: View {
         Button(t("打开会议录制页", "Open Meeting Recorder"), action: onOpenWorkbench)
     }
 
+    /// Recording mode, subtitles and the way to the recorder page; icons only where the words do not fit.
+    private func controls(compact: Bool) -> some View {
+        HStack(spacing: 8) {
+            Button(action: onCycleMode) {
+                Group {
+                    if compact {
+                        Image(systemName: mode == .audioOnly ? "waveform" : "video")
+                    } else {
+                        Text(mode.localizedShortLabel(lang))
+                    }
+                }
+                .font(.caption2.weight(.bold))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(Color.accentColor.opacity(0.16), in: Capsule())
+                .foregroundStyle(Color.accentColor)
+            }
+            .buttonStyle(.plain)
+            .disabled(recorder.state.isBusy)
+            .help(mode.localizedTitle(lang))
+            .accessibilityLabel(t("录制模式", "Recording Mode"))
+            .accessibilityValue(mode.localizedTitle(lang))
+
+            if let autoTranscribe {
+                Button {
+                    autoTranscribe.wrappedValue.toggle()
+                } label: {
+                    let symbol = autoTranscribe.wrappedValue ? "captions.bubble.fill" : "captions.bubble"
+                    Group {
+                        if compact { Image(systemName: symbol) } else { Label(t("字幕", "Subs"), systemImage: symbol) }
+                    }
+                    .font(.caption2.weight(.bold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background((autoTranscribe.wrappedValue ? Color.accentColor : Color.primary).opacity(autoTranscribe.wrappedValue ? 0.16 : 0.08), in: Capsule())
+                    .foregroundStyle(autoTranscribe.wrappedValue ? Color.accentColor : Color.secondary)
+                }
+                .buttonStyle(.plain)
+                .help(autoTranscribe.wrappedValue
+                    ? t("同时生成字幕：开。录完自动转成字幕，点一下关闭", "Subtitles on: made when recording stops. Click to turn off")
+                    : t("同时生成字幕：关。只录音，点一下打开", "Subtitles off: recording only. Click to turn on"))
+                .accessibilityLabel(t("同时生成字幕", "Make subtitles"))
+                .accessibilityValue(autoTranscribe.wrappedValue ? t("开", "On") : t("关", "Off"))
+            }
+
+            Button(action: onOpenWorkbench) {
+                Group {
+                    if compact { Image(systemName: "macwindow") } else { Text(t("工作台", "Studio")) }
+                }
+                .font(.caption2.weight(.semibold))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(Color.primary.opacity(0.08), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .help(t("打开会议录制页", "Open Meeting Recorder"))
+            .accessibilityLabel(t("打开会议录制页", "Open Meeting Recorder"))
+        }
+        .lineLimit(1)
+    }
+
     public var body: some View {
         if span.rows >= 2 || span.cols >= 3 {
             AppleTVParallaxSurface(
@@ -1379,10 +1440,13 @@ public struct MeetingRecorderPopoverWidget: View {
                                 Text(isRec ? recorder.formattedElapsed : t("会议录制", "Meeting Recorder"))
                                     .font(isRec ? Font.callout.monospaced().weight(.semibold) : Font.callout.weight(.semibold))
                                     .lineLimit(1)
-                                Text(isRec ? t("点击停止并保存文件", "Click to stop & save") : "\(hotKeyLabel) · \(t("录系统声音和麦克风", "System audio + mic"))")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
+                                ViewThatFits(in: .horizontal) {
+                                    Text(isRec ? t("点击停止并保存文件", "Click to stop & save") : "\(hotKeyLabel) · \(t("录系统声音和麦克风", "System audio + mic"))")
+                                    Text(isRec ? t("点击停止", "Click to stop") : hotKeyLabel)
+                                }
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
                             }
                             Spacer(minLength: 2)
                         }
@@ -1393,47 +1457,11 @@ public struct MeetingRecorderPopoverWidget: View {
 
                     if span.rows >= 2 { Spacer(minLength: 2) }
 
-                    HStack(spacing: 8) {
-                        Button(action: onCycleMode) {
-                            Text(mode.localizedShortLabel(lang))
-                                .font(.caption2.weight(.bold))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(Color.accentColor.opacity(0.16), in: Capsule())
-                                .foregroundStyle(Color.accentColor)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(recorder.state.isBusy)
-
-                        if let autoTranscribe {
-                            Button {
-                                autoTranscribe.wrappedValue.toggle()
-                            } label: {
-                                Label(t("字幕", "Subs"), systemImage: autoTranscribe.wrappedValue ? "captions.bubble.fill" : "captions.bubble")
-                                    .font(.caption2.weight(.bold))
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background((autoTranscribe.wrappedValue ? Color.accentColor : Color.primary).opacity(autoTranscribe.wrappedValue ? 0.16 : 0.08), in: Capsule())
-                                    .foregroundStyle(autoTranscribe.wrappedValue ? Color.accentColor : Color.secondary)
-                            }
-                            .buttonStyle(.plain)
-                            .help(autoTranscribe.wrappedValue
-                                ? t("同时生成字幕：开。录完自动转成字幕，点一下关闭", "Subtitles on: made when recording stops. Click to turn off")
-                                : t("同时生成字幕：关。只录音，点一下打开", "Subtitles off: recording only. Click to turn on"))
-                            .accessibilityLabel(t("同时生成字幕", "Make subtitles"))
-                            .accessibilityValue(autoTranscribe.wrappedValue ? t("开", "On") : t("关", "Off"))
-                        }
-
-                        Button(action: onOpenWorkbench) {
-                            Text(t("工作台", "Studio"))
-                                .font(.caption2.weight(.semibold))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(Color.primary.opacity(0.08), in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        Spacer(minLength: 0)
+                    ViewThatFits(in: .horizontal) {
+                        controls(compact: false)
+                        controls(compact: true)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
