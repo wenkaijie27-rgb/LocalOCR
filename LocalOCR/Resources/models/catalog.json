@@ -957,8 +957,8 @@
     "en": "Finds text in bubbles, text on the art, sound effects and text on objects separately; finds more sound effects and text outside bubbles than the default model. About 0.5 seconds per page. Used under AGPL-3.0."
    },
    "notes": {
-    "zh": "YOLO11s 分割模型，作者在 49 部作品的 169 页上测得找到 93% 的文字块。只用它的方框，不用遮罩。",
-    "en": "A YOLO11s segmentation model; its author reports 93% of text blocks found on 169 pages from 49 titles. The app uses its boxes, not its masks."
+    "zh": "YOLO11s 分割模型，作者在 49 部作品的 169 页上测得找到 93% 的文字块。拟声字按它画出的字形擦除，其它文字用它的方框。",
+    "en": "A YOLO11s segmentation model; its author reports 93% of text blocks found on 169 pages from 49 titles. Sound effects are erased along the letter shapes it draws; other text uses its boxes."
    },
    "size": "~41 MB",
    "parameters": "YOLO11s-seg",
