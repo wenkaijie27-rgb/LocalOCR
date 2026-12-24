@@ -101,10 +101,10 @@ public struct HuggingFaceModelFetcher: ModelFetching {
         let host = useMirror ? "https://hf-mirror.com" : "https://huggingface.co"
         switch entry.source {
         case .system:
-            throw ModelFetchError("系统自带，不需要下载")
+            throw ModelFetchError(L10n.now("系统自带，不需要下载", "Built into macOS; no download needed"))
         case .hfFile(let repo, let file, let companionZip):
             let target = staging.appendingPathComponent(file)
-            guard let remote = URL(string: "\(host)/\(repo)/resolve/main/\(file)") else { throw ModelFetchError("地址无效") }
+            guard let remote = URL(string: "\(host)/\(repo)/resolve/main/\(file)") else { throw ModelFetchError(L10n.now("地址无效", "Invalid address")) }
             try await FileDownloader.download(from: remote, to: target) { progress($0 * (companionZip == nil ? 1 : 0.85), file) }
             if let companionZip, let zipURL = URL(string: "\(host)/\(repo)/resolve/main/\(companionZip)") {
                 // The CoreML encoder only speeds whisper up; a failure here is not a failed install.
@@ -119,7 +119,7 @@ public struct HuggingFaceModelFetcher: ModelFetching {
             let python = paths.ocrBase.appendingPathComponent(".venv/bin/python")
             let script = paths.ocrBase.appendingPathComponent("download_model.py")
             guard FileManager.default.isExecutableFile(atPath: python.path), FileManager.default.fileExists(atPath: script.path) else {
-                throw ModelFetchError("未找到 Python 环境或 download_model.py")
+                throw ModelFetchError(L10n.now("未找到 Python 环境或 download_model.py", "Python environment or download_model.py not found"))
             }
             var args = [script.path, entry.id, "--models-dir", staging.path]
             if useMirror { args.append("--mirror") }
@@ -138,11 +138,11 @@ public struct HuggingFaceModelFetcher: ModelFetching {
                 }
             }
             guard exit.code == 0 else {
-                throw ModelFetchError(exit.lastError ?? "下载 \(entry.id) 失败 (exit \(exit.code))")
+                throw ModelFetchError(exit.lastError ?? L10n.now("下载 \(entry.id) 失败 (exit \(exit.code))", "Downloading \(entry.id) failed (exit \(exit.code))"))
             }
             let repoFolder = staging.appendingPathComponent("hub/models--" + entry.id.replacingOccurrences(of: "/", with: "--"), isDirectory: true)
             guard let snapshot = LocalModelScanner.latestSnapshot(in: repoFolder) else {
-                throw ModelFetchError("下载完成但没有找到可加载的文件")
+                throw ModelFetchError(L10n.now("下载完成但没有找到可加载的文件", "Downloaded, but no loadable file was found"))
             }
             return snapshot
         }
@@ -228,6 +228,9 @@ public struct LocalModelFetcher: ModelFetching {
 /// Stage → check → commit, with nothing touched on failure. Pure file work, no app state, so it is
 /// tested with a fake fetcher and a fake smoke test.
 public enum ModelInstallPipeline {
+    /// Reported instead of a file name while the downloaded model is being tried out.
+    static let testRunStep = "test-run"
+
     public static func run(
         _ entry: ModelEntry,
         paths: ModelInstallPaths,
@@ -236,9 +239,9 @@ public enum ModelInstallPipeline {
         smokeTest: @escaping @Sendable (URL) async -> ModelCheckResult,
         progress: @escaping @Sendable (Double, String) -> Void
     ) async -> ModelInstallOutcome {
-        guard !entry.isSystem else { return .unsupportedFormat("系统自带") }
+        guard !entry.isSystem else { return .unsupportedFormat(L10n.now("系统自带", "Built into macOS")) }
         guard entry.role.runtimes.contains(entry.runtime), ModelRuntimeAdapters.adapter(for: entry.runtime) != nil else {
-            return .unsupportedFormat(entry.runtime.tagTitle(.zhHans))
+            return .unsupportedFormat(entry.runtime.tagTitle(L10n.currentLanguage))
         }
         let fm = FileManager.default
         let staging = paths.stagingRoot(for: entry.role).appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -261,10 +264,10 @@ public enum ModelInstallPipeline {
         }
         if Task.isCancelled { return .cancelled }
 
-        progress(0.9, "试运行")
+        progress(0.9, testRunStep)
         let check = await smokeTest(staged)
         if Task.isCancelled { return .cancelled }
-        guard check.ok else { return .smokeTestFailed(check.message ?? "未知原因") }
+        guard check.ok else { return .smokeTestFailed(check.message ?? L10n.now("未知原因", "unknown reason")) }
 
         do {
             let (final, kept) = try commit(entry, staged: staged, staging: staging, paths: paths)
@@ -557,7 +560,7 @@ public final class ModelInstaller {
             useMirror: settings.useHFMirror,
             smokeTest: { staged in
                 if let override { return await override(entry, staged) }
-                guard let adapter = ModelRuntimeAdapters.adapter(for: entry.runtime) else { return .failed("格式不支持") }
+                guard let adapter = ModelRuntimeAdapters.adapter(for: entry.runtime) else { return .failed(L10n.now("格式不支持", "Format not supported")) }
                 return await adapter.smokeTest(staged, role: entry.role, environment: environment)
             },
             progress: { [weak self] frac, file in
@@ -565,7 +568,7 @@ public final class ModelInstaller {
                     guard let self, self.isWorking else { return }
                     let overall = (Double(index) + frac) / Double(max(1, total))
                     self.progress = min(1, max(0, overall))
-                    if frac >= 0.9 && file == "试运行" {
+                    if frac >= 0.9 && file == ModelInstallPipeline.testRunStep {
                         self.statusMessage = prefix + L10n.t("正在试运行 \(name)…", "Test-running \(name)…", lang)
                     } else if !file.isEmpty {
                         self.statusMessage = prefix + L10n.t("下载 \(name)：\(file)", "Downloading \(name): \(file)", lang)
@@ -683,7 +686,7 @@ enum FileDownloader {
             }
             func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
                 if let http = downloadTask.response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-                    continuation?.resume(throwing: ModelFetchError("服务器返回 \(http.statusCode)"))
+                    continuation?.resume(throwing: ModelFetchError(L10n.now("服务器返回 \(http.statusCode)", "The server returned \(http.statusCode)")))
                     continuation = nil
                     return
                 }

@@ -607,8 +607,8 @@ struct SubtitleWindowView: View {
 
     private func pickMediaFiles() {
         let panel = NSOpenPanel()
-        panel.title = "选择要生成或翻译的视频、音频、字幕或文件夹"
-        panel.prompt = "加入队列"
+        panel.title = L10n.now("选择要生成或翻译的视频、音频、字幕或文件夹", "Choose video, audio, subtitles or folders")
+        panel.prompt = L10n.now("加入队列", "Add to Queue")
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
@@ -626,7 +626,7 @@ struct SubtitleWindowView: View {
 
     private func chooseCustomOutputDir() {
         let panel = NSOpenPanel()
-        panel.title = "选择字幕导出目录"
+        panel.title = L10n.now("选择字幕导出目录", "Choose the folder for subtitles")
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false

@@ -125,16 +125,20 @@ final class LiteStatusBarController: NSObject {
         button.image = StatusBarProgressRenderer.renderProcessingSpinner(phase: spinnerPhase)
         let formatted = title.isEmpty ? "" : " \(title)"
         if button.title != formatted { button.title = formatted }
-        if button.toolTip != tooltip { button.toolTip = tooltip }
+        if button.toolTip != tooltip {
+            button.toolTip = tooltip
+            button.setAccessibilityLabel(tooltip)
+        }
     }
 
     private func applySymbol(_ symbol: String, title: String, tooltip: String, to button: NSStatusBarButton) {
         let config = NSImage.SymbolConfiguration(pointSize: 13.5, weight: .medium)
-        let img = NSImage(systemSymbolName: symbol, accessibilityDescription: symbol)?.withSymbolConfiguration(config)
+        let img = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(config)
         img?.isTemplate = true
         button.image = img
         button.title = title.isEmpty ? "" : " \(title)"
         button.toolTip = tooltip
+        button.setAccessibilityLabel(tooltip)
     }
 
     private func configureButton() {

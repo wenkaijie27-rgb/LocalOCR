@@ -477,7 +477,7 @@ struct SubtitleEditorView: View {
         do {
             session.open(try SubtitleEditDocument.load(fileURL: url, outputs: outputs, mediaURL: mediaURL))
         } catch {
-            session.statusMessage = "打开失败：\(error.localizedDescription)"
+            session.statusMessage = L10n.now("打开失败：\(error.localizedDescription)", "Could not open: \(error.localizedDescription)")
         }
     }
 

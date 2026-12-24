@@ -184,7 +184,7 @@ final class UIInteractionState {
     var newTermSource: String = ""
     var newTermTarget: String = ""
     var glossaryStatusMessage: String?
-    var tmStatsText: String = "读取中…"
+    var tmStatsText: String = L10n.now("读取中…", "Reading…")
     var isClearingTM: Bool = false
 
     var envStatusVisionOK = true
@@ -327,7 +327,7 @@ struct HoverGlassPillButton: View {
     init(
         id: String,
         title: String,
-        copiedTitle: String? = "✓ 已复制",
+        copiedTitle: String? = L10n.now("✓ 已复制", "✓ Copied"),
         systemImage: String? = nil,
         uiState: UIInteractionState,
         compact: Bool = false,

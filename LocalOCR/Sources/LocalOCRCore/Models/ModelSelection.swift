@@ -195,7 +195,7 @@ public enum ModelResolver {
             return (ResolvedModel(role: role, id: system.id, path: nil, origin: .systemBuiltIn), nil)
         }
 
-        var reason = "没有安装"
+        var reason = L10n.now("没有安装", "not installed")
         var missing = true
         if !selected.isEmpty, let url = locate(selected) {
             let check = validate(url, selected)
@@ -203,7 +203,7 @@ public enum ModelResolver {
                 return (ResolvedModel(role: role, id: selected, path: url, origin: .selected), nil)
             }
             missing = false
-            reason = check.message ?? "文件损坏"
+            reason = check.message ?? L10n.now("文件损坏", "the file is damaged")
         }
 
         if let previous = previousID, previous.lowercased() != selected.lowercased(), let url = locate(previous), validate(url, previous).ok {
@@ -239,7 +239,7 @@ public enum ModelResolver {
             locate: { ModelLocator.locate(id: $0, role: role, settings: settings) },
             validate: { url, id in
                 let runtime = ModelCatalog.entry(id: id)?.runtime ?? runtimeOnDisk(url, role: role)
-                guard let adapter = ModelRuntimeAdapters.adapter(for: runtime) else { return .failed("格式不支持") }
+                guard let adapter = ModelRuntimeAdapters.adapter(for: runtime) else { return .failed(L10n.now("格式不支持", "Format not supported")) }
                 return adapter.validate(url)
             }
         )

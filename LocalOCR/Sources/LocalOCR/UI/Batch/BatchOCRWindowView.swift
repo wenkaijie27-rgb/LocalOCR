@@ -492,8 +492,8 @@ struct BatchOCRWindowView: View {
 
     private func pickFilesAndFolders() {
         let panel = NSOpenPanel()
-        panel.title = "添加要批量 OCR 的文件或文件夹"
-        panel.prompt = "添加到队列"
+        panel.title = L10n.now("添加要批量 OCR 的文件或文件夹", "Add files or folders for batch OCR")
+        panel.prompt = L10n.now("添加到队列", "Add to Queue")
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
@@ -509,7 +509,7 @@ struct BatchOCRWindowView: View {
 
     private func chooseCustomOutputDir() {
         let panel = NSOpenPanel()
-        panel.title = "选择批量 OCR 输出文件夹"
+        panel.title = L10n.now("选择批量 OCR 输出文件夹", "Choose the output folder for batch OCR")
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false

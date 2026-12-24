@@ -75,7 +75,7 @@ public enum VisionOCRError: LocalizedError, Sendable {
 
     public var errorDescription: String? {
         switch self {
-        case .imageLoadFailed(let path): "无法读取图片: \(path)"
+        case .imageLoadFailed(let path): L10n.now("无法读取图片: \(path)", "Cannot read the image: \(path)")
         }
     }
 }

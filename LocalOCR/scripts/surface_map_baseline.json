@@ -1,17 +1,1 @@
-{
- "feature:backup:qa": "接入检查时就有",
- "feature:color:qa": "接入检查时就有",
- "feature:color:readme": "接入检查时就有",
- "feature:lexicon:qa": "接入检查时就有",
- "feature:lexicon:readme": "接入检查时就有",
- "feature:meeting:qa": "接入检查时就有",
- "feature:meeting:readme": "接入检查时就有",
- "feature:proofread:qa": "接入检查时就有",
- "feature:proofread:readme": "接入检查时就有",
- "feature:scroll:qa": "接入检查时就有",
- "feature:scroll:readme": "接入检查时就有",
- "feature:subtitle:qa": "接入检查时就有",
- "feature:translate:qa": "接入检查时就有",
- "feature:update:qa": "接入检查时就有",
- "pair:readme_version:1.4.0": "接入检查时就有"
-}
+{}

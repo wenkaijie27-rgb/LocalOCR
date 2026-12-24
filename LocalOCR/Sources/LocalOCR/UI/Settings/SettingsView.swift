@@ -277,6 +277,7 @@ struct SettingsView: View {
             )
             .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
         .buttonStyle(.plain)
         .onHover { hovering in
             if hovering {

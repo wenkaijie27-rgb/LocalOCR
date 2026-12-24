@@ -163,8 +163,8 @@ public final class SubtitleProofreadSession {
             }
         }
         statusMessage = learned > 0
-            ? "已把 \(chosen.count) 处改成「\(pair.right)」，并把 \(learned) 种错写法记进领域词库"
-            : "已把 \(chosen.count) 处改成「\(pair.right)」"
+            ? L10n.now("已把 \(chosen.count) 处改成「\(pair.right)」，并把 \(learned) 种错写法记进领域词库", "Changed \(chosen.count) places to “\(pair.right)” and saved \(learned) misspellings to the lexicon")
+            : L10n.now("已把 \(chosen.count) 处改成「\(pair.right)」", "Changed \(chosen.count) places to “\(pair.right)”")
         dismissPair()
         return chosen.count
     }
@@ -179,7 +179,7 @@ public final class SubtitleProofreadSession {
         let cueIndices = Array(Set(candidates.filter { checked.contains($0.id) }.map(\.cueIndex))).sorted()
         let ranges = cueIndices.compactMap { SubtitleTiming.parse(doc.cues[$0].timing) }
         guard !cueIndices.isEmpty, ranges.count == cueIndices.count else {
-            statusMessage = "没有可重新识别的片段"
+            statusMessage = L10n.now("没有可重新识别的片段", "Nothing to transcribe again")
             return
         }
         isRetranscribing = true
@@ -207,10 +207,10 @@ public final class SubtitleProofreadSession {
             retranscribeDone = ranges.count
             let good = fresh.filter(\.containsTerm).count
             statusMessage = fresh.isEmpty
-                ? "重新识别了 \(ranges.count) 段，结果和现在一样"
-                : "重新识别了 \(ranges.count) 段：\(fresh.count) 段有新写法（其中 \(good) 段识别出了「\(pair.right)」），请在下面逐条对比后采用"
+                ? L10n.now("重新识别了 \(ranges.count) 段，结果和现在一样", "Transcribed \(ranges.count) parts again; the text is the same")
+                : L10n.now("重新识别了 \(ranges.count) 段：\(fresh.count) 段有新写法（其中 \(good) 段识别出了「\(pair.right)」），请在下面逐条对比后采用", "Transcribed \(ranges.count) parts again: \(fresh.count) differ (\(good) contain “\(pair.right)”). Compare them below and pick")
         } catch {
-            statusMessage = "重新识别失败：\(error.localizedDescription)"
+            statusMessage = L10n.now("重新识别失败：\(error.localizedDescription)", "Transcribing again failed: \(error.localizedDescription)")
         }
     }
 
@@ -244,7 +244,7 @@ public final class SubtitleProofreadSession {
         drafts = doc.cues.map(\.text)
         let ids = Set(chosen.map(\.id))
         suggestions.removeAll { ids.contains($0.id) }
-        statusMessage = "已采用 \(chosen.count) 段新的识别结果"
+        statusMessage = L10n.now("已采用 \(chosen.count) 段新的识别结果", "Used \(chosen.count) new results")
         if pendingPair != nil { rescan() }
     }
 
@@ -260,7 +260,7 @@ public final class SubtitleProofreadSession {
         document = doc
         drafts = previous.map(\.text)
         dismissPair()
-        statusMessage = "已撤销"
+        statusMessage = L10n.now("已撤销", "Undone")
     }
 
     /// Drops every unsaved edit (the window was closed with "Don't Save").
@@ -283,7 +283,7 @@ public final class SubtitleProofreadSession {
         if !speakers.isEmpty || FileManager.default.fileExists(atPath: SpeakerNamesFile.url(for: doc.fileURL).path) {
             SpeakerNamesFile.save(speakers, for: doc.fileURL)
         }
-        statusMessage = "已保存 \(written.count) 个文件"
+        statusMessage = L10n.now("已保存 \(written.count) 个文件", "Saved \(written.count) files")
         return written
     }
 
@@ -365,7 +365,7 @@ public extension SubtitleProofreadSession {
         if !known.contains(name) { known.append(name) }
         knownSpeakers = known
         let merged = speakerSummary.filter { $0.name == name }.first?.lines ?? 0 > changed.count
-        statusMessage = merged ? "已把「\(old)」合并到「\(name)」，改了 \(changed.count) 行" : "已把「\(old)」改名为「\(name)」，改了 \(changed.count) 行"
+        statusMessage = merged ? L10n.now("已把「\(old)」合并到「\(name)」，改了 \(changed.count) 行", "Merged “\(old)” into “\(name)” in \(changed.count) lines") : L10n.now("已把「\(old)」改名为「\(name)」，改了 \(changed.count) 行", "Renamed “\(old)” to “\(name)” in \(changed.count) lines")
         return changed.count
     }
 

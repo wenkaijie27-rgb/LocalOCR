@@ -1,42 +1,51 @@
-# LocalOCR — macOS 全能 OCR、漫画原位精翻与双语字幕工作站
+# LocalOCR — macOS 上的截屏识别、翻译、批量 OCR 和字幕工具
 
 [![macOS](https://img.shields.io/badge/macOS-26%2B%20Apple%20Silicon%20%7C%20Intel-black?logo=apple)](https://developer.apple.com)
 [![Swift](https://img.shields.io/badge/Swift-6.2%2B%20SwiftUI-F05138?logo=swift)](https://swift.org)
 [![MLX](https://img.shields.io/badge/MLX-GPU%20%2B%20Neural%20Accelerator-blue)](https://github.com/ml-explore/mlx)
 
-**LocalOCR** 是一款专为 **Apple Silicon Mac（M1–M6 系列）** 打造的本地优先全能文档识别与翻译工作站，同时提供针对 **Intel Mac（macOS 26 Tahoe）** 的超轻量特别版 **LocalOCR Lite**。
+**LocalOCR** 在本机识别屏幕、图片、PDF 和漫画里的文字，翻译它们，并给音视频生成字幕。完整版本用于 Apple Silicon Mac；**LocalOCR Lite** 用于 Intel Mac。
 
 ---
 
-## 下载安装（Apple Silicon 满血版在上 · Intel Lite 极简版在下）
+## 下载安装
 
-前往 [**GitHub Releases**](https://github.com/wenkaijie27-rgb/LocalOCR/releases) 选择对应你 Mac 的轻量化安装包（建议下载 `.dmg` 拖入「应用程序」文件夹后使用）：
+在 [**GitHub Releases**](https://github.com/wenkaijie27-rgb/LocalOCR/releases) 下载适合这台 Mac 的安装包，打开 `.dmg`，把 App 拖进「应用程序」。
 
-| 版本 | 适用机型与系统 | 安装包 | 定位与体积 |
+| 版本 | 适用的 Mac | 安装包 | 包含什么 |
 | --- | --- | --- | --- |
-| **1. LocalOCR 满血版 (`v1.2.0`)** | Apple Silicon **M1–M6** (macOS 26+) | `LocalOCR-AppleSilicon-v1.2.0-arm64.dmg` | **主力推荐**：全功能工作站（截屏/PDF/漫画 2.0/Whisper 字幕/LAN，模型按需一键下载） |
-| **2. LocalOCR Lite 极简版 (`v1.2.0`)** | **Intel x86_64 Mac** (仅 macOS 26 Tahoe) | `LocalOCR-Lite-v1.2.0-Intel-macOS26.dmg` | **Intel 专用极简版**：零 Python/MLX，纯截图 Vision OCR + 侧栏即时翻译（~1 MB） |
+| **LocalOCR `v1.4.0`** | Apple Silicon（M 系列），macOS 26 以上 | `LocalOCR-AppleSilicon-v1.4.0-arm64.dmg` | 全部功能，模型按需下载 |
+| **LocalOCR Lite `v1.4.0`** | Intel，macOS 26 | `LocalOCR-Lite-v1.4.0-Intel-macOS26.dmg` | 截屏识别、翻译、长截屏、取色、会议录制；不需要 Python 和模型 |
 
-> **首次打开提示**：由于开源免费版暂未购买付费 Apple Developer ID 证书，首次打开如遇 Gatekeeper 提示“无法验证开发者”，请前往 **系统设置 → 隐私与安全性 → 仍要打开**（或按住 `Control` 点击应用选 **打开**）即可放行；将应用拖入 `/Applications` 后，可在向导或设置中启用 **本机持久化自签名证书**，尽量保留更新后的屏幕录制与辅助功能权限。
+> **首次打开**：App 没有付费的 Apple 开发者签名，macOS 可能提示“无法验证开发者”。到 **系统设置 › 隐私与安全性** 点 **仍要打开** 即可。把 App 放进「应用程序」后，可以在引导或设置里启用本机签名，更新后尽量保留已经给过的系统权限。
+
+> 下面写的是 `main` 分支现在的功能。标了「*」的在 `v1.4.0` 安装包之后加入，要等下一个安装包，或自己从源码构建。
 
 ---
 
-## `v1.2.0` 重点升级
+## 功能
 
-1. **体验全面同步与精进（Full & Lite 截图 OCR 一致体验）**
-   - **自定义全局快捷键录制器**：支持在设置中一键点击录制任意 `⌘/⌥/⌃` 组合键或 `F1–F12` 功能键，无需局限预设。
-   - **两段式系统级声音反馈 + 动态状态栏进度**：截屏成功立即播放系统快门声；菜单栏实时展示加载动画与批处理/字幕进度饼图；识别完成播放清脆提示音并弹出包含剪贴板预览的顶部浮动 HUD。
-   - **可自由拖拽缩放的状态栏弹窗 + Apple TV 视差交互**：支持任意拖拽边缘/边角调整宽高，窄窗（`< 430pt`）自动切换紧凑竖排双语布局；截屏主按钮支持跟随光标的 3D 视差微动。
-   - **苹果 HIG 滚动条独立留白**：所有列表与文本框采用原生 `contentMargins(_:for:)`，彻底消除滚动条遮挡按钮与文本的问题。
-2. **控制中心式状态栏弹窗编排 & 完整原生菜单栏**
-   - 支持拖拽排序、增删 9 大状态栏功能组件，点击确定即时生效。
-   - 补全两个版本的原生顶部菜单栏（含 `设置… ⌘,`、`编辑` 复制粘贴与快捷键操作）。
-3. **统一在线模型中心 + 多维度筛选 + 安全卸载与空间回收**
-   - 内置完整收录 **`Hy-MT2-1.8B/7B`**、**`HY-MT1.5`**、**`PaddleOCR-VL-1.8`**、**`DeepSeek-OCR-2`**、**`GLM-OCR-8bit`**、**`Qwen3 / Qwen3-VL`**、**`TranslateGemma`**、**`Gemma-3`** 及 11 档 Whisper 模型，且支持一键 **刷新在线模型库** 同步 HuggingFace 最新版本与 **直系升级检测**。
-   - 支持按 **关键词 / 来源与状态 / 模型厂商 / 参数量 / 闪存空间 / 本机内存兼容性** 多维筛选。
-   - 支持 **一键卸载模型**（带空间预估与二次确认，自动垃圾回收未被其他模型复用的 HuggingFace 共享权重分片）与多目录直达（`models/hub`、`models/custom`、`Whisper 字幕模型`）。
-4. **本机持久化自签名流程加固**
-   - 修复无证书环境或非可写卷轴路径导致的“签名失败”问题，新增 `/Volumes` 与 App Translocation 前置提示及独立 OpenSSL 生成脚本。
+### 两个版本都有
+- **截屏识别**：默认按 `⌘⇧2` 框选，文字自动复制。满血版遇到表格、公式和复杂排版时，再用本机模型识别一次。
+- **截屏翻译**：识别后翻译成你选的语言，可用 Google、微软、Apple 离线翻译；满血版还能用本机模型或你自己的 API Key。
+- **长截屏**：滚动一次，拼成一张长图，可以裁切、导出和识别。
+- **屏幕取色**：点一下屏幕上的像素，按选定的格式复制颜色。
+- **会议录制**：录系统声音，也可以加上麦克风。录制时状态栏图标上有一个红点*。
+- **App 更新**：App 菜单、状态栏右键菜单*和设置里都能检查更新。
+
+### 只有满血版有
+- **批量 OCR**：图片、PDF、漫画（CBZ）放进队列，导出可搜索的双层 PDF、Markdown、Word 等格式。
+- **漫画和 PDF 翻译**：在原位置换成译文，排版不变。
+- **视频字幕**：音频或视频转成字幕，可以翻译、标出说话人*。
+- **字幕校对**：对照原声逐句改，改过的错字可以记进词库*。
+- **领域词库**：专业词和人名只维护一份，字幕、截屏识别和翻译共用*。
+- **模型管理**：按这台 Mac 的内存列出能用的模型，下载、切换、删除都在设置里。
+- **局域网服务**：手机或其他电脑用浏览器上传文件识别。默认关闭，打开后需要访问码*。
+
+### 在哪里找
+- 顶部菜单栏的「操作」菜单列出全部功能*，状态栏图标的右键菜单里有常用的几项。
+- 「设置」（`⌘,`）左上角可以搜索每一项设置。
+- 设置可以备份成文件，再在另一台 Mac 上导入。访问码和 API Key 不会写进备份。
 
 ---
 
@@ -55,5 +64,5 @@ swift test --package-path LocalOCR \
 bash LocalOCR/build.sh --run
 
 # 交叉编译打包 Intel macOS 26 Lite 特别版到指定目录
-bash LocalOCR/build.sh --lite-intel --release-dir /tmp/release --version v1.2.0
+bash LocalOCR/build.sh --lite-intel --release-dir /tmp/release --version v1.4.0
 ```

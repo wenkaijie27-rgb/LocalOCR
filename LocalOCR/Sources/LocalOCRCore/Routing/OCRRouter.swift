@@ -32,9 +32,9 @@ public enum OCRRouter {
     ) -> RoutingDecision {
         switch mode {
         case .visionOnly:
-            return RoutingDecision(useMLX: false, preferMarkdown: false, reasons: ["手动模式：仅 Vision"])
+            return RoutingDecision(useMLX: false, preferMarkdown: false, reasons: [L10n.now("手动模式：仅 Vision", "Set to Vision only")])
         case .alwaysMLX:
-            return RoutingDecision(useMLX: true, preferMarkdown: true, reasons: ["手动模式：始终 MLX"])
+            return RoutingDecision(useMLX: true, preferMarkdown: true, reasons: [L10n.now("手动模式：始终 MLX", "Set to always use MLX")])
         case .auto:
             return decideAuto(geometry: geometry, vision: vision)
         }
@@ -88,7 +88,7 @@ public enum OCRRouter {
             return RoutingDecision(
                 useMLX: false,
                 preferMarkdown: false,
-                reasons: ["极窄单行截图 · Vision 秒出"]
+                reasons: [L10n.now("极窄单行截图 · Vision 秒出", "Single-line capture · Vision")]
             )
         }
 
@@ -96,35 +96,35 @@ public enum OCRRouter {
         var preferMarkdown = false
 
         if vision.tableCount > 0 {
-            reasons.append("检测到表格 (\(vision.tableCount))")
+            reasons.append(L10n.now("检测到表格 (\(vision.tableCount))", "Tables found (\(vision.tableCount))"))
             preferMarkdown = true
         }
         if hasMultiColumnGrid {
-            reasons.append("检测到多列/表格对齐结构")
+            reasons.append(L10n.now("检测到多列/表格对齐结构", "Columns or table-like layout"))
             preferMarkdown = true
         }
         if hasFormulaSignals {
-            reasons.append("检测到公式/符号密集区")
+            reasons.append(L10n.now("检测到公式/符号密集区", "Many formulas or symbols"))
             preferMarkdown = true
         }
         if (charCount >= 220 || lineCount >= 10) && isMixedBilingual {
-            reasons.append("大段中英混排 (\(charCount) 字)")
+            reasons.append(L10n.now("大段中英混排 (\(charCount) 字)", "Long mixed Chinese and English (\(charCount) characters)"))
         }
         if charCount >= 400 || lineCount >= 16 || (vision.paragraphCount >= 4 && (vision.hasTitle || vision.listCount > 0)) {
-            reasons.append("长文档/结构化排版")
+            reasons.append(L10n.now("长文档/结构化排版", "Long, structured document"))
             if vision.hasTitle || vision.listCount > 0 || vision.paragraphCount >= 4 {
                 preferMarkdown = true
             }
         }
         if lineCount >= 3 && (meanConfidence < 0.78 || lowConfidenceRatio > 0.25) {
-            reasons.append("低置信度文本 (均值 \(Int((meanConfidence * 100).rounded()))%)")
+            reasons.append(L10n.now("低置信度文本 (均值 \(Int((meanConfidence * 100).rounded()))%)", "Low confidence (average \(Int((meanConfidence * 100).rounded()))%)"))
         }
 
         if reasons.isEmpty {
             return RoutingDecision(
                 useMLX: false,
                 preferMarkdown: false,
-                reasons: ["普通文字 · 系统识别"]
+                reasons: [L10n.now("普通文字 · 系统识别", "Plain text · Vision")]
             )
         }
         return RoutingDecision(

@@ -109,7 +109,7 @@ public final class TermPackManager {
         defer { previewingID = nil }
         errorMessage = nil
         guard let text = await fetchText(urls: Self.candidateURLs(item.downloadURL, mirror: useChinaMirror)) else {
-            errorMessage = "预览 \(item.nameZH) 失败：无法下载"
+            errorMessage = L10n.now("预览 \(item.nameZH) 失败：无法下载", "Could not preview \(item.nameEN): the download failed")
             return
         }
         let format = item.format
@@ -164,7 +164,7 @@ public final class TermPackManager {
     public func installFromLink(_ link: String, name: String, category: TermPackCategory, useChinaMirror: Bool) async {
         errorMessage = nil
         guard let url = TermPackCatalog.rawURL(from: link) else {
-            errorMessage = "链接无效：\(link)"
+            errorMessage = L10n.now("链接无效：\(link)", "Invalid link: \(link)")
             return
         }
         let fileName = url.lastPathComponent
@@ -177,7 +177,7 @@ public final class TermPackManager {
             downloadProgress = 0
         }
         guard let fetched = await fetchData(urls: Self.candidateURLs(url.absoluteString, mirror: useChinaMirror)) else {
-            errorMessage = "下载失败：\(url.absoluteString)"
+            errorMessage = L10n.now("下载失败：\(url.absoluteString)", "Download failed: \(url.absoluteString)")
             return
         }
         let format = TermPackSourceFormat.guess(fileName: fileName)
@@ -186,7 +186,7 @@ public final class TermPackManager {
             Self.parseData(fetched.0, fileName: fileName, formatHint: format)
         }.value
         guard !entries.isEmpty else {
-            errorMessage = "没能从 \(fileName) 读出词条"
+            errorMessage = L10n.now("没能从 \(fileName) 读出词条", "No terms could be read from \(fileName)")
             return
         }
         let repo = url.host == "raw.githubusercontent.com" ? url.pathComponents.dropFirst().prefix(2).joined(separator: "/") : (url.host ?? "")
@@ -206,9 +206,9 @@ public final class TermPackManager {
             )
             revision += 1
             onPackInstalled?(pack.id)
-            statusMessage = "已从链接安装「\(pack.name)」（\(pack.termCount) 条）"
+            statusMessage = L10n.now("已从链接安装「\(pack.name)」（\(pack.termCount) 条）", "Installed “\(pack.name)” from the link (\(pack.termCount) terms)")
         } catch {
-            errorMessage = "保存失败：\(error.localizedDescription)"
+            errorMessage = L10n.now("保存失败：\(error.localizedDescription)", "Could not save: \(error.localizedDescription)")
         }
     }
 
@@ -229,7 +229,7 @@ public final class TermPackManager {
         downloadingPackID = item.id
         downloadProgress = 0.05
         errorMessage = nil
-        statusMessage = "正在下载 \(item.nameZH)…"
+        statusMessage = L10n.now("正在下载 \(item.nameZH)…", "Downloading \(item.nameEN)…")
 
         Task { [weak self] in
             guard let self else { return }
@@ -250,7 +250,7 @@ public final class TermPackManager {
             }()
 
             guard !urlsToTry.isEmpty else {
-                self.errorMessage = "无效的下载地址"
+                self.errorMessage = L10n.now("无效的下载地址", "Invalid download address")
                 return
             }
 
@@ -279,7 +279,7 @@ public final class TermPackManager {
 
             guard let rawData = fetchedData,
                   let rawText = String(data: rawData, encoding: .utf8) ?? String(data: rawData, encoding: .utf16) else {
-                self.errorMessage = "下载 \(item.nameZH) 失败：\(lastErr?.localizedDescription ?? "网络错误")"
+                self.errorMessage = L10n.now("下载 \(item.nameZH) 失败：\(lastErr?.localizedDescription ?? "网络错误")", "Downloading \(item.nameEN) failed: \(lastErr?.localizedDescription ?? "network error")")
                 self.statusMessage = nil
                 return
             }
@@ -291,7 +291,7 @@ public final class TermPackManager {
             }.value
 
             guard !entries.isEmpty else {
-                self.errorMessage = "\(item.nameZH) 解析结果为空，请稍后重试或切换镜像"
+                self.errorMessage = L10n.now("\(item.nameZH) 解析结果为空，请稍后重试或切换镜像", "\(item.nameEN) contained no terms; try again later or switch the mirror")
                 self.statusMessage = nil
                 return
             }
@@ -316,10 +316,10 @@ public final class TermPackManager {
                 self.revision += 1
                 self.onPackInstalled?(pack.id)
                 self.statusMessage = item.isTree
-                    ? "已安装「\(item.nameZH)」（共 \(pack.termCount) 条），还没有勾选任何词：到词库树里勾需要的文件夹"
-                    : "已安装「\(item.nameZH)」（共 \(pack.termCount) 条）"
+                    ? L10n.now("已安装「\(item.nameZH)」（共 \(pack.termCount) 条），还没有勾选任何词：到词库树里勾需要的文件夹", "Installed “\(item.nameEN)” (\(pack.termCount) terms). Nothing is checked yet: check the folders you need in the tree")
+                    : L10n.now("已安装「\(item.nameZH)」（共 \(pack.termCount) 条）", "Installed “\(item.nameEN)” (\(pack.termCount) terms)")
             } catch {
-                self.errorMessage = "保存术语包失败：\(error.localizedDescription)"
+                self.errorMessage = L10n.now("保存术语包失败：\(error.localizedDescription)", "Could not save the word list: \(error.localizedDescription)")
             }
         }
     }
@@ -327,7 +327,7 @@ public final class TermPackManager {
     public func checkForUpdates(useChinaMirror: Bool) {
         let updatable = installedPacks.filter { !$0.isCustom }
         guard !updatable.isEmpty else {
-            statusMessage = "暂无已安装的开源术语包需要检查"
+            statusMessage = L10n.now("暂无已安装的开源术语包需要检查", "No installed word lists to check")
             return
         }
         guard !isCheckingUpdates else { return }
@@ -360,9 +360,9 @@ public final class TermPackManager {
 
             self.upgradablePackIDs = foundUpgrades
             if foundUpgrades.isEmpty {
-                self.statusMessage = "已安装的 \(updatable.count) 个开源术语包均为最新"
+                self.statusMessage = L10n.now("已安装的 \(updatable.count) 个开源术语包均为最新", "All \(updatable.count) installed word lists are up to date")
             } else {
-                self.statusMessage = "发现 \(foundUpgrades.count) 个术语包有远端更新"
+                self.statusMessage = L10n.now("发现 \(foundUpgrades.count) 个术语包有远端更新", "\(foundUpgrades.count) word lists have updates")
             }
         }
     }
@@ -377,7 +377,7 @@ public final class TermPackManager {
         let entries = Self.parseData(try Data(contentsOf: url), fileName: url.lastPathComponent, formatHint: hint)
         guard !entries.isEmpty else {
             throw NSError(domain: "TermPack", code: 10, userInfo: [
-                NSLocalizedDescriptionKey: "未能从文件 \(url.lastPathComponent) 解析出有效术语词条",
+                NSLocalizedDescriptionKey: L10n.now("未能从文件 \(url.lastPathComponent) 解析出有效术语词条", "No terms could be read from \(url.lastPathComponent)"),
             ])
         }
         let stem = url.deletingPathExtension().lastPathComponent
@@ -389,7 +389,7 @@ public final class TermPackManager {
             id: id,
             name: finalName,
             category: category,
-            sourceRepo: "本地导入 (\(url.lastPathComponent))",
+            sourceRepo: L10n.now("本地导入 (\(url.lastPathComponent))", "Imported file (\(url.lastPathComponent))"),
             sourceURL: "",
             entries: entries,
             etag: nil,
@@ -400,7 +400,7 @@ public final class TermPackManager {
         )
         revision += 1
         onPackInstalled?(installed.id)
-        statusMessage = "已导入自定义术语包「\(installed.name)」（\(installed.termCount) 条）"
+        statusMessage = L10n.now("已导入自定义术语包「\(installed.name)」（\(installed.termCount) 条）", "Imported “\(installed.name)” (\(installed.termCount) terms)")
         return installed
     }
 
@@ -413,17 +413,17 @@ public final class TermPackManager {
         let entries = TermPackParser.parse(raw: rawText, formatHint: nil)
         guard !entries.isEmpty else {
             throw NSError(domain: "TermPack", code: 11, userInfo: [
-                NSLocalizedDescriptionKey: "粘贴文本中未识别到有效术语（支持逗号/换行分隔或 错词=>正词 格式）",
+                NSLocalizedDescriptionKey: L10n.now("粘贴文本中未识别到有效术语（支持逗号/换行分隔或 错词=>正词 格式）", "No terms found in the pasted text (separate with commas or new lines, or use wrong=>right)"),
             ])
         }
         let cleanName = customName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let finalName = cleanName.isEmpty ? "自定义术语包" : cleanName
+        let finalName = cleanName.isEmpty ? L10n.now("自定义术语包", "Custom word list") : cleanName
         let id = "custom-\(Self.safeFileSlug(finalName))-\(String(UUID().uuidString.prefix(6)).lowercased())"
         let installed = try savePackPayload(
             id: id,
             name: finalName,
             category: category,
-            sourceRepo: "手动粘贴创建",
+            sourceRepo: L10n.now("手动粘贴创建", "Pasted text"),
             sourceURL: "",
             entries: entries,
             etag: nil,
@@ -434,7 +434,7 @@ public final class TermPackManager {
         )
         revision += 1
         onPackInstalled?(installed.id)
-        statusMessage = "已创建术语包「\(installed.name)」（\(installed.termCount) 条）"
+        statusMessage = L10n.now("已创建术语包「\(installed.name)」（\(installed.termCount) 条）", "Created “\(installed.name)” (\(installed.termCount) terms)")
         return installed
     }
 
@@ -458,7 +458,7 @@ public final class TermPackManager {
         var file: URL?
         for y in [year + 1, year, year - 1] {
             guard let url = URL(string: "https://nlmpubs.nlm.nih.gov/projects/mesh/MESH_FILES/xmlmesh/desc\(y).xml") else { continue }
-            officialStage = "正在从 nlm.nih.gov 下载 MeSH \(y)（约 300 MB）…"
+            officialStage = L10n.now("正在从 nlm.nih.gov 下载 MeSH \(y)（约 300 MB）…", "Downloading MeSH \(y) from nlm.nih.gov (about 300 MB)…")
             downloadProgress = 0.15
             var req = URLRequest(url: url, timeoutInterval: 600)
             req.setValue("LocalOCR-TermPack", forHTTPHeaderField: "User-Agent")
@@ -472,15 +472,15 @@ public final class TermPackManager {
             break
         }
         guard let file else {
-            errorMessage = "MeSH 下载失败：连不上 nlm.nih.gov，稍后再试"
+            errorMessage = L10n.now("MeSH 下载失败：连不上 nlm.nih.gov，稍后再试", "MeSH download failed: nlm.nih.gov cannot be reached; try again later")
             return
         }
         defer { try? FileManager.default.removeItem(at: file) }
-        officialStage = "正在整理 MeSH（读取约 3 万个主题词）…"
+        officialStage = L10n.now("正在整理 MeSH（读取约 3 万个主题词）…", "Reading MeSH (about 30,000 headings)…")
         downloadProgress = 0.7
         let entries = await Task.detached(priority: .userInitiated) { MeSHDescriptorParser.parse(fileURL: file) }.value
         guard !entries.isEmpty else {
-            errorMessage = "MeSH 文件读不出主题词"
+            errorMessage = L10n.now("MeSH 文件读不出主题词", "No headings could be read from the MeSH file")
             return
         }
         do {
@@ -488,24 +488,24 @@ public final class TermPackManager {
                 id: Self.meshPackID, name: "MeSH 医学主题词（英文）", category: .medical,
                 sourceRepo: "nlm.nih.gov", sourceURL: "https://www.nlm.nih.gov/mesh/",
                 entries: entries, etag: nil, isCustom: false, format: .json,
-                license: "NLM MeSH 使用条款（在本机生成，仅自用）", language: "en", kind: "tree"
+                license: L10n.now("NLM MeSH 使用条款（在本机生成，仅自用）", "NLM MeSH terms (made on this Mac, for your own use)"), language: "en", kind: "tree"
             )
             revision += 1
             onPackInstalled?(pack.id)
-            statusMessage = "已在本机生成「\(pack.name)」（\(pack.termCount.formatted()) 个词），到词库树里勾需要的文件夹"
+            statusMessage = L10n.now("已在本机生成「\(pack.name)」（\(pack.termCount.formatted()) 个词），到词库树里勾需要的文件夹", "Made “\(pack.name)” on this Mac (\(pack.termCount.formatted()) terms); check the folders you need in the tree")
         } catch {
-            errorMessage = "保存失败：\(error.localizedDescription)"
+            errorMessage = L10n.now("保存失败：\(error.localizedDescription)", "Could not save: \(error.localizedDescription)")
         }
     }
 
     /// Imports a TBX file (an IATE export, or any term base) as one tree per language.
     public func importTBX(url: URL, languages: Set<String>) async {
         errorMessage = nil
-        officialStage = "正在读取 \(url.lastPathComponent)…"
+        officialStage = L10n.now("正在读取 \(url.lastPathComponent)…", "Reading \(url.lastPathComponent)…")
         defer { officialStage = nil }
         let byLang = await Task.detached(priority: .userInitiated) { TBXParser.parse(fileURL: url, languages: languages) }.value
         guard !byLang.isEmpty else {
-            errorMessage = "没能从 \(url.lastPathComponent) 读出术语（需要 TBX 格式，且包含你选的语言）"
+            errorMessage = L10n.now("没能从 \(url.lastPathComponent) 读出术语（需要 TBX 格式，且包含你选的语言）", "No terms could be read from \(url.lastPathComponent) (it must be TBX with the language you chose)")
             return
         }
         let base = url.deletingPathExtension().lastPathComponent
@@ -516,14 +516,14 @@ public final class TermPackManager {
             if let pack = try? savePackPayload(
                 id: id, name: name, category: .custom, sourceRepo: "TBX（\(url.lastPathComponent)）", sourceURL: "",
                 entries: entries, etag: nil, isCustom: false, format: .json,
-                license: "按来源条款，仅本机使用", language: code, kind: "tree"
+                license: L10n.now("按来源条款，仅本机使用", "See the source's terms; for use on this Mac"), language: code, kind: "tree"
             ) {
                 onPackInstalled?(pack.id)
                 made.append("\(name) \(pack.termCount.formatted())")
             }
         }
         revision += 1
-        statusMessage = "已导入：\(made.joined(separator: "，"))"
+        statusMessage = L10n.now("已导入：\(made.joined(separator: "，"))", "Imported: \(made.joined(separator: ", "))")
     }
 
     /// Installs several files found in a GitHub repository, one source each.
@@ -547,8 +547,8 @@ public final class TermPackManager {
         revision += 1
         onPackRemoved?(id)
         saveManifest()
-        statusMessage = "已把「\(existing.name)」移到废纸篓"
-        return UndoableDeletion(message: "已把词库源「\(existing.name)」移到废纸篓") { [weak self] in
+        statusMessage = L10n.now("已把「\(existing.name)」移到废纸篓", "Moved “\(existing.name)” to the Trash")
+        return UndoableDeletion(message: L10n.now("已把词库源「\(existing.name)」移到废纸篓", "Moved “\(existing.name)” to the Trash")) { [weak self] in
             guard let self, let trashed else { return false }
             do {
                 try UserLibrary.restore(from: trashed, to: file)
@@ -559,7 +559,7 @@ public final class TermPackManager {
             self.revision += 1
             self.saveManifest()
             self.onPackInstalled?(existing.id)
-            self.statusMessage = "已恢复「\(existing.name)」"
+            self.statusMessage = L10n.now("已恢复「\(existing.name)」", "Restored “\(existing.name)”")
             return true
         }
     }

@@ -426,6 +426,7 @@ public struct ModelEntry: Identifiable, Hashable, Sendable {
         guard let licenseNotice else { return nil }
         switch licenseNotice {
         case "许可证待确认": return L10n.t(licenseNotice, "license unclear", lang)
+        case "仅限非商用": return L10n.t(licenseNotice, "non-commercial use only", lang)
         case "许可证未注明": return L10n.t(licenseNotice, "no license stated", lang)
         default: return licenseNotice
         }

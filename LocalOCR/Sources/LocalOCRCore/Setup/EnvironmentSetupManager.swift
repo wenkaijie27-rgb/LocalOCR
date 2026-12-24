@@ -157,7 +157,7 @@ public final class EnvironmentSetupManager {
             }
             return true
         } catch {
-            appendLog("[Runtime] 同步内置运行环境失败: \(error.localizedDescription)")
+            appendLog(L10n.now("[Runtime] 同步内置运行环境失败: \(error.localizedDescription)", "[Runtime] Could not copy the built-in runtime: \(error.localizedDescription)"))
             return false
         }
     }
@@ -185,8 +185,8 @@ public final class EnvironmentSetupManager {
         let lower = rawOutput.lowercased()
         if lower.contains("x86_64") || lower.contains("not supported on this architecture") {
             return SetupDiagnostic(
-                summary: "当前检测到非原生 Apple Silicon 运行环境",
-                suggestion: "MLX 本地 AI 引擎需要 Apple Silicon（M 系列芯片）原生运行。若在 Rosetta 下打开，请在访达「显示简介」中取消勾选“使用 Rosetta 打开”；仍可使用内置 Apple Vision 与在线翻译。",
+                summary: L10n.now("当前检测到非原生 Apple Silicon 运行环境", "LocalOCR is not running natively on Apple Silicon"),
+                suggestion: L10n.now("MLX 本地 AI 引擎需要 Apple Silicon（M 系列芯片）原生运行。若在 Rosetta 下打开，请在访达「显示简介」中取消勾选“使用 Rosetta 打开”；仍可使用内置 Apple Vision 与在线翻译。", "MLX needs to run natively on Apple Silicon. If the app was opened with Rosetta, turn off “Open using Rosetta” in Finder › Get Info. Apple Vision and online translation still work."),
                 canAutoRepair: false
             )
         }
@@ -199,10 +199,10 @@ public final class EnvironmentSetupManager {
             || lower.contains("failed to fetch")
         {
             return SetupDiagnostic(
-                summary: usedChinaMirror ? "镜像源连接中断或超时" : "官方 PyPI / GitHub 下载网络超时",
+                summary: usedChinaMirror ? L10n.now("镜像源连接中断或超时", "The mirror was interrupted or timed out") : L10n.now("官方 PyPI / GitHub 下载网络超时", "Downloading from PyPI / GitHub timed out"),
                 suggestion: usedChinaMirror
-                    ? "已启用国内镜像仍遇到网络波动，点击「修复并重试」将自动清理残缺缓存并切换重试。"
-                    : "点击「修复并重试」将自动切换到清华大学 PyPI 国内镜像并继续安装。",
+                    ? L10n.now("已启用国内镜像仍遇到网络波动，点击「修复并重试」将自动清理残缺缓存并切换重试。", "The network failed even with the China mirror. Click Repair & Retry to clear the partial cache and try again.")
+                    : L10n.now("点击「修复并重试」将自动切换到清华大学 PyPI 国内镜像并继续安装。", "Click Repair & Retry to continue with the Tsinghua PyPI mirror."),
                 canAutoRepair: true,
                 suggestChinaMirror: true,
                 suggestRecreateVenv: false
@@ -210,23 +210,23 @@ public final class EnvironmentSetupManager {
         }
         if lower.contains("no space left") {
             return SetupDiagnostic(
-                summary: "磁盘可用空间不足",
-                suggestion: "Python 依赖包需约 1.5 GB 空间，请清理磁盘后点击重试。",
+                summary: L10n.now("磁盘可用空间不足", "Not enough free disk space"),
+                suggestion: L10n.now("Python 依赖包需约 1.5 GB 空间，请清理磁盘后点击重试。", "The Python packages need about 1.5 GB. Free some space, then retry."),
                 canAutoRepair: false
             )
         }
         if lower.contains("permission denied") || lower.contains("operation not permitted") {
             return SetupDiagnostic(
-                summary: "目标运行目录无写入权限",
-                suggestion: "请确保应用运行目录可写，或将其放在默认的 Application Support 目录后点击「修复并重试」。",
+                summary: L10n.now("目标运行目录无写入权限", "The runtime folder is not writable"),
+                suggestion: L10n.now("请确保应用运行目录可写，或将其放在默认的 Application Support 目录后点击「修复并重试」。", "Make the folder writable, or use the default one in Application Support, then click Repair & Retry."),
                 canAutoRepair: true,
                 suggestChinaMirror: usedChinaMirror,
                 suggestRecreateVenv: true
             )
         }
         return SetupDiagnostic(
-            summary: "Python 虚拟环境或依赖安装异常",
-            suggestion: "可能是历史残留环境或中断导致的缓存损坏，点击「修复并重试」将重建干净的 Python 3.12 虚拟环境并重装依赖。",
+            summary: L10n.now("Python 虚拟环境或依赖安装异常", "Installing the Python environment or its packages failed"),
+            suggestion: L10n.now("可能是历史残留环境或中断导致的缓存损坏，点击「修复并重试」将重建干净的 Python 3.12 虚拟环境并重装依赖。", "An old or interrupted install may be in the way. Click Repair & Retry to rebuild the Python 3.12 environment."),
             canAutoRepair: true,
             suggestChinaMirror: usedChinaMirror,
             suggestRecreateVenv: true
@@ -285,7 +285,7 @@ public final class EnvironmentSetupManager {
         let profile = HardwareProfile.detect()
         let osVer = ProcessInfo.processInfo.operatingSystemVersion
         let osStr = "macOS \(osVer.majorVersion).\(osVer.minorVersion)"
-        return "\(profile.summaryBadge(lang: .zhHans)) · \(osStr)"
+        return "\(profile.summaryBadge(lang: L10n.currentLanguage)) · \(osStr)"
     }
 
     // MARK: - Automatic Zero-CLI Python + MLX Setup & Self-Healing
@@ -303,7 +303,7 @@ public final class EnvironmentSetupManager {
         diagnostic = nil
         logLines.removeAll()
         progress = 0.05
-        statusMessage = "正在同步内置脚本与原生组件…"
+        statusMessage = L10n.now("正在同步内置脚本与原生组件…", "Copying the built-in scripts and tools…")
 
         activeTask = Task { [weak self] in
             guard let self else { return }
@@ -315,7 +315,7 @@ public final class EnvironmentSetupManager {
             let baseURL = URL(fileURLWithPath: (ocrBasePath as NSString).expandingTildeInPath, isDirectory: true)
             let synced = self.syncBundledRuntimeIfNeeded(ocrBasePath: ocrBasePath)
             guard synced else {
-                let err = "未能同步运行脚本到 \(baseURL.path)"
+                let err = L10n.now("未能同步运行脚本到 \(baseURL.path)", "Could not copy the scripts to \(baseURL.path)")
                 self.lastError = err
                 self.statusMessage = err
                 self.diagnostic = Self.diagnoseSetupError("permission denied", usedChinaMirror: useChinaMirror)
@@ -323,26 +323,26 @@ public final class EnvironmentSetupManager {
                 return
             }
 
-            self.appendLog("✓ 已同步运行脚本与 Swift 原生辅助组件到 \(baseURL.path)")
+            self.appendLog(L10n.now("✓ 已同步运行脚本与 Swift 原生辅助组件到 \(baseURL.path)", "✓ Scripts and tools copied to \(baseURL.path)"))
             self.progress = 0.15
 
             do {
                 // Step 1: Locate or fetch standalone uv (no Homebrew / sudo needed)
-                self.statusMessage = "正在准备轻量包管理器 uv（免 Homebrew）…"
+                self.statusMessage = L10n.now("正在准备轻量包管理器 uv（免 Homebrew）…", "Preparing the package manager uv (no Homebrew needed)…")
                 let uvURL = try await self.ensureUVBinary(baseURL: baseURL, useChinaMirror: useChinaMirror)
-                self.appendLog("✓ uv 就绪: \(uvURL.path)")
+                self.appendLog(L10n.now("✓ uv 就绪: \(uvURL.path)", "✓ uv ready: \(uvURL.path)"))
                 self.progress = 0.30
 
                 // Step 2: Create or repair Python 3.12 virtual environment
                 let venvURL = baseURL.appendingPathComponent(".venv", isDirectory: true)
                 let pyURL = venvURL.appendingPathComponent("bin/python")
                 if forceRecreate && FileManager.default.fileExists(atPath: venvURL.path) {
-                    self.appendLog("⟳ 清理旧虚拟环境并重新创建…")
+                    self.appendLog(L10n.now("⟳ 清理旧虚拟环境并重新创建…", "⟳ Rebuilding the old environment…"))
                     try? FileManager.default.removeItem(at: venvURL)
                 }
 
                 if !FileManager.default.isExecutableFile(atPath: pyURL.path) {
-                    self.statusMessage = "正在初始化独立 Python 3.12 环境…"
+                    self.statusMessage = L10n.now("正在初始化独立 Python 3.12 环境…", "Creating a separate Python 3.12 environment…")
                     let venvRes = try await self.runStreamingCommand(
                         executable: uvURL.path,
                         arguments: ["venv", "--python", "3.12", "--clear", venvURL.path],
@@ -354,14 +354,14 @@ public final class EnvironmentSetupManager {
                         ])
                     }
                 }
-                self.appendLog("✓ Python 3.12 虚拟环境就绪")
+                self.appendLog(L10n.now("✓ Python 3.12 虚拟环境就绪", "✓ Python 3.12 environment ready"))
                 self.progress = 0.45
 
                 // Step 3: Install requirements.txt with automatic mirror/self-heal fallback
                 let reqURL = baseURL.appendingPathComponent("requirements.txt")
                 self.statusMessage = useChinaMirror
-                    ? "正在通过国内镜像安装识别和翻译需要的组件（首次约 1–2 分钟）…"
-                    : "正在安装识别和翻译需要的组件（首次约 1–2 分钟）…"
+                    ? L10n.now("正在通过国内镜像安装识别和翻译需要的组件（首次约 1–2 分钟）…", "Installing the recognition and translation packages from the China mirror (1–2 minutes the first time)…")
+                    : L10n.now("正在安装识别和翻译需要的组件（首次约 1–2 分钟）…", "Installing the recognition and translation packages (1–2 minutes the first time)…")
 
                 // Pin to the known-good versions when the bundled constraints file is present.
                 let lockURL = baseURL.appendingPathComponent("requirements.lock")
@@ -378,8 +378,8 @@ public final class EnvironmentSetupManager {
 
                 // Automatic self-heal on first failure: toggle Tsinghua mirror & clear uv cache once
                 if installRes.exitCode != 0 && !useChinaMirror {
-                    self.appendLog("⚠ 默认源安装受阻，自动切换清华大学镜像重试…")
-                    self.statusMessage = "检测到网络波动，正在自动切换国内镜像并重试…"
+                    self.appendLog(L10n.now("⚠ 默认源安装受阻，自动切换清华大学镜像重试…", "⚠ The default source failed; retrying with the Tsinghua mirror…"))
+                    self.statusMessage = L10n.now("检测到网络波动，正在自动切换国内镜像并重试…", "Network trouble; switching to the China mirror and retrying…")
                     _ = try? await self.runStreamingCommand(executable: uvURL.path, arguments: ["cache", "clean"], workingDirectory: baseURL)
                     let mirrorArgs = ["pip", "install", "--python", pyURL.path, "-r", reqURL.path] + constraintArgs + ["--index-url", "https://pypi.tuna.tsinghua.edu.cn/simple"]
                     installRes = try await self.runStreamingCommand(
@@ -396,7 +396,7 @@ public final class EnvironmentSetupManager {
                 }
 
                 self.progress = 0.88
-                self.statusMessage = "正在检查组件是否装好…"
+                self.statusMessage = L10n.now("正在检查组件是否装好…", "Checking the installation…")
                 let verifyRes = try await self.runStreamingCommand(
                     executable: pyURL.path,
                     arguments: ["-c", "import mlx, mlx_lm, mlx_vlm, onnxruntime, fastapi; print('ENV_OK')"],
@@ -404,24 +404,24 @@ public final class EnvironmentSetupManager {
                 )
                 if verifyRes.exitCode != 0 || !verifyRes.outputTail.contains("ENV_OK") {
                     throw NSError(domain: "LocalOCRSetup", code: 2, userInfo: [
-                        NSLocalizedDescriptionKey: verifyRes.outputTail.isEmpty ? "关键推理库导入校验失败" : verifyRes.outputTail,
+                        NSLocalizedDescriptionKey: verifyRes.outputTail.isEmpty ? L10n.now("关键推理库导入校验失败", "The model libraries could not be loaded") : verifyRes.outputTail,
                     ])
                 }
 
                 self.progress = 1.0
-                self.statusMessage = "AI 运行环境配置完成 ✓"
-                self.appendLog("✓ 全部核心依赖自检通过，Apple Silicon 硬件加速已就绪")
+                self.statusMessage = L10n.now("AI 运行环境配置完成 ✓", "The runtime is ready ✓")
+                self.appendLog(L10n.now("✓ 全部核心依赖自检通过，Apple Silicon 硬件加速已就绪", "✓ All packages checked; Apple Silicon acceleration is ready"))
                 onFinished?(true)
             } catch is CancellationError {
-                self.statusMessage = "已取消环境配置"
+                self.statusMessage = L10n.now("已取消环境配置", "Setup cancelled")
                 onFinished?(false)
             } catch {
                 let raw = error.localizedDescription
                 let diag = Self.diagnoseSetupError(raw, usedChinaMirror: useChinaMirror)
                 self.diagnostic = diag
                 self.lastError = diag.summary
-                self.statusMessage = "配置遇到问题：\(diag.summary)"
-                self.appendLog("✗ 错误详情：\(raw)")
+                self.statusMessage = L10n.now("配置遇到问题：\(diag.summary)", "Setup problem: \(diag.summary)")
+                self.appendLog(L10n.now("✗ 错误详情：\(raw)", "✗ Details: \(raw)"))
                 onFinished?(false)
             }
         }
@@ -483,7 +483,7 @@ public final class EnvironmentSetupManager {
         var downloaded = false
         for urlStr in urls {
             guard let url = URL(string: urlStr) else { continue }
-            appendLog("↓ 下载 uv: \(urlStr)")
+            appendLog(L10n.now("↓ 下载 uv: \(urlStr)", "↓ Downloading uv: \(urlStr)"))
             do {
                 try await downloadFile(from: url, to: tarPath, onProgress: { [weak self] pct in
                     self?.progress = 0.15 + pct * 0.13
@@ -491,7 +491,7 @@ public final class EnvironmentSetupManager {
                 downloaded = true
                 break
             } catch {
-                appendLog("⚠ 下载源失败 (\(url.host ?? ""))：\(error.localizedDescription)")
+                appendLog(L10n.now("⚠ 下载源失败 (\(url.host ?? ""))：\(error.localizedDescription)", "⚠ Download failed (\(url.host ?? "")): \(error.localizedDescription)"))
             }
         }
 
@@ -508,13 +508,13 @@ public final class EnvironmentSetupManager {
         )
         guard extractRes.exitCode == 0 else {
             throw NSError(domain: "LocalOCRSetup", code: -11, userInfo: [
-                NSLocalizedDescriptionKey: "解压 uv 失败: \(extractRes.outputTail)",
+                NSLocalizedDescriptionKey: L10n.now("解压 uv 失败: \(extractRes.outputTail)", "Could not unpack uv: \(extractRes.outputTail)"),
             ])
         }
 
         guard let foundUV = findFile(named: "uv", inside: tmpDir) else {
             throw NSError(domain: "LocalOCRSetup", code: -12, userInfo: [
-                NSLocalizedDescriptionKey: "未在压缩包内找到 uv 可执行文件",
+                NSLocalizedDescriptionKey: L10n.now("未在压缩包内找到 uv 可执行文件", "uv was not found in the archive"),
             ])
         }
 
@@ -557,7 +557,7 @@ public final class EnvironmentSetupManager {
         isConfiguringSubtitle = true
         subtitleError = nil
         subtitleProgress = 0.05
-        subtitleStatusMessage = "正在检测 ffmpeg 与 whisper-cli…"
+        subtitleStatusMessage = L10n.now("正在检测 ffmpeg 与 whisper-cli…", "Looking for ffmpeg and whisper-cli…")
 
         Task { [weak self] in
             guard let self else { return }
@@ -577,7 +577,7 @@ public final class EnvironmentSetupManager {
                         var pkgs: [String] = []
                         if needWhisper { pkgs.append("whisper-cpp") }
                         if needFFmpeg { pkgs.append("ffmpeg") }
-                        self.subtitleStatusMessage = "正在通过 Homebrew 安装 \(pkgs.joined(separator: " & "))…"
+                        self.subtitleStatusMessage = L10n.now("正在通过 Homebrew 安装 \(pkgs.joined(separator: " & "))…", "Installing \(pkgs.joined(separator: " & ")) with Homebrew…")
                         self.subtitleProgress = 0.15
                         let res = try await self.runStreamingCommand(
                             executable: brew,
@@ -586,7 +586,7 @@ public final class EnvironmentSetupManager {
                         )
                         if res.exitCode != 0 {
                             throw NSError(domain: "LocalOCRSubtitleSetup", code: Int(res.exitCode), userInfo: [
-                                NSLocalizedDescriptionKey: "安装字幕命令行组件失败：\(res.outputTail)",
+                                NSLocalizedDescriptionKey: L10n.now("安装字幕命令行组件失败：\(res.outputTail)", "Installing the subtitle tools failed: \(res.outputTail)"),
                             ])
                         }
                     } else {
@@ -594,12 +594,12 @@ public final class EnvironmentSetupManager {
                         // installed through `do shell script … with administrator privileges`. Its installer
                         // also needs an interactive sudo prompt on macOS. Hand it to Terminal as the current
                         // user, where the official installer can ask for the password itself.
-                        self.subtitleStatusMessage = "未检测到 Homebrew，正在打开「终端」运行官方安装程序…"
+                        self.subtitleStatusMessage = L10n.now("未检测到 Homebrew，正在打开「终端」运行官方安装程序…", "Homebrew not found; opening Terminal to run its installer…")
                         let opened = Self.openHomebrewInstallerInTerminal()
                         throw NSError(domain: "LocalOCRSubtitleSetup", code: -20, userInfo: [
                             NSLocalizedDescriptionKey: opened
-                                ? "已在「终端」中打开 Homebrew 安装程序：请按提示输入开机密码，等待 whisper-cpp 与 ffmpeg 安装完成后，回到这里重新点击配置。"
-                                : "未检测到 Homebrew，且无法自动打开「终端」。请访问 https://brew.sh 安装 Homebrew 后执行 `brew install whisper-cpp ffmpeg`，再回到这里重新配置。",
+                                ? L10n.now("已在「终端」中打开 Homebrew 安装程序：请按提示输入开机密码，等待 whisper-cpp 与 ffmpeg 安装完成后，回到这里重新点击配置。", "The Homebrew installer is open in Terminal: enter your Mac password there, wait until whisper-cpp and ffmpeg are installed, then come back and click the setup button again.")
+                                : L10n.now("未检测到 Homebrew，且无法自动打开「终端」。请访问 https://brew.sh 安装 Homebrew 后执行 `brew install whisper-cpp ffmpeg`，再回到这里重新配置。", "Homebrew was not found and Terminal could not be opened. Install Homebrew from https://brew.sh, run `brew install whisper-cpp ffmpeg`, then set up again here."),
                         ])
                     }
                 }
@@ -608,7 +608,7 @@ public final class EnvironmentSetupManager {
                 let binURL = modelsDir.appendingPathComponent(selectedItem.id)
                 if !fm.fileExists(atPath: binURL.path) {
                     // Same path as every model install: staging folder, test run, then moved into place.
-                    self.subtitleStatusMessage = "正在下载 \(selectedItem.displayName) (\(selectedItem.sizeDescription))…"
+                    self.subtitleStatusMessage = L10n.now("正在下载 \(selectedItem.displayName) (\(selectedItem.sizeDescription))…", "Downloading \(selectedItem.displayName) (\(selectedItem.sizeDescription))…")
                     let paths = ModelInstallPaths(ocrBasePath: ocrBasePath ?? "~/OCR", transcribeBasePath: transBase.path)
                     let environment = ModelSmokeEnvironment(whisperCLI: LocalModelScanner.findWhisperCLI(transcribeBasePath: transBase.path))
                     let outcome = await ModelInstallPipeline.run(
@@ -625,7 +625,7 @@ public final class EnvironmentSetupManager {
                     )
                     guard outcome.isSuccess else {
                         throw NSError(domain: "LocalOCRSubtitleSetup", code: -30, userInfo: [
-                            NSLocalizedDescriptionKey: outcome.localizedMessage(name: selectedItem.displayName, .zhHans),
+                            NSLocalizedDescriptionKey: outcome.localizedMessage(name: selectedItem.displayName, L10n.currentLanguage),
                         ])
                     }
                 }
@@ -637,11 +637,11 @@ public final class EnvironmentSetupManager {
                 }
 
                 self.subtitleProgress = 1.0
-                self.subtitleStatusMessage = speechNote.isEmpty ? "视频字幕引擎与模型配置完成 ✓" : speechNote
+                self.subtitleStatusMessage = speechNote.isEmpty ? L10n.now("视频字幕引擎与模型配置完成 ✓", "The subtitle tools and model are ready ✓") : speechNote
                 onFinished?(true)
             } catch {
                 self.subtitleError = error.localizedDescription
-                self.subtitleStatusMessage = "字幕配置失败：\(error.localizedDescription)"
+                self.subtitleStatusMessage = L10n.now("字幕配置失败：\(error.localizedDescription)", "Subtitle setup failed: \(error.localizedDescription)")
                 onFinished?(false)
             }
         }
@@ -658,9 +658,9 @@ public final class EnvironmentSetupManager {
         let python = base.appendingPathComponent(".venv/bin/python")
         let script = base.appendingPathComponent("model_smoke.py")
         guard fm.isExecutableFile(atPath: python.path), fm.fileExists(atPath: script.path) else {
-            return "字幕组件已装好，先用 Whisper 转写；装好 Python 环境后可在模型页下载 \(item.displayName)"
+            return L10n.now("字幕组件已装好，先用 Whisper 转写；装好 Python 环境后可在模型页下载 \(item.displayName)", "The subtitle tools are ready and use Whisper for now; once Python is set up, download \(item.displayName) on the Models page")
         }
-        subtitleStatusMessage = "正在下载 \(item.displayName) (\(item.sizeDescription))…"
+        subtitleStatusMessage = L10n.now("正在下载 \(item.displayName) (\(item.sizeDescription))…", "Downloading \(item.displayName) (\(item.sizeDescription))…")
         let environment = ModelSmokeEnvironment(pythonURL: python, helperScript: script)
         let start = subtitleProgress ?? 0.98
         let outcome = await ModelInstallPipeline.run(
@@ -676,7 +676,7 @@ public final class EnvironmentSetupManager {
             }
         )
         if outcome.isSuccess { return "" }
-        return "字幕组件已装好，先用 Whisper 转写；" + outcome.localizedMessage(name: item.displayName, .zhHans)
+        return L10n.now("字幕组件已装好，先用 Whisper 转写；", "The subtitle tools are ready and use Whisper for now; ") + outcome.localizedMessage(name: item.displayName, L10n.currentLanguage)
     }
 
     // MARK: - Permissions & Persistent Local Signing (Step 6)
@@ -708,7 +708,7 @@ public final class EnvironmentSetupManager {
     public func applyPersistentLocalSignature(onFinished: (@MainActor (Bool) -> Void)? = nil) {
         guard !isSigningApp else { return }
         isSigningApp = true
-        signingMessage = "正在本机钥匙串生成持久化签名并写入应用…"
+        signingMessage = L10n.now("正在本机钥匙串生成持久化签名并写入应用…", "Creating a local certificate in your Keychain and signing the app…")
 
         Task { [weak self] in
             guard let self else { return }
@@ -716,13 +716,13 @@ public final class EnvironmentSetupManager {
 
             let bundlePath = Bundle.main.bundlePath
             guard bundlePath.hasSuffix(".app") else {
-                self.signingMessage = "当前以 SwiftPM 开发模式运行，通过 build.sh 打包即自动带持久化签名。"
+                self.signingMessage = L10n.now("当前以 SwiftPM 开发模式运行，通过 build.sh 打包即自动带持久化签名。", "This is a development build; build.sh signs the packaged app.")
                 onFinished?(false)
                 return
             }
 
             if bundlePath.contains("/AppTranslocation/") || bundlePath.hasPrefix("/Volumes/") {
-                self.signingMessage = "请先将应用拖入「应用程序 (/Applications)」文件夹后再执行持久化签名（当前运行在只读磁盘映像或临时隔离路径中）。"
+                self.signingMessage = L10n.now("请先将应用拖入「应用程序 (/Applications)」文件夹后再执行持久化签名（当前运行在只读磁盘映像或临时隔离路径中）。", "Move the app to Applications first; it is running from a disk image or a temporary location.")
                 onFinished?(false)
                 return
             }
@@ -744,7 +744,7 @@ public final class EnvironmentSetupManager {
                 guard ensureRes.exitCode == 0,
                       let identityHash = Self.extractIdentityHash(from: ensureRes.outputTail) else {
                     let detail = ensureRes.outputTail.trimmingCharacters(in: .whitespacesAndNewlines)
-                    self.signingMessage = "签名失败（证书准备）：\(detail.isEmpty ? "exit \(ensureRes.exitCode)" : detail)"
+                    self.signingMessage = L10n.now("签名失败（证书准备）：\(detail.isEmpty ? "exit \(ensureRes.exitCode)" : detail)", "Signing failed (certificate): \(detail.isEmpty ? "exit \(ensureRes.exitCode)" : detail)")
                     onFinished?(false)
                     return
                 }
@@ -768,7 +768,7 @@ public final class EnvironmentSetupManager {
                     ok = (signRes.exitCode == 0)
                     if !ok {
                         let detail = signRes.outputTail.trimmingCharacters(in: .whitespacesAndNewlines)
-                        self.signingMessage = "签名失败：\(detail.isEmpty ? "exit \(signRes.exitCode)" : detail)"
+                        self.signingMessage = L10n.now("签名失败：\(detail.isEmpty ? "exit \(signRes.exitCode)" : detail)", "Signing failed: \(detail.isEmpty ? "exit \(signRes.exitCode)" : detail)")
                     }
                 } else {
                     let adminRes = try await self.runAdminShellScript(signScript)
@@ -776,16 +776,16 @@ public final class EnvironmentSetupManager {
                     if !ok {
                         let detail = adminRes.output.trimmingCharacters(in: .whitespacesAndNewlines)
                         self.signingMessage = detail.isEmpty
-                            ? "未获取管理员授权或签名未完成。"
-                            : "签名失败：\(detail)"
+                            ? L10n.now("未获取管理员授权或签名未完成。", "No administrator approval, or signing did not finish.")
+                            : L10n.now("签名失败：\(detail)", "Signing failed: \(detail)")
                     }
                 }
                 if ok {
-                    self.signingMessage = "持久化代码签名已就绪 ✓（以后覆盖升级同一证书将保留系统权限）"
+                    self.signingMessage = L10n.now("持久化代码签名已就绪 ✓（以后覆盖升级同一证书将保留系统权限）", "The app is signed ✓ (updates with the same certificate keep its permissions)")
                 }
                 onFinished?(ok)
             } catch {
-                self.signingMessage = "签名出错：\(error.localizedDescription)"
+                self.signingMessage = L10n.now("签名出错：\(error.localizedDescription)", "Signing error: \(error.localizedDescription)")
                 onFinished?(false)
             }
         }

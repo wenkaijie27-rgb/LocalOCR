@@ -230,7 +230,7 @@ public enum GitHubRepoScanner {
 
     public static func scan(_ input: String) async throws -> [GitHubRepoFile] {
         guard let ref = parseRepo(input) else {
-            throw NSError(domain: "GitHubRepoScanner", code: 1, userInfo: [NSLocalizedDescriptionKey: "不是 GitHub 仓库地址：\(input)"])
+            throw NSError(domain: "GitHubRepoScanner", code: 1, userInfo: [NSLocalizedDescriptionKey: L10n.now("不是 GitHub 仓库地址：\(input)", "Not a GitHub repository address: \(input)")])
         }
         var branch = ref.branch
         if branch == nil {
@@ -261,7 +261,7 @@ public enum GitHubRepoScanner {
         let (data, resp) = try await URLSession.shared.data(for: req)
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
         guard (200...299).contains(status) else {
-            throw NSError(domain: "GitHubRepoScanner", code: status, userInfo: [NSLocalizedDescriptionKey: status == 403 ? "GitHub 暂时限制了查询次数，过一小时再试" : "GitHub 返回 \(status)"])
+            throw NSError(domain: "GitHubRepoScanner", code: status, userInfo: [NSLocalizedDescriptionKey: status == 403 ? L10n.now("GitHub 暂时限制了查询次数，过一小时再试", "GitHub is limiting requests; try again in an hour") : L10n.now("GitHub 返回 \(status)", "GitHub returned \(status)")])
         }
         return (try JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
     }

@@ -80,10 +80,10 @@ public enum BatchExportFormat: String, CaseIterable, Codable, Hashable, Sendable
 
     public var shortBadge: String {
         switch self {
-        case .searchablePDF: "双层 PDF"
+        case .searchablePDF: L10n.now("双层 PDF", "Dual PDF")
         case .markdown: "MD"
-        case .translatedPDF: "翻译 PDF"
-        case .translatedCBZ: "翻译 CBZ"
+        case .translatedPDF: L10n.now("翻译 PDF", "Transl. PDF")
+        case .translatedCBZ: L10n.now("翻译 CBZ", "Transl. CBZ")
         case .plainText: "TXT"
         case .docx: "DOCX"
         case .html: "HTML"

@@ -9,10 +9,10 @@ public enum MLXServerError: LocalizedError, Sendable {
 
     public var errorDescription: String? {
         switch self {
-        case .pythonNotFound(let path): "未找到 MLX Python 环境: \(path)"
-        case .serverScriptNotFound(let path): "未找到 OCR 服务脚本: \(path)"
-        case .startupTimeout: "MLX OCR 服务启动超时"
-        case .invalidResponse: "MLX OCR 服务响应无效"
+        case .pythonNotFound(let path): L10n.now("未找到 MLX Python 环境: \(path)", "MLX Python environment not found: \(path)")
+        case .serverScriptNotFound(let path): L10n.now("未找到 OCR 服务脚本: \(path)", "OCR service script not found: \(path)")
+        case .startupTimeout: L10n.now("MLX OCR 服务启动超时", "The MLX OCR service took too long to start")
+        case .invalidResponse: L10n.now("MLX OCR 服务响应无效", "The MLX OCR service gave an invalid response")
         }
     }
 }
@@ -59,12 +59,12 @@ public final class MLXServerManager {
 
             guard fm.isExecutableFile(atPath: pythonURL.path) else {
                 let err = MLXServerError.pythonNotFound(pythonURL.path)
-                self.updateStatus(.error("缺少 .venv"))
+                self.updateStatus(.error(L10n.now("缺少 .venv", ".venv is missing")))
                 throw err
             }
             guard fm.fileExists(atPath: scriptURL.path) else {
                 let err = MLXServerError.serverScriptNotFound(scriptURL.path)
-                self.updateStatus(.error("缺少 ocr_server.py"))
+                self.updateStatus(.error(L10n.now("缺少 ocr_server.py", "ocr_server.py is missing")))
                 throw err
             }
 
@@ -77,7 +77,7 @@ public final class MLXServerManager {
             for attempt in 0..<125 {
                 try Task.checkCancellation()
                 if !proc.isRunning {
-                    self.updateStatus(.error("进程已退出"))
+                    self.updateStatus(.error(L10n.now("进程已退出", "the process exited")))
                     throw MLXServerError.startupTimeout
                 }
                 if await self.checkHealth(timeout: 0.8) {
@@ -89,7 +89,7 @@ public final class MLXServerManager {
                 try await Task.sleep(for: .milliseconds(delayMs))
             }
 
-            self.updateStatus(.error("启动超时"))
+            self.updateStatus(.error(L10n.now("启动超时", "start timed out")))
             throw MLXServerError.startupTimeout
         }
 

@@ -544,6 +544,7 @@ struct LexiconBrowserView: View {
             .foregroundStyle(selected ? Color.white : Color.primary)
             .contentShape(Rectangle())
         }
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
         .buttonStyle(.plain)
     }
 

@@ -22,7 +22,7 @@ public enum ScreenCaptureError: LocalizedError, Sendable {
 
     public var errorDescription: String? {
         switch self {
-        case .launchFailed(let msg): "启动截屏失败: \(msg)"
+        case .launchFailed(let msg): L10n.now("启动截屏失败: \(msg)", "Could not start the capture: \(msg)")
         }
     }
 }

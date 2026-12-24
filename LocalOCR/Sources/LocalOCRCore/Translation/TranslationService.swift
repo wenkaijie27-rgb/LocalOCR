@@ -11,11 +11,11 @@ public enum TranslationError: LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .invalidURL:
-            "无效的翻译请求地址"
+            L10n.now("无效的翻译请求地址", "Invalid translation address")
         case .badResponse(let msg):
             msg
         case .appleLanguagePackMissing(let source, let target):
-            "Apple 离线翻译尚未下载 \(source) → \(target) 语言包，请在系统设置 → 通用 → 语言与地区 → 翻译语言 中下载，或改用 Google / 云端 AI / 本地 MLX 翻译。"
+            L10n.now("Apple 离线翻译尚未下载 \(source) → \(target) 语言包，请在系统设置 → 通用 → 语言与地区 → 翻译语言 中下载，或改用 Google / 云端 AI / 本地 MLX 翻译。", "The Apple offline language pack \(source) → \(target) is not downloaded. Get it in System Settings › General › Language & Region › Translation Languages, or use another translation engine.")
         }
     }
 }
@@ -193,12 +193,12 @@ public final class TranslationService: Sendable {
                 outEngine = "Microsoft"
             } catch {
                 outText = try await translateGoogle(text: trimmed, targetLang: targetLang)
-                outEngine = "Google (兜底)"
+                outEngine = L10n.now("Google (兜底)", "Google (Fallback)")
             }
         case .appleOffline:
             do {
                 outText = try await translateAppleOffline(text: trimmed, targetLang: targetLang)
-                outEngine = "Apple 离线"
+                outEngine = L10n.now("Apple 离线", "Apple Offline")
             } catch {
                 if effOpts.fallbackToOnlineOnAppleUnavailable {
                     outText = try await translateGoogle(text: trimmed, targetLang: targetLang)
@@ -210,10 +210,10 @@ public final class TranslationService: Sendable {
         case .customAPI:
             outText = try await translateOpenAICompat(text: trimmed, targetLang: targetLang, options: effOpts, batchMode: false, hasContext: false)
             let shortModel = effOpts.apiModel.isEmpty ? "AI" : effOpts.apiModel
-            outEngine = "云端 AI (\(shortModel))"
+            outEngine = L10n.now("云端 AI (\(shortModel))", "Online AI (\(shortModel))")
         case .localMLX:
             guard let mlxManager else {
-                throw TranslationError.badResponse("本机模型服务还没启动")
+                throw TranslationError.badResponse(L10n.now("本机模型服务还没启动", "The local model service is not running"))
             }
             let baseURL = try await mlxManager.ensureRunning()
             await mlxManager.touchActivity()
@@ -239,7 +239,7 @@ public final class TranslationService: Sendable {
 
             let (data, resp) = try await URLSession.shared.data(for: req)
             guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-                let msg = String(data: data, encoding: .utf8) ?? "MLX 翻译请求失败"
+                let msg = String(data: data, encoding: .utf8) ?? L10n.now("MLX 翻译请求失败", "The MLX translation request failed")
                 throw TranslationError.badResponse(msg)
             }
             let decoded = try JSONDecoder().decode(BackendTranslateResponse.self, from: data)
@@ -288,7 +288,7 @@ public final class TranslationService: Sendable {
 
         if engine == .localMLX && mode != .none {
             guard let mlxManager else {
-                throw TranslationError.badResponse("本机模型服务还没启动")
+                throw TranslationError.badResponse(L10n.now("本机模型服务还没启动", "The local model service is not running"))
             }
             let baseURL = try await mlxManager.ensureRunning()
             await mlxManager.touchActivity()
@@ -316,7 +316,7 @@ public final class TranslationService: Sendable {
             req.httpBody = try JSONEncoder().encode(payload)
             let (data, resp) = try await URLSession.shared.data(for: req)
             guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-                let msg = String(data: data, encoding: .utf8) ?? "MLX 字幕翻译失败"
+                let msg = String(data: data, encoding: .utf8) ?? L10n.now("MLX 字幕翻译失败", "MLX subtitle translation failed")
                 throw TranslationError.badResponse(msg)
             }
             let decoded = try JSONDecoder().decode(BackendSRTTranslateResponse.self, from: data)
@@ -330,7 +330,7 @@ public final class TranslationService: Sendable {
         let raw = try String(contentsOf: subtitleURL, encoding: .utf8)
         let cues = Self.parseSubtitleCues(raw, fileExtension: subtitleURL.pathExtension)
         guard !cues.isEmpty else {
-            throw TranslationError.badResponse("字幕时间轴为空，无法翻译")
+            throw TranslationError.badResponse(L10n.now("字幕时间轴为空，无法翻译", "The subtitles have no lines to translate"))
         }
 
         try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
@@ -539,7 +539,7 @@ public final class TranslationService: Sendable {
         let isLoopback = host == "127.0.0.1" || host == "localhost" || host == "::1"
         let apiKey = options.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         if apiKey.isEmpty && !isLoopback {
-            throw TranslationError.badResponse("尚未配置云端 AI API Key，请前往 设置 → 翻译引擎 填写。")
+            throw TranslationError.badResponse(L10n.now("尚未配置云端 AI API Key，请前往 设置 → 翻译引擎 填写。", "No API key yet. Enter one in Settings › Translation engine."))
         }
 
         let modelName = options.apiModel.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -586,24 +586,24 @@ public final class TranslationService: Sendable {
 
             let (data, resp) = try await URLSession.shared.data(for: req)
             guard let http = resp as? HTTPURLResponse else {
-                throw TranslationError.badResponse("云端 AI 无效响应")
+                throw TranslationError.badResponse(L10n.now("云端 AI 无效响应", "The online service gave an invalid response"))
             }
             if http.statusCode == 401 || http.statusCode == 403 {
-                throw TranslationError.badResponse("云端 AI 鉴权失败 (\(http.statusCode))，请检查 API Key 是否有效。")
+                throw TranslationError.badResponse(L10n.now("云端 AI 鉴权失败 (\(http.statusCode))，请检查 API Key 是否有效。", "The online service rejected the API key (\(http.statusCode)). Check the key."))
             }
             if http.statusCode == 404 {
-                throw TranslationError.badResponse("云端 AI 接口或模型不存在 (404): \(effModel)")
+                throw TranslationError.badResponse(L10n.now("云端 AI 接口或模型不存在 (404): \(effModel)", "The address or model does not exist (404): \(effModel)"))
             }
             if http.statusCode == 429 || http.statusCode >= 500 {
                 if attempt < 2 {
                     try await Task.sleep(for: .milliseconds(450 * (attempt + 1)))
                     continue
                 }
-                throw TranslationError.badResponse("云端 AI 服务繁忙 (HTTP \(http.statusCode))")
+                throw TranslationError.badResponse(L10n.now("云端 AI 服务繁忙 (HTTP \(http.statusCode))", "The online service is busy (HTTP \(http.statusCode))"))
             }
             guard (200...299).contains(http.statusCode) else {
                 let errTxt = String(data: data, encoding: .utf8) ?? "HTTP \(http.statusCode)"
-                throw TranslationError.badResponse("云端 AI 请求失败: \(String(errTxt.prefix(160)))")
+                throw TranslationError.badResponse(L10n.now("云端 AI 请求失败: \(String(errTxt.prefix(160)))", "The online request failed: \(String(errTxt.prefix(160)))"))
             }
 
             guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -611,11 +611,11 @@ public final class TranslationService: Sendable {
                   let first = choices.first,
                   let message = first["message"] as? [String: Any],
                   let content = message["content"] as? String else {
-                throw TranslationError.badResponse("云端 AI 响应格式无法解析")
+                throw TranslationError.badResponse(L10n.now("云端 AI 响应格式无法解析", "The online service's answer could not be read"))
             }
             return Self.stripThinkTags(content)
         }
-        throw TranslationError.badResponse("云端 AI 请求重试后仍失败")
+        throw TranslationError.badResponse(L10n.now("云端 AI 请求重试后仍失败", "The online request failed after retrying"))
     }
 
     private func translateOpenAICompatBatchWithContext(
@@ -853,7 +853,7 @@ public final class TranslationService: Sendable {
         req.timeoutInterval = 15
         let (data, resp) = try await URLSession.shared.data(for: req)
         guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-            throw TranslationError.badResponse("Google 翻译请求失败")
+            throw TranslationError.badResponse(L10n.now("Google 翻译请求失败", "The Google translation request failed"))
         }
         guard let json = try JSONSerialization.jsonObject(with: data) as? [Any],
               let sentences = json.first as? [Any] else {
@@ -880,7 +880,7 @@ public final class TranslationService: Sendable {
               (200...299).contains(tokHTTP.statusCode),
               let token = String(data: tokData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
               token.count > 20 else {
-            throw TranslationError.badResponse("微软翻译授权失败")
+            throw TranslationError.badResponse(L10n.now("微软翻译授权失败", "Microsoft translation refused access"))
         }
         await cache.storeMicrosoftToken(token)
         return token
@@ -920,10 +920,10 @@ public final class TranslationService: Sendable {
                     continue
                 }
                 guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-                    throw TranslationError.badResponse("微软翻译接口响应异常")
+                    throw TranslationError.badResponse(L10n.now("微软翻译接口响应异常", "Microsoft translation gave an unexpected response"))
                 }
                 guard let arr = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
-                    throw TranslationError.badResponse("微软翻译响应解析失败")
+                    throw TranslationError.badResponse(L10n.now("微软翻译响应解析失败", "Microsoft translation's answer could not be read"))
                 }
                 for (item, orig) in zip(arr, slice) {
                     if let translations = item["translations"] as? [[String: Any]],
@@ -1219,9 +1219,9 @@ public final class TranslationService: Sendable {
         switch engine {
         case .google: "Google"
         case .microsoft: "Microsoft"
-        case .appleOffline: "Apple 离线"
+        case .appleOffline: L10n.now("Apple 离线", "Apple Offline")
         case .localMLX: "MLX (\(URL(fileURLWithPath: modelTag).lastPathComponent))"
-        case .customAPI: "云端 AI (\(modelTag))"
+        case .customAPI: L10n.now("云端 AI (\(modelTag))", "Online AI (\(modelTag))")
         }
     }
 

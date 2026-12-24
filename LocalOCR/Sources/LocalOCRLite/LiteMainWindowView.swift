@@ -129,6 +129,7 @@ struct LiteMainWindowView: View {
             )
             .contentShape(Rectangle())
         }
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
         .buttonStyle(.plain)
         .padding(.horizontal, 12)
     }

@@ -126,11 +126,11 @@ public struct MLXRuntimeAdapter: ModelRuntimeAdapter {
     public func validate(_ installed: URL) -> ModelCheckResult {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: installed.path)) ?? []
         guard accepts(fileNames: names) else {
-            return .failed("缺少 config.json 或权重文件")
+            return .failed(L10n.now("缺少 config.json 或权重文件", "config.json or the weights are missing"))
         }
         guard let data = try? Data(contentsOf: installed.appendingPathComponent("config.json")),
               (try? JSONSerialization.jsonObject(with: data)) is [String: Any] else {
-            return .failed("config.json 读不出来")
+            return .failed(L10n.now("config.json 读不出来", "config.json cannot be read"))
         }
         return .passed
     }
@@ -161,15 +161,15 @@ public struct WhisperCppRuntimeAdapter: ModelRuntimeAdapter {
 
     public func validate(_ installed: URL) -> ModelCheckResult {
         guard let handle = try? FileHandle(forReadingFrom: installed) else {
-            return .failed("找不到模型文件")
+            return .failed(L10n.now("找不到模型文件", "Model file not found"))
         }
         defer { try? handle.close() }
         let size = ((try? FileManager.default.attributesOfItem(atPath: installed.path))?[.size] as? NSNumber)?.intValue ?? 0
-        guard size > 100_000 else { return .failed("文件不完整") }
+        guard size > 100_000 else { return .failed(L10n.now("文件不完整", "The file is incomplete")) }
         let magic = (try? handle.read(upToCount: 4)) ?? Data()
         // whisper.cpp writes GGML_FILE_MAGIC (0x67676d6c) little-endian ("lmgg"); newer files may be GGUF.
         guard magic == Data("lmgg".utf8) || magic == Data("GGUF".utf8) else {
-            return .failed("不是 whisper.cpp 能读的 ggml 文件")
+            return .failed(L10n.now("不是 whisper.cpp 能读的 ggml 文件", "Not a ggml file whisper.cpp can read"))
         }
         return .passed
     }
@@ -178,14 +178,14 @@ public struct WhisperCppRuntimeAdapter: ModelRuntimeAdapter {
         let check = validate(installed)
         guard check.ok else { return check }
         guard let cli = environment.whisperCLI else {
-            return .passed("没有 whisper-cli，只检查了文件")
+            return .passed(L10n.now("没有 whisper-cli，只检查了文件", "whisper-cli is missing; only the file was checked"))
         }
         let wav = SmokeSamples.speechWAV()
         var args: [String]
         switch role {
         case .voiceActivity:
             guard let transcribe = environment.transcribeModel else {
-                return .passed("还没有转写模型，只检查了文件")
+                return .passed(L10n.now("还没有转写模型，只检查了文件", "No transcription model yet; only the file was checked"))
             }
             args = ["-m", transcribe.path, "--vad", "--vad-model", installed.path]
         default:
@@ -194,7 +194,7 @@ public struct WhisperCppRuntimeAdapter: ModelRuntimeAdapter {
         args += ["-f", wav.path, "-l", "en", "-t", "2", "-np", "-nt"]
         let result = await ProcessRunner.run(executable: cli, arguments: args, timeout: min(environment.timeout, 300))
         if result.exitCode == 0 { return .passed }
-        return .failed(result.timedOut ? "试运行超时" : "试运行失败：\(result.outputTail)")
+        return .failed(result.timedOut ? L10n.now("试运行超时", "The test run timed out") : L10n.now("试运行失败：\(result.outputTail)", "The test run failed: \(result.outputTail)"))
     }
 }
 
@@ -236,24 +236,24 @@ public struct CoreMLRuntimeAdapter: ModelRuntimeAdapter {
         let fm = FileManager.default
         if Self.isSpeakerPipeline(installed) {
             let missing = Self.speakerPipelineFiles.filter { !fm.fileExists(atPath: installed.appendingPathComponent($0).path) }
-            if !missing.isEmpty { return .failed("缺少 \(missing.joined(separator: "、"))") }
+            if !missing.isEmpty { return .failed(L10n.now("缺少 \(missing.joined(separator: "、"))", "Missing \(missing.joined(separator: ", "))")) }
             let parts = Self.speakerPipelineFiles.filter { $0.hasSuffix(".mlmodelc") }
             let complete = parts.allSatisfy { fm.fileExists(atPath: installed.appendingPathComponent($0).appendingPathComponent("coremldata.bin").path) }
-            return complete ? .passed : .failed("编译后的模型不完整")
+            return complete ? .passed : .failed(L10n.now("编译后的模型不完整", "The compiled model is incomplete"))
         }
-        guard let model = loadablePath(in: installed) else { return .failed("没有 Core ML 模型文件") }
+        guard let model = loadablePath(in: installed) else { return .failed(L10n.now("没有 Core ML 模型文件", "No Core ML model file")) }
         if model.pathExtension.lowercased() == "mlpackage" {
-            return fm.fileExists(atPath: model.appendingPathComponent("Manifest.json").path) ? .passed : .failed("模型包不完整")
+            return fm.fileExists(atPath: model.appendingPathComponent("Manifest.json").path) ? .passed : .failed(L10n.now("模型包不完整", "The model package is incomplete"))
         }
         let parts = (try? fm.contentsOfDirectory(atPath: model.path)) ?? []
-        return parts.contains("coremldata.bin") ? .passed : .failed("编译后的模型不完整")
+        return parts.contains("coremldata.bin") ? .passed : .failed(L10n.now("编译后的模型不完整", "The compiled model is incomplete"))
     }
 
     public func smokeTest(_ installed: URL, role: ModelRole, environment: ModelSmokeEnvironment) async -> ModelCheckResult {
         let check = validate(installed)
         if role == .speakers || Self.isSpeakerPipeline(installed) {
             guard check.ok else { return check }
-            guard let tool = environment.speakerTool else { return .passed("没有 speaker-diarize，只检查了文件") }
+            guard let tool = environment.speakerTool else { return .passed(L10n.now("没有 speaker-diarize，只检查了文件", "speaker-diarize is missing; only the file was checked")) }
             return await SpeakerDiarizerTool(executable: tool, models: installed).check(timeout: min(environment.timeout, 300))
         }
         guard check.ok, let model = loadablePath(in: installed) else { return check }
@@ -276,14 +276,14 @@ public struct CoreMLRuntimeAdapter: ModelRuntimeAdapter {
             var features: [String: MLFeatureValue] = [:]
             for (name, desc) in model.modelDescription.inputDescriptionsByName {
                 guard let value = blankValue(for: desc) else {
-                    return .failed("不认识输入「\(name)」的类型")
+                    return .failed(L10n.now("不认识输入「\(name)」的类型", "Unknown type of input “\(name)”"))
                 }
                 features[name] = value
             }
             _ = try model.prediction(from: MLDictionaryFeatureProvider(dictionary: features))
             return .passed
         } catch {
-            return .failed("加载失败：\(error.localizedDescription)")
+            return .failed(L10n.now("加载失败：\(error.localizedDescription)", "Could not load: \(error.localizedDescription)"))
         }
     }
 
@@ -341,10 +341,10 @@ public struct ONNXRuntimeAdapter: ModelRuntimeAdapter {
     }
 
     public func validate(_ installed: URL) -> ModelCheckResult {
-        guard let file = loadablePath(in: installed) else { return .failed("没有 ONNX 模型文件") }
+        guard let file = loadablePath(in: installed) else { return .failed(L10n.now("没有 ONNX 模型文件", "No ONNX model file")) }
         // Files in the Hugging Face cache are links to blobs: measure the blob.
         let size = ((try? FileManager.default.attributesOfItem(atPath: file.resolvingSymlinksInPath().path))?[.size] as? NSNumber)?.intValue ?? 0
-        return size > 1024 ? .passed : .failed("模型文件不完整")
+        return size > 1024 ? .passed : .failed(L10n.now("模型文件不完整", "The model file is incomplete"))
     }
 
     public func smokeTest(_ installed: URL, role: ModelRole, environment: ModelSmokeEnvironment) async -> ModelCheckResult {
@@ -359,21 +359,21 @@ public struct ONNXRuntimeAdapter: ModelRuntimeAdapter {
 enum PythonSmokeRunner {
     static func run(role: ModelRole, runtime: ModelRuntime, path: URL, environment: ModelSmokeEnvironment) async -> ModelCheckResult {
         guard let python = environment.pythonURL, let script = environment.helperScript else {
-            return .failed("运行环境还没装好，无法试运行")
+            return .failed(L10n.now("运行环境还没装好，无法试运行", "The runtime is not installed yet, so the model cannot be tested"))
         }
         let result = await ProcessRunner.run(
             executable: python.path,
             arguments: [script.path, "--role", role.rawValue, "--runtime", runtime.rawValue, "--path", path.path],
             timeout: environment.timeout
         )
-        if result.timedOut { return .failed("试运行超时") }
+        if result.timedOut { return .failed(L10n.now("试运行超时", "The test run timed out")) }
         let line = result.output.split(separator: "\n").last { $0.hasPrefix("{") }.map(String.init) ?? ""
         guard let data = line.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return .failed("试运行没有结果：\(result.outputTail)")
+            return .failed(L10n.now("试运行没有结果：\(result.outputTail)", "The test run gave no result: \(result.outputTail)"))
         }
         if obj["ok"] as? Bool == true { return .passed }
-        return .failed((obj["error"] as? String) ?? "试运行失败")
+        return .failed((obj["error"] as? String) ?? L10n.now("试运行失败", "The test run failed"))
     }
 }
 

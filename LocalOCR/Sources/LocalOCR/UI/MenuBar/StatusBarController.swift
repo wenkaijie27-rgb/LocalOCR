@@ -42,6 +42,7 @@ final class StatusBarController: NSObject {
     private var dropOverlay: StatusDropOverlayView?
     private var refiningPulseTimer: Timer?
     private var spinnerPhase: Double = 0
+    private var shownSymbol: String?
     private var dragHintMode: DragHintMode = .none
     private var isPopupVisible = false
     private var lastHiddenAt: CFAbsoluteTime = 0
@@ -555,8 +556,8 @@ final class StatusBarController: NSObject {
 
     private func pickFilesForBatch() {
         let panel = NSOpenPanel()
-        panel.title = "选择要批量 OCR 的文件或文件夹"
-        panel.prompt = "加入批量识别"
+        panel.title = L10n.now("选择要批量 OCR 的文件或文件夹", "Choose files or folders for batch OCR")
+        panel.prompt = L10n.now("加入批量识别", "Add to Batch")
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
@@ -575,8 +576,8 @@ final class StatusBarController: NSObject {
 
     private func pickMediaForSubtitle() {
         let panel = NSOpenPanel()
-        panel.title = "选择视频、音频或字幕文件 (.srt/.ass/.vtt)"
-        panel.prompt = "开始生成/翻译"
+        panel.title = L10n.now("选择视频、音频或字幕文件 (.srt/.ass/.vtt)", "Choose video, audio or subtitle files (.srt/.ass/.vtt)")
+        panel.prompt = L10n.now("开始生成/翻译", "Start")
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
@@ -772,12 +773,14 @@ final class StatusBarController: NSObject {
 
     private func applyRenderedImage(_ image: NSImage, title: String, tooltip: String, to button: NSStatusBarButton) {
         button.image = image
+        shownSymbol = nil
         let formattedTitle = title.isEmpty ? "" : " \(title)"
         if button.title != formattedTitle {
             button.title = formattedTitle
         }
         if button.toolTip != tooltip {
             button.toolTip = tooltip
+            button.setAccessibilityLabel(tooltip)
         }
     }
 
@@ -787,9 +790,10 @@ final class StatusBarController: NSObject {
     }
 
     private func applySymbol(_ symbol: String, title: String, tooltip: String, to button: NSStatusBarButton) {
-        if button.image?.accessibilityDescription != symbol {
+        if shownSymbol != symbol {
+            shownSymbol = symbol
             let config = NSImage.SymbolConfiguration(pointSize: 13.5, weight: .medium)
-            let image = NSImage(systemSymbolName: symbol, accessibilityDescription: symbol)?.withSymbolConfiguration(config)
+            let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(config)
             image?.isTemplate = true
             button.image = image
         }
@@ -799,6 +803,7 @@ final class StatusBarController: NSObject {
         }
         if button.toolTip != tooltip {
             button.toolTip = tooltip
+            button.setAccessibilityLabel(tooltip)
         }
     }
 }

@@ -390,7 +390,7 @@
    "files": [
     "LocalOCR/Sources/LocalOCR/App/LocalOCRApp.swift"
    ],
-   "pattern": "Window\\(\"[^\"]+\", id: \"(\\w+)\""
+   "pattern": "Window\\((?:t\\()?\"[^\"]+\"(?:, \"[^\"]+\"\\))?, id: \"(\\w+)\""
   }
  ],
  "pairs": [

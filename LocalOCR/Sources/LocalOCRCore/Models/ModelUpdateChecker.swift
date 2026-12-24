@@ -55,13 +55,6 @@ public struct ModelUpgradeSuggestion: Identifiable, Equatable, Hashable, Sendabl
     /// The key a dismissal is stored under.
     public var dismissKey: String { candidateRevision.map { "\(candidateID)@\($0)" } ?? candidateID }
 
-    public var summaryText: String {
-        if let candidateRevision {
-            return "\(installedDisplayName)：仓库有新版本（\(installedVersion) → \(candidateRevision.prefix(7))）"
-        }
-        return "\(installedDisplayName) (v\(installedVersion)) → \(candidateDisplayName) (v\(candidateVersion) · 同系列同参数 \(paramSize.uppercased()))"
-    }
-
     public func localizedSummary(_ lang: AppLanguage) -> String {
         if let candidateRevision {
             return L10n.t(

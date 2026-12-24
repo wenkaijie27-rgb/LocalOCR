@@ -6,6 +6,10 @@ import SwiftUI
 struct LocalOCRApp: App {
     @NSApplicationDelegateAdaptor(AppLifecycle.self) private var lifecycle
 
+    private func t(_ zh: String, _ en: String) -> String {
+        L10n.t(zh, en, lifecycle.settings.appLanguage)
+    }
+
     var body: some Scene {
         Window("LocalOCR", id: "main") {
             MainSceneHost(lifecycle: lifecycle)
@@ -19,7 +23,7 @@ struct LocalOCRApp: App {
             LocalOCRMenuCommands(lifecycle: lifecycle)
         }
 
-        Window("批量 OCR / Batch OCR", id: "batch") {
+        Window(t("批量 OCR", "Batch OCR"), id: "batch") {
             BatchOCRWindowView(
                 settings: lifecycle.settings,
                 batchManager: lifecycle.batchManager,
@@ -30,6 +34,7 @@ struct LocalOCRApp: App {
                     lifecycle.showSettingsWindow(tab: .lexicon)
                 }
             )
+            .navigationTitle(t("批量 OCR", "Batch OCR"))
             .frame(minWidth: 620, minHeight: 580)
             .preferredColorScheme(lifecycle.settings.appAppearanceMode.colorScheme)
         }
@@ -37,7 +42,7 @@ struct LocalOCRApp: App {
         .defaultSize(width: 660, height: 650)
         .windowResizability(.contentMinSize)
 
-        Window("视频生成字幕 / Subtitles", id: "subtitle") {
+        Window(t("视频生成字幕", "Subtitles"), id: "subtitle") {
             SubtitleWindowView(
                 settings: lifecycle.settings,
                 subtitleManager: lifecycle.subtitleManager,
@@ -48,6 +53,7 @@ struct LocalOCRApp: App {
                     lifecycle.showSettingsWindow(tab: .lexicon)
                 }
             )
+            .navigationTitle(t("视频生成字幕", "Subtitles"))
             .frame(minWidth: 600, minHeight: 560)
             .preferredColorScheme(lifecycle.settings.appAppearanceMode.colorScheme)
         }
@@ -55,7 +61,7 @@ struct LocalOCRApp: App {
         .defaultSize(width: 650, height: 640)
         .windowResizability(.contentMinSize)
 
-        Window("字幕校对 / Subtitle Proofreading", id: "subtitleEditor") {
+        Window(t("字幕校对", "Subtitle Proofreading"), id: "subtitleEditor") {
             SubtitleEditorView(
                 settings: lifecycle.settings,
                 session: lifecycle.uiState.subtitleProofread,
@@ -63,13 +69,14 @@ struct LocalOCRApp: App {
                 lexiconStore: lifecycle.lexiconStore,
                 uiState: lifecycle.uiState
             )
+            .navigationTitle(t("字幕校对", "Subtitle Proofreading"))
             .frame(minWidth: 720, minHeight: 520)
         }
         .defaultLaunchBehavior(.suppressed)
         .defaultSize(width: 820, height: 680)
         .windowResizability(.contentMinSize)
 
-        Window("欢迎使用 LocalOCR / Welcome", id: "onboarding") {
+        Window(t("欢迎使用 LocalOCR", "Welcome to LocalOCR"), id: "onboarding") {
             OnboardingView(
                 settings: lifecycle.settings,
                 modelInstaller: lifecycle.modelInstaller,
@@ -83,6 +90,7 @@ struct LocalOCRApp: App {
                 }
             )
             // Capped so a restored or zoomed window never stretches the steps across the screen.
+            .navigationTitle(t("欢迎使用 LocalOCR", "Welcome to LocalOCR"))
             .frame(minWidth: 640, maxWidth: 880, minHeight: 580, maxHeight: 900)
             .preferredColorScheme(lifecycle.settings.appAppearanceMode.colorScheme)
         }
@@ -90,7 +98,7 @@ struct LocalOCRApp: App {
         .defaultSize(width: 720, height: 640)
         .windowResizability(.contentSize)
 
-        Window("LocalOCR 设置 / Settings", id: "settings") {
+        Window(t("LocalOCR 设置", "LocalOCR Settings"), id: "settings") {
             SettingsView(
                 settings: lifecycle.settings,
                 coordinator: lifecycle.coordinator,
@@ -130,6 +138,7 @@ struct LocalOCRApp: App {
                     Task { await lifecycle.lanProxy.applySettings() }
                 }
             )
+            .navigationTitle(t("LocalOCR 设置", "LocalOCR Settings"))
             .frame(minWidth: 820, minHeight: 600)
             .preferredColorScheme(lifecycle.settings.appAppearanceMode.colorScheme)
         }

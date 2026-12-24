@@ -53,9 +53,9 @@ public enum TranslationEngine: String, CaseIterable, Codable, Hashable, Sendable
         switch self {
         case .google: "Google"
         case .microsoft: "Microsoft"
-        case .appleOffline: "Apple 离线"
-        case .localMLX: "本机模型"
-        case .customAPI: "云端 AI"
+        case .appleOffline: L10n.now("Apple 离线", "Apple Offline")
+        case .localMLX: L10n.now("本机模型", "Local model")
+        case .customAPI: L10n.now("云端 AI", "Online AI")
         }
     }
 
@@ -93,9 +93,9 @@ public enum BYOKProviderPreset: String, CaseIterable, Codable, Hashable, Sendabl
         switch self {
         case .deepseek: "DeepSeek"
         case .openai: "OpenAI"
-        case .gemini: "Google Gemini (OpenAI 兼容)"
+        case .gemini: L10n.now("Google Gemini (OpenAI 兼容)", "Google Gemini (OpenAI compatible)")
         case .openrouter: "OpenRouter"
-        case .ollama: "本地 Ollama"
+        case .ollama: L10n.now("本地 Ollama", "Local Ollama")
         }
     }
 
@@ -154,12 +154,12 @@ public enum TranslationPersona: String, CaseIterable, Codable, Hashable, Sendabl
 
     public var shortBadge: String {
         switch self {
-        case .general: "通用"
-        case .comic: "漫画"
-        case .academic: "论文"
-        case .subtitle: "字幕"
-        case .technical: "技术"
-        case .custom: "自定义"
+        case .general: L10n.now("通用", "General")
+        case .comic: L10n.now("漫画", "Manga")
+        case .academic: L10n.now("论文", "Paper")
+        case .subtitle: L10n.now("字幕", "Subtitles")
+        case .technical: L10n.now("技术", "Tech")
+        case .custom: L10n.now("自定义", "Custom")
         }
     }
 
@@ -207,11 +207,11 @@ public enum TranslationLanguage: String, CaseIterable, Codable, Hashable, Sendab
 
     public var shortBadge: String {
         switch self {
-        case .zhHans: "中(简)"
+        case .zhHans: L10n.now("中(简)", "ZH-S")
         case .en: "EN"
-        case .ja: "日"
-        case .ko: "韩"
-        case .zhHant: "中(繁)"
+        case .ja: L10n.now("日", "JA")
+        case .ko: L10n.now("韩", "KO")
+        case .zhHant: L10n.now("中(繁)", "ZH-T")
         case .fr: "FR"
         case .de: "DE"
         }
@@ -358,9 +358,9 @@ public enum ComicSFXStrategy: String, CaseIterable, Codable, Hashable, Sendable,
 
     public var shortLabel: String {
         switch self {
-        case .sideNote: "旁侧白描边"
-        case .skip: "跳过拟声词"
-        case .replace: "擦除重嵌"
+        case .sideNote: L10n.now("旁侧白描边", "side notes")
+        case .skip: L10n.now("跳过拟声词", "skip SFX")
+        case .replace: L10n.now("擦除重嵌", "replace")
         }
     }
 }

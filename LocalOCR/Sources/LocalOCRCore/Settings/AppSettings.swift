@@ -319,7 +319,26 @@ public final class AppSettings {
     }
 
     public var appLanguage: AppLanguage {
-        didSet { defaults.set(appLanguage.rawValue, forKey: Keys.appLanguage) }
+        didSet {
+            defaults.set(appLanguage.rawValue, forKey: Keys.appLanguage)
+            if isAppInstance { publishLanguage() }
+        }
+    }
+
+    /// Set for the one instance the running app uses; other copies must not change the app's language.
+    @ObservationIgnored private var isAppInstance = false
+
+    /// Called once at launch: errors, progress texts and macOS panels follow this instance from here on.
+    public func activateForApp() {
+        isAppInstance = true
+        publishLanguage()
+    }
+
+    private func publishLanguage() {
+        L10n.setCurrent(appLanguage)
+        if let domain = Bundle.main.bundleIdentifier {
+            L10n.followInterfaceLanguage(appLanguage, defaults: .standard, domain: domain)
+        }
     }
 
     public var customHotKey: HotKeyBinding? {

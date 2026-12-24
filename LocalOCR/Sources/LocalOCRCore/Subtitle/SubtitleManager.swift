@@ -214,19 +214,19 @@ public final class SubtitleManager {
         // chain (previous version, then a whisper.cpp model) when the selected one is missing, damaged or fails.
         let chain = TranscribeChain.make(settings: settings)
         guard chain.primary != nil else {
-            setJobState(.failed("未找到可用的转写模型：\(settings.subtitleModel)（在设置 › 模型里下载或换一个）"))
+            setJobState(.failed(L10n.now("未找到可用的转写模型：\(settings.subtitleModel)（在设置 › 模型里下载或换一个）", "No usable transcription model: \(settings.subtitleModel) (download or change it in Settings › Models)")))
             return
         }
         guard !chain.runnable(whisperCLI: whisperBinOpt).isEmpty else {
             setJobState(.failed(chain.primary?.isMLX == true
-                ? "运行环境里缺少语音识别脚本或 Python，请在设置里重新安装运行环境"
-                : "未找到 whisper-cli，请在设置或引导向导中安装视频字幕引擎"))
+                ? L10n.now("运行环境里缺少语音识别脚本或 Python，请在设置里重新安装运行环境", "The speech scripts or Python are missing; reinstall the runtime in Settings")
+                : L10n.now("未找到 whisper-cli，请在设置或引导向导中安装视频字幕引擎", "whisper-cli not found; install the subtitle tools in Settings or the setup guide")))
             return
         }
         let whisperBin = whisperBinOpt ?? ""
         let vadModel = await WhisperVADSupport.resolvedModel(settings: settings)
         guard let ffmpegBin else {
-            setJobState(.failed("未找到 ffmpeg，请检查 Homebrew 环境 (/opt/homebrew/bin/ffmpeg)"))
+            setJobState(.failed(L10n.now("未找到 ffmpeg，请检查 Homebrew 环境 (/opt/homebrew/bin/ffmpeg)", "ffmpeg not found; check Homebrew (/opt/homebrew/bin/ffmpeg)")))
             return
         }
 
@@ -285,7 +285,7 @@ public final class SubtitleManager {
         let cpuOnly = (settings.computeDeviceMode == .cpuOnly)
 
         var completedCount = 0
-        var lastOutputDirSummary = "原视频所在目录"
+        var lastOutputDirSummary = L10n.now("原视频所在目录", "the folder of each video")
         let pCores = LocalModelScanner.performanceCoreCount()
 
         defer {
@@ -306,7 +306,7 @@ public final class SubtitleManager {
             let outDirURL = useCustomOut
                 ? URL(fileURLWithPath: customOutDir, isDirectory: true)
                 : item.sourceURL.deletingLastPathComponent()
-            lastOutputDirSummary = useCustomOut ? outDirURL.path : "原视频所在目录"
+            lastOutputDirSummary = useCustomOut ? outDirURL.path : L10n.now("原视频所在目录", "the folder of each video")
 
             let preloadedWavTask: Task<URL, Error>?
             if let cached = prefetchedAudio, cached.sourcePath == item.sourceURL.path {
@@ -347,7 +347,7 @@ public final class SubtitleManager {
                 totalFiles: totalCount,
                 currentFile: item.fileName,
                 filePercent: item.isSubtitleFile ? 25 : 2,
-                stage: item.isSubtitleFile ? "翻译字幕" : "提取音轨",
+                stage: item.isSubtitleFile ? L10n.now("翻译字幕", "Translating subtitles") : L10n.now("提取音轨", "Extracting audio"),
                 jobStart: jobStart
             )
 
@@ -362,7 +362,7 @@ public final class SubtitleManager {
                         totalFiles: totalCount,
                         currentFile: item.fileName,
                         filePercent: 25,
-                        stage: "翻译字幕 (\(trTargetLang.shortBadge))…",
+                        stage: L10n.now("翻译字幕 (\(trTargetLang.shortBadge))…", "Translating subtitles (\(trTargetLang.shortBadge))…"),
                         jobStart: jobStart
                     )
                     let trURLs = try await trService.translateSubtitleFile(
@@ -437,7 +437,7 @@ public final class SubtitleManager {
                                 totalFiles: max(1, items.count),
                                 currentFile: item.fileName,
                                 filePercent: 98,
-                                stage: "同音专业术语纠错中…",
+                                stage: L10n.now("同音专业术语纠错中…", "Correcting terms that sound alike…"),
                                 jobStart: jobStart
                             )
                             let cuesSnapshot = cues
@@ -464,7 +464,7 @@ public final class SubtitleManager {
                                     totalFiles: max(1, items.count),
                                     currentFile: item.fileName,
                                     filePercent: 99,
-                                    stage: "AI 上下文术语精校中…",
+                                    stage: L10n.now("AI 上下文术语精校中…", "Proofreading terms with a language model…"),
                                     jobStart: jobStart
                                 )
                                 var activeMLXBaseURL: URL? = nil
@@ -529,7 +529,7 @@ public final class SubtitleManager {
                             totalFiles: max(1, items.count),
                             currentFile: item.fileName,
                             filePercent: 99,
-                            stage: "正在翻译字幕 (\(trTargetLang.shortBadge))…",
+                            stage: L10n.now("正在翻译字幕 (\(trTargetLang.shortBadge))…", "Translating subtitles (\(trTargetLang.shortBadge))…"),
                             jobStart: jobStart
                         )
                         let trURLs = try await trService.translateSubtitleFile(
@@ -666,13 +666,13 @@ public final class SubtitleManager {
         let whisperBin = LocalModelScanner.findWhisperCLI(transcribeBasePath: basePath) ?? ""
         let chain = TranscribeChain.make(settings: settings)
         guard chain.primary != nil else {
-            throw SubtitleRunnerError.message("未找到可用的转写模型：\(settings.subtitleModel)")
+            throw SubtitleRunnerError.message(L10n.now("未找到可用的转写模型：\(settings.subtitleModel)", "No usable transcription model: \(settings.subtitleModel)"))
         }
         guard !chain.runnable(whisperCLI: whisperBin).isEmpty else {
-            throw SubtitleRunnerError.message("未找到 whisper-cli")
+            throw SubtitleRunnerError.message(L10n.now("未找到 whisper-cli", "whisper-cli not found"))
         }
         guard let ffmpegBin = LocalModelScanner.findExecutable("ffmpeg") else {
-            throw SubtitleRunnerError.message("未找到 ffmpeg")
+            throw SubtitleRunnerError.message(L10n.now("未找到 ffmpeg", "ffmpeg not found"))
         }
         guard !ranges.isEmpty else { return [] }
         let language = settings.subtitleLanguage
@@ -861,14 +861,14 @@ public final class SubtitleManager {
         let wavPath: String
         if is16kMonoPCMWav(sourceURL) {
             wavPath = sourceURL.path
-            onStageProgress(10, "直通 16kHz WAV")
+            onStageProgress(10, L10n.now("直通 16kHz WAV", "Using the 16 kHz WAV directly"))
         } else if let preloadedWavTask, let preWav = try? await preloadedWavTask.value {
             cleanupDirs.append(preWav.deletingLastPathComponent())
             wavPath = preWav.path
-            onStageProgress(10, "已预提取音轨，开始识别")
+            onStageProgress(10, L10n.now("已预提取音轨，开始识别", "Audio ready; transcribing"))
         } else {
             let tmpWav = tmpDir.appendingPathComponent("audio_16k.wav")
-            onStageProgress(3, "正在提取音轨")
+            onStageProgress(3, L10n.now("正在提取音轨", "Extracting audio"))
             try await runFFmpeg(
                 ffmpegBin: ffmpegBin,
                 inputPath: sourceURL.path,
@@ -894,7 +894,7 @@ public final class SubtitleManager {
             effectiveStem = name.hasSuffix(suffix) ? String(name.dropLast(suffix.count)) : rawStem
         }
         let outPrefix = outDirURL.appendingPathComponent(effectiveStem).path
-        onStageProgress(10, cpuOnly ? "正在用处理器识别语音" : "正在加速识别语音")
+        onStageProgress(10, cpuOnly ? L10n.now("正在用处理器识别语音", "Transcribing on the CPU") : L10n.now("正在加速识别语音", "Transcribing"))
         let vadArgs = whisperBin.isEmpty ? [] : WhisperVADSupport.arguments(whisperBin: whisperBin, vadModel: vadModel)
 
         try await runTranscription(
@@ -913,7 +913,7 @@ public final class SubtitleManager {
             box: box,
             onWhisperPercent: { pct in
                 let mapped = 10 + Int((Double(pct) * (speakerJob?.isRunnable == true ? 0.84 : 0.88)).rounded())
-                onStageProgress(mapped, "生成字幕中 (\(pct)%)")
+                onStageProgress(mapped, L10n.now("生成字幕中 (\(pct)%)", "Making subtitles (\(pct)%)"))
             }
         )
 
@@ -929,7 +929,7 @@ public final class SubtitleManager {
         if let speakerJob {
             let json = tmpDir.appendingPathComponent("words.json")
             try? FileManager.default.moveItem(atPath: "\(outPrefix).json", toPath: json.path)
-            if speakerJob.isRunnable { onStageProgress(95, "正在区分说话人") }
+            if speakerJob.isRunnable { onStageProgress(95, L10n.now("正在区分说话人", "Telling speakers apart")) }
             speakerOutcome = await speakerJob.run(wavPath: wavPath, whisperJSON: json, chinese: language == SubtitleLanguage.zh.rawValue)
             if box.isCancelled || Task.isCancelled { throw CancellationError() }
         }
@@ -974,7 +974,7 @@ public final class SubtitleManager {
             }
         }
         guard !written.isEmpty else {
-            throw SubtitleRunnerError.message("未生成字幕文件，请检查音轨或模型配置")
+            throw SubtitleRunnerError.message(L10n.now("未生成字幕文件，请检查音轨或模型配置", "No subtitle file was written; check the audio track or the model"))
         }
         let internalSRT = (wantSRT || wantASS || forceInternalSRT) && FileManager.default.fileExists(atPath: srtURL.path) ? srtURL : nil
         return (written, internalSRT, speakerOutcome)
@@ -1011,7 +1011,7 @@ public final class SubtitleManager {
             if proc.terminationStatus != 0 {
                 let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
                 let msg = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
-                throw SubtitleRunnerError.message(msg?.isEmpty == false ? msg! : "ffmpeg 提取音轨失败")
+                throw SubtitleRunnerError.message(msg?.isEmpty == false ? msg! : L10n.now("ffmpeg 提取音轨失败", "ffmpeg could not extract the audio"))
             }
         }.value
     }
@@ -1038,7 +1038,7 @@ public final class SubtitleManager {
         // Speaker labels need word times ("-ojf"): without an aligner, a model that gives only text goes after one that does.
         let chain = chain.forLanguage(language)
         let steps = (extraArgs.contains("-ojf") ? chain.forWordTimes() : chain).runnable(whisperCLI: whisperBin)
-        var lastError: Error = SubtitleRunnerError.message("没有能运行的转写模型")
+        var lastError: Error = SubtitleRunnerError.message(L10n.now("没有能运行的转写模型", "No transcription model can run"))
         for (index, step) in steps.enumerated() {
             do {
                 if step.isMLX, let python = chain.python, let script = chain.workerScript {
@@ -1113,7 +1113,7 @@ public final class SubtitleManager {
         let output = await stdout.value
         if proc.terminationStatus != 0 || SpeechWorkerRunner.summary(fromOutput: output) == nil {
             let tail = lastLines.suffix(2).joined(separator: " | ")
-            throw SubtitleRunnerError.message(tail.isEmpty ? "语音识别失败 (code \(proc.terminationStatus))" : tail)
+            throw SubtitleRunnerError.message(tail.isEmpty ? L10n.now("语音识别失败 (code \(proc.terminationStatus))", "Transcription failed (code \(proc.terminationStatus))") : tail)
         }
     }
 
@@ -1203,7 +1203,7 @@ public final class SubtitleManager {
         }
         if proc.terminationStatus != 0 {
             let tail = lastLines.suffix(3).joined(separator: " | ")
-            throw SubtitleRunnerError.message(tail.isEmpty ? "whisper-cli 执行失败 (code \(proc.terminationStatus))" : tail)
+            throw SubtitleRunnerError.message(tail.isEmpty ? L10n.now("whisper-cli 执行失败 (code \(proc.terminationStatus))", "whisper-cli failed (code \(proc.terminationStatus))") : tail)
         }
     }
 }

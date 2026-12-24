@@ -61,9 +61,9 @@ public enum ModelStorageError: LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .targetNotFound(let id):
-            return "未在磁盘中找到模型文件：\(id)"
+            return L10n.now("未在磁盘中找到模型文件：\(id)", "Model files not found on disk: \(id)")
         case .unsafePathOutsideModelsRoot(let path):
-            return "安全保护已拦截卸载操作（目标不在模型目录内）：\(path)"
+            return L10n.now("安全保护已拦截卸载操作（目标不在模型目录内）：\(path)", "Not removed: the target is outside the model folders: \(path)")
         }
     }
 }

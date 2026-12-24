@@ -248,7 +248,7 @@ public final class BatchOCRManager {
 
             let (data, response) = try await URLSession.shared.data(for: req)
             guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-                let msg = String(data: data, encoding: .utf8) ?? "批量任务启动失败"
+                let msg = String(data: data, encoding: .utf8) ?? L10n.now("批量任务启动失败", "The batch job could not start")
                 setJobState(.failed(msg))
                 return
             }
@@ -263,7 +263,7 @@ public final class BatchOCRManager {
                 totalPages: 1,
                 overallPercent: 1,
                 currentEngine: settings.batchEngineMode.rawValue,
-                stage: "准备中",
+                stage: L10n.now("准备中", "Preparing"),
                 elapsedSec: 0,
                 etaSec: nil
             )))
@@ -291,7 +291,7 @@ public final class BatchOCRManager {
                         let outs = (meta.outputs ?? []).map { BatchOutputFile(name: $0.name, path: $0.path) }
                         items[idx].status = .done(elapsedSec: meta.elapsed_sec ?? 0, outputs: outs)
                     case "error":
-                        items[idx].status = .error(meta.error ?? "失败")
+                        items[idx].status = .error(meta.error ?? L10n.now("失败", "Failed"))
                     default:
                         items[idx].status = .queued
                     }
@@ -306,7 +306,7 @@ public final class BatchOCRManager {
                         elapsedSec: status.elapsed_sec ?? 0,
                         visionPages: status.vision_pages ?? 0,
                         mlxPages: status.mlx_pages ?? 0,
-                        outputSummary: status.output_dir ?? "原文件所在目录"
+                        outputSummary: status.output_dir ?? L10n.now("原文件所在目录", "the folder of each original")
                     ))
                     return
                 case "cancelled":
@@ -315,7 +315,7 @@ public final class BatchOCRManager {
                     return
                 case "error":
                     activeJobID = nil
-                    setJobState(.failed(status.error ?? "批量任务失败"))
+                    setJobState(.failed(status.error ?? L10n.now("批量任务失败", "The batch job failed")))
                     return
                 default:
                     setJobState(.running(BatchRunningProgress(
@@ -326,7 +326,7 @@ public final class BatchOCRManager {
                         totalPages: max(1, status.total_pages ?? 1),
                         overallPercent: status.overall_percent ?? 0,
                         currentEngine: status.current_engine ?? "vision",
-                        stage: status.stage ?? "识别中",
+                        stage: status.stage ?? L10n.now("识别中", "Recognising"),
                         elapsedSec: status.elapsed_sec ?? 0,
                         etaSec: status.eta_sec
                     )))

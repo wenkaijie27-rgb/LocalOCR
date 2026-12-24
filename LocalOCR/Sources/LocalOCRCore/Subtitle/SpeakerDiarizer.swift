@@ -26,12 +26,12 @@ public struct SpeakerDiarizerTool: Sendable {
     /// Loads the models and runs them once on a short sample.
     public func check(timeout: TimeInterval = 120) async -> ModelCheckResult {
         let result = await ProcessRunner.run(executable: executable, arguments: ["check", "--models", models.path], timeout: timeout)
-        if result.timedOut { return .failed("试运行超时") }
-        guard let reply = Self.reply(result.output) else { return .failed("试运行没有结果：\(result.outputTail)") }
+        if result.timedOut { return .failed(L10n.now("试运行超时", "The test run timed out")) }
+        guard let reply = Self.reply(result.output) else { return .failed(L10n.now("试运行没有结果：\(result.outputTail)", "The test run gave no result: \(result.outputTail)")) }
         if reply["ok"] as? Bool == true { return .passed }
         // A tone has no speech in it: the models loaded and ran, which is what the check is for.
         if (reply["error"] as? String)?.contains("noSpeechDetected") == true { return .passed }
-        return .failed((reply["error"] as? String) ?? "试运行失败")
+        return .failed((reply["error"] as? String) ?? L10n.now("试运行失败", "The test run failed"))
     }
 
     /// Who spoke when, plus each cluster's average voice.
@@ -40,7 +40,7 @@ public struct SpeakerDiarizerTool: Sendable {
         defer { try? FileManager.default.removeItem(at: out) }
         try await call(["diarize", "--models", models.path, "--audio", wavPath, "--out", out.path], timeout: timeout)
         guard let root = try JSONSerialization.jsonObject(with: Data(contentsOf: out)) as? [String: Any] else {
-            throw SpeakerDiarizerError.message("区分说话人没有结果")
+            throw SpeakerDiarizerError.message(L10n.now("区分说话人没有结果", "Telling speakers apart gave no result"))
         }
         let turns = ((root["segments"] as? [[String: Any]]) ?? []).compactMap { seg -> SpeakerTurn? in
             guard let id = seg["speaker"] as? String,
@@ -69,19 +69,19 @@ public struct SpeakerDiarizerTool: Sendable {
         try await call(["embed", "--models", models.path, "--audio", wavPath, "--spans", input.path, "--out", out.path], timeout: timeout)
         guard let root = try JSONSerialization.jsonObject(with: Data(contentsOf: out)) as? [String: Any],
               let vectors = root["embeddings"] as? [[NSNumber]], vectors.count == spans.count else {
-            throw SpeakerDiarizerError.message("声音特征没有结果")
+            throw SpeakerDiarizerError.message(L10n.now("声音特征没有结果", "No voice features were found"))
         }
         return vectors.map { $0.map(\.floatValue) }
     }
 
     private func call(_ arguments: [String], timeout: TimeInterval) async throws {
         let result = await ProcessRunner.run(executable: executable, arguments: arguments, timeout: timeout)
-        if result.timedOut { throw SpeakerDiarizerError.message("区分说话人超时") }
+        if result.timedOut { throw SpeakerDiarizerError.message(L10n.now("区分说话人超时", "Telling speakers apart timed out")) }
         guard let reply = Self.reply(result.output) else {
-            throw SpeakerDiarizerError.message(result.outputTail.isEmpty ? "区分说话人失败（\(result.exitCode)）" : result.outputTail)
+            throw SpeakerDiarizerError.message(result.outputTail.isEmpty ? L10n.now("区分说话人失败（\(result.exitCode)）", "Telling speakers apart failed (\(result.exitCode))") : result.outputTail)
         }
         if reply["ok"] as? Bool != true {
-            throw SpeakerDiarizerError.message((reply["error"] as? String) ?? "区分说话人失败")
+            throw SpeakerDiarizerError.message((reply["error"] as? String) ?? L10n.now("区分说话人失败", "Telling speakers apart failed"))
         }
     }
 
@@ -134,12 +134,12 @@ public enum SpeakerAttributionPipeline {
         countHint: Int?
     ) async throws -> SpeakerAttributionResult {
         var words = WhisperWordTimings.words(fromJSON: try Data(contentsOf: whisperJSON))
-        guard !words.isEmpty else { throw SpeakerDiarizerError.message("转写结果里没有逐词时间") }
+        guard !words.isEmpty else { throw SpeakerDiarizerError.message(L10n.now("转写结果里没有逐词时间", "The transcript has no word times")) }
         if chinese {
             words = words.map { $0.with(text: SubtitleManager.simplifiedChinese($0.text)) }
         }
         let (rawTurns, diarizerCentroids) = try await tool.diarize(wavPath: wavPath)
-        guard !rawTurns.isEmpty else { throw SpeakerDiarizerError.message("录音里没有找到人声") }
+        guard !rawTurns.isEmpty else { throw SpeakerDiarizerError.message(L10n.now("录音里没有找到人声", "No voices found in the recording")) }
 
         var labels = SpeakerAttribution.smoothIslands(SpeakerAttribution.assign(words: words, turns: rawTurns), words: words)
         let gaps = SpeakerAttribution.gaps(in: labels)
@@ -247,10 +247,10 @@ public struct SpeakerJob: Sendable {
         let selected = settings.selectedModelID(for: .speakers)
         let hint = settings.subtitleSpeakerCount > 0 ? settings.subtitleSpeakerCount : nil
         guard let executable = SpeakerDiarizerTool.locate(ocrBasePath: settings.ocrBasePath) else {
-            return SpeakerJob(attempts: [], selectedID: selected, unavailableReason: "缺少 speaker-diarize 小工具，重新安装 App 可以补上", countHint: hint)
+            return SpeakerJob(attempts: [], selectedID: selected, unavailableReason: L10n.now("缺少 speaker-diarize 小工具，重新安装 App 可以补上", "The speaker-diarize tool is missing; reinstalling the app restores it"), countHint: hint)
         }
         guard let resolved = ModelResolver.resolve(.speakers, settings: settings, postNotice: false), let path = resolved.path else {
-            let reason = selected.isEmpty ? "模型页里「区分说话人」设成了不使用" : "模型没有安装"
+            let reason = selected.isEmpty ? L10n.now("模型页里「区分说话人」设成了不使用", "Speaker labels are set to “not used” on the Models page") : L10n.now("模型没有安装", "the model is not installed")
             return SpeakerJob(attempts: [], selectedID: selected, unavailableReason: reason, countHint: hint)
         }
         var attempts = [Attempt(id: resolved.id, tool: SpeakerDiarizerTool(executable: executable, models: path))]
@@ -260,14 +260,14 @@ public struct SpeakerJob: Sendable {
            ModelRuntimeAdapters.adapter(for: .coreML)?.validate(url).ok == true {
             attempts.append(Attempt(id: previous, tool: SpeakerDiarizerTool(executable: executable, models: url)))
         }
-        let notice = resolved.origin == .previousVersion ? "已安装的版本用不了" : nil
+        let notice = resolved.origin == .previousVersion ? L10n.now("已安装的版本用不了", "the installed version does not work") : nil
         return SpeakerJob(attempts: attempts, selectedID: resolved.origin == .selected ? resolved.id : selected, unavailableReason: notice, countHint: hint)
     }
 
     /// Runs the attempts in order; the first that works labels the file.
     public func run(wavPath: String, whisperJSON: URL, chinese: Bool) async -> SpeakerOutcome {
         guard let first = attempts.first else {
-            return .failed(ModelFallbackNotice(role: .speakers, failedID: selectedID, usedID: nil, reason: unavailableReason ?? "用不了"))
+            return .failed(ModelFallbackNotice(role: .speakers, failedID: selectedID, usedID: nil, reason: unavailableReason ?? L10n.now("用不了", "not usable")))
         }
         var firstError: String?
         for attempt in attempts {
@@ -285,7 +285,7 @@ public struct SpeakerJob: Sendable {
                 if firstError == nil { firstError = error.localizedDescription }
             }
         }
-        return .failed(ModelFallbackNotice(role: .speakers, failedID: first.id, usedID: nil, reason: firstError ?? "区分说话人失败"))
+        return .failed(ModelFallbackNotice(role: .speakers, failedID: first.id, usedID: nil, reason: firstError ?? L10n.now("区分说话人失败", "Telling speakers apart failed")))
     }
 }
 

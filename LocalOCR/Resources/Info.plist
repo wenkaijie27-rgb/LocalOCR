@@ -27,7 +27,7 @@
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSMicrophoneUsageDescription</key>
-    <string>LocalOCR 需要在会议录制期间同时采集您的麦克风语音与系统会议音频。</string>
+    <string>LocalOCR 录制会议时，用麦克风录下你说的话。</string>
     <key>NSSupportsAutomaticTermination</key>
     <false/>
     <key>NSSupportsSuddenTermination</key>

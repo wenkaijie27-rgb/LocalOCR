@@ -50,6 +50,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
 
     override init() {
         let settings = AppSettings()
+        settings.activateForApp()
         let mlxManager = MLXServerManager(settings: settings)
         let glossaryStore = GlossaryStore()
         let termPackManager = self.termPackManager

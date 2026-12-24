@@ -31,6 +31,7 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
 
     override init() {
         let settings = AppSettings()
+        settings.activateForApp()
         let coordinator = LiteOCRCoordinator(settings: settings)
         self.settings = settings
         self.coordinator = coordinator
@@ -43,6 +44,7 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
         NSApp.setActivationPolicy(.accessory)
         applyAppearanceAndHoverStyle()
         setupMainMenu()
+        followLanguage()
 
         let hud = LiteHUDController(coordinator: coordinator)
         let colorHUD = ColorPickedHUDController(service: colorPickerService, settings: settings)
@@ -128,6 +130,27 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
     }
 
     // MARK: - Native macOS Top Menu Bar (Settings ⌘,, Edit, Actions, Window)
+
+    /// The menu bar and open windows change language as soon as the setting does.
+    private func followLanguage() {
+        withObservationTracking {
+            _ = settings.appLanguage
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                self.setupMainMenu()
+                self.applyWindowTitles()
+                self.statusBarController?.update(for: self.coordinator.status)
+                self.followLanguage()
+            }
+        }
+    }
+
+    private func applyWindowTitles() {
+        let lang = settings.appLanguage
+        settingsWindow?.title = L10n.t("LocalOCR Lite 设置", "LocalOCR Lite Settings", lang)
+        onboardingWindow?.title = L10n.t("LocalOCR Lite 欢迎引导", "LocalOCR Lite Welcome", lang)
+    }
 
     func setupMainMenu() {
         let lang = settings.appLanguage
@@ -404,13 +427,13 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
                 defer: false
             )
             window.identifier = NSUserInterfaceItemIdentifier("lite-settings")
-            window.title = L10n.t("LocalOCR Lite 设置", "LocalOCR Lite Settings", settings.appLanguage)
             window.contentMinSize = NSSize(width: 640, height: 640)
             window.isReleasedWhenClosed = false
             window.delegate = self
             window.contentViewController = NSHostingController(rootView: view)
             window.center()
             self.settingsWindow = window
+            applyWindowTitles()
         }
         NSApp.setActivationPolicy(.regular)
         settingsWindow?.makeKeyAndOrderFront(nil)
@@ -434,13 +457,13 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
                 defer: false
             )
             window.identifier = NSUserInterfaceItemIdentifier("lite-onboarding")
-            window.title = L10n.t("LocalOCR Lite 欢迎引导", "LocalOCR Lite Welcome", settings.appLanguage)
             window.contentMinSize = NSSize(width: 560, height: 480)
             window.isReleasedWhenClosed = false
             window.delegate = self
             window.contentViewController = NSHostingController(rootView: view)
             window.center()
             self.onboardingWindow = window
+            applyWindowTitles()
         }
         NSApp.setActivationPolicy(.regular)
         onboardingWindow?.makeKeyAndOrderFront(nil)

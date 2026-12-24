@@ -163,6 +163,7 @@ struct MainWindowView: View {
             )
             .contentShape(Rectangle())
         }
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
         .buttonStyle(.plain)
         .padding(.horizontal, 12)
     }
@@ -936,7 +937,7 @@ struct MainWindowView: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(t("发现直系模型更新：\(upgrade.candidateDisplayName)", "Model Update Available: \(upgrade.candidateDisplayName)"))
                     .font(.caption.weight(.semibold))
-                Text(upgrade.summaryText)
+                Text(upgrade.localizedSummary(lang))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

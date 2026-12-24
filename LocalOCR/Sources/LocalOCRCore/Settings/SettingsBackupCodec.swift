@@ -189,9 +189,9 @@ public enum SettingsBackupError: LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .unsupportedSchema(let ver):
-            return "不支持的备份格式版本 (schema v\(ver))，请升级 LocalOCR 后重试。"
+            return L10n.now("不支持的备份格式版本 (schema v\(ver))，请升级 LocalOCR 后重试。", "This backup uses a newer format (schema v\(ver)). Update LocalOCR and try again.")
         case .corruptedFile(let msg):
-            return "无法解析设置备份文件：\(msg)"
+            return L10n.now("无法解析设置备份文件：\(msg)", "Cannot read the settings backup: \(msg)")
         }
     }
 }

@@ -230,6 +230,13 @@ mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
 cp -X "$INFO_PLIST_SRC" "$APP_BUNDLE/Contents/Info.plist"
 cp -X "$BIN_PATH" "$APP_BUNDLE/Contents/MacOS/$PRODUCT_NAME"
 cp -X "$ICNS" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+# Permission texts in both languages; the .lproj folders also tell macOS which languages the app speaks.
+LOCALIZED="$RESOURCES/localized"
+[ "$LITE_INTEL" = true ] && LOCALIZED="$RESOURCES/localized-lite"
+for lproj in zh-Hans en; do
+    mkdir -p "$APP_BUNDLE/Contents/Resources/$lproj.lproj"
+    cp -X "$LOCALIZED/$lproj.lproj/InfoPlist.strings" "$APP_BUNDLE/Contents/Resources/$lproj.lproj/InfoPlist.strings"
+done
 mkdir -p "$APP_BUNDLE/Contents/Resources/lexicon"
 cp -X "$RESOURCES/lexicon/common_words_zh.txt" "$APP_BUNDLE/Contents/Resources/lexicon/common_words_zh.txt"
 cp -X "$RESOURCES/lexicon/term_sources.json" "$APP_BUNDLE/Contents/Resources/lexicon/term_sources.json"

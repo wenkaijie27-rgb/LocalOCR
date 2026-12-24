@@ -29,9 +29,9 @@ public enum MLXOCRError: LocalizedError, Sendable {
 
     public var errorDescription: String? {
         switch self {
-        case .unreadableFile(let path): "无法读取待识别文件: \(path)"
-        case .httpError(let code, let detail): "MLX 服务错误 (\(code)): \(detail)"
-        case .decodingError(let detail): "解析 MLX 响应失败: \(detail)"
+        case .unreadableFile(let path): L10n.now("无法读取待识别文件: \(path)", "Cannot read the file: \(path)")
+        case .httpError(let code, let detail): L10n.now("MLX 服务错误 (\(code)): \(detail)", "MLX service error (\(code)): \(detail)")
+        case .decodingError(let detail): L10n.now("解析 MLX 响应失败: \(detail)", "Could not read the MLX response: \(detail)")
         }
     }
 }
@@ -124,7 +124,7 @@ public struct MLXOCRClient: Sendable {
 
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else {
-            throw MLXOCRError.httpError(-1, "无效 HTTP 响应")
+            throw MLXOCRError.httpError(-1, L10n.now("无效 HTTP 响应", "invalid HTTP response"))
         }
         guard (200...299).contains(http.statusCode) else {
             let detail = String(data: data, encoding: .utf8) ?? "Unknown error"

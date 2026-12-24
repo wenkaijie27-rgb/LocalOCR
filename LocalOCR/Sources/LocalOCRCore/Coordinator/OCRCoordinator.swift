@@ -196,7 +196,7 @@ public final class OCRCoordinator {
         }
 
         let preview = Self.makePreview(item.visionText)
-        setStatus(.visionCopiedRefiningMLX(preview: preview, reasons: ["手动 MLX 精识别"]))
+        setStatus(.visionCopiedRefiningMLX(preview: preview, reasons: [L10n.now("手动 MLX 精识别", "Refining with MLX on request")]))
 
         activeTask = Task { [weak self] in
             guard let self else { return }
@@ -436,12 +436,12 @@ public final class OCRCoordinator {
                     visionText: "",
                     activeFormat: .markdown,
                     engineLabel: "MLX",
-                    routingReasons: ["Vision 未检出文本 · 尝试 MLX"],
+                    routingReasons: [L10n.now("Vision 未检出文本 · 尝试 MLX", "Vision found no text · trying MLX")],
                     elapsedMs: visionResult.elapsedMs,
                     isRefiningMLX: true
                 )
                 insertHistoryItem(item)
-                setStatus(.visionCopiedRefiningMLX(preview: "Vision 未检出文字，正在尝试 MLX…", reasons: item.routingReasons))
+                setStatus(.visionCopiedRefiningMLX(preview: L10n.now("Vision 未检出文字，正在尝试 MLX…", "Vision found no text; trying MLX…"), reasons: item.routingReasons))
                 await runMLXRefinement(
                     itemID: item.id,
                     fileURL: fileURL,
@@ -467,7 +467,7 @@ public final class OCRCoordinator {
             sourceImagePath: fileURL.path,
             visionText: visionText,
             activeFormat: .plainText,
-            engineLabel: decision.useMLX ? "Vision → MLX" : (visionResult.isVerticalJapanese ? "Vision · 竖排日文" : "Vision"),
+            engineLabel: decision.useMLX ? "Vision → MLX" : (visionResult.isVerticalJapanese ? L10n.now("Vision · 竖排日文", "Vision · vertical Japanese") : "Vision"),
             routingReasons: decision.reasons,
             elapsedMs: visionResult.elapsedMs,
             isRefiningMLX: decision.useMLX,
@@ -491,7 +491,7 @@ public final class OCRCoordinator {
         }
 
         setStatus(.visionCopiedRefiningMLX(
-            preview: visionText.isEmpty ? "正在使用 MLX 识别…" : Self.makePreview(visionText),
+            preview: visionText.isEmpty ? L10n.now("正在使用 MLX 识别…", "Recognising with MLX…") : Self.makePreview(visionText),
             reasons: decision.reasons
         ))
 
@@ -516,15 +516,15 @@ public final class OCRCoordinator {
             visionText: "",
             activeFormat: .markdown,
             engineLabel: "MLX",
-            routingReasons: ["PDF 文档 · MLX 版面识别"],
+            routingReasons: [L10n.now("PDF 文档 · MLX 版面识别", "PDF · MLX layout recognition")],
             elapsedMs: 0,
             isRefiningMLX: true,
             hasComplexLayout: true
         )
         insertHistoryItem(item)
         setStatus(.visionCopiedRefiningMLX(
-            preview: "正在识别 PDF: \(displayName)",
-            reasons: ["PDF 文档"]
+            preview: L10n.now("正在识别 PDF: \(displayName)", "Recognising PDF: \(displayName)"),
+            reasons: [L10n.now("PDF 文档", "PDF document")]
         ))
 
         await runMLXRefinement(

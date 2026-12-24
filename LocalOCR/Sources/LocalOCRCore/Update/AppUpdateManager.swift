@@ -305,7 +305,7 @@ public final class AppUpdateManager {
                 if let newBundleID = Bundle(url: stagedAppURL)?.bundleIdentifier,
                    newBundleID != expectedBundleID {
                     throw NSError(domain: "AppUpdate", code: 4, userInfo: [
-                        NSLocalizedDescriptionKey: "Bundle ID 不匹配 (\(newBundleID) ≠ \(expectedBundleID))，已拒绝安装以防覆盖错误应用。",
+                        NSLocalizedDescriptionKey: L10n.now("Bundle ID 不匹配 (\(newBundleID) ≠ \(expectedBundleID))，已拒绝安装以防覆盖错误应用。", "Not installed: the download is a different app (\(newBundleID) ≠ \(expectedBundleID))."),
                     ])
                 }
 
@@ -469,7 +469,7 @@ public final class AppUpdateManager {
         let payload = try JSONDecoder().decode(GitHubLatestReleasePayload.self, from: data)
         guard let version = SemanticVersion(parsing: payload.tag_name) else {
             throw NSError(domain: "AppUpdate", code: 1, userInfo: [
-                NSLocalizedDescriptionKey: "无法解析最新版本号: \(payload.tag_name)",
+                NSLocalizedDescriptionKey: L10n.now("无法解析最新版本号: \(payload.tag_name)", "Cannot read the latest version number: \(payload.tag_name)"),
             ])
         }
         let asset = selectAsset(from: payload.assets, edition: edition)
@@ -530,11 +530,11 @@ public final class AppUpdateManager {
                 }
                 if http.statusCode == 403 || http.statusCode == 429 {
                     throw NSError(domain: "AppUpdate", code: http.statusCode, userInfo: [
-                        NSLocalizedDescriptionKey: "GitHub API 请求受限 (\(http.statusCode))，请稍后重试或点击右侧 Releases 网页查看",
+                        NSLocalizedDescriptionKey: L10n.now("GitHub API 请求受限 (\(http.statusCode))，请稍后重试或点击右侧 Releases 网页查看", "GitHub is limiting requests (\(http.statusCode)). Try later, or open the Releases page"),
                     ])
                 }
                 throw NSError(domain: "AppUpdate", code: http.statusCode, userInfo: [
-                    NSLocalizedDescriptionKey: "GitHub API 返回状态码 \(http.statusCode)，请点击右侧 Releases 网页确认",
+                    NSLocalizedDescriptionKey: L10n.now("GitHub API 返回状态码 \(http.statusCode)，请点击右侧 Releases 网页确认", "GitHub returned status \(http.statusCode). Check the Releases page"),
                 ])
             }
             return try parseLatestRelease(data: data, edition: edition)
@@ -555,7 +555,7 @@ public final class AppUpdateManager {
               let tag = extractTagFromRedirectURL(finalURL),
               let version = SemanticVersion(parsing: tag) else {
             throw NSError(domain: "AppUpdate", code: 502, userInfo: [
-                NSLocalizedDescriptionKey: "未能从 GitHub Releases 页面解析最新版本号",
+                NSLocalizedDescriptionKey: L10n.now("未能从 GitHub Releases 页面解析最新版本号", "The latest version could not be read from the GitHub Releases page"),
             ])
         }
 
