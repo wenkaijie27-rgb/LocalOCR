@@ -18,6 +18,13 @@ final class StatusBarController: NSObject {
     private let settings: AppSettings
     private let uiState: UIInteractionState
     private let updateChecker: ModelUpdateChecker
+    private let appUpdater: AppUpdateManager
+    private let lanProxy: LANProxyServer
+    private let jobWatcher: JobWatcher
+    private let popoverNotices: () -> [PopoverNotice]
+    private let checkForAppUpdates: () -> Void
+    private let toggleLANService: () -> Void
+    private let openJobWindow: (LongJob) -> Void
     private let openMainWindow: () -> Void
     private let openBatchWindow: () -> Void
     private let openSubtitleWindow: () -> Void
@@ -59,6 +66,13 @@ final class StatusBarController: NSObject {
         settings: AppSettings,
         uiState: UIInteractionState,
         updateChecker: ModelUpdateChecker,
+        appUpdater: AppUpdateManager,
+        lanProxy: LANProxyServer,
+        jobWatcher: JobWatcher,
+        popoverNotices: @escaping () -> [PopoverNotice],
+        checkForAppUpdates: @escaping () -> Void,
+        toggleLANService: @escaping () -> Void,
+        openJobWindow: @escaping (LongJob) -> Void,
         openMainWindow: @escaping () -> Void,
         openBatchWindow: @escaping () -> Void,
         openSubtitleWindow: @escaping () -> Void,
@@ -79,6 +93,13 @@ final class StatusBarController: NSObject {
         self.settings = settings
         self.uiState = uiState
         self.updateChecker = updateChecker
+        self.appUpdater = appUpdater
+        self.lanProxy = lanProxy
+        self.jobWatcher = jobWatcher
+        self.popoverNotices = popoverNotices
+        self.checkForAppUpdates = checkForAppUpdates
+        self.toggleLANService = toggleLANService
+        self.openJobWindow = openJobWindow
         self.openMainWindow = openMainWindow
         self.openBatchWindow = openBatchWindow
         self.openSubtitleWindow = openSubtitleWindow
@@ -124,6 +145,12 @@ final class StatusBarController: NSObject {
                 tooltip: "\(sub.stage) · \(sub.currentFile) (\(sub.overallPercent)%)",
                 to: button
             )
+            return
+        }
+
+        if !batchManager.jobState.isRunning, case .idle = status, let failure = jobWatcher.firstUnseenFailure {
+            let name = failure.job.title(lang)
+            applySymbol("exclamationmark.triangle.fill", title: t("失败", "Failed"), tooltip: t("\(name)失败：\(failure.message)", "\(name) failed: \(failure.message)"), to: button)
             return
         }
 
@@ -230,6 +257,14 @@ final class StatusBarController: NSObject {
             settings: settings,
             updateChecker: updateChecker,
             uiState: uiState,
+            notices: { [weak self] in
+                (self?.popoverNotices() ?? []).map { notice in
+                    PopoverNotice(id: notice.id, symbol: notice.symbol, text: notice.text, tone: notice.tone) { [weak self] in
+                        self?.hidePopup()
+                        notice.open()
+                    }
+                }
+            },
             closePopover: { [weak self] in self?.hidePopup() },
             openUploadBatch: { [weak self] in
                 self?.hidePopup()
@@ -559,6 +594,13 @@ final class StatusBarController: NSObject {
         let menu = NSMenu()
         let captureItem = NSMenuItem(title: "\(t("截屏识别", "Capture Screen")) (\(settings.activeHotKeyLabel))", action: #selector(triggerCapture), keyEquivalent: "")
         captureItem.target = self
+        if let failure = jobWatcher.firstUnseenFailure {
+            let name = failure.job.title(lang)
+            let failedItem = NSMenuItem(title: t("\(name)失败，查看原因…", "\(name) failed. Show Why…"), action: #selector(triggerShowFailedJob), keyEquivalent: "")
+            failedItem.target = self
+            menu.addItem(failedItem)
+            menu.addItem(.separator())
+        }
         menu.addItem(captureItem)
 
         let scrollItem = NSMenuItem(title: "\(t("滚动长截屏", "Scrolling Screenshot")) (\(settings.scrollCaptureHotKey.displayLabel))", action: #selector(triggerScrollCapture), keyEquivalent: "")
@@ -579,10 +621,9 @@ final class StatusBarController: NSObject {
         subtitleItem.target = self
         menu.addItem(subtitleItem)
 
-        let meetingTitle = meetingRecorder.state.isRecording
-            ? t("停止会议录制 (\(meetingRecorder.formattedElapsed))", "Stop Meeting Recording (\(meetingRecorder.formattedElapsed))")
-            : t("开始后台会议录制", "Start Stealth Meeting Recording")
-        let meetingItem = NSMenuItem(title: meetingTitle, action: #selector(triggerToggleMeetingRecording), keyEquivalent: "")
+        menu.autoenablesItems = false
+        let meetingItem = NSMenuItem(title: meetingRecorder.menuTitle(lang, withElapsed: true), action: #selector(triggerToggleMeetingRecording), keyEquivalent: "")
+        meetingItem.isEnabled = meetingRecorder.canToggle
         meetingItem.target = self
         menu.addItem(meetingItem)
 
@@ -598,6 +639,23 @@ final class StatusBarController: NSObject {
 
         menu.addItem(.separator())
 
+        let copySourceItem = NSMenuItem(title: t("复制最新原文", "Copy Latest Source"), action: #selector(triggerCopyLatestSource), keyEquivalent: "")
+        copySourceItem.target = self
+        copySourceItem.isEnabled = coordinator.latestItem?.currentText.isEmpty == false
+        menu.addItem(copySourceItem)
+
+        let copyTranslationItem = NSMenuItem(title: t("复制最新译文", "Copy Latest Translation"), action: #selector(triggerCopyLatestTranslation), keyEquivalent: "")
+        copyTranslationItem.target = self
+        copyTranslationItem.isEnabled = coordinator.latestItem?.translatedText?.isEmpty == false
+        menu.addItem(copyTranslationItem)
+
+        let lanItem = NSMenuItem(title: t("局域网服务", "LAN Service"), action: #selector(triggerToggleLAN), keyEquivalent: "")
+        lanItem.target = self
+        lanItem.state = lanProxy.isRunning ? .on : (settings.lanWebEnabled ? .mixed : .off)
+        menu.addItem(lanItem)
+
+        menu.addItem(.separator())
+
         let customizeItem = NSMenuItem(title: t("自定义弹窗组件…", "Customize Popover Layout…"), action: #selector(triggerCustomizePopover), keyEquivalent: "")
         customizeItem.target = self
         menu.addItem(customizeItem)
@@ -609,6 +667,10 @@ final class StatusBarController: NSObject {
         let settingsItem = NSMenuItem(title: t("设置…", "Settings…"), action: #selector(triggerSettings), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
+
+        let updateItem = NSMenuItem(title: appUpdater.state.hint(lang).map { "\($0)…" } ?? t("检查应用更新…", "Check for App Updates…"), action: #selector(triggerCheckForUpdates), keyEquivalent: "")
+        updateItem.target = self
+        menu.addItem(updateItem)
 
         let quitItem = NSMenuItem(title: t("退出 LocalOCR", "Quit LocalOCR"), action: #selector(triggerQuit), keyEquivalent: "q")
         quitItem.target = self
@@ -641,6 +703,26 @@ final class StatusBarController: NSObject {
 
     @objc private func triggerToggleMeetingRecording() {
         meetingRecorder.toggleRecording(settings: settings)
+    }
+
+    @objc private func triggerShowFailedJob() {
+        if let job = jobWatcher.firstUnseenFailure?.job { openJobWindow(job) }
+    }
+
+    @objc private func triggerCopyLatestSource() {
+        if let item = coordinator.latestItem { coordinator.copy(itemID: item.id, format: item.activeFormat) }
+    }
+
+    @objc private func triggerCopyLatestTranslation() {
+        if let id = coordinator.latestItem?.id { coordinator.copyTranslation(itemID: id) }
+    }
+
+    @objc private func triggerToggleLAN() {
+        toggleLANService()
+    }
+
+    @objc private func triggerCheckForUpdates() {
+        checkForAppUpdates()
     }
 
     @objc private func triggerOpenMain() {

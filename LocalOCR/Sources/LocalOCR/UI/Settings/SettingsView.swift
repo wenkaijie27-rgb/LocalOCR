@@ -75,6 +75,7 @@ struct SettingsView: View {
                 uiState.draftPopoverWidgets = settings.popoverWidgets
             }
         }
+        .environment(\.highlightedCard, uiState.settingsHighlight)
         .destructiveActionHost(uiState.lexiconActions, lang: lang)
     }
 
@@ -459,10 +460,7 @@ struct SettingsView: View {
                         ForEach(HotKeyPreset.allCases) { preset in
                             let isCurrent = settings.customHotKey == nil && settings.hotKeyPreset == preset
                             Button(preset.displayLabel) {
-                                uiState.hotKeyRecorder.stopRecording()
-                                settings.customHotKey = nil
-                                settings.hotKeyPreset = preset
-                                _ = hotKeyManager.register(action: .screenshotOCR, binding: settings.activeHotKey) {
+                                uiState.hotKeyRecorder.choosePreset(preset, settings: settings, hotKeyManager: hotKeyManager, lang: lang) {
                                     coordinator.startScreenshotOCR(hideMainWindowIfNeeded: false)
                                 }
                             }
@@ -2113,8 +2111,7 @@ struct SettingsView: View {
 
     private func settingsCard<Content: View>(title: String, subtitle: String? = nil, info: String? = nil, @ViewBuilder content: () -> Content) -> some View {
         SettingsCard(title, subtitle: subtitle, info: info, content: content)
-            .searchHighlight(uiState.settingsHighlight == title)
-            .id(title)
+            .searchTarget(title)
     }
 
     private func settingsCard<Content: View, Accessory: View>(
@@ -2122,8 +2119,7 @@ struct SettingsView: View {
         @ViewBuilder accessory: () -> Accessory, @ViewBuilder content: () -> Content
     ) -> some View {
         SettingsCard(title, subtitle: subtitle, info: info, accessory: accessory, content: content)
-            .searchHighlight(uiState.settingsHighlight == title)
-            .id(title)
+            .searchTarget(title)
     }
 
     private func chooseDirectory(onSelect: (String) -> Void) {

@@ -1,5 +1,6 @@
 import AppKit
 import LocalOCRCore
+import UniformTypeIdentifiers
 
 @MainActor
 final class AppLifecycle: NSObject, NSApplicationDelegate {
@@ -25,8 +26,16 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     var openMainWindow: (() -> Void)?
     var openBatchWindowAction: (() -> Void)?
     var openSubtitleWindowAction: (() -> Void)?
+    var openSubtitleEditorWindowAction: (() -> Void)?
     var openOnboardingWindowAction: (() -> Void)?
     var openSettingsWindow: (() -> Void)?
+
+    /// Failed jobs the user has not seen, and notifications for finished ones.
+    private(set) lazy var jobWatcher = JobWatcher(
+        notifier: SystemJobNotifier { [weak self] in self?.showWindow(for: $0) },
+        language: { [settings] in settings.appLanguage },
+        isShowing: { [weak self] in self?.isShowing($0) ?? false }
+    )
 
     private lazy var quitGuard = QuitGuard(
         blockers: { [weak self] in self?.quitBlockers() ?? [] },
@@ -103,6 +112,13 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
             settings: settings,
             uiState: uiState,
             updateChecker: updateChecker,
+            appUpdater: appUpdater,
+            lanProxy: lanProxy,
+            jobWatcher: jobWatcher,
+            popoverNotices: { [weak self] in self?.popoverNotices() ?? [] },
+            checkForAppUpdates: { [weak self] in self?.checkForAppUpdates() },
+            toggleLANService: { [weak self] in self?.toggleLANService() },
+            openJobWindow: { [weak self] in self?.showWindow(for: $0) },
             openMainWindow: { [weak self] in self?.showMainWindow() },
             openBatchWindow: { [weak self] in self?.showBatchWindow() },
             openSubtitleWindow: { [weak self] in self?.showSubtitleWindow() },
@@ -144,16 +160,23 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
             self?.showMeetingNotice(title: title, detail: detail)
         }
         appUpdater.quitGuard = quitGuard
-        batchManager.onProgressChanged = { [weak self] _ in
+        batchManager.onProgressChanged = { [weak self] state in
             guard let self else { return }
+            self.jobWatcher.update(batch: state, items: self.batchManager.items)
             self.statusBarController?.update(for: self.coordinator.status)
         }
-        subtitleManager.onProgressChanged = { [weak self] _ in
+        subtitleManager.onProgressChanged = { [weak self] state in
             guard let self else { return }
+            self.jobWatcher.update(subtitle: state)
             self.statusBarController?.update(for: self.coordinator.status)
         }
         subtitleManager.onCompletedSound = { [weak self] in
             self?.coordinator.playFeedbackSoundIfEnabled()
+        }
+        for name in [NSWindow.didBecomeKeyNotification, NSApplication.didBecomeActiveNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.markShownJobsSeen() }
+            }
         }
         coordinator.onRequestHideMainWindow = { [weak self] in
             self?.hideMainWindowForCapture() ?? false
@@ -291,9 +314,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     }
 
     func closeOnboardingAndOpenMain() {
-        for window in NSApp.windows where window.identifier?.rawValue.contains("onboarding") == true || window.title.contains("LocalOCR") && window.title.contains("Welcome") || window.title == "欢迎使用 LocalOCR" {
-            window.close()
-        }
+        WindowIdentity.window("onboarding")?.close()
         showMainWindow()
     }
 
@@ -306,9 +327,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
             uiState.popoverSaveNotice = nil
         }
         refreshAllScannedState()
-        if let existing = NSApp.windows.first(where: {
-            $0.identifier?.rawValue.contains("settings") == true || $0.title.contains("设置") || $0.title.contains("Settings")
-        }) {
+        if let existing = WindowIdentity.window("settings") {
             if existing.isMiniaturized { existing.deminiaturize(nil) }
             var frame = existing.frame
             if frame.width < 820 || frame.height < 620 {
@@ -359,9 +378,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         if let tab {
             uiState.selectedMainTab = tab
         }
-        if let existing = NSApp.windows.first(where: {
-            $0.identifier?.rawValue.contains("main") == true || $0.title == "LocalOCR"
-        }) {
+        if let existing = WindowIdentity.window("main") {
             if existing.isMiniaturized {
                 existing.deminiaturize(nil)
             }
@@ -399,6 +416,107 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    func showSubtitleEditorWindow() {
+        openSubtitleEditorWindowAction?()
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func showLexicon() {
+        uiState.lexiconBrowser.section = .tree
+        showSettingsWindow(tab: .lexicon)
+    }
+
+    func showWindow(for job: LongJob) {
+        switch job {
+        case .batch: showBatchWindow()
+        case .subtitle: showSubtitleWindow()
+        }
+    }
+
+    /// The job's own window, or its page in the main window, is in front.
+    private func isShowing(_ job: LongJob) -> Bool {
+        guard NSApp.isActive, let id = NSApp.keyWindow?.identifier?.rawValue else { return false }
+        if WindowIdentity.matches(id, sceneID: job.rawValue) { return true }
+        let tab: MainWindowTab = job == .batch ? .batch : .subtitle
+        return WindowIdentity.matches(id, sceneID: "main") && uiState.selectedMainTab == tab
+    }
+
+    func markShownJobsSeen() {
+        guard jobWatcher.firstUnseenFailure != nil else { return }
+        jobWatcher.markShownJobsSeen()
+        statusBarController?.update(for: coordinator.status)
+    }
+
+    /// 文件 › 打开文件…: images, PDF and comics go to batch OCR, media and subtitles to the subtitle queue.
+    func openFiles() {
+        let panel = NSOpenPanel()
+        let lang = settings.appLanguage
+        panel.message = L10n.t("选择图片、PDF、漫画、视频、音频、字幕或文件夹", "Choose images, PDFs, comics, video, audio, subtitles or folders", lang)
+        panel.prompt = L10n.t("打开", "Open", lang)
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        let extensions = OCRCoordinator.supportedDropExtensions.union(SubtitleManager.supportedAllInputExtensions).union(["cbz", "zip"])
+        panel.allowedContentTypes = extensions.compactMap { UTType(filenameExtension: $0) }
+        NSApp.activate(ignoringOtherApps: true)
+        if panel.runModal() == .OK { handleDroppedURLs(panel.urls) }
+    }
+
+    func showUpdateSettings() {
+        showSettingsWindow(tab: .general)
+        let title = L10n.t("更新", "Updates", settings.appLanguage)
+        Task { [uiState] in
+            try? await Task.sleep(for: .milliseconds(200))
+            uiState.settingsScrollTarget = title
+        }
+    }
+
+    /// Shows the update card; looks for a version unless one was already found.
+    func checkForAppUpdates() {
+        showUpdateSettings()
+        if !appUpdater.state.hasActionableUpdate {
+            appUpdater.checkForUpdates(settings: settings, userInitiated: true)
+        }
+    }
+
+    /// Turning it on opens a port, so the page with the address and the access code comes up with it.
+    func toggleLANService() {
+        settings.lanWebEnabled.toggle()
+        if settings.lanWebEnabled { showSettingsWindow(tab: .lan) }
+        Task { await lanProxy.applySettings() }
+    }
+
+    func toggleMeetingRecording() {
+        meetingRecorder.toggleRecording(settings: settings)
+    }
+
+    // MARK: - Dock menu
+
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let lang = settings.appLanguage
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        func add(_ title: String, _ action: Selector, enabled: Bool = true) {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = self
+            item.isEnabled = enabled
+            menu.addItem(item)
+        }
+        add(L10n.t("截屏识别", "Capture Screenshot OCR", lang), #selector(dockCapture))
+        add(L10n.t("滚动长截屏", "Scrolling Screenshot", lang), #selector(dockScrollCapture))
+        add(L10n.t("屏幕取色器", "Screen Color Picker", lang), #selector(dockColorPicker))
+        add(meetingRecorder.menuTitle(lang), #selector(dockToggleRecording), enabled: meetingRecorder.canToggle)
+        menu.addItem(.separator())
+        add(L10n.t("打开文件…", "Open Files…", lang), #selector(dockOpenFiles))
+        return menu
+    }
+
+    @objc private func dockCapture() { coordinator.startScreenshotOCR(hideMainWindowIfNeeded: false) }
+    @objc private func dockScrollCapture() { startScrollCapture() }
+    @objc private func dockColorPicker() { startColorPicker() }
+    @objc private func dockToggleRecording() { toggleMeetingRecording() }
+    @objc private func dockOpenFiles() { openFiles() }
+
     func startColorPicker() {
         colorPickerService.startPicking(settings: settings)
     }
@@ -418,15 +536,23 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         statusBarController?.syncAppearance()
     }
 
+    /// At launch and after a settings import. A shortcut that is taken is named, with a way to change it.
     func registerAllGlobalHotKeys() {
-        _ = hotKeyManager.register(action: .screenshotOCR, binding: settings.activeHotKey) { [weak self] in
-            self?.coordinator.startScreenshotOCR(hideMainWindowIfNeeded: false)
+        let failures = hotKeyManager.registerAll([
+            (.screenshotOCR, settings.activeHotKey, { [weak self] in self?.coordinator.startScreenshotOCR(hideMainWindowIfNeeded: false) }),
+            (.colorPicker, settings.colorPickerHotKey, { [weak self] in self?.startColorPicker() }),
+            (.scrollCapture, settings.scrollCaptureHotKey, { [weak self] in self?.startScrollCapture() }),
+        ])
+        for failure in failures {
+            let recorder = switch failure.action {
+            case .screenshotOCR: uiState.hotKeyRecorder
+            case .colorPicker: uiState.colorHotKeyRecorder
+            case .scrollCapture: uiState.scrollHotKeyRecorder
+            }
+            recorder.showTaken(failure.binding, lang: settings.appLanguage)
         }
-        _ = hotKeyManager.register(action: .colorPicker, binding: settings.colorPickerHotKey) { [weak self] in
-            self?.startColorPicker()
-        }
-        _ = hotKeyManager.register(action: .scrollCapture, binding: settings.scrollCaptureHotKey) { [weak self] in
-            self?.startScrollCapture()
+        if let notice = HotKeyFailure.notice(failures, lang: settings.appLanguage, openSettings: { [weak self] in self?.showSettingsWindow(tab: .general) }) {
+            hudController?.show(notice)
         }
     }
 
@@ -481,7 +607,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
 
     private func hideMainWindowForCapture() -> Bool {
         var didHide = false
-        for window in NSApp.windows where (window.identifier?.rawValue.contains("main") == true || window.title == "LocalOCR") && window.isVisible {
+        if let window = WindowIdentity.window("main"), window.isVisible {
             window.orderOut(nil)
             didHide = true
         }

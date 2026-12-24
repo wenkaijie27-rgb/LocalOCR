@@ -95,10 +95,7 @@ struct LiteSettingsView: View {
                             ForEach(HotKeyPreset.allCases) { preset in
                                 let isCur = settings.customHotKey == nil && settings.hotKeyPreset == preset
                                 Button(preset.displayLabel) {
-                                    uiState.hotKeyRecorder.stopRecording()
-                                    settings.customHotKey = nil
-                                    settings.hotKeyPreset = preset
-                                    _ = hotKeyManager.register(action: .screenshotOCR, binding: settings.activeHotKey) {
+                                    uiState.hotKeyRecorder.choosePreset(preset, settings: settings, hotKeyManager: hotKeyManager, lang: lang) {
                                         coordinator.startScreenshotOCR()
                                     }
                                 }

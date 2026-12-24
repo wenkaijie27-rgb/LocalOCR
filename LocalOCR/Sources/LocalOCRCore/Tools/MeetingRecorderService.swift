@@ -639,6 +639,16 @@ public final class MeetingRecorderService {
         recordings = loaded.sorted { $0.createdAt > $1.createdAt }
     }
 
+    /// The menu item that starts or stops recording, the same words in every menu.
+    public func menuTitle(_ lang: AppLanguage, withElapsed: Bool = false) -> String {
+        guard state.isRecording else { return L10n.t("开始后台会议录制", "Start Stealth Meeting Recording", lang) }
+        let elapsed = withElapsed ? " (\(formattedElapsed))" : ""
+        return L10n.t("停止会议录制", "Stop Meeting Recording", lang) + elapsed
+    }
+
+    /// False while a recording is being started or written.
+    public var canToggle: Bool { state.isRecording || !state.isBusy }
+
     public func toggleRecording(settings: AppSettings) {
         if state.isRecording {
             Task { await stopRecording(settings: settings) }
@@ -662,7 +672,7 @@ public final class MeetingRecorderService {
         }
 
         if wantMic {
-            let granted = await requestMicrophonePermissionIfNeeded()
+            let granted = await MicrophoneAccess.request()
             if !granted {
                 wantMic = false
                 if !wantSys {
@@ -885,23 +895,6 @@ public final class MeetingRecorderService {
                 guard let self, self.state.isRecording else { return }
                 self.elapsedSeconds = Date().timeIntervalSince(startedAt)
             }
-        }
-    }
-
-    private func requestMicrophonePermissionIfNeeded() async -> Bool {
-        switch AVCaptureDevice.authorizationStatus(for: .audio) {
-        case .authorized:
-            return true
-        case .notDetermined:
-            return await withCheckedContinuation { continuation in
-                AVCaptureDevice.requestAccess(for: .audio) { granted in
-                    continuation.resume(returning: granted)
-                }
-            }
-        case .denied, .restricted:
-            return false
-        @unknown default:
-            return false
         }
     }
 

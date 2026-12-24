@@ -14,6 +14,7 @@ struct StatusPopoverView: View {
     let uiState: UIInteractionState
     let isEditMode: Bool
     let studioState: PopoverStudioState?
+    let notices: () -> [PopoverNotice]
     let closePopover: () -> Void
     let openUploadBatch: () -> Void
     let openUploadSubtitle: () -> Void
@@ -39,6 +40,7 @@ struct StatusPopoverView: View {
         uiState: UIInteractionState,
         isEditMode: Bool = false,
         studioState: PopoverStudioState? = nil,
+        notices: @escaping () -> [PopoverNotice] = { [] },
         closePopover: @escaping () -> Void,
         openUploadBatch: @escaping () -> Void,
         openUploadSubtitle: @escaping () -> Void,
@@ -63,6 +65,7 @@ struct StatusPopoverView: View {
         self.uiState = uiState
         self.isEditMode = isEditMode
         self.studioState = studioState
+        self.notices = notices
         self.closePopover = closePopover
         self.openUploadBatch = openUploadBatch
         self.openUploadSubtitle = openUploadSubtitle
@@ -129,6 +132,11 @@ struct StatusPopoverView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 12)
 
+                if !isEditMode {
+                    PopoverNoticeList(notices())
+                        .padding(.horizontal, 16)
+                }
+
                 ScrollView(.vertical, showsIndicators: true) {
                     if activeList.isEmpty && isEditMode {
                         Text(t("将右侧组件拖入此处", "Drop widgets from the right library here"))
@@ -192,6 +200,7 @@ struct StatusPopoverView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .preferredColorScheme(settings.appAppearanceMode.colorScheme)
+        .destructiveActionHost(uiState.historyActions, lang: lang)
         .onChange(of: shouldShowSplitTranslation) { _, _ in
             onLayoutModeChanged()
         }
@@ -1177,7 +1186,7 @@ struct StatusPopoverView: View {
                 Spacer()
                 if !items.isEmpty {
                     Button(t("清空", "Clear")) {
-                        coordinator.clearHistory()
+                        uiState.historyActions.offerUndo(coordinator.clearHistory())
                     }
                     .font(.caption2)
                     .buttonStyle(.plain)
@@ -1335,9 +1344,18 @@ struct StatusPopoverView: View {
         }
     }
 
+    /// The last batch or subtitle job could not run, and no capture has started since.
+    private var failedJobText: String? {
+        guard case .idle = coordinator.status else { return nil }
+        if case .failed(let message) = subtitleManager.jobState { return "\(t("生成字幕失败", "Subtitles failed")): \(message)" }
+        if case .failed(let message) = batchManager.jobState { return "\(t("批量识别失败", "Batch OCR failed")): \(message)" }
+        return nil
+    }
+
     private var statusIconName: String {
         if subtitleManager.jobState.isRunning { return "captions.bubble" }
         if batchManager.jobState.isRunning { return "doc.text.magnifyingglass" }
+        if failedJobText != nil { return "exclamationmark.triangle.fill" }
         switch coordinator.status {
         case .idle: return "checkmark.circle"
         case .capturing: return "crop"
@@ -1352,6 +1370,7 @@ struct StatusPopoverView: View {
 
     private var statusTint: Color {
         if subtitleManager.jobState.isRunning || batchManager.jobState.isRunning { return .accentColor }
+        if failedJobText != nil { return .red }
         switch coordinator.status {
         case .idle: return .secondary
         case .capturing, .analyzingVision, .visionCopiedRefiningMLX: return .accentColor
@@ -1365,6 +1384,7 @@ struct StatusPopoverView: View {
         if case .running(let sub) = subtitleManager.jobState {
             return "\(sub.stage) · \(sub.currentFile) (\(sub.overallPercent)%)"
         }
+        if let failedJobText, !batchManager.jobState.isRunning { return failedJobText }
         if case .completed(let completed, let total, let elapsed, let summary) = subtitleManager.jobState {
             return L10n.isEnglish(lang)
                 ? String(format: "Subtitles done (%d/%d, %.1fs) · Saved to %@", completed, total, elapsed, summary)

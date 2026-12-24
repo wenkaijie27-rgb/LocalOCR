@@ -318,6 +318,7 @@ struct LexiconBrowserView: View {
                 }
             }
         }
+        .searchTarget(t("每个模型的提示名额", "Prompt room per model"))
     }
 
     private func budgetBar(_ alloc: LexiconAllocation) -> some View {
@@ -661,7 +662,7 @@ struct LexiconBrowserView: View {
 
     private var pinnedSection: some View {
         let pinned = lexiconStore.pinnedEntries.sorted { $0.term.localizedStandardCompare($1.term) == .orderedAscending }
-        return card(title: t("钉住的词", "Pinned"), info: t("钉住的词每次都会放进提示里，排在命中的词和勾选的领域词前面，会挤占它们的位置。语音转文字建议少钉或不钉。在常用领域词的词表里点图钉或右键即可钉住。", "Pinned terms always go into the prompt, before live hits and domain terms, and take their room. For speech, pin few or none. Pin from the domain term list (pin icon or right-click).")) {
+        return card(title: t("钉住的词", "Pinned terms"), info: t("钉住的词每次都会放进提示里，排在命中的词和勾选的领域词前面，会挤占它们的位置。语音转文字建议少钉或不钉。在常用领域词的词表里点图钉或右键即可钉住。", "Pinned terms always go into the prompt, before live hits and domain terms, and take their room. For speech, pin few or none. Pin from the domain term list (pin icon or right-click).")) {
             VStack(alignment: .leading, spacing: 8) {
                 if pinned.isEmpty {
                     emptyNote(t("现在没有钉住的词。", "Nothing pinned."))
@@ -722,7 +723,7 @@ struct LexiconBrowserView: View {
     private var hitsSection: some View {
         var seen = Set<String>()
         let unique = lexiconStore.recentHits.filter { seen.insert($0.entryID).inserted }
-        return card(title: t("自动挑的相关词", "Live hits"), info: t("识别时，在已经识别出来的内容里真的出现过的勾选词。它们和当前内容最相关，所以优先放进提示。只在识别真实内容时才有。", "Checked terms that actually appear in what has been recognised so far. They are the most relevant, so they go into the prompt first. Only present during real recognition.")) {
+        return card(title: t("自动挑的相关词", "Related terms"), info: t("识别时，在已经识别出来的内容里真的出现过的勾选词。它们和当前内容最相关，所以优先放进提示。只在识别真实内容时才有。", "Checked terms that actually appear in what has been recognised so far. They are the most relevant, so they go into the prompt first. Only present during real recognition.")) {
             VStack(alignment: .leading, spacing: 8) {
                 if unique.isEmpty {
                     emptyNote(t("还没有命中记录：做一次截图识别或翻译后再来看。", "No hits yet: run an OCR or translation first."))
@@ -970,6 +971,7 @@ struct LexiconBrowserView: View {
 
     func card<Content: View>(title: String, info: String? = nil, @ViewBuilder content: () -> Content) -> some View {
         SettingsCard(title, info: info, content: content)
+            .searchTarget(title)
     }
 
     func emptyNote(_ text: String) -> some View {

@@ -177,6 +177,9 @@ final class UIInteractionState {
     let lexiconBrowser = LexiconBrowserState()
     /// Delete confirmations and the undo toast of the settings window.
     let lexiconActions = DestructiveActionCenter()
+    /// The undo toast after 「清空」, in the main window and the popover.
+    let historyActions = DestructiveActionCenter()
+    var microphoneAccess = MicrophoneAccess.current
     let subtitleProofread = SubtitleProofreadSession()
     var newTermSource: String = ""
     var newTermTarget: String = ""

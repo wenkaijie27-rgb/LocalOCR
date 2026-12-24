@@ -33,6 +33,7 @@ struct LiteMainWindowView: View {
         .frame(minWidth: 680, minHeight: 520)
         .background(Color(nsColor: .windowBackgroundColor))
         .preferredColorScheme(settings.appAppearanceMode.colorScheme)
+        .destructiveActionHost(uiState.historyActions, lang: lang)
     }
 
     // MARK: - Left Sidebar
@@ -587,7 +588,7 @@ struct LiteMainWindowView: View {
             Spacer(minLength: 4)
             if !coordinator.history.isEmpty {
                 Button(t("清空记录", "Clear")) {
-                    coordinator.clearHistory()
+                    uiState.historyActions.offerUndo(coordinator.clearHistory())
                 }
                 .font(.caption2)
                 .buttonStyle(.plain)

@@ -9,6 +9,7 @@ struct LitePopoverView: View {
     let uiState: LiteInteractionState
     let isEditMode: Bool
     let studioState: PopoverStudioState?
+    let notices: () -> [PopoverNotice]
     let closePopover: () -> Void
     let openMainWindow: () -> Void
     let openMeetingTab: () -> Void
@@ -26,6 +27,7 @@ struct LitePopoverView: View {
         uiState: LiteInteractionState,
         isEditMode: Bool = false,
         studioState: PopoverStudioState? = nil,
+        notices: @escaping () -> [PopoverNotice] = { [] },
         closePopover: @escaping () -> Void,
         openMainWindow: @escaping () -> Void = {},
         openMeetingTab: @escaping () -> Void = {},
@@ -42,6 +44,7 @@ struct LitePopoverView: View {
         self.uiState = uiState
         self.isEditMode = isEditMode
         self.studioState = studioState
+        self.notices = notices
         self.closePopover = closePopover
         self.openMainWindow = openMainWindow
         self.openMeetingTab = openMeetingTab
@@ -114,6 +117,11 @@ struct LitePopoverView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 12)
 
+                if !isEditMode {
+                    PopoverNoticeList(notices())
+                        .padding(.horizontal, 16)
+                }
+
                 ScrollView(.vertical, showsIndicators: true) {
                     if widgets.isEmpty && isEditMode {
                         Text(t("将右侧组件拖入此处", "Drop widgets from the right library here"))
@@ -176,6 +184,7 @@ struct LitePopoverView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .preferredColorScheme(settings.appAppearanceMode.colorScheme)
+        .destructiveActionHost(uiState.historyActions, lang: lang)
         .onChange(of: shouldShowSplitTranslation) { _, _ in
             onLayoutModeChanged()
         }
@@ -875,7 +884,7 @@ struct LitePopoverView: View {
                 Spacer()
                 if !items.isEmpty {
                     Button(t("清空", "Clear")) {
-                        coordinator.clearHistory()
+                        uiState.historyActions.offerUndo(coordinator.clearHistory())
                     }
                     .font(.caption2)
                     .buttonStyle(.plain)

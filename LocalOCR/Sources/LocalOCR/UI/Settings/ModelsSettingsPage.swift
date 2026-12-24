@@ -25,8 +25,8 @@ struct ModelsSettingsPage: View {
             if !noticeCenter.notices.isEmpty {
                 noticesCard
             }
-            inUseCard
-            libraryCard
+            inUseCard.searchTarget(t("正在使用的模型", "Models in use"))
+            libraryCard.searchTarget(t("全部模型", "All models"))
         }
         .task {
             await uiState.catalogDiscovery.refreshIfStale(

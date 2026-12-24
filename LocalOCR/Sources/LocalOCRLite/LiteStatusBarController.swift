@@ -13,6 +13,8 @@ final class LiteStatusBarController: NSObject {
     private let meetingRecorder: MeetingRecorderService
     private let settings: AppSettings
     private let uiState: LiteInteractionState
+    private let appUpdater: AppUpdateManager
+    private let checkForAppUpdates: () -> Void
     private let openMainWindow: () -> Void
     private let openMeetingTab: () -> Void
     private let openSettings: () -> Void
@@ -38,6 +40,8 @@ final class LiteStatusBarController: NSObject {
         meetingRecorder: MeetingRecorderService,
         settings: AppSettings,
         uiState: LiteInteractionState,
+        appUpdater: AppUpdateManager,
+        checkForAppUpdates: @escaping () -> Void,
         openMainWindow: @escaping () -> Void,
         openMeetingTab: @escaping () -> Void,
         openSettings: @escaping () -> Void,
@@ -50,6 +54,8 @@ final class LiteStatusBarController: NSObject {
         self.meetingRecorder = meetingRecorder
         self.settings = settings
         self.uiState = uiState
+        self.appUpdater = appUpdater
+        self.checkForAppUpdates = checkForAppUpdates
         self.openMainWindow = openMainWindow
         self.openMeetingTab = openMeetingTab
         self.openSettings = openSettings
@@ -181,6 +187,13 @@ final class LiteStatusBarController: NSObject {
             meetingRecorder: meetingRecorder,
             settings: settings,
             uiState: uiState,
+            notices: { [weak self] in
+                guard let self else { return [] }
+                return [PopoverNotice.update(self.appUpdater.state, lang: self.settings.appLanguage) { [weak self] in
+                    self?.hidePopup()
+                    self?.openSettings()
+                }].compactMap { $0 }
+            },
             closePopover: { [weak self] in self?.hidePopup() },
             openMainWindow: { [weak self] in
                 self?.hidePopup()
@@ -377,26 +390,23 @@ final class LiteStatusBarController: NSObject {
         colorPicker.target = self
         menu.addItem(colorPicker)
 
-        let meetingTitle = meetingRecorder.state.isRecording
-            ? t("停止会议录制 (\(meetingRecorder.formattedElapsed))", "Stop Meeting Recording (\(meetingRecorder.formattedElapsed))")
-            : t("开始后台会议录制", "Start Stealth Meeting Recording")
-        let meetingItem = NSMenuItem(title: meetingTitle, action: #selector(triggerToggleMeetingRecording), keyEquivalent: "")
+        menu.autoenablesItems = false
+        let meetingItem = NSMenuItem(title: meetingRecorder.menuTitle(lang, withElapsed: true), action: #selector(triggerToggleMeetingRecording), keyEquivalent: "")
+        meetingItem.isEnabled = meetingRecorder.canToggle
         meetingItem.target = self
         menu.addItem(meetingItem)
 
         menu.addItem(.separator())
 
-        if let latest = coordinator.latestItem {
-            let copyOrig = NSMenuItem(title: t("复制最新原文", "Copy Latest Source"), action: #selector(triggerCopyLatestSource), keyEquivalent: "")
-            copyOrig.target = self
-            menu.addItem(copyOrig)
+        let copyOrig = NSMenuItem(title: t("复制最新原文", "Copy Latest Source"), action: #selector(triggerCopyLatestSource), keyEquivalent: "")
+        copyOrig.target = self
+        copyOrig.isEnabled = coordinator.latestItem != nil
+        menu.addItem(copyOrig)
 
-            if latest.translatedText != nil {
-                let copyTr = NSMenuItem(title: t("复制最新译文", "Copy Latest Translation"), action: #selector(triggerCopyLatestTranslation), keyEquivalent: "")
-                copyTr.target = self
-                menu.addItem(copyTr)
-            }
-        }
+        let copyTr = NSMenuItem(title: t("复制最新译文", "Copy Latest Translation"), action: #selector(triggerCopyLatestTranslation), keyEquivalent: "")
+        copyTr.target = self
+        copyTr.isEnabled = coordinator.latestItem?.translatedText?.isEmpty == false
+        menu.addItem(copyTr)
 
         menu.addItem(.separator())
 
@@ -407,6 +417,10 @@ final class LiteStatusBarController: NSObject {
         let permsItem = NSMenuItem(title: t("权限与持久化签名…", "Permissions & Signing…"), action: #selector(triggerOnboarding), keyEquivalent: "")
         permsItem.target = self
         menu.addItem(permsItem)
+
+        let updateItem = NSMenuItem(title: appUpdater.state.hint(lang).map { "\($0)…" } ?? t("检查应用更新…", "Check for App Updates…"), action: #selector(triggerCheckForUpdates), keyEquivalent: "")
+        updateItem.target = self
+        menu.addItem(updateItem)
 
         menu.addItem(.separator())
 
@@ -419,6 +433,7 @@ final class LiteStatusBarController: NSObject {
         statusItem.menu = nil
     }
 
+    @objc private func triggerCheckForUpdates() { checkForAppUpdates() }
     @objc private func triggerOpenMainWindow() { openMainWindow() }
     @objc private func triggerCapture() { coordinator.startScreenshotOCR() }
     @objc private func triggerScrollCapture() { onStartScrollCapture() }

@@ -21,6 +21,7 @@
    "name": "状态栏弹窗",
    "files": [
     "LocalOCR/Sources/LocalOCR/UI/MenuBar/StatusPopoverView.swift",
+    "LocalOCR/Sources/LocalOCR/UI/MenuBar/PopoverNotices.swift",
     "LocalOCR/Sources/LocalOCRCore/Models/PopoverWidgetModels.swift"
    ]
   },
@@ -148,7 +149,7 @@
     "menu": "toggleRecording",
     "status": "triggerToggleMeetingRecording",
     "popover": "meetingRecorder",
-    "hotkey": "meeting",
+    "hotkey": "不适用：需要主人决定（是否占用一个全局快捷键）",
     "search": "会议录|录音",
     "onboarding": "麦克风|[Mm]icrophone",
     "readme": "会议",
@@ -264,7 +265,7 @@
     "status": "triggerUnloadMLX",
     "popover": "mlxStatusBar",
     "hotkey": "不适用：不是高频操作，留给用户从菜单进入",
-    "search": "模型管理",
+    "search": "全部模型",
     "onboarding": "模型",
     "readme": "模型",
     "qa": "模型",

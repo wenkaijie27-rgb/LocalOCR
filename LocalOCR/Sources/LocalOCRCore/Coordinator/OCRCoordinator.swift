@@ -39,6 +39,10 @@ public final class OCRCoordinator {
     private var hudTranslationID: UUID?
     private var resetStatusTask: Task<Void, Never>?
     private let maxHistoryCount = 12
+    /// What the last 「清空」 removed, kept for its undo.
+    private var clearedHistory: [OCRHistoryItem] = []
+    private var clearRun = 0
+    private var purgeTask: Task<Void, Never>?
 
     public static let supportedImageExtensions: Set<String> = [
         "png", "jpg", "jpeg", "webp", "heic", "heif", "tif", "tiff", "bmp", "gif",
@@ -320,11 +324,40 @@ public final class OCRCoordinator {
         }
     }
 
-    public func clearHistory() {
-        for item in history {
-            try? FileManager.default.removeItem(atPath: item.sourceImagePath)
-        }
+    /// Empties the list. The captured images are deleted a minute later, so the undo brings back everything.
+    @discardableResult
+    public func clearHistory() -> UndoableDeletion? {
+        guard !history.isEmpty else { return nil }
+        purgeClearedHistory()
+        clearedHistory = history
         history.removeAll()
+        clearRun += 1
+        let run = clearRun
+        purgeTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(60))
+            guard !Task.isCancelled else { return }
+            self?.purgeClearedHistory()
+        }
+        return UndoableDeletion(message: t("已清空 \(clearedHistory.count) 条记录", "Cleared \(clearedHistory.count) captures")) { [weak self] in
+            guard let self, self.clearRun == run, !self.clearedHistory.isEmpty else { return false }
+            self.purgeTask?.cancel()
+            // Captures made since then stay on top.
+            self.history += self.clearedHistory
+            self.clearedHistory = []
+            while self.history.count > self.maxHistoryCount { self.dropOldestHistoryItem() }
+            return true
+        }
+    }
+
+    func purgeClearedHistory() {
+        purgeTask?.cancel()
+        for item in clearedHistory { try? FileManager.default.removeItem(atPath: item.sourceImagePath) }
+        clearedHistory = []
+    }
+
+    private func dropOldestHistoryItem() {
+        let dropped = history.removeLast()
+        try? FileManager.default.removeItem(atPath: dropped.sourceImagePath)
     }
 
     // MARK: - Domain lexicon (two-layer 2.0)
@@ -659,14 +692,17 @@ public final class OCRCoordinator {
     func insertHistoryItem(_ item: OCRHistoryItem) {
         history.insert(item, at: 0)
         if history.count > maxHistoryCount {
-            let dropped = history.removeLast()
-            try? FileManager.default.removeItem(atPath: dropped.sourceImagePath)
+            dropOldestHistoryItem()
         }
     }
 
     private func updateHistoryItem(id: UUID, mutate: (inout OCRHistoryItem) -> Void) {
-        guard let idx = history.firstIndex(where: { $0.id == id }) else { return }
-        mutate(&history[idx])
+        if let idx = history.firstIndex(where: { $0.id == id }) {
+            mutate(&history[idx])
+        } else if let idx = clearedHistory.firstIndex(where: { $0.id == id }) {
+            // Work that ends after 「清空」 still reaches the item, in case the user undoes it.
+            mutate(&clearedHistory[idx])
+        }
     }
 
     private func setStatus(_ newStatus: OCRStatus) {

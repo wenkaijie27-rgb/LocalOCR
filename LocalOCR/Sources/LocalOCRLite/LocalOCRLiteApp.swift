@@ -3,7 +3,7 @@ import LocalOCRCore
 import SwiftUI
 
 @MainActor
-final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate {
+final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation {
     let settings: AppSettings
     let coordinator: LiteOCRCoordinator
     let hotKeyManager = HotKeyManager()
@@ -52,6 +52,8 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate 
             meetingRecorder: meetingRecorder,
             settings: settings,
             uiState: uiState,
+            appUpdater: appUpdater,
+            checkForAppUpdates: { [weak self] in self?.menuCheckForUpdates() },
             openMainWindow: { [weak self] in self?.showMainWindow() },
             openMeetingTab: { [weak self] in self?.showMainWindow(tab: .meeting) },
             openSettings: { [weak self] in self?.showSettingsWindow() },
@@ -188,6 +190,11 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate 
         colorItem.target = self
         actionsMenu.addItem(colorItem)
 
+        // The title and state follow the recording each time the menu opens (validateMenuItem).
+        let meetingItem = NSMenuItem(title: meetingRecorder.menuTitle(lang), action: #selector(menuToggleMeetingRecording), keyEquivalent: "")
+        meetingItem.target = self
+        actionsMenu.addItem(meetingItem)
+
         actionsMenu.addItem(.separator())
 
         let copySourceItem = NSMenuItem(title: t("复制最新原文", "Copy Latest Source"), action: #selector(menuCopyLatestSource), keyEquivalent: "C")
@@ -228,7 +235,43 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate 
     @objc private func menuShowSettings() { showSettingsWindow() }
     @objc private func menuCheckForUpdates() {
         showSettingsWindow()
-        appUpdater.checkForUpdates(settings: settings, userInitiated: true)
+        if !appUpdater.state.hasActionableUpdate {
+            appUpdater.checkForUpdates(settings: settings, userInitiated: true)
+        }
+    }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        switch item.action {
+        case #selector(menuToggleMeetingRecording):
+            item.title = meetingRecorder.menuTitle(settings.appLanguage)
+            return meetingRecorder.canToggle
+        case #selector(menuCopyLatestSource):
+            return coordinator.latestItem != nil
+        case #selector(menuCopyLatestTranslation):
+            return coordinator.latestItem?.translatedText?.isEmpty == false
+        case #selector(menuClearHistory):
+            return !coordinator.history.isEmpty
+        default:
+            return true
+        }
+    }
+
+    // MARK: - Dock menu (the icon shows while a window is open)
+
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let lang = settings.appLanguage
+        let menu = NSMenu()
+        for (title, action) in [
+            (L10n.t("截屏识别", "Capture Screenshot OCR", lang), #selector(menuCaptureOCR)),
+            (L10n.t("滚动长截屏", "Scrolling Screenshot", lang), #selector(menuScrollCapture)),
+            (L10n.t("屏幕取色器", "Screen Color Picker", lang), #selector(menuColorPicker)),
+            (meetingRecorder.menuTitle(lang), #selector(menuToggleMeetingRecording)),
+        ] {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = self
+            menu.addItem(item)
+        }
+        return menu
     }
     @objc private func menuShowOnboarding() { showOnboardingWindow() }
 
@@ -250,15 +293,23 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate 
         scrollCaptureController.startScrollCapture()
     }
 
+    /// At launch and after a settings import. A shortcut that is taken is named, with a way to change it.
     func registerAllGlobalHotKeys() {
-        _ = hotKeyManager.register(action: .screenshotOCR, binding: settings.activeHotKey) { [weak self] in
-            self?.coordinator.startScreenshotOCR()
+        let failures = hotKeyManager.registerAll([
+            (.screenshotOCR, settings.activeHotKey, { [weak self] in self?.coordinator.startScreenshotOCR() }),
+            (.colorPicker, settings.colorPickerHotKey, { [weak self] in self?.startColorPicker() }),
+            (.scrollCapture, settings.scrollCaptureHotKey, { [weak self] in self?.startScrollCapture() }),
+        ])
+        for failure in failures {
+            let recorder = switch failure.action {
+            case .screenshotOCR: uiState.hotKeyRecorder
+            case .colorPicker: uiState.colorHotKeyRecorder
+            case .scrollCapture: uiState.scrollHotKeyRecorder
+            }
+            recorder.showTaken(failure.binding, lang: settings.appLanguage)
         }
-        _ = hotKeyManager.register(action: .colorPicker, binding: settings.colorPickerHotKey) { [weak self] in
-            self?.startColorPicker()
-        }
-        _ = hotKeyManager.register(action: .scrollCapture, binding: settings.scrollCaptureHotKey) { [weak self] in
-            self?.startScrollCapture()
+        if let notice = HotKeyFailure.notice(failures, lang: settings.appLanguage, openSettings: { [weak self] in self?.showSettingsWindow() }) {
+            hudController?.show(notice)
         }
     }
     @objc private func menuCopyLatestSource() {
@@ -267,7 +318,17 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate 
     @objc private func menuCopyLatestTranslation() {
         if let id = coordinator.latestItem?.id { coordinator.copyTranslation(id: id) }
     }
-    @objc private func menuClearHistory() { coordinator.clearHistory() }
+    @objc private func menuToggleMeetingRecording() { meetingRecorder.toggleRecording(settings: settings) }
+    @objc private func menuClearHistory() {
+        guard let deletion = coordinator.clearHistory() else { return }
+        if mainWindow?.isVisible == true {
+            uiState.historyActions.offerUndo(deletion)
+        } else {
+            hudController?.show(HUDNotice(title: deletion.message, detail: "", tone: .success, actions: [
+                HUDAction(id: "undoClear", title: L10n.t("撤销", "Undo", settings.appLanguage), prominent: true) { _ = deletion.undo() },
+            ]))
+        }
+    }
 
     // MARK: - Windows
 

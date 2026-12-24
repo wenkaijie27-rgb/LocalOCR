@@ -127,6 +127,17 @@ public enum AppUpdateState: Equatable, Sendable {
             return false
         }
     }
+
+    /// One line for the status bar menu and popover; nil when there is nothing new.
+    public func hint(_ lang: AppLanguage) -> String? {
+        switch self {
+        case .available(let r): L10n.t("有新版本 \(r.version.formatted)", "Version \(r.version.formatted) is available", lang)
+        case .downloading(let r, let p): L10n.t("正在下载新版本 \(r.version.formatted)（\(Int(p * 100))%）", "Downloading version \(r.version.formatted) (\(Int(p * 100))%)", lang)
+        case .preparingSignature(let r): L10n.t("正在准备新版本 \(r.version.formatted)", "Preparing version \(r.version.formatted)", lang)
+        case .readyToRestart(let r, _): L10n.t("新版本 \(r.version.formatted) 已下载，重启后生效", "Version \(r.version.formatted) is ready; restart to use it", lang)
+        case .idle, .checking, .upToDate, .failed: nil
+        }
+    }
 }
 
 @MainActor
@@ -134,6 +145,9 @@ public enum AppUpdateState: Equatable, Sendable {
 public final class AppUpdateManager {
     nonisolated public static let releasesLatestAPI = URL(string: "https://api.github.com/repos/wenkaijie27-rgb/LocalOCR/releases/latest")!
     nonisolated public static let releasesWebURL = URL(string: "https://github.com/wenkaijie27-rgb/LocalOCR/releases")!
+
+    /// 帮助 › 使用说明
+    nonisolated public static let readmeURL = URL(string: "https://github.com/wenkaijie27-rgb/LocalOCR#readme")!
 
     public let edition: AppEdition
     public private(set) var state: AppUpdateState = .idle

@@ -601,6 +601,8 @@ struct OnboardingView: View {
             .padding(12)
             .cardSurface()
 
+            HelpText(t("人名、术语常被写错时，到「设置 › 领域词库」勾选相关领域", "Names or terms often wrong? Check their field in Settings › Domain Lexicon"))
+
             Toggle(t("使用国内镜像下载语音模型 (hf-mirror.com)", "Use China mirror for speech models (hf-mirror.com)"), isOn: $settings.useHFMirror)
                 .font(.callout)
 
@@ -719,6 +721,10 @@ struct OnboardingView: View {
             .padding(12)
             .cardSurface()
 
+            microphoneRow
+                .padding(12)
+                .cardSurface()
+
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     Image(systemName: "signature")
@@ -757,6 +763,45 @@ struct OnboardingView: View {
             }
             .padding(12)
             .cardSurface()
+        }
+    }
+
+    /// Only the button asks macOS for the permission; opening this page does not.
+    private var microphoneRow: some View {
+        let access = uiState.microphoneAccess
+        return HStack(spacing: 12) {
+            Image(systemName: access == .granted ? "checkmark.seal.fill" : "mic.fill")
+                .font(.system(size: 18))
+                .foregroundStyle(access == .granted ? Color.green : Color.secondary)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(t("麦克风权限（可选 · 会议录制用）", "Microphone Permission (Optional · Meeting Recording)"))
+                    .font(.callout.weight(.semibold))
+                HelpText(access == .denied
+                    ? t("已拒绝。会议录制只会录到对方的声音，不会录到你说的话", "Denied. Recordings hold the others' voices but not yours")
+                    : t("录会议时把你说的话也录进去；不录会议就不需要", "Records your own voice in meetings; not needed otherwise"))
+            }
+            Spacer()
+            switch access {
+            case .granted:
+                Text(t("已授权", "Granted"))
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.green)
+            case .notAsked:
+                Button(t("申请", "Request")) {
+                    Task {
+                        _ = await MicrophoneAccess.request()
+                        uiState.microphoneAccess = .current
+                    }
+                }
+                .buttonStyle(.glass)
+            case .denied:
+                Button(t("打开系统设置", "Open Settings")) { MicrophoneAccess.openSettings() }
+                    .buttonStyle(.glass)
+            }
+        }
+        .onAppear { uiState.microphoneAccess = .current }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            uiState.microphoneAccess = .current
         }
     }
 

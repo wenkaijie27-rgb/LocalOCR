@@ -188,6 +188,10 @@ private struct MainSceneHost: View {
                 action(id: "subtitle")
                 NSApp.activate(ignoringOtherApps: true)
             }
+            lifecycle.openSubtitleEditorWindowAction = {
+                action(id: "subtitleEditor")
+                NSApp.activate(ignoringOtherApps: true)
+            }
             lifecycle.openOnboardingWindowAction = {
                 action(id: "onboarding")
                 NSApp.activate(ignoringOtherApps: true)
@@ -197,6 +201,9 @@ private struct MainSceneHost: View {
                 NSApp.activate(ignoringOtherApps: true)
             }
             lifecycle.bindWindowLifecycleIfNeeded()
+        }
+        .onChange(of: lifecycle.uiState.selectedMainTab) { _, _ in
+            lifecycle.markShownJobsSeen()
         }
     }
 }
@@ -225,11 +232,26 @@ private struct LocalOCRMenuCommands: Commands {
             }
 
             Button(t("检查应用更新…", "Check for App Updates…")) {
-                lifecycle.showSettingsWindow(tab: .general)
-                lifecycle.appUpdater.checkForUpdates(settings: lifecycle.settings, userInitiated: true)
+                lifecycle.checkForAppUpdates()
             }
 
             Button(t("重新运行引导向导…", "Welcome & Setup Wizard…")) {
+                lifecycle.showOnboardingWindow()
+            }
+        }
+
+        CommandGroup(replacing: .newItem) {
+            Button(t("打开文件…", "Open Files…")) {
+                lifecycle.openFiles()
+            }
+            .keyboardShortcut("o", modifiers: .command)
+        }
+
+        CommandGroup(replacing: .help) {
+            Button(t("LocalOCR 使用说明", "LocalOCR Guide")) {
+                NSWorkspace.shared.open(AppUpdateManager.readmeURL)
+            }
+            Button(t("欢迎引导…", "Welcome Guide…")) {
                 lifecycle.showOnboardingWindow()
             }
         }
@@ -247,12 +269,26 @@ private struct LocalOCRMenuCommands: Commands {
                 lifecycle.startColorPicker()
             }
 
-            Button(lifecycle.meetingRecorder.state.isRecording
-                ? t("停止会议录制", "Stop Meeting Recording")
-                : t("开始后台会议录制", "Start Stealth Meeting Recording")
-            ) {
+            Button(lifecycle.meetingRecorder.menuTitle(lang)) {
                 lifecycle.meetingRecorder.toggleRecording(settings: lifecycle.settings)
             }
+            .disabled(!lifecycle.meetingRecorder.canToggle)
+
+            Divider()
+
+            Button(t("复制最新原文", "Copy Latest Source")) {
+                if let item = lifecycle.coordinator.latestItem {
+                    lifecycle.coordinator.copy(itemID: item.id, format: item.activeFormat)
+                }
+            }
+            .keyboardShortcut("c", modifiers: [.command, .shift])
+            .disabled(lifecycle.coordinator.latestItem?.currentText.isEmpty != false)
+
+            Button(t("复制最新译文", "Copy Latest Translation")) {
+                if let id = lifecycle.coordinator.latestItem?.id { lifecycle.coordinator.copyTranslation(itemID: id) }
+            }
+            .keyboardShortcut("c", modifiers: [.command, .option])
+            .disabled(lifecycle.coordinator.latestItem?.translatedText?.isEmpty != false)
 
             Divider()
 
@@ -265,6 +301,21 @@ private struct LocalOCRMenuCommands: Commands {
                 lifecycle.showSubtitleWindow()
             }
             .keyboardShortcut("t", modifiers: .command)
+
+            Button(t("字幕校对…", "Proofread Subtitles…")) {
+                lifecycle.showSubtitleEditorWindow()
+            }
+
+            Button(t("领域词库…", "Domain Lexicon…")) {
+                lifecycle.showLexicon()
+            }
+
+            Toggle(t("局域网服务", "LAN Service"), isOn: Binding(
+                get: { lifecycle.settings.lanWebEnabled },
+                set: { _ in lifecycle.toggleLANService() }
+            ))
+
+            Divider()
 
             Button(t("打开主窗口", "Show Main Window")) {
                 lifecycle.showMainWindow()

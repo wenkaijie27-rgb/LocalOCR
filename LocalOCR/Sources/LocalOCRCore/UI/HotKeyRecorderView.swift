@@ -25,6 +25,40 @@ public final class HotKeyRecorderState {
         }
     }
 
+    /// Shows under the shortcut that it could not be registered.
+    public func showTaken(_ binding: HotKeyBinding, lang: AppLanguage) {
+        isError = true
+        hintMessage = L10n.t(
+            "快捷键 \(binding.displayLabel) 冲突或已被其他功能/应用占用",
+            "Shortcut \(binding.displayLabel) conflicts with another action or system app",
+            lang
+        )
+    }
+
+    /// Switches the capture shortcut to a preset. When it is taken, the shortcut in use stays, and the page says so.
+    public func choosePreset(
+        _ preset: HotKeyPreset,
+        settings: AppSettings,
+        hotKeyManager: HotKeyManager,
+        lang: AppLanguage,
+        onTrigger: @escaping @MainActor () -> Void
+    ) {
+        stopRecording()
+        let binding = HotKeyBinding.from(preset: preset)
+        if hotKeyManager.register(action: .screenshotOCR, binding: binding, onTrigger: onTrigger) {
+            settings.customHotKey = nil
+            settings.hotKeyPreset = preset
+            isError = false
+            hintMessage = nil
+        } else {
+            // Recording released the old shortcut; take it back.
+            if hotKeyManager.binding(for: .screenshotOCR) == nil {
+                hotKeyManager.register(action: .screenshotOCR, binding: settings.activeHotKey, onTrigger: onTrigger)
+            }
+            showTaken(binding, lang: lang)
+        }
+    }
+
     public func toggleRecording(
         hotKeyManager: HotKeyManager,
         action: HotKeyAction? = nil,
@@ -80,12 +114,7 @@ public final class HotKeyRecorderState {
                 self.isError = false
                 self.hintMessage = L10n.t("已设为 \(binding.displayLabel) ✓", "Shortcut set to \(binding.displayLabel) ✓", lang)
             } else {
-                self.isError = true
-                self.hintMessage = L10n.t(
-                    "快捷键 \(binding.displayLabel) 冲突或已被其他功能/应用占用",
-                    "Shortcut \(binding.displayLabel) conflicts with another action or system app",
-                    lang
-                )
+                self.showTaken(binding, lang: lang)
             }
             return nil
         }

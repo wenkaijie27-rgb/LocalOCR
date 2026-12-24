@@ -344,7 +344,33 @@ public struct SettingsRow<Control: View>: View {
     }
 }
 
+private struct HighlightedCardKey: EnvironmentKey {
+    static let defaultValue: String? = nil
+}
+
+public extension EnvironmentValues {
+    /// Title of the settings card ⌘F just jumped to.
+    var highlightedCard: String? {
+        get { self[HighlightedCardKey.self] }
+        set { self[HighlightedCardKey.self] = newValue }
+    }
+}
+
+private struct SearchTarget: ViewModifier {
+    @Environment(\.highlightedCard) private var highlighted
+    let title: String
+
+    func body(content: Content) -> some View {
+        content.searchHighlight(highlighted == title).id(title)
+    }
+}
+
 public extension View {
+    /// Lets ⌘F in Settings scroll to this card and outline it. `title` is the card's title on screen.
+    func searchTarget(_ title: String) -> some View {
+        modifier(SearchTarget(title: title))
+    }
+
     /// Outlines a card for a moment after ⌘F jumped to it.
     func searchHighlight(_ on: Bool) -> some View {
         overlay {

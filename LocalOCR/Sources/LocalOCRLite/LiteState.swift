@@ -135,6 +135,8 @@ public final class LiteInteractionState {
     let colorHotKeyRecorder = HotKeyRecorderState()
     let scrollHotKeyRecorder = HotKeyRecorderState()
     let popoverStudio = PopoverStudioState()
+    /// The undo toast after 「清空」, in the main window and the popover.
+    let historyActions = DestructiveActionCenter()
     var draftLiteWidgets: [PopoverWidgetID] = []
     var popoverSaveNotice: String? = nil
     var translationTestInput: String = "君の名は。Quick Vision OCR & Live Translation test."
@@ -197,6 +199,9 @@ public final class LiteOCRCoordinator {
     private var idleResetTask: Task<Void, Never>?
     /// Only the newest translation run may write its outcome.
     private var translateRun = 0
+    /// What the last 「清空」 removed, kept for its undo.
+    private var clearedHistory: [LiteOCRItem] = []
+    private var clearRun = 0
     private var translatingItemID: UUID?
     /// The item whose translation the HUD is waiting for.
     private var hudTranslationID: UUID?
@@ -435,13 +440,30 @@ public final class LiteOCRCoordinator {
         SoundFeedbackService.shared.play(.copyClick, enabled: settings.playSound)
     }
 
-    public func clearHistory() {
+    @discardableResult
+    public func clearHistory() -> UndoableDeletion? {
+        guard !history.isEmpty else { return nil }
+        clearedHistory = history
         history.removeAll()
+        clearRun += 1
+        let run = clearRun
+        let message = L10n.t("已清空 \(clearedHistory.count) 条记录", "Cleared \(clearedHistory.count) captures", settings.appLanguage)
+        return UndoableDeletion(message: message) { [weak self] in
+            guard let self, self.clearRun == run, !self.clearedHistory.isEmpty else { return false }
+            // Captures made since then stay on top.
+            self.history = Array((self.history + self.clearedHistory).prefix(10))
+            self.clearedHistory = []
+            return true
+        }
     }
 
     private func mutateItem(id: UUID, _ update: (inout LiteOCRItem) -> Void) {
-        guard let idx = history.firstIndex(where: { $0.id == id }) else { return }
-        update(&history[idx])
+        if let idx = history.firstIndex(where: { $0.id == id }) {
+            update(&history[idx])
+        } else if let idx = clearedHistory.firstIndex(where: { $0.id == id }) {
+            // Work that ends after 「清空」 still reaches the item, in case the user undoes it.
+            update(&clearedHistory[idx])
+        }
     }
 
     private func setStatus(_ newStatus: LiteOCRStatus) {
