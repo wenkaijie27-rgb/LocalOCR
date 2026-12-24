@@ -159,6 +159,9 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         meetingRecorder.onAttentionNeeded = { [weak self] title, detail in
             self?.showMeetingNotice(title: title, detail: detail)
         }
+        meetingRecorder.onStateChanged = { [weak self] state in
+            self?.statusBarController?.setRecording(state.isRecording)
+        }
         appUpdater.quitGuard = quitGuard
         batchManager.onProgressChanged = { [weak self] state in
             guard let self else { return }

@@ -117,6 +117,12 @@ final class StatusBarController: NSObject {
         configurePopupPanel()
     }
 
+    /// Follows the meeting recorder.
+    func setRecording(_ recording: Bool) {
+        guard let button = statusItem.button else { return }
+        RecordingDotView.set(recording, on: button)
+    }
+
     func update(for status: OCRStatus) {
         stopPulseTimer()
         guard let button = statusItem.button else { return }

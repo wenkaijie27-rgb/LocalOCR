@@ -83,6 +83,9 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
         meetingRecorder.onAttentionNeeded = { [weak self] title, detail in
             self?.showMeetingNotice(title: title, detail: detail)
         }
+        meetingRecorder.onStateChanged = { [weak self] state in
+            self?.statusBarController?.setRecording(state.isRecording)
+        }
         appUpdater.quitGuard = quitGuard
         controller.update(for: coordinator.status)
 

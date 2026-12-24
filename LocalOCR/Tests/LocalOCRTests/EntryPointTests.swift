@@ -1,3 +1,4 @@
+import AppKit
 import Carbon
 import Foundation
 import Testing
@@ -200,6 +201,20 @@ struct EntryPointPiecesTests {
         #expect(AppUpdateState.downloading(release, progress: 0.42).hint(.en) == "Downloading version 1.5.0 (42%)")
         #expect(AppUpdateState.upToDate(currentVersion: "1.4.0").hint(.zhHans) == nil)
         #expect(PopoverNotice.update(.idle, lang: .en) {} == nil)
+    }
+
+    @Test("The red dot shows only while recording, once, inside the icon")
+    func recordingDot() {
+        let item = NSStatusBar.system.statusItem(withLength: 40)
+        defer { NSStatusBar.system.removeStatusItem(item) }
+        guard let button = item.button else { return }
+        RecordingDotView.set(true, on: button)
+        RecordingDotView.set(true, on: button)
+        let dots = button.subviews.filter { $0 is RecordingDotView }
+        #expect(dots.count == 1)
+        #expect(button.bounds.contains(dots.first?.frame ?? .zero))
+        RecordingDotView.set(false, on: button)
+        #expect(!button.subviews.contains { $0 is RecordingDotView })
     }
 
     @Test("The recording menu item follows the state")
