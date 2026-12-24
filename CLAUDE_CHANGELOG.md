@@ -6,6 +6,48 @@
 
 ---
 
+## 2026-12-24 · 会话 28：补上 16 项遗漏的配套（分支 `claude/gap-fixes`）
+
+**动机**：主人要求每次改动都核对菜单栏、快捷键、状态栏、更新、设置等配套，并把 App 里现有的 16 项遗漏一并修掉（决定：「先接入检查，再修 16 项」）。
+
+### 改动
+| 提交 | 内容 |
+|---|---|
+| `8de9625` | 第 1–6 项 |
+| `c83af8b` | 第 7–14 项：检查更新入口和新版本提示；满血版顶部菜单、两版 Dock 菜单；Lite 会议菜单；麦克风说明；批量和字幕失败留在状态栏、不在前台时发通知；快捷键注册失败提示；清空记录可撤销；设置搜索补全 |
+| `d9eb1f9` | 第 10 项的一部分：录会议时状态栏图标上的红点。**单独一个提交，不想要就 `git revert d9eb1f9`** |
+| `dffb969` | 第 15、16 项：README、实机测试清单；报错、进度、文件选择框、窗口标题、麦克风说明都有中英文；侧栏「已选中」；状态栏图标朗读一句话 |
+
+- `L10n.now(中, 英)`：给拿不到设置的后台代码用，语言由 App 自己的 `AppSettings` 决定（`activateForApp()`）。
+- 语言选「中文」或「English」时会写 App 自己的 `AppleLanguages`，系统画的按钮（文件选择框的「取消」、权限弹窗）**重启 App 后**才跟着变；选「跟随系统」只删掉 App 自己写的值。
+- 新的自动检查：`tests/test_bilingual_text.py`，出现没有英文的中文文案就失败。`surface_map_baseline.json` 已经清空，登记的缺口从 42 个降到 0。
+
+### 核对记录
+类型：新增入口、修缺陷、改设置、权限说明
+自己补上的配套：Dock 菜单、清空记录的撤销、快捷键失败时的「打开设置」按钮、中英文自动检查
+没做到或拿不准的：见下面的「遗留」
+
+- A1–A6 通过　证据：`surface_check.py` 0 个缺口；`LocalOCRApp.swift` 的 `LocalOCRMenuCommands`
+- B2 通过　证据：测试 `EntryPointTests`（注册失败保留原组合）
+- B3 未完成　原因：全局快捷键仍写在菜单标题里；打算：下次改菜单时一起处理
+- C5、C7 通过（逻辑）　证据：测试 `EntryPointTests`；系统通知的实际弹出未验证
+- D1 设置搜索 通过　证据：`test_settings_search.py`；设置重置：本项目没有
+- G4 通过（文件）　证据：`Resources/localized*/`、`build.sh`；权限弹窗的实际文字未验证
+- H1 通过　证据：`test_bilingual_text.py`；H2 证据：`LocalOCRApp.swift` 的 `navigationTitle`、Lite 的 `followLanguage()`，切换效果未验证
+- H3 VoiceOver 实际朗读未验证　证据：`accessibilityAddTraits(.isSelected)`、`setAccessibilityLabel`
+- J3 两版已同步；批量、字幕、词库、局域网对 Lite 不适用：Lite 没有这些功能
+
+### 验证
+- Swift 235 项全过（46 组）；Python 112 项全过（跳过 1 项）；`ui_lint.py` 无问题。
+- 两版都能编译（满血版 debug，Lite x86_64 release）。
+- 窗口标识：用独立小程序确认 SwiftUI 的窗口标识就是 `main`、`subtitle`、`subtitleEditor`。
+- **未验证**：Lite 没有 Intel 真机可测；通知、红点、Dock 菜单、VoiceOver 没有在真机上逐项看过。
+
+### 遗留
+- 要主人决定：会议录制要不要占一个全局快捷键；界面里「隐蔽 / Stealth」这类说法和红点要不要保留。
+
+---
+
 ## 2026-12-24 · 会话 27：区域模型加载失败时退回默认模型；Moji 目录说明更新（分支 `claude/moji-default`）
 
 **动机**：主人在这台 Mac 上改用 Moji 找文字区域（其他用户仍默认 RT-DETR，目录推荐不变）。核对退路时发现：Moji 文件缺失或损坏时 App 会退回上一个模型（RT-DETR），但文件在、却加载失败时整个任务会出错。
