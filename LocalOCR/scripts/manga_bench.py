@@ -20,7 +20,7 @@ Usage: manga_bench.py PAGES_DIR --repo REPO [--regions MODEL.onnx] [--inpaint MO
 
 Real pages (kept outside the repo): a folder per page with the page image and a hand-made truth.json:
   {"image": "page.png",
-   "items": [{"kind": "bubble" | "narration" | "sfx", "text": "…", "box": [x0, y0, x1, y1],
+   "items": [{"kind": "bubble" | "narration" | "sfx" | "ignore", "text": "…", "box": [x0, y0, x1, y1],
               "bubble": [x0, y0, x1, y1]}, …],      # optional: the whole bubble or caption box
    "outlines": [[[x, y], [x, y], …], …]}     # optional: bubble / caption outlines as polygons
 With a "bubble" box, its dark pixels away from the text box (outline, tail) count as outline.
@@ -282,6 +282,8 @@ def main() -> int:
         for it in truth["items"]:
             nb = to_norm(it["box"], size)
             kind = it["kind"]
+            if kind == "ignore":  # lettering too unclear to transcribe: not scored, not art
+                continue
             hits = [(i, b) for i, b in enumerate(final) if overlap(nb, b["bbox"]) >= 0.5]
             best = max((similar(it["text"], b["text"]) for _, b in hits), default=0.0)
             for i, _ in hits:
@@ -313,12 +315,14 @@ def main() -> int:
                 region = np.zeros(text_m.shape, bool)
                 region[int(y0 * sy):int(y1 * sy) + 1, int(x0 * sx):int(x1 * sx) + 1] = True
                 tm = text_m & region
-                residue_px += int(tm.sum())
                 if clean_a is not None:
-                    residue += int((tm & (np.abs(out_a - clean_a).max(axis=2) > 60)).sum())
+                    left = int((tm & (np.abs(out_a - clean_a).max(axis=2) > 60)).sum())
                 else:
                     # No clean page: ink the erase left as it was.
-                    residue += int((tm & (np.abs(out_a - plain_a).max(axis=2) <= 48)).sum())
+                    left = int((tm & (np.abs(out_a - plain_a).max(axis=2) <= 48)).sum())
+                residue_px += int(tm.sum())
+                residue += left
+                page_res["items"][-1]["residue"] = [left, int(tm.sum())]
         for i, b in enumerate(final):
             if i in used:
                 continue

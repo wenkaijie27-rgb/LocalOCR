@@ -178,6 +178,59 @@ class DoubtfulReadingTests(unittest.TestCase):
         self.assertEqual([i["text"] for i in items], ["プルル", "大丈夫ですか", "石山山"])
 
 
+def _joined_shapes(size=(600, 220)) -> Image.Image:
+    """Two thick letter-like shapes tied by a line to the crop's edge, as lettering drawn over artwork: no shape
+    stands on its own, so `glyph_count` finds none."""
+    im = Image.new("RGB", size, "white")
+    d = ImageDraw.Draw(im)
+    w, h = size
+    for x0 in (60, w // 2 + 60):
+        d.rectangle([x0, 50, x0 + 160, 170], fill="black")
+    d.line([(0, h // 2), (w, h // 2)], fill="black", width=8)
+    return im
+
+
+class SoundEffectReadingTests(unittest.TestCase):
+    def test_reading_with_no_shape_on_its_own_counts_when_halves_agree(self):
+        crop = _joined_shapes()
+        self.assertEqual(ct.glyph_count(crop), 0)
+
+        halves = {}
+
+        def by_half(img):
+            if img.width > 400:
+                return "ズポッ", 0.95
+            key = len(halves)
+            halves[key] = img
+            return ("ズ", 0.9) if key == 0 else ("ポッ", 0.92)
+
+        self.assertIsNotNone(ct._confident_crop_reading(by_half, crop, (0, 0, 600, 220), 0))
+
+        def inconsistent(img):
+            return ("ズポッ", 0.95) if img.width > 400 else ("カ", 0.9)
+
+        self.assertIsNone(ct._confident_crop_reading(inconsistent, crop, (0, 0, 600, 220), 0))
+
+        def unsure_halves(img):
+            return ("ズポッ", 0.95) if img.width > 400 else ("ズポ", 0.4)
+
+        self.assertIsNone(ct._confident_crop_reading(unsure_halves, crop, (0, 0, 600, 220), 0))
+
+    def test_sound_effect_boxes_are_read_again_whatever_vision_read(self):
+        page = _page_with_word()
+        box = [300.0, 100.0, 733.0, 900.0]
+        items = [
+            {"text": "ハンし", "bbox": box, "force_type": "free", "from_detector": True, "sfx_class": True},
+            {"text": "ハンし", "bbox": box, "force_type": "free", "from_detector": True},
+            {"text": "そうだね", "bbox": box, "force_type": "bubble", "bubble_bbox": None, "from_detector": True},
+        ]
+        changed = ct.second_opinion(page, items, lambda _img: ("ファン", 0.97), True)
+        self.assertEqual(changed, 1)
+        self.assertEqual([i["text"] for i in items], ["ファン", "ハンし", "そうだね"])
+        unsure = [{"text": "あおま", "bbox": box, "force_type": "free", "from_detector": True, "sfx_class": True}]
+        self.assertEqual(ct.second_opinion(page, unsure, lambda _img: ("あああ", 0.6), True), 0)
+
+
 class ScatteredBlockTests(unittest.TestCase):
     def test_block_spread_over_the_page_is_split(self):
         lines = [

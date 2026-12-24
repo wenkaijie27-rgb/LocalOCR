@@ -79,6 +79,8 @@ def main() -> int:
         page = {"page": pdir.name, "seconds": round(secs, 2), "missed": [], "on_art": 0, "boxes": len(text_boxes)}
         for it in truth["items"]:
             kind = it["kind"]
+            if kind == "ignore":  # lettering too unclear to transcribe: not scored, not art
+                continue
             nb = to_norm(it["box"], size)
             hit = any(overlap(nb, b) >= 0.5 for b in all_boxes)
             totals["items"][kind] = totals["items"].get(kind, 0) + 1

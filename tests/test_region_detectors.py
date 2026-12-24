@@ -74,6 +74,7 @@ class RFDETRAdapterTests(unittest.TestCase):
         self.assertEqual(len(res["text_bubbles"]), 1)
         self.assertEqual(len(res["text_free"]), 2)
         self.assertEqual(len(res["weak_free"]), 1)
+        self.assertEqual(len(res["sfx"]), 1)  # only the confident sound-effect box carries the class
 
     def test_factory_picks_rfdetr_by_outputs(self):
         names = {o.name for o in _FakeSession(None, None).get_outputs()}
@@ -115,9 +116,28 @@ class CombinedDetectorTests(unittest.TestCase):
         self.assertEqual(len(res["text_free"]), 2)
         self.assertEqual(res["weak_free"], [])
 
+    def test_sound_effect_classes_are_kept_across_models(self):
+        first = _FixedDetector({"bubbles": [], "text_bubbles": [], "text_free": [[600, 600, 700, 700]], "weak_free": []})
+        second = _FixedDetector({"bubbles": [], "text_bubbles": [], "text_free": [[602, 600, 700, 702]], "weak_free": [],
+                                 "sfx": [[602, 600, 700, 702]]})
+        res = ct.CombinedRegionDetector([first, second]).detect(Image.new("RGB", (100, 100)))
+        self.assertEqual(len(res["text_free"]), 1)
+        self.assertEqual(len(res["sfx"]), 1)
+
     def test_one_model_missing_uses_the_other(self):
         self.assertIsNone(ct.get_comic_detector("", second_model_path="/nonexistent.onnx"))
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DeviceRuleTests(unittest.TestCase):
+    def test_models_taking_any_image_size_are_flagged(self):
+        def sess(shape):
+            return SimpleNamespace(get_inputs=lambda: [SimpleNamespace(name="images", shape=shape)])
+
+        self.assertTrue(ct._image_size_is_free(sess(["batch", 3, "height", "width"])))
+        self.assertTrue(ct._image_size_is_free(sess([1, 3, None, None])))
+        self.assertFalse(ct._image_size_is_free(sess([1, 3, 1920, 1920])))
+        self.assertFalse(ct._image_size_is_free(sess(["N", 3, 640, 640])))

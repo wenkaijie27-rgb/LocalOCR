@@ -97,8 +97,20 @@ def _coreml_ep_cache_dir(onnx_path: Path) -> Optional[Path]:
         return None
 
 
+def _image_size_is_free(session: Any) -> bool:
+    """The model takes images of any height and width (its image input has no fixed size)."""
+    for inp in session.get_inputs():
+        shape = list(getattr(inp, "shape", None) or [])
+        if len(shape) == 4 and not all(isinstance(d, int) and d > 0 for d in shape[2:]):
+            return True
+    return False
+
+
 def _onnx_session(onnx_path: Path, compute_device: str):
-    """ONNX Runtime session on the GPU/Neural Engine when available, else the CPU."""
+    """ONNX Runtime session on the GPU/Neural Engine when available, else the CPU.
+
+    Models that take images of any size stay on the CPU: Core ML cannot compile a fixed graph for them, and on
+    this kind of model it measured no faster while holding about 2.5 GB more memory."""
     import onnxruntime as ort
 
     opts = ort.SessionOptions()
@@ -106,6 +118,13 @@ def _onnx_session(onnx_path: Path, compute_device: str):
     available = ort.get_available_providers()
     attempts: List[List[Any]] = []
     if compute_device != "cpu" and "CoreMLExecutionProvider" in available:
+        try:
+            cpu = ort.InferenceSession(str(onnx_path), sess_options=opts, providers=["CPUExecutionProvider"])
+            if _image_size_is_free(cpu):
+                return cpu
+            del cpu
+        except Exception:
+            pass
         base_opts = {"ModelFormat": "MLProgram", "MLComputeUnits": "ALL"}
         cache_dir = _coreml_ep_cache_dir(onnx_path)
         if cache_dir is not None:
@@ -174,7 +193,7 @@ class ComicBubbleDetector:
         boxes = np.asarray(outputs[1]).reshape(-1, 4)
         scores = np.asarray(outputs[2]).reshape(-1)
 
-        result: Dict[str, List[List[float]]] = {"bubbles": [], "text_bubbles": [], "text_free": [], "weak_free": []}
+        result: Dict[str, List[List[float]]] = {"bubbles": [], "text_bubbles": [], "text_free": [], "weak_free": [], "sfx": []}
         keys = {0: "bubbles", 1: "text_bubbles", 2: "text_free"}
         for lbl, box, sc in zip(labels, boxes, scores):
             if int(lbl) not in keys or float(sc) < score_thresh - WEAK_REGION_MARGIN:
@@ -202,6 +221,12 @@ def _region_kind(name: str) -> Optional[str]:
     if "text" in low or "dialog" in low:
         return "text_bubbles"
     return None
+
+
+def _is_sfx_class(name: str) -> bool:
+    """A class for sound effects (drawn lettering such as ドドド), as some region models have."""
+    low = name.strip().lower()
+    return any(k in low for k in ("onomatopoeia", "sfx", "effect"))
 
 
 def _parse_names(raw: str) -> Dict[int, str]:
@@ -339,7 +364,7 @@ class YOLORegionDetector:
         w, h = rgb.size
         tensor, scale, pad_x, pad_y = self._letterbox(rgb)
         outputs = self.session.run(None, {self.input_name: tensor})
-        result: Dict[str, List[List[float]]] = {"bubbles": [], "text_bubbles": [], "text_free": [], "weak_free": []}
+        result: Dict[str, List[List[float]]] = {"bubbles": [], "text_bubbles": [], "text_free": [], "weak_free": [], "sfx": []}
         for (x1, y1, x2, y2), score, cls in self._decode(outputs[0], score_thresh - WEAK_REGION_MARGIN):
             kind = _region_kind(self.names.get(cls, ""))
             if kind is None:
@@ -351,6 +376,8 @@ class YOLORegionDetector:
             norm = _norm_box((x1 - pad_x) / scale, (y1 - pad_y) / scale, (x2 - pad_x) / scale, (y2 - pad_y) / scale, w, h)
             if norm:
                 result[kind].append(norm)
+                if kind == "text_free" and _is_sfx_class(self.names.get(cls, "")):
+                    result["sfx"].append(norm)
         return result
 
 
@@ -431,7 +458,7 @@ class RFDETRRegionDetector:
             norm = _norm_box(cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2, w, h)
             if norm:
                 raw.setdefault(("weak:" if weak else "") + name, []).append((norm, sc))
-        result: Dict[str, List[List[float]]] = {"bubbles": [], "text_bubbles": [], "text_free": [], "weak_free": []}
+        result: Dict[str, List[List[float]]] = {"bubbles": [], "text_bubbles": [], "text_free": [], "weak_free": [], "sfx": []}
         for name, items in raw.items():
             if _region_kind(name.split(":")[-1]) == "bubbles" and not name.startswith("weak:"):
                 result["bubbles"].extend(self._dedupe(items))
@@ -447,6 +474,8 @@ class RFDETRRegionDetector:
                     result["text_free"].append(box)  # text outside every bubble: captions, signs
                 else:
                     result[kind].append(box)
+                    if kind == "text_free" and _is_sfx_class(name):
+                        result["sfx"].append(box)
         return result
 
     @staticmethod
@@ -475,7 +504,7 @@ class CombinedRegionDetector:
         return _box_iou(a, b) >= 0.5 or _containment(a, b) >= 0.7 or _containment(b, a) >= 0.7
 
     def detect(self, image: Image.Image, score_thresh: float = 0.35) -> dict:
-        merged: Dict[str, List[List[float]]] = {"bubbles": [], "text_bubbles": [], "text_free": [], "weak_free": []}
+        merged: Dict[str, List[List[float]]] = {"bubbles": [], "text_bubbles": [], "text_free": [], "weak_free": [], "sfx": []}
         for det in self.detectors:
             res = det.detect(image, score_thresh=score_thresh)
             for b in res.get("bubbles", []):
@@ -490,6 +519,9 @@ class CombinedRegionDetector:
             for b in res.get("weak_free", []):
                 if not any(self._same(b, m) for k in ("text_bubbles", "text_free", "weak_free") for m in merged[k]):
                     merged["weak_free"].append(b)
+            for b in res.get("sfx", []):
+                if not any(self._same(b, m) for m in merged["sfx"]):
+                    merged["sfx"].append(b)
         return merged
 
 
@@ -779,12 +811,17 @@ def clean_crop_variants(crop: Image.Image) -> List[Image.Image]:
 def glyph_count(crop: Image.Image) -> int:
     """Separate letter-sized shapes in a crop, dark or light, whichever is more. Hatching and panel lines
     run to the crop's edge or fill little of their own box, and screentone dots are too small: none counts."""
+    return len(glyph_boxes(crop))
+
+
+def glyph_boxes(crop: Image.Image) -> List[Tuple[int, int, int, int]]:
+    """The boxes (x0, y0, x1, y1) of the shapes `glyph_count` counts."""
     from PIL import ImageFilter
     from scipy import ndimage
 
     g = np.asarray(crop.convert("L").filter(ImageFilter.GaussianBlur(1.0)), dtype=np.float32)
     if g.size == 0:
-        return 0
+        return []
     # Otsu threshold
     hist, edges = np.histogram(g, bins=64, range=(0, 256))
     total = g.size
@@ -802,14 +839,14 @@ def glyph_count(crop: Image.Image) -> int:
             best_v, best_t = v, edges[k + 1]
     short = min(g.shape)
     min_area = max(12.0, (short * 0.12) ** 2)
-    best = 0
+    best: List[Tuple[int, int, int, int]] = []
     for fg in (g < best_t, g >= best_t):
         lab, n = ndimage.label(fg, structure=np.ones((3, 3)))
         if n == 0:
             continue
         objs = ndimage.find_objects(lab)
         areas = ndimage.sum_labels(fg, lab, index=np.arange(1, n + 1))
-        sizes: List[float] = []
+        found: List[Tuple[int, int, int, int]] = []
         for k, sl in enumerate(objs):
             if sl is None or areas[k] < min_area:
                 continue
@@ -819,8 +856,9 @@ def glyph_count(crop: Image.Image) -> int:
             # A thin slanted line fills little of its own box; a letter fills much more.
             if areas[k] < 0.1 * (ys.stop - ys.start) * (xs.stop - xs.start):
                 continue
-            sizes.append(float(areas[k]))
-        best = max(best, len(sizes))
+            found.append((xs.start, ys.start, xs.stop, ys.stop))
+        if len(found) > len(best):
+            best = found
     return best
 
 
@@ -967,7 +1005,10 @@ def _confident_crop_reading(
     weak: bool = False,
 ) -> Optional[Tuple[str, float]]:
     """The crop reader's text for a crop when it is confident and fits the crop: real letters, no more than the box
-    holds, and drawn shapes behind them (artwork read as text has few). None otherwise."""
+    holds, and drawn shapes behind them (artwork read as text has few). None otherwise.
+
+    Large lettering drawn over artwork often joins the hatching, so no single shape stands out: then the reading
+    counts when the two halves of the crop, read on their own, give the same text."""
     try:
         text, conf = crop_reader(crop)
     except Exception:
@@ -976,11 +1017,53 @@ def _confident_crop_reading(
     if not text or conf < (CROP_READER_WEAK_CONFIDENCE if weak else CROP_READER_MIN_CONFIDENCE):
         return None
     n_letters = len(re.findall(r"[A-Za-z0-9\u4E00-\u9FFF\u3400-\u4DBF\u3040-\u309F\u30A0-\u30FF\uAC00-\uD7AF]", text))
-    if not plausible_text(text, px, glyphs) or glyphs < max(1, n_letters // 4):
+    if not plausible_text(text, px, glyphs):
+        return None
+    if glyphs < max(1, n_letters // 4) and not _reads_in_parts(crop_reader, crop, text):
         return None
     if weak and not _KANA_RE.search(text):
         return None
     return text, conf
+
+
+def _split_at_gap(crop: Image.Image) -> Optional[Tuple[Image.Image, Image.Image]]:
+    """The crop cut in two across its longer side, where the least ink is between 35% and 65% of the way."""
+    g = np.asarray(crop.convert("L"), dtype=np.float32)
+    if g.size == 0:
+        return None
+    ink = np.abs(g - np.median(g)) > 60
+    wide = g.shape[1] >= g.shape[0]
+    profile = ink.sum(axis=0 if wide else 1).astype(np.float32)
+    n = profile.size
+    lo, hi = int(n * 0.35), int(n * 0.65)
+    if hi - lo < 2 or n < 24:
+        return None
+    k = np.ones(5, dtype=np.float32) / 5.0
+    smooth = np.convolve(profile, k, mode="same")
+    cut = lo + int(np.argmin(smooth[lo:hi]))
+    w, h = crop.size
+    if wide:
+        return crop.crop((0, 0, cut, h)), crop.crop((cut, 0, w, h))
+    return crop.crop((0, 0, w, cut)), crop.crop((0, cut, w, h))
+
+
+def _reads_in_parts(crop_reader: Callable[[Image.Image], Tuple[str, float]], crop: Image.Image, text: str) -> bool:
+    """The crop's two halves, read on their own and joined in reading order, give the same text as the whole
+    crop, each half with confidence. Artwork read as text rarely holds together this way."""
+    halves = _split_at_gap(crop)
+    if halves is None:
+        return False
+    parts: List[str] = []
+    for half in halves:
+        try:
+            t, c = crop_reader(half)
+        except Exception:
+            return False
+        t = _clean_ocr_text(t or "")
+        if not t or c < CROP_READER_MIN_CONFIDENCE:
+            return False
+        parts.append(t)
+    return _same_reading("".join(parts), text)
 
 
 def is_japanese_page(texts: List[str]) -> bool:
@@ -1013,10 +1096,15 @@ def second_opinion(
     japanese: bool,
 ) -> int:
     """Replaces Apple Vision's text in region boxes where it looks wrong (see `doubtful_reading`) with the crop
-    reader's, when the reader is confident and reads something else. Returns how many boxes changed."""
+    reader's, when the reader is confident and reads something else. In boxes the region model classes as sound
+    effects the reader reads whatever Vision's text looks like: Vision often reads drawn kana as other kana.
+    Returns how many boxes changed."""
     changed = 0
     for item in items:
-        if not item.get("from_detector") or not doubtful_reading(item["text"], japanese):
+        if not item.get("from_detector"):
+            continue
+        sfx = bool(item.get("sfx_class"))
+        if not sfx and not doubtful_reading(item["text"], japanese):
             continue
         box = item.get("bubble_bbox") if item.get("force_type") == "bubble" and item.get("bubble_bbox") else item["bbox"]
         px = _crop_px(page_image, box, pad=8)
@@ -1213,6 +1301,12 @@ def classify_page_blocks(
                 containers.append((tb, tb))
 
         pruned_free = _prune_parent_boxes(detections["text_free"])
+        sfx_boxes = detections.get("sfx", [])
+
+        def classed_sfx(box: List[float]) -> bool:
+            """The region model classes this box (or one it matches) as a sound effect."""
+            return any(_box_iou(box, s) >= 0.5 or _containment(box, s) >= 0.7 or _containment(s, box) >= 0.7 for s in sfx_boxes)
+
         # Weak free-text boxes that no confident box or bubble already covers.
         strong_boxes = [c[0] for c in containers] + pruned_free
         weak_free = [
@@ -1267,6 +1361,7 @@ def classify_page_blocks(
                         "bubble_bbox": None,
                         "force_type": "free",
                         "from_detector": True,
+                        "sfx_class": classed_sfx(tf),
                     })
                 else:
                     uncovered_boxes.append((tf, "free"))
@@ -1328,6 +1423,7 @@ def classify_page_blocks(
                             "bubble_bbox": ubox if ukind == "bubble" else None,
                             "force_type": "free" if ukind == "weak" else ukind,
                             "from_detector": True,
+                            "sfx_class": ukind == "free" and classed_sfx(ubox),
                         })
 
         # 3b. A second reading where Vision's text in a region box looks wrong (Japanese pages, crop reader installed).
