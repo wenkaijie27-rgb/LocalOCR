@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import re
@@ -331,7 +332,8 @@ class YOLORegionDetector:
             scores = cls.max(1)
             xyxy = np.stack([a[:, 0] - a[:, 2] / 2, a[:, 1] - a[:, 3] / 2, a[:, 0] + a[:, 2] / 2, a[:, 1] + a[:, 3] / 2], 1)
             sel = scores >= score_thresh
-            return self._nms_rows(xyxy[sel], scores[sel], ids[sel])
+            coefs = a[:, 4 + nc:4 + nc + self.mask_coeffs] if a.shape[1] == 4 + nc + self.mask_coeffs and self.mask_coeffs else None
+            return self._nms_rows(xyxy[sel], scores[sel], ids[sel], None if coefs is None else coefs[sel])
         width = a.shape[1] - self.mask_coeffs
         if width == 6:
             # End-to-end export: already filtered, no NMS needed.
@@ -350,13 +352,15 @@ class YOLORegionDetector:
         return rows
 
     @staticmethod
-    def _nms_rows(xyxy: np.ndarray, scores: np.ndarray, ids: np.ndarray) -> List[Tuple[List[float], float, int]]:
-        rows: List[Tuple[List[float], float, int]] = []
+    def _nms_rows(xyxy: np.ndarray, scores: np.ndarray, ids: np.ndarray, coefs: Optional[np.ndarray] = None) -> List[tuple]:
+        """Rows of (box, score, class), with the row's mask coefficients as a fourth item when given."""
+        rows: List[tuple] = []
         for c in np.unique(ids):
             idx = np.where(ids == c)[0]
             for k in _nms(xyxy[idx], scores[idx]):
                 i = idx[k]
-                rows.append(([float(v) for v in xyxy[i]], float(scores[i]), int(c)))
+                row = ([float(v) for v in xyxy[i]], float(scores[i]), int(c))
+                rows.append(row if coefs is None else row + (coefs[i],))
         return rows
 
     def detect(self, image: Image.Image, score_thresh: float = 0.35) -> dict:
@@ -364,8 +368,10 @@ class YOLORegionDetector:
         w, h = rgb.size
         tensor, scale, pad_x, pad_y = self._letterbox(rgb)
         outputs = self.session.run(None, {self.input_name: tensor})
+        protos = next((np.asarray(o)[0] for o in outputs[1:] if np.asarray(o).ndim == 4 and np.asarray(o).shape[1] == 32), None)
         result: Dict[str, List[List[float]]] = {"bubbles": [], "text_bubbles": [], "text_free": [], "weak_free": [], "sfx": []}
-        for (x1, y1, x2, y2), score, cls in self._decode(outputs[0], score_thresh - WEAK_REGION_MARGIN):
+        for row in self._decode(outputs[0], score_thresh - WEAK_REGION_MARGIN):
+            (x1, y1, x2, y2), score, cls = row[:3]
             kind = _region_kind(self.names.get(cls, ""))
             if kind is None:
                 continue
@@ -378,12 +384,37 @@ class YOLORegionDetector:
                 result[kind].append(norm)
                 if kind == "text_free" and _is_sfx_class(self.names.get(cls, "")):
                     result["sfx"].append(norm)
+                    if protos is not None and len(row) > 3:
+                        lm = self._letter_mask(row[3], protos, (x1, y1, x2, y2), scale, pad_x, pad_y, w, h)
+                        if lm is not None:
+                            result.setdefault("sfx_masks", []).append(lm)
         return result
+
+    def _letter_mask(self, coef: np.ndarray, protos: np.ndarray, box: Tuple[float, float, float, float],
+                     scale: float, pad_x: int, pad_y: int, w: int, h: int) -> Optional[dict]:
+        """A segmentation export's mask for one box (coefficients times prototypes, inside the box), in the
+        {"box", "mask"} form the erase reads."""
+        ph, pw = protos.shape[-2:]
+        f = pw / float(self.size)
+        x1, y1, x2, y2 = box
+        mx0, my0 = max(0, int(x1 * f)), max(0, int(y1 * f))
+        mx1, my1 = min(pw, int(np.ceil(x2 * f))), min(ph, int(np.ceil(y2 * f)))
+        if mx1 <= mx0 or my1 <= my0:
+            return None
+        sub = protos[:, my0:my1, mx0:mx1]
+        logit = np.tensordot(np.asarray(coef, dtype=np.float32), sub, axes=(0, 0))
+        on = logit > 0  # sigmoid > 0.5
+        if not on.any():
+            return None
+        to_page = lambda v, pad, size: ((v / f) - pad) / scale / size * 1000.0
+        nb = [to_page(my0, pad_y, h), to_page(mx0, pad_x, w), to_page(my1, pad_y, h), to_page(mx1, pad_x, w)]
+        return {"box": nb, "mask": on}
 
 
 class RFDETRRegionDetector:
     """RF-DETR exports (detection or segmentation): one image in; "dets" [1, N, 4] as centre x, centre y,
-    width, height from 0 to 1 and "labels" [1, N, classes] as logits out ("masks" is ignored).
+    width, height from 0 to 1 and "labels" [1, N, classes] as logits out. With "masks" (segmentation exports),
+    sound-effect boxes also carry the model's letter mask ("sfx_masks"), which the erase follows.
 
     Class names and per-class thresholds come from a config.json beside the model ({"classes": {...},
     "recommended_thresholds": {...}}) or the ONNX metadata. Text outside every bubble counts as free text.
@@ -406,6 +437,7 @@ class RFDETRRegionDetector:
         low = [o.lower() for o in outs]
         self.dets_name = outs[low.index("dets")] if "dets" in low else outs[0]
         self.labels_name = outs[low.index("labels")] if "labels" in low else outs[1]
+        self.masks_name = outs[low.index("masks")] if "masks" in low else None
         cfg = self._config()
         names = cfg.get("classes") or _parse_names((self.session.get_modelmeta().custom_metadata_map or {}).get("names", ""))
         self.names = {int(k): str(v) for k, v in dict(names).items()} if names else {}
@@ -432,7 +464,10 @@ class RFDETRRegionDetector:
         canvas.paste(rgb.resize((nw, nh), Image.Resampling.BILINEAR), (0, 0))
         arr = (np.asarray(canvas, dtype=np.float32) / 255.0 - self._MEAN) / self._STD
         tensor = np.transpose(arr, (2, 0, 1))[None, ...].astype(np.float32)
-        dets, logits = self.session.run([self.dets_name, self.labels_name], {self.input_name: tensor})
+        names_out = [self.dets_name, self.labels_name] + ([self.masks_name] if self.masks_name else [])
+        outs = self.session.run(names_out, {self.input_name: tensor})
+        dets, logits = outs[0], outs[1]
+        masks = np.asarray(outs[2])[0] if self.masks_name and len(outs) > 2 else None
         dets = np.asarray(dets)[0]
         probs = 1.0 / (1.0 + np.exp(-np.asarray(logits, dtype=np.float32)[0]))
         # Top query/class pairs, as RF-DETR's own post-processing does.
@@ -441,6 +476,7 @@ class RFDETRRegionDetector:
         top = np.argpartition(-flat, k - 1)[:k]
         n_cls = probs.shape[1]
         raw: Dict[str, List[Tuple[List[float], float]]] = {}
+        mask_of: Dict[Tuple[float, ...], int] = {}
         for idx in top:
             q, c = divmod(int(idx), n_cls)
             name = self.names.get(c)
@@ -458,6 +494,8 @@ class RFDETRRegionDetector:
             norm = _norm_box(cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2, w, h)
             if norm:
                 raw.setdefault(("weak:" if weak else "") + name, []).append((norm, sc))
+                if masks is not None and not weak and _is_sfx_class(name):
+                    mask_of[tuple(norm)] = q
         result: Dict[str, List[List[float]]] = {"bubbles": [], "text_bubbles": [], "text_free": [], "weak_free": [], "sfx": []}
         for name, items in raw.items():
             if _region_kind(name.split(":")[-1]) == "bubbles" and not name.startswith("weak:"):
@@ -476,7 +514,32 @@ class RFDETRRegionDetector:
                     result[kind].append(box)
                     if kind == "text_free" and _is_sfx_class(name):
                         result["sfx"].append(box)
+                        q = mask_of.get(tuple(box))
+                        if q is not None and masks is not None:
+                            lm = self._letter_mask(masks[q], box, w, h, scale)
+                            if lm is not None:
+                                result.setdefault("sfx_masks", []).append(lm)
         return result
+
+    def _letter_mask(self, m: np.ndarray, box: List[float], w: int, h: int, scale: float) -> Optional[dict]:
+        """The model's mask over one box, as {"box": [y0, x0, y1, x1] (0-1000), "mask": bool array}: the mask is
+        laid over the letterboxed input, so page pixels map to it by `scale` and its own size."""
+        mh, mw = m.shape[-2:]
+        f = mw / float(self.size) * scale  # page pixel -> mask pixel
+        y0, x0, y1, x1 = box
+        px0, py0 = x0 / 1000.0 * w, y0 / 1000.0 * h
+        px1, py1 = x1 / 1000.0 * w, y1 / 1000.0 * h
+        pad = 0.08 * max(px1 - px0, py1 - py0) + 4
+        px0, py0 = max(0.0, px0 - pad), max(0.0, py0 - pad)
+        px1, py1 = min(float(w), px1 + pad), min(float(h), py1 + pad)
+        mx0, my0 = int(px0 * f), int(py0 * f)
+        mx1, my1 = max(mx0 + 1, int(np.ceil(px1 * f))), max(my0 + 1, int(np.ceil(py1 * f)))
+        sub = m[my0:min(mh, my1), mx0:min(mw, mx1)] > 0
+        if sub.size == 0 or not sub.any():
+            return None
+        # The mask cell grid back to page units.
+        nb = [my0 / f / h * 1000.0, mx0 / f / w * 1000.0, (my0 + sub.shape[0]) / f / h * 1000.0, (mx0 + sub.shape[1]) / f / w * 1000.0]
+        return {"box": nb, "mask": sub}
 
     @staticmethod
     def _dedupe(items: List[Tuple[List[float], float]]) -> List[List[float]]:
@@ -522,6 +585,7 @@ class CombinedRegionDetector:
             for b in res.get("sfx", []):
                 if not any(self._same(b, m) for m in merged["sfx"]):
                     merged["sfx"].append(b)
+            merged.setdefault("sfx_masks", []).extend(res.get("sfx_masks", []))
         return merged
 
 
@@ -1252,6 +1316,52 @@ def _split_scattered_blocks(blocks: List[dict], lines: List[dict]) -> List[dict]
     return out
 
 
+def _pad_box(box: List[float], share: float) -> List[float]:
+    y0, x0, y1, x1 = box
+    py, px = (y1 - y0) * share, (x1 - x0) * share
+    return [y0 - py, x0 - px, y1 + py, x1 + px]
+
+
+def merge_letter_masks(masks: List[dict]) -> Optional[dict]:
+    """Region-model letter masks ({"box": [y0, x0, y1, x1] in 0-1000, "mask": bool array}) as one mask over their
+    joint box, at the finest of their resolutions."""
+    if not masks:
+        return None
+    if len(masks) == 1:
+        return masks[0]
+    cell_y = min((m["box"][2] - m["box"][0]) / max(1, m["mask"].shape[0]) for m in masks)
+    cell_x = min((m["box"][3] - m["box"][1]) / max(1, m["mask"].shape[1]) for m in masks)
+    y0 = min(m["box"][0] for m in masks); x0 = min(m["box"][1] for m in masks)
+    y1 = max(m["box"][2] for m in masks); x1 = max(m["box"][3] for m in masks)
+    H = max(1, int(np.ceil((y1 - y0) / cell_y))); W = max(1, int(np.ceil((x1 - x0) / cell_x)))
+    out = np.zeros((H, W), bool)
+    for m in masks:
+        oy, ox = int((m["box"][0] - y0) / cell_y), int((m["box"][1] - x0) / cell_x)
+        hh = max(1, int(round((m["box"][2] - m["box"][0]) / cell_y))); ww = max(1, int(round((m["box"][3] - m["box"][1]) / cell_x)))
+        piece = np.asarray(Image.fromarray(m["mask"].astype(np.uint8) * 255).resize((ww, hh), Image.Resampling.NEAREST)) > 0
+        out[oy:oy + hh, ox:ox + ww] |= piece[:max(0, H - oy), :max(0, W - ox)]
+    return {"box": [y0, x0, y0 + H * cell_y, x0 + W * cell_x], "mask": out}
+
+
+def own_letter_mask(bbox: List[float], masks: List[dict]) -> Optional[dict]:
+    """The region-model letter masks of one block's own lettering, merged: masks inside the block, which
+    together cover most of it. A narration box with a small sound effect inside gets none and keeps the
+    ink-based erase, which finds all of its text."""
+    lm = merge_letter_masks([m for m in masks if _containment(m["box"], _pad_box(bbox, 0.15)) >= 0.6])
+    if lm is None or _containment(bbox, _pad_box(lm["box"], 0.15)) < 0.6:
+        return None
+    return lm
+
+
+def _mask_payload(lm: dict) -> dict:
+    """A letter mask as the renderer reads it: its box and a base64 PNG (white = letter)."""
+    import base64
+
+    buf = io.BytesIO()
+    Image.fromarray(lm["mask"].astype(np.uint8) * 255).save(buf, format="PNG", optimize=True)
+    return {"bbox": [round(float(v), 3) for v in lm["box"]], "png": base64.b64encode(buf.getvalue()).decode("ascii")}
+
+
 def classify_page_blocks(
     raw_blocks: List[dict],
     page_image: Optional[Image.Image] = None,
@@ -1284,6 +1394,7 @@ def classify_page_blocks(
     if clean_lines:
         clean_blocks = _split_scattered_blocks(clean_blocks, clean_lines)
 
+    letter_masks = (detections or {}).get("sfx_masks") or []
     candidate_items: List[dict] = []
     japanese = is_japanese_page([l["text"] for l in clean_lines] + [b["text"] for b in clean_blocks])
     page_reader = crop_reader if (crop_reader is not None and japanese) else None
@@ -1497,14 +1608,19 @@ def classify_page_blocks(
             else:
                 region_type = "narration"
 
-        enriched.append({
+        entry = {
             "text": text,
             "bbox": bbox,
             "bubble_bbox": matched_bubble,
             "region_type": region_type,
             "is_bubble": region_type == "bubble",
             "border_std": b_std,
-        })
+        }
+        if letter_masks and region_type != "bubble" and item.get("from_detector"):
+            lm = own_letter_mask(bbox, letter_masks)
+            if lm is not None:
+                entry["erase_mask"] = _mask_payload(lm)
+        enriched.append(entry)
 
     return enriched
 
@@ -1772,6 +1888,7 @@ def prepare_comic_translation_payload(
                 "tone": tone_val,
                 "vertical_text": is_vert,
                 "sfx_mode": eff_sfx,
+                **({"erase_mask": blk["erase_mask"]} if blk.get("erase_mask") else {}),
             })
         pages_payload.append({"page": page_num, "blocks": out_blocks})
 

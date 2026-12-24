@@ -22,6 +22,13 @@ struct TranslatedBlockJSON: Decodable {
     let tone: String?         // "normal" | "shout" | "whisper" | "narration" | "sfx"
     let vertical_text: Bool?
     let sfx_mode: String?     // "side_note" | "replace" | "skip"
+    let erase_mask: EraseMaskJSON? // letter shapes from the region model (sound effects), when it gives them
+}
+
+/// Where the letters are, as the region model drew them: a black-and-white PNG covering `bbox`.
+struct EraseMaskJSON: Decodable {
+    let bbox: [Double]        // [y0, x0, y1, x1] normalized 0...1000
+    let png: String           // base64 PNG, white = letter
 }
 
 struct TranslatedPageJSON: Decodable {
@@ -753,8 +760,38 @@ struct BitmapCanvas {
     /// from their surroundings: smoothly on a flat or graded fill (white, gray, tinted, gradient bubbles), by
     /// the selected inpaint model on screentone or artwork, or, with no model, by copying nearby texture.
     /// Only the erased pixels are drawn back, so the page around them is untouched.
-    func eraseText(textBox: [Double], bubbleBox: [Double]?, isSoundEffect: Bool, inpainter: (any ImageInpainter)?) -> AnalyzedBlockAppearance {
+    /// Pixels of a region model's letter mask, placed on this canvas: its pixel box and one flag per pixel.
+    func letterMaskPixels(_ m: EraseMaskJSON) -> (box: (x0: Int, y0: Int, x1: Int, y1: Int), on: [Bool])? {
+        guard m.bbox.count == 4, let data = Data(base64Encoded: m.png),
+              let src = CGImageSourceCreateWithData(data as CFData, nil),
+              let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return nil }
+        let b = pixelBox(m.bbox)
+        let w = b.x1 - b.x0, h = b.y1 - b.y0
+        guard w >= 2, h >= 2 else { return nil }
+        var gray = [UInt8](repeating: 0, count: w * h)
+        let ok: Bool = gray.withUnsafeMutableBytes { ptr in
+            guard let ctx = CGContext(data: ptr.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+            ctx.interpolationQuality = .medium
+            ctx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        guard ok else { return nil }
+        let on: [Bool] = gray.map { $0 >= 128 }
+        guard on.contains(true) else { return nil }
+        return (box: b, on: on)
+    }
+
+    func eraseText(textBox: [Double], bubbleBox: [Double]?, isSoundEffect: Bool, inpainter: (any ImageInpainter)?,
+                   letterMask: EraseMaskJSON? = nil) -> AnalyzedBlockAppearance {
         var t = pixelBox(textBox)
+        // Letter shapes from the region model: the erase follows them (outline, fill and all) instead of
+        // guessing letters from ink, which fails where lettering touches the artwork.
+        var model: (box: (x0: Int, y0: Int, x1: Int, y1: Int), on: [Bool])? = nil
+        if let lm = letterMask { model = letterMaskPixels(lm) }
+        if let mb = model?.box {
+            t = (min(t.x0, mb.x0), min(t.y0, mb.y0), max(t.x1, mb.x1), max(t.y1, mb.y1))
+        }
         var bubbleIsTextBox = false
         if let bb = bubbleBox, bb.count == 4 {
             let b = pixelBox(bb)
@@ -870,6 +907,43 @@ struct BitmapCanvas {
             }
         }
 
+        var mask = [Bool](repeating: false, count: n)
+        var keep = [Bool](repeating: false, count: n) // ink that is not text: outline, tail, art
+        if let model = model {
+            // The model's mask, slightly grown over anti-aliased and rim pixels (it is drawn at about a quarter
+            // of the page's resolution).
+            for y in 0..<ch {
+                for x in 0..<cw {
+                    let px = rx0 + x - model.box.x0, py = ry0 + y - model.box.y0
+                    if px >= 0, py >= 0, px < model.box.x1 - model.box.x0, py < model.box.y1 - model.box.y0,
+                       model.on[py * (model.box.x1 - model.box.x0) + px] { mask[y * cw + x] = true }
+                }
+            }
+            // The model draws the letter's body; a light or dark rim around it (outlined lettering) differs from
+            // the surroundings too. Grow over such pixels a short way, so the fill does not take its colour
+            // from the rim.
+            let ringMid = median(ringL)
+            var front: [Int] = []
+            for i in 0..<n where mask[i] { front.append(i) }
+            for _ in 0..<max(3, min(width, height) / 150) {
+                var next: [Int] = []
+                for cur in front {
+                    let cy = cur / cw, cx = cur % cw
+                    for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                        let nx = cx + dx, ny = cy + dy
+                        if nx < 0 || ny < 0 || nx >= cw || ny >= ch { continue }
+                        let ni = ny * cw + nx
+                        if !mask[ni] && abs(lum[ni] - ringMid) > 48 { mask[ni] = true; next.append(ni) }
+                    }
+                }
+                if next.isEmpty { break }
+                front = next
+            }
+            mask = dilate(mask, cw: cw, ch: ch, r: max(2, min(width, height) / 400))
+            for y in 0..<ch { for x in 0..<cw where x == 0 || y == 0 || x == cw - 1 || y == ch - 1 { mask[y * cw + x] = false } }
+            guard mask.contains(true) else { return none }
+            textured = true // letters on artwork: fill from the picture, not with one colour
+        } else {
         // On screentone or hatching, look at a blurred copy: the tone becomes an even gray and only shapes
         // bigger than its dots (letters, their light edges, panel borders) stand out.
         var seen = lum
@@ -899,6 +973,7 @@ struct BitmapCanvas {
         var pieceArea: [Int] = []
         var pieceDim: [Int] = []
         var pieceOutside: [Bool] = [] // lies wholly outside the text box: part of the background texture
+        var pieceJoinedIn: [Int] = [] // pixels in the text box of a piece that is mostly there but leaves it
         var stack: [Int] = []
         for start in 0..<n where ink[start] != 0 && label[start] < 0 {
             let kind = ink[start]
@@ -939,6 +1014,10 @@ struct BitmapCanvas {
             pieceArea.append(count)
             pieceDim.append(max(mxx - mnx, mxy - mny) + 1)
             pieceOutside.append(inside == 0 && !touches)
+            // Lettering run into the art or a line: much of the piece is in the text box, but it leaves it.
+            let joined = !spansCrop && !fillsBox && !ring && (touches || Double(inside) < 0.85 * Double(count))
+                && Double(inside) >= 0.4 * Double(count)
+            pieceJoinedIn.append(joined ? inside : 0)
         }
         // On screentone the dots (or the light gaps between them) are ink too. Measure them outside the
         // text box and keep only pieces clearly bigger than a dot.
@@ -954,14 +1033,25 @@ struct BitmapCanvas {
                 }
             }
         }
-        var mask = [Bool](repeating: false, count: n)
-        var keep = [Bool](repeating: false, count: n) // ink that is not text: outline, tail, art
         var any = false
         for i in 0..<n where label[i] >= 0 {
             let k = Int(label[i])
             if isLetter[k] { mask[i] = true; any = true } else if !(textured && pieceArea[k] <= 400 && pieceDim[k] <= 24) { keep[i] = true }
         }
         guard any else { return none }
+        // A sound effect whose strokes mostly join the artwork cannot be erased cleanly from ink alone: more of
+        // its box is lettering run into the art than free-standing letters. Half-erased letters under a translation read worse
+        // than the original, so leave it whole; the caller puts the translation beside it.
+        if isSoundEffect {
+            var letterIn = 0
+            for y in 0..<ch { for x in 0..<cw where inText(x, y) && mask[y * cw + x] { letterIn += 1 } }
+            var joinedIn = 0
+            for k in 0..<isLetter.count where !isLetter[k] { joinedIn += pieceJoinedIn[k] }
+            if ProcessInfo.processInfo.environment["LOCALOCR_ERASE_DEBUG"] != nil {
+                FileHandle.standardError.write("sfx erase \(textBox.map { Int($0) }): letters \(letterIn) joined \(joinedIn)\n".data(using: .utf8)!)
+            }
+            if joinedIn > letterIn { return none }
+        }
 
         // Outlined lettering (dark letters with a light rim, as sound effects and titles on art often are, or
         // the reverse): when most of the letters' edge runs along ink of the other kind, that rim belongs to
@@ -1025,7 +1115,6 @@ struct BitmapCanvas {
         // effects and captions have (up to 5 px of pixels lighter than the surroundings' dark tone).
         let keepNear = dilate(keep, cw: cw, ch: ch, r: 1)
         var grown = dilate(mask, cw: cw, ch: ch, r: 2)
-        let fgRGB: [Double] = bgL > 0.45 * 255 ? [0.08, 0.08, 0.10] : [0.98, 0.98, 0.99]
         // Light edges: on tone, pixels as light as its paper; elsewhere pixels clearly lighter than the fill.
         let light = textured ? min(250.0, bgL + 60.0) : min(250.0, bgL + 12.0)
         if bgL < 250.0 {
@@ -1041,6 +1130,8 @@ struct BitmapCanvas {
         }
         mask = grown
 
+        }
+        let fgRGB: [Double] = bgL > 0.45 * 255 ? [0.08, 0.08, 0.10] : [0.98, 0.98, 0.99]
         var outR = rr, outG = gg, outB = bbv
         var filled = false
         if textured, let model = inpainter {
@@ -1383,8 +1474,22 @@ func prepareAndDrawErasures(
                 textBox: block.bbox,
                 bubbleBox: isBubble ? block.bubble_bbox : nil,
                 isSoundEffect: isSFX,
-                inpainter: lamaInpainter
+                inpainter: lamaInpainter,
+                letterMask: block.erase_mask
             )
+            if isSFX && analyzed.eraseMode == "none" {
+                // Nothing could be erased cleanly: keep the original lettering and put the translation beside it.
+                textDraws.append(PreparedTextDraw(
+                    block: block,
+                    textRect: computeSideNoteRect(sfxRect: rawRect, pageRect: pageRect),
+                    fgColor: CGColor(red: 0.10, green: 0.10, blue: 0.14, alpha: 1.0),
+                    isBubble: false,
+                    isVertical: false,
+                    isSideNoteSFX: true,
+                    isHaloSFX: true
+                ))
+                continue
+            }
             mode = analyzed.eraseMode
             bgRGB = analyzed.bgRGB
             fgRGB = analyzed.fgRGB
