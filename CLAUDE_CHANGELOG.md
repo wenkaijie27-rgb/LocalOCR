@@ -6,6 +6,41 @@
 
 ---
 
+## 2026-12-24 · 会话 29：会议录制快捷键、红点开关、菜单快捷键栏（分支 `claude/meeting-hotkey`）
+
+**动机**：主人决定（2026-12-24）：红点默认打开，但设置里能关；会议录制要有快捷键，由 Claude 选定，设置里能改。
+
+### 改动
+- **会议录制快捷键**：默认 `⌥⇧R`，按一次开始，再按一次停止并保存。最后注册，所以用户已经给别的功能选了 `⌥⇧R` 时不会被抢走，只提示换一个。
+- **浮窗提示**：从快捷键、菜单、Dock、弹窗触发时，开始、已保存、失败都有提示；缺屏幕录制或麦克风权限时写明原因并给出打开系统设置的按钮。在录制页上操作时只在页面里显示。`onAttentionNeeded` 和 `onStateChanged` 换成一个 `onNotice`。
+- **红点开关**：「录会议时在状态栏显示红点」，马上生效。`RecordingMark` 同时管红点和朗读文字，关掉红点后仍会读出「正在录制会议」。
+- **菜单快捷键栏**：四个全局快捷键显示在菜单右侧，不再拼进标题；只显示真正注册成功的。`HotKeyManager.runFromMenu` 保证同一次按键即使同时从菜单和全局快捷键进来，也只执行一次。
+- 快捷键符号统一成系统顺序，所以 `⌘⇧2` 现在写作 `⇧⌘2`，按键没有变。
+- 新的自动检查：`tests/test_menu_shortcuts.py`，快捷键拼进菜单标题就失败。
+
+### 核对记录
+类型：新增设置项、新增全局快捷键、后台录制
+自己补上的配套：缺权限时的系统设置按钮、浮窗里写出怎么停止、备份、设置搜索、主窗口快捷键提示
+没做到或拿不准的：见「验证」
+
+- A1、A4 通过　证据：`surface_check.py` 0 个缺口；A3 证据：`SettingsSearch.swift`、`test_settings_search.py`
+- A5：Dock 菜单已有会议录制；首次引导不适用：引导不列任何快捷键，主窗口的快捷键提示里有
+- B2 通过　证据：`MeetingShortcutTests`（alreadyUsed、rebindFails）；B3 证据：`test_menu_shortcuts.py`、`menuColumn`
+- C1、C5 通过（逻辑）　证据：`MeetingShortcutTests`（stopTwice、nothingToRecord、notices）
+- D1、D4 通过　证据：`MeetingShortcutTests`（stored、backup、dot）；设置重置和撤销：本项目没有
+- G3 通过（逻辑）　证据：`MeetingPermission`、notices
+- H1 通过　证据：`test_bilingual_text.py`；H3 证据：dot（检查图标的朗读文字）
+- J3 两版已同步
+
+### 验证
+- Swift 245 项全过（47 组）；Python 114 项全过（跳过 1 项）；`ui_lint.py`、`surface_check.py` 无问题；两版都能编译。
+- 真机走查见下一条提交的补充。Lite 没有 Intel 真机可测。
+
+### 退回
+`git revert` 本次提交。旧版会忽略多出来的两个设置，不影响其他设置。
+
+---
+
 ## 2026-12-24 · 会话 28：补上 16 项遗漏的配套（分支 `claude/gap-fixes`）
 
 **动机**：主人要求每次改动都核对菜单栏、快捷键、状态栏、更新、设置等配套，并把 App 里现有的 16 项遗漏一并修掉（决定：「先接入检查，再修 16 项」）。

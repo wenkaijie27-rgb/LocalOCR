@@ -149,6 +149,7 @@ final class UIInteractionState {
     let hotKeyRecorder = HotKeyRecorderState()
     let colorHotKeyRecorder = HotKeyRecorderState()
     let scrollHotKeyRecorder = HotKeyRecorderState()
+    let meetingHotKeyRecorder = HotKeyRecorderState()
     let popoverStudio = PopoverStudioState()
     var draftPopoverWidgets: [PopoverWidgetID] = []
     var popoverSaveNotice: String? = nil

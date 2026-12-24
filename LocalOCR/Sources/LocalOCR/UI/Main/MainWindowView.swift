@@ -855,6 +855,7 @@ struct MainWindowView: View {
                 quickShortcutTip(key: settings.activeHotKeyLabel, desc: t("截屏识别", "Capture & recognise"))
                 quickShortcutTip(key: settings.scrollCaptureHotKey.displayLabel, desc: t("长截屏", "Scrolling capture"))
                 quickShortcutTip(key: settings.colorPickerHotKey.displayLabel, desc: t("屏幕取色", "Color picker"))
+                quickShortcutTip(key: settings.meetingRecordingHotKey.displayLabel, desc: t("会议录制", "Meeting recording"))
             }
             Text(t(
                 "结果显示在上方；批量识别、字幕和会议录制在左边栏",

@@ -236,7 +236,7 @@ struct MeetingEndingTests {
         let recorder = MeetingRecorderService()
         var saved: [URL] = [], notices: [String] = []
         recorder.onRecordingSaved = { saved.append($0) }
-        recorder.onAttentionNeeded = { _, detail in notices.append(detail) }
+        recorder.onNotice = { notices.append($0.detail) }
         recorder.simulateRecordingForTesting(to: url)
         await recorder.finishRecording(settings: settings, ending: .interrupted("显示器断开"))
         #expect(recorder.state == .idle)
@@ -252,7 +252,7 @@ struct MeetingEndingTests {
         let recorder = MeetingRecorderService()
         var saved = 0, notices = 0
         recorder.onRecordingSaved = { _ in saved += 1 }
-        recorder.onAttentionNeeded = { _, _ in notices += 1 }
+        recorder.onNotice = { _ in notices += 1 }
         recorder.simulateRecordingForTesting(to: tempURL())
         let failure = await recorder.stopForQuit(settings: settings)
         #expect(failure != nil)

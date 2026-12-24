@@ -111,6 +111,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
             colorPickerService: colorPickerService,
             meetingRecorder: meetingRecorder,
             settings: settings,
+            hotKeyManager: hotKeyManager,
             uiState: uiState,
             updateChecker: updateChecker,
             appUpdater: appUpdater,
@@ -157,12 +158,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         coordinator.onTranslationAnnounced = { [weak self] itemID, announcement in
             self?.hudController?.showTranslation(itemID: itemID, announcement)
         }
-        meetingRecorder.onAttentionNeeded = { [weak self] title, detail in
-            self?.showMeetingNotice(title: title, detail: detail)
-        }
-        meetingRecorder.onStateChanged = { [weak self] state in
-            self?.statusBarController?.setRecording(state.isRecording)
-        }
+        meetingRecorder.onNotice = { [weak self] in self?.showMeetingNotice($0) }
         appUpdater.quitGuard = quitGuard
         batchManager.onProgressChanged = { [weak self] state in
             guard let self else { return }
@@ -259,12 +255,11 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         return found
     }
 
-    private func showMeetingNotice(title: String, detail: String) {
-        hudController?.show(HUDNotice(title: title, detail: detail, tone: .warning, actions: [
-            HUDAction(id: "openMeeting", title: L10n.t("查看", "Show", settings.appLanguage)) { [weak self] in
-                self?.showMainWindow(tab: .meeting)
-            },
-        ]))
+    private func showMeetingNotice(_ notice: MeetingNotice) {
+        let shortcut = hotKeyManager.binding(for: .meetingRecording)?.displayLabel
+        hudController?.show(notice.hud(shortcut: shortcut, lang: settings.appLanguage) { [weak self] in
+            self?.showMainWindow(tab: .meeting)
+        })
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -546,12 +541,15 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
             (.screenshotOCR, settings.activeHotKey, { [weak self] in self?.coordinator.startScreenshotOCR(hideMainWindowIfNeeded: false) }),
             (.colorPicker, settings.colorPickerHotKey, { [weak self] in self?.startColorPicker() }),
             (.scrollCapture, settings.scrollCaptureHotKey, { [weak self] in self?.startScrollCapture() }),
+            // Last, so a combination the user already chose for another action wins.
+            (.meetingRecording, settings.meetingRecordingHotKey, { [weak self] in self?.toggleMeetingRecording() }),
         ])
         for failure in failures {
             let recorder = switch failure.action {
             case .screenshotOCR: uiState.hotKeyRecorder
             case .colorPicker: uiState.colorHotKeyRecorder
             case .scrollCapture: uiState.scrollHotKeyRecorder
+            case .meetingRecording: uiState.meetingHotKeyRecorder
             }
             recorder.showTaken(failure.binding, lang: settings.appLanguage)
         }

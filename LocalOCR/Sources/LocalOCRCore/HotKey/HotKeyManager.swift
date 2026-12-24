@@ -1,10 +1,13 @@
 import Carbon
+import AppKit
 import Foundation
+import Observation
 
 public enum HotKeyAction: UInt32, CaseIterable, Identifiable, Hashable, Sendable {
     case screenshotOCR = 1
     case colorPicker = 2
     case scrollCapture = 3
+    case meetingRecording = 4
 
     public var id: UInt32 { rawValue }
 
@@ -13,6 +16,7 @@ public enum HotKeyAction: UInt32, CaseIterable, Identifiable, Hashable, Sendable
         case .screenshotOCR: L10n.t("截屏识别", "Capture & recognise", lang)
         case .colorPicker: L10n.t("屏幕取色", "Color picker", lang)
         case .scrollCapture: L10n.t("滚动长截屏", "Scrolling capture", lang)
+        case .meetingRecording: L10n.t("会议录制", "Meeting recording", lang)
         }
     }
 }
@@ -52,14 +56,21 @@ struct HotKeySystem {
 }
 
 @MainActor
+@Observable
 public final class HotKeyManager {
-    private var hotKeyRefs: [HotKeyAction: EventHotKeyRef] = [:]
-    private var registeredBindings: [HotKeyAction: HotKeyBinding] = [:]
-    private var handlers: [HotKeyAction: @MainActor () -> Void] = [:]
-    private var eventHandlerRef: EventHandlerRef?
-    private let signature: OSType = 0x4C4F4352 // 'LOCR'
+    /// Where an action was started from.
+    public enum Source: Sendable { case globalShortcut, menu }
 
-    private let system: HotKeySystem
+    @ObservationIgnored private var hotKeyRefs: [HotKeyAction: EventHotKeyRef] = [:]
+    /// Only the shortcuts that work right now; menus show these.
+    private var registeredBindings: [HotKeyAction: HotKeyBinding] = [:]
+    /// What each action does. Kept while a shortcut is paused or taken, so it can be registered again.
+    @ObservationIgnored private var handlers: [HotKeyAction: @MainActor () -> Void] = [:]
+    @ObservationIgnored private var lastRun: [HotKeyAction: (source: Source, at: Date)] = [:]
+    @ObservationIgnored private var eventHandlerRef: EventHandlerRef?
+    @ObservationIgnored private let signature: OSType = 0x4C4F4352 // 'LOCR'
+
+    @ObservationIgnored private let system: HotKeySystem
 
     public init() { system = .carbon }
     init(system: HotKeySystem) { self.system = system }
@@ -90,6 +101,7 @@ public final class HotKeyManager {
         binding: HotKeyBinding,
         onTrigger: @escaping @MainActor () -> Void
     ) -> Bool {
+        handlers[action] = onTrigger
         // Reject internal conflicts against other registered actions
         for (otherAction, otherBinding) in registeredBindings where otherAction != action {
             if otherBinding == binding {
@@ -106,7 +118,6 @@ public final class HotKeyManager {
             system.unregister(existingRef)
         }
         if let ref = system.register(binding, id) {
-            handlers[action] = onTrigger
             hotKeyRefs[action] = ref
             registeredBindings[action] = binding
             return true
@@ -116,9 +127,29 @@ public final class HotKeyManager {
             hotKeyRefs[action] = ref
         } else {
             registeredBindings.removeValue(forKey: action)
-            handlers.removeValue(forKey: action)
         }
         return false
+    }
+
+    /// Gives an action that was registered before another shortcut.
+    @discardableResult
+    public func rebind(_ action: HotKeyAction, to binding: HotKeyBinding) -> Bool {
+        guard let handler = handlers[action] else { return false }
+        return register(action: action, binding: binding, onTrigger: handler)
+    }
+
+    /// For menu items that show a global shortcut. The system normally hands the key press to the global
+    /// shortcut only; if one press ever arrives both ways, or the key is held down, the action still runs once.
+    public func runFromMenu(_ action: HotKeyAction, _ perform: () -> Void) {
+        if let event = NSApp?.currentEvent, event.type == .keyDown, event.isARepeat { return }
+        if claim(action, from: .menu) { perform() }
+    }
+
+    /// False when the other source just started the same action.
+    func claim(_ action: HotKeyAction, from source: Source, at now: Date = Date()) -> Bool {
+        if let last = lastRun[action], last.source != source, now.timeIntervalSince(last.at) < 0.5 { return false }
+        lastRun[action] = (source, now)
+        return true
     }
 
     public func binding(for action: HotKeyAction) -> HotKeyBinding? {
@@ -138,7 +169,6 @@ public final class HotKeyManager {
             system.unregister(ref)
         }
         registeredBindings.removeValue(forKey: action)
-        handlers.removeValue(forKey: action)
     }
 
     public func unregister() {
@@ -147,7 +177,6 @@ public final class HotKeyManager {
         }
         hotKeyRefs.removeAll()
         registeredBindings.removeAll()
-        handlers.removeAll()
         if let eventHandlerRef {
             RemoveEventHandler(eventHandlerRef)
             self.eventHandlerRef = nil
@@ -183,7 +212,7 @@ public final class HotKeyManager {
                    let action = HotKeyAction(rawValue: hotKeyID.id),
                    let actionHandler = manager.handlers[action] {
                     Task { @MainActor in
-                        actionHandler()
+                        if manager.claim(action, from: .globalShortcut) { actionHandler() }
                     }
                     return noErr
                 }

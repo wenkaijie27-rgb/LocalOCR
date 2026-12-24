@@ -86,7 +86,7 @@ public struct MeetingRecorderWorkbenchView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 Button {
-                    recorder.toggleRecording(settings: settings)
+                    recorder.toggleRecording(settings: settings, announce: false)
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: recorder.state.isRecording ? "stop.circle.fill" : "record.circle")
@@ -107,6 +107,11 @@ public struct MeetingRecorderWorkbenchView: View {
                 .buttonStyle(.plain)
                 .disabled(recorder.state == .preparing || recorder.state == .finishing)
 
+                Text(settings.meetingRecordingHotKey.displayLabel)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel(t("快捷键 \(settings.meetingRecordingHotKey.displayLabel)", "Shortcut \(settings.meetingRecordingHotKey.displayLabel)"))
+
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
                         if recorder.state.isRecording {
@@ -120,10 +125,16 @@ public struct MeetingRecorderWorkbenchView: View {
                     Text(stateDescription)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 Spacer(minLength: 8)
+
+                if let permission = recorder.missingPermission {
+                    Button(permission.settingsButtonTitle(lang)) { permission.openSettings() }
+                        .controlSize(.small)
+                }
             }
 
             if recorder.state.isRecording || settings.meetingCaptureSystemAudio || settings.meetingCaptureMicrophone {

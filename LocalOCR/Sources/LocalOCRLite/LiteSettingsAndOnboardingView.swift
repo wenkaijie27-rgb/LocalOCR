@@ -167,6 +167,23 @@ struct LiteSettingsView: View {
 
                         Divider()
 
+                        SettingsRow(t("会议录制", "Meeting recording"), help: t("按一次开始，再按一次停止并保存", "Press to start, again to stop and save")) {
+                            HotKeyRecorderButton(
+                                action: .meetingRecording,
+                                binding: $settings.meetingRecordingHotKey,
+                                lang: lang,
+                                recorderState: uiState.meetingHotKeyRecorder,
+                                hotKeyManager: hotKeyManager
+                            )
+                        }
+
+                        HStack(spacing: DS.Space.xs) {
+                            Toggle(t("录会议时在状态栏显示红点", "Show a red dot on the menu bar icon while recording a meeting"), isOn: $settings.showRecordingDot)
+                            InfoButton(t("关掉后不影响录制。是否正在录，可以右键点状态栏图标查看。", "Recording works the same with it off. Right-click the menu bar icon to see whether a recording is running."))
+                        }
+
+                        Divider()
+
                         HStack {
                             Toggle(t("截屏和识别完成时播放提示音", "Play sounds on capture and when recognition finishes"), isOn: $settings.playSound)
                                 .font(.callout)

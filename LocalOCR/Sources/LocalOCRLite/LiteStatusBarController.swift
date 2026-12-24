@@ -12,6 +12,8 @@ final class LiteStatusBarController: NSObject {
     private let colorPickerService: ScreenColorPickerService
     private let meetingRecorder: MeetingRecorderService
     private let settings: AppSettings
+    private let hotKeyManager: HotKeyManager
+    private let recordingMark: RecordingMark
     private let uiState: LiteInteractionState
     private let appUpdater: AppUpdateManager
     private let checkForAppUpdates: () -> Void
@@ -39,6 +41,7 @@ final class LiteStatusBarController: NSObject {
         colorPickerService: ScreenColorPickerService,
         meetingRecorder: MeetingRecorderService,
         settings: AppSettings,
+        hotKeyManager: HotKeyManager,
         uiState: LiteInteractionState,
         appUpdater: AppUpdateManager,
         checkForAppUpdates: @escaping () -> Void,
@@ -53,6 +56,7 @@ final class LiteStatusBarController: NSObject {
         self.colorPickerService = colorPickerService
         self.meetingRecorder = meetingRecorder
         self.settings = settings
+        self.hotKeyManager = hotKeyManager
         self.uiState = uiState
         self.appUpdater = appUpdater
         self.checkForAppUpdates = checkForAppUpdates
@@ -63,16 +67,11 @@ final class LiteStatusBarController: NSObject {
         self.onStartColorPicker = onStartColorPicker
         self.onStartScrollCapture = onStartScrollCapture
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        self.recordingMark = RecordingMark(button: statusItem.button, recorder: meetingRecorder, settings: settings)
         super.init()
 
         configureButton()
         configurePopupPanel()
-    }
-
-    /// Follows the meeting recorder.
-    func setRecording(_ recording: Bool) {
-        guard let button = statusItem.button else { return }
-        RecordingDotView.set(recording, on: button)
     }
 
     func update(for status: LiteOCRStatus) {
@@ -127,7 +126,7 @@ final class LiteStatusBarController: NSObject {
         if button.title != formatted { button.title = formatted }
         if button.toolTip != tooltip {
             button.toolTip = tooltip
-            button.setAccessibilityLabel(tooltip)
+            recordingMark.label = tooltip
         }
     }
 
@@ -138,7 +137,7 @@ final class LiteStatusBarController: NSObject {
         button.image = img
         button.title = title.isEmpty ? "" : " \(title)"
         button.toolTip = tooltip
-        button.setAccessibilityLabel(tooltip)
+        recordingMark.label = tooltip
     }
 
     private func configureButton() {
@@ -388,20 +387,24 @@ final class LiteStatusBarController: NSObject {
 
         menu.addItem(.separator())
 
-        let capture = NSMenuItem(title: "\(t("截屏识别", "Capture OCR")) (\(settings.activeHotKeyLabel))", action: #selector(triggerCapture), keyEquivalent: "")
+        let capture = NSMenuItem(title: t("截屏识别", "Capture OCR"), action: #selector(triggerCapture), keyEquivalent: "")
+        capture.showGlobalShortcut(hotKeyManager.binding(for: .screenshotOCR))
         capture.target = self
         menu.addItem(capture)
 
-        let scrollCapture = NSMenuItem(title: "\(t("滚动长截屏", "Scrolling Screenshot")) (\(settings.scrollCaptureHotKey.displayLabel))", action: #selector(triggerScrollCapture), keyEquivalent: "")
+        let scrollCapture = NSMenuItem(title: t("滚动长截屏", "Scrolling Screenshot"), action: #selector(triggerScrollCapture), keyEquivalent: "")
+        scrollCapture.showGlobalShortcut(hotKeyManager.binding(for: .scrollCapture))
         scrollCapture.target = self
         menu.addItem(scrollCapture)
 
-        let colorPicker = NSMenuItem(title: "\(t("屏幕取色器", "Color Picker")) (\(settings.colorPickerHotKey.displayLabel))", action: #selector(triggerColorPicker), keyEquivalent: "")
+        let colorPicker = NSMenuItem(title: t("屏幕取色器", "Color Picker"), action: #selector(triggerColorPicker), keyEquivalent: "")
+        colorPicker.showGlobalShortcut(hotKeyManager.binding(for: .colorPicker))
         colorPicker.target = self
         menu.addItem(colorPicker)
 
         menu.autoenablesItems = false
         let meetingItem = NSMenuItem(title: meetingRecorder.menuTitle(lang, withElapsed: true), action: #selector(triggerToggleMeetingRecording), keyEquivalent: "")
+        meetingItem.showGlobalShortcut(hotKeyManager.binding(for: .meetingRecording))
         meetingItem.isEnabled = meetingRecorder.canToggle
         meetingItem.target = self
         menu.addItem(meetingItem)
@@ -445,10 +448,10 @@ final class LiteStatusBarController: NSObject {
 
     @objc private func triggerCheckForUpdates() { checkForAppUpdates() }
     @objc private func triggerOpenMainWindow() { openMainWindow() }
-    @objc private func triggerCapture() { coordinator.startScreenshotOCR() }
-    @objc private func triggerScrollCapture() { onStartScrollCapture() }
-    @objc private func triggerColorPicker() { onStartColorPicker() }
-    @objc private func triggerToggleMeetingRecording() { meetingRecorder.toggleRecording(settings: settings) }
+    @objc private func triggerCapture() { hotKeyManager.runFromMenu(.screenshotOCR) { coordinator.startScreenshotOCR() } }
+    @objc private func triggerScrollCapture() { hotKeyManager.runFromMenu(.scrollCapture) { onStartScrollCapture() } }
+    @objc private func triggerColorPicker() { hotKeyManager.runFromMenu(.colorPicker) { onStartColorPicker() } }
+    @objc private func triggerToggleMeetingRecording() { hotKeyManager.runFromMenu(.meetingRecording) { meetingRecorder.toggleRecording(settings: settings) } }
     @objc private func triggerCopyLatestSource() {
         if let id = coordinator.latestItem?.id { coordinator.copyOriginal(id: id) }
     }

@@ -66,6 +66,8 @@ public final class AppSettings {
         static let litePopoverWidgetSpans = "localocr.litePopoverWidgetSpans"
         static let colorPickerHotKey = "localocr.colorPickerHotKey"
         static let scrollCaptureHotKey = "localocr.scrollCaptureHotKey"
+        static let meetingRecordingHotKey = "localocr.meetingRecordingHotKey"
+        static let showRecordingDot = "localocr.showRecordingDot"
         static let colorCopyFormat = "localocr.colorCopyFormat"
         static let scrollCaptureIncludeShadow = "localocr.scrollCaptureIncludeShadow"
         static let scrollCaptureOutputDir = "localocr.scrollCaptureOutputDir"
@@ -431,6 +433,19 @@ public final class AppSettings {
                 defaults.set(data, forKey: Keys.scrollCaptureHotKey)
             }
         }
+    }
+
+    public var meetingRecordingHotKey: HotKeyBinding {
+        didSet {
+            if let data = try? JSONEncoder().encode(meetingRecordingHotKey) {
+                defaults.set(data, forKey: Keys.meetingRecordingHotKey)
+            }
+        }
+    }
+
+    /// The red dot on the status bar icon while a meeting is recorded.
+    public var showRecordingDot: Bool {
+        didSet { defaults.set(showRecordingDot, forKey: Keys.showRecordingDot) }
     }
 
     public var colorCopyFormat: ColorCopyFormat {
@@ -904,6 +919,10 @@ public final class AppSettings {
         } else {
             self.scrollCaptureHotKey = .defaultScrollCapture
         }
+
+        self.meetingRecordingHotKey = defaults.data(forKey: Keys.meetingRecordingHotKey)
+            .flatMap { try? JSONDecoder().decode(HotKeyBinding.self, from: $0) } ?? .defaultMeetingRecording
+        self.showRecordingDot = defaults.object(forKey: Keys.showRecordingDot) as? Bool ?? true
 
         if let rawColorFmt = defaults.string(forKey: Keys.colorCopyFormat),
            let colorFmt = ColorCopyFormat(rawValue: rawColorFmt) {

@@ -53,6 +53,7 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
             colorPickerService: colorPickerService,
             meetingRecorder: meetingRecorder,
             settings: settings,
+            hotKeyManager: hotKeyManager,
             uiState: uiState,
             appUpdater: appUpdater,
             checkForAppUpdates: { [weak self] in self?.menuCheckForUpdates() },
@@ -82,12 +83,7 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
         coordinator.onTranslationAnnounced = { [weak self] itemID, announcement in
             self?.hudController?.showTranslation(itemID: itemID, announcement)
         }
-        meetingRecorder.onAttentionNeeded = { [weak self] title, detail in
-            self?.showMeetingNotice(title: title, detail: detail)
-        }
-        meetingRecorder.onStateChanged = { [weak self] state in
-            self?.statusBarController?.setRecording(state.isRecording)
-        }
+        meetingRecorder.onNotice = { [weak self] in self?.showMeetingNotice($0) }
         appUpdater.quitGuard = quitGuard
         controller.update(for: coordinator.status)
 
@@ -109,12 +105,11 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
         }
     }
 
-    private func showMeetingNotice(title: String, detail: String) {
-        hudController?.show(HUDNotice(title: title, detail: detail, tone: .warning, actions: [
-            HUDAction(id: "openMeeting", title: L10n.t("查看", "Show", settings.appLanguage)) { [weak self] in
-                self?.showMainWindow(tab: .meeting)
-            },
-        ]))
+    private func showMeetingNotice(_ notice: MeetingNotice) {
+        let shortcut = hotKeyManager.binding(for: .meetingRecording)?.displayLabel
+        hudController?.show(notice.hud(shortcut: shortcut, lang: settings.appLanguage) { [weak self] in
+            self?.showMainWindow(tab: .meeting)
+        })
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -267,6 +262,7 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if let action = Self.globalAction(of: item) { item.showGlobalShortcut(hotKeyManager.binding(for: action)) }
         switch item.action {
         case #selector(menuToggleMeetingRecording):
             item.title = meetingRecorder.menuTitle(settings.appLanguage)
@@ -279,6 +275,16 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
             return !coordinator.history.isEmpty
         default:
             return true
+        }
+    }
+
+    private static func globalAction(of item: NSMenuItem) -> HotKeyAction? {
+        switch item.action {
+        case #selector(menuCaptureOCR): .screenshotOCR
+        case #selector(menuScrollCapture): .scrollCapture
+        case #selector(menuColorPicker): .colorPicker
+        case #selector(menuToggleMeetingRecording): .meetingRecording
+        default: nil
         }
     }
 
@@ -307,9 +313,9 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
         uiState.appearancePreviewParallax.hoverStyle = settings.buttonHoverStyle
         statusBarController?.syncAppearance()
     }
-    @objc private func menuCaptureOCR() { coordinator.startScreenshotOCR() }
-    @objc private func menuScrollCapture() { startScrollCapture() }
-    @objc private func menuColorPicker() { startColorPicker() }
+    @objc private func menuCaptureOCR() { hotKeyManager.runFromMenu(.screenshotOCR) { coordinator.startScreenshotOCR() } }
+    @objc private func menuScrollCapture() { hotKeyManager.runFromMenu(.scrollCapture) { startScrollCapture() } }
+    @objc private func menuColorPicker() { hotKeyManager.runFromMenu(.colorPicker) { startColorPicker() } }
 
     func startColorPicker() {
         colorPickerService.startPicking(settings: settings)
@@ -325,12 +331,15 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
             (.screenshotOCR, settings.activeHotKey, { [weak self] in self?.coordinator.startScreenshotOCR() }),
             (.colorPicker, settings.colorPickerHotKey, { [weak self] in self?.startColorPicker() }),
             (.scrollCapture, settings.scrollCaptureHotKey, { [weak self] in self?.startScrollCapture() }),
+            // Last, so a combination the user already chose for another action wins.
+            (.meetingRecording, settings.meetingRecordingHotKey, { [weak self] in self?.toggleMeetingRecording() }),
         ])
         for failure in failures {
             let recorder = switch failure.action {
             case .screenshotOCR: uiState.hotKeyRecorder
             case .colorPicker: uiState.colorHotKeyRecorder
             case .scrollCapture: uiState.scrollHotKeyRecorder
+            case .meetingRecording: uiState.meetingHotKeyRecorder
             }
             recorder.showTaken(failure.binding, lang: settings.appLanguage)
         }
@@ -344,7 +353,12 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
     @objc private func menuCopyLatestTranslation() {
         if let id = coordinator.latestItem?.id { coordinator.copyTranslation(id: id) }
     }
-    @objc private func menuToggleMeetingRecording() { meetingRecorder.toggleRecording(settings: settings) }
+    @objc private func menuToggleMeetingRecording() { hotKeyManager.runFromMenu(.meetingRecording) { toggleMeetingRecording() } }
+
+    private func toggleMeetingRecording() {
+        meetingRecorder.toggleRecording(settings: settings)
+    }
+
     @objc private func menuClearHistory() {
         guard let deletion = coordinator.clearHistory() else { return }
         if mainWindow?.isVisible == true {

@@ -1304,6 +1304,7 @@ public struct MeetingRecorderPopoverWidget: View {
     public let span: PopoverWidgetSpan
     public let recorder: MeetingRecorderService
     public let mode: MeetingRecordingMode
+    public let hotKeyLabel: String
     public let parallaxStore: ParallaxHoverStore
     public let isEditMode: Bool
     public let lang: AppLanguage
@@ -1319,6 +1320,7 @@ public struct MeetingRecorderPopoverWidget: View {
         span: PopoverWidgetSpan,
         recorder: MeetingRecorderService,
         mode: MeetingRecordingMode,
+        hotKeyLabel: String,
         parallaxStore: ParallaxHoverStore,
         isEditMode: Bool = false,
         lang: AppLanguage,
@@ -1333,6 +1335,7 @@ public struct MeetingRecorderPopoverWidget: View {
         self.span = span
         self.recorder = recorder
         self.mode = mode
+        self.hotKeyLabel = hotKeyLabel
         self.parallaxStore = parallaxStore
         self.isEditMode = isEditMode
         self.lang = lang
@@ -1376,7 +1379,7 @@ public struct MeetingRecorderPopoverWidget: View {
                                 Text(isRec ? recorder.formattedElapsed : t("会议录制", "Meeting Recorder"))
                                     .font(isRec ? Font.callout.monospaced().weight(.semibold) : Font.callout.weight(.semibold))
                                     .lineLimit(1)
-                                Text(isRec ? t("点击停止并保存文件", "Click to stop & save") : t("底层采集系统声音与麦克风", "Stealth system + mic capture"))
+                                Text(isRec ? t("点击停止并保存文件", "Click to stop & save") : "\(hotKeyLabel) · \(t("录系统声音和麦克风", "System audio + mic"))")
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
@@ -1460,7 +1463,7 @@ public struct MeetingRecorderPopoverWidget: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .tileCardSurface()
             }
-            .help(t("开始或停止会议录制；右键可开关「同时生成字幕」", "Start or stop meeting recording; right-click to turn subtitles on or off"))
+            .help(t("开始或停止会议录制（\(hotKeyLabel)）；右键有更多选项", "Start or stop meeting recording (\(hotKeyLabel)); right-click for options"))
             .contextMenu { subtitleMenu }
         } else {
             AppleTVParallaxButton(
@@ -1481,10 +1484,13 @@ public struct MeetingRecorderPopoverWidget: View {
                         Text(isRec ? t("录制中", "Recording") : t("会议录制", "Meeting"))
                             .font(.callout.weight(.semibold))
                             .lineLimit(1)
-                        Text(isRec ? recorder.formattedElapsed : mode.localizedShortLabel(lang))
-                            .font(isRec ? Font.caption2.monospaced() : Font.caption2)
-                            .foregroundStyle(isRec ? Color.red : Color.secondary)
-                            .lineLimit(1)
+                        ViewThatFits(in: .horizontal) {
+                            if !isRec { Text("\(mode.localizedShortLabel(lang)) · \(hotKeyLabel)") }
+                            Text(isRec ? recorder.formattedElapsed : mode.localizedShortLabel(lang))
+                        }
+                        .font(isRec ? Font.caption2.monospaced() : Font.caption2)
+                        .foregroundStyle(isRec ? Color.red : Color.secondary)
+                        .lineLimit(1)
                     }
                     Spacer(minLength: 2)
                 }
@@ -1493,7 +1499,7 @@ public struct MeetingRecorderPopoverWidget: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .tileCardSurface()
             }
-            .help(t("开始或停止会议录制；右键可开关「同时生成字幕」", "Start or stop meeting recording; right-click to turn subtitles on or off"))
+            .help(t("开始或停止会议录制（\(hotKeyLabel)）；右键有更多选项", "Start or stop meeting recording (\(hotKeyLabel)); right-click for options"))
             .contextMenu { subtitleMenu }
         }
     }

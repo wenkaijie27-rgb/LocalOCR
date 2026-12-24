@@ -170,6 +170,59 @@ struct MeetingRecordingOutcome: Equatable, Sendable {
     }
 }
 
+/// A permission a recording needs and does not have.
+public enum MeetingPermission: Equatable, Sendable {
+    case screenRecording, microphone
+
+    @MainActor
+    public func openSettings() {
+        switch self {
+        case .screenRecording: EnvironmentSetupManager.openScreenRecordingSettings()
+        case .microphone: MicrophoneAccess.openSettings()
+        }
+    }
+
+    public func settingsButtonTitle(_ lang: AppLanguage) -> String {
+        switch self {
+        case .screenRecording: L10n.t("打开屏幕录制设置", "Open Screen Recording Settings", lang)
+        case .microphone: L10n.t("打开麦克风设置", "Open Microphone Settings", lang)
+        }
+    }
+}
+
+/// What the recorder has to say outside its own page.
+public struct MeetingNotice: Equatable, Sendable {
+    public enum Kind: Equatable, Sendable { case started, saved, failed, attention }
+
+    public let kind: Kind
+    public let title: String
+    public let detail: String
+    public var permission: MeetingPermission?
+
+    /// The HUD message, the same in both editions. `shortcut` is nil while the global shortcut does not work.
+    @MainActor
+    public func hud(shortcut: String?, lang: AppLanguage, openRecorder: @escaping @MainActor () -> Void) -> HUDNotice {
+        var lines = [detail]
+        if kind == .started {
+            lines.append(shortcut.map { L10n.t("再按 \($0) 停止并保存", "Press \($0) again to stop and save", lang) }
+                ?? L10n.t("停止：状态栏图标的右键菜单", "To stop: right-click the menu bar icon", lang))
+        }
+        var actions: [HUDAction] = []
+        if let permission {
+            actions.append(HUDAction(id: "openPermission", title: permission.settingsButtonTitle(lang), prominent: true) { permission.openSettings() })
+        }
+        if kind != .started {
+            actions.append(HUDAction(id: "openMeeting", title: L10n.t("查看", "Show", lang), perform: openRecorder))
+        }
+        let tone: HUDNotice.Tone = switch kind {
+        case .started, .saved: permission == nil ? .success : .warning
+        case .failed: .error
+        case .attention: .warning
+        }
+        return HUDNotice(title: title, detail: lines.filter { !$0.isEmpty }.joined(separator: L10n.t("。", ". ", lang)), tone: tone, actions: actions)
+    }
+}
+
 enum MeetingRecordingFile {
     /// The file is there, opens as media, and has audio or video with a length.
     static func isPlayable(_ url: URL) async -> Bool {
@@ -552,9 +605,7 @@ private final class MeetingAudioEngine: NSObject, SCStreamOutput, SCStreamDelega
 @MainActor
 @Observable
 public final class MeetingRecorderService {
-    public private(set) var state: MeetingRecorderState = .idle {
-        didSet { if state != oldValue { onStateChanged?(state) } }
-    }
+    public private(set) var state: MeetingRecorderState = .idle
     public private(set) var elapsedSeconds: TimeInterval = 0
     public private(set) var systemAudioLevel: Double = 0
     public private(set) var micAudioLevel: Double = 0
@@ -564,16 +615,16 @@ public final class MeetingRecorderService {
     public private(set) var statusMessage: String?
     /// Why the last recording could not be saved; nil once it was, or a new one starts.
     public private(set) var saveFailure: String?
+    /// Set when the last start failed, or recorded less, because of a permission.
+    public private(set) var missingPermission: MeetingPermission?
     /// Delete confirmation + undo toast for the recordings list.
     public let deletions = DestructiveActionCenter()
     /// 「这次用的词」 editor shown in the workbench (used when the recording is transcribed).
     public let termsEditor = SessionTermsEditorState()
     /// Called with the saved file after each recording stops. The full app uses it to queue subtitles.
     @ObservationIgnored public var onRecordingSaved: ((URL) -> Void)?
-    /// Called with a text for the user when a recording ended without them stopping it, or was not saved.
-    @ObservationIgnored public var onAttentionNeeded: ((_ title: String, _ detail: String) -> Void)?
-    /// Called whenever `state` changes (menu titles, the status bar icon).
-    @ObservationIgnored public var onStateChanged: ((MeetingRecorderState) -> Void)?
+    /// Something to tell the user outside the recorder page.
+    @ObservationIgnored public var onNotice: ((MeetingNotice) -> Void)?
 
     @ObservationIgnored private var stream: SCStream?
     @ObservationIgnored private var recordingOutput: SCRecordingOutput?
@@ -649,25 +700,46 @@ public final class MeetingRecorderService {
     /// False while a recording is being started or written.
     public var canToggle: Bool { state.isRecording || !state.isBusy }
 
-    public func toggleRecording(settings: AppSettings) {
+    /// `announce`: say what happened in the HUD too (shortcut, menus, popover); the recorder page shows it itself.
+    /// While a recording is being started or written this does nothing.
+    public func toggleRecording(settings: AppSettings, announce: Bool = true) {
         if state.isRecording {
-            Task { await stopRecording(settings: settings) }
+            Task { await stopRecording(settings: settings, announce: announce) }
         } else if !state.isBusy {
-            Task { await startRecording(settings: settings) }
+            Task { await startRecording(settings: settings, announce: announce) }
         }
     }
 
-    public func startRecording(settings: AppSettings) async {
+    private func failStart(_ message: String, permission: MeetingPermission? = nil, announce: Bool, lang: AppLanguage) {
+        missingPermission = permission
+        state = .error(message)
+        if announce {
+            onNotice?(MeetingNotice(kind: .failed, title: L10n.t("会议录制没有开始", "Meeting recording did not start", lang), detail: message, permission: permission))
+        }
+    }
+
+    /// Why a start failed: a missing permission is named, anything else is passed on.
+    static func startFailure(screenRecordingGranted: Bool, reason: String, lang: AppLanguage) -> (message: String, permission: MeetingPermission?) {
+        guard !screenRecordingGranted else { return (reason, nil) }
+        return (L10n.t(
+            "没有「屏幕录制」权限，录会议需要它，只录声音也一样。打开后再试一次",
+            "Screen Recording permission is off. Meeting recording needs it, even for audio only. Turn it on, then try again",
+            lang
+        ), .screenRecording)
+    }
+
+    public func startRecording(settings: AppSettings, announce: Bool = false) async {
         guard !state.isBusy else { return }
         let lang = settings.appLanguage
         state = .preparing
         statusMessage = nil
         saveFailure = nil
+        missingPermission = nil
 
         let wantSys = settings.meetingCaptureSystemAudio
         var wantMic = settings.meetingCaptureMicrophone
         if !wantSys && !wantMic {
-            state = .error(L10n.t("请至少开启“系统声音”或“麦克风”中的一项。", "Enable System Audio or Microphone before recording.", lang))
+            failStart(L10n.t("请至少开启“系统声音”或“麦克风”中的一项。", "Enable System Audio or Microphone before recording.", lang), announce: announce, lang: lang)
             return
         }
 
@@ -676,9 +748,10 @@ public final class MeetingRecorderService {
             if !granted {
                 wantMic = false
                 if !wantSys {
-                    state = .error(L10n.t("未获得麦克风权限，请在系统设置中授权。", "Microphone permission denied in System Settings.", lang))
+                    failStart(L10n.t("未获得麦克风权限，请在系统设置中授权。", "Microphone permission denied in System Settings.", lang), permission: .microphone, announce: announce, lang: lang)
                     return
                 }
+                missingPermission = .microphone
                 statusMessage = L10n.t("未授权麦克风，已仅录制系统会议音频", "Mic permission unavailable — recording system audio only", lang)
             }
         }
@@ -689,7 +762,12 @@ public final class MeetingRecorderService {
 
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
             guard let targetDisplay = content.displays.first(where: { $0.displayID == selectedDisplayID }) ?? content.displays.first else {
-                state = .error(L10n.t("未找到可录制的显示器（请检查屏幕录制权限）。", "No display available (check Screen Recording permission).", lang))
+                let failure = Self.startFailure(
+                    screenRecordingGranted: EnvironmentSetupManager.isScreenRecordingGranted(),
+                    reason: L10n.t("没有找到可以录制的显示器。", "No display to record was found.", lang),
+                    lang: lang
+                )
+                failStart(failure.message, permission: failure.permission, announce: announce, lang: lang)
                 return
             }
 
@@ -778,15 +856,34 @@ public final class MeetingRecorderService {
             self.state = .recording(startedAt: startedAt)
             SoundFeedbackService.shared.play(.captureShutter, enabled: settings.playSound)
             startElapsedTimer(startedAt: startedAt)
+            if announce {
+                let screen = NSScreen.screens.first {
+                    ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == targetDisplay.displayID
+                }?.localizedName ?? ""
+                let what = mode == .audioOnly
+                    ? L10n.t("只录声音", "Audio only", lang)
+                    : L10n.t("录声音和屏幕「\(screen)」", "Audio and the screen “\(screen)”", lang)
+                onNotice?(MeetingNotice(
+                    kind: .started,
+                    title: L10n.t("开始录制会议", "Meeting recording started", lang),
+                    detail: statusMessage ?? what,
+                    permission: missingPermission
+                ))
+            }
         } catch {
             await audioEngine?.finish()
             await cleanupCaptureObjects()
-            state = .error(error.localizedDescription)
+            let failure = Self.startFailure(
+                screenRecordingGranted: EnvironmentSetupManager.isScreenRecordingGranted(),
+                reason: error.localizedDescription,
+                lang: lang
+            )
+            failStart(failure.message, permission: failure.permission, announce: announce, lang: lang)
         }
     }
 
-    public func stopRecording(settings: AppSettings) async {
-        await finishRecording(settings: settings, ending: .stoppedByUser)
+    public func stopRecording(settings: AppSettings, announce: Bool = false) async {
+        await finishRecording(settings: settings, ending: .stoppedByUser, announce: announce)
     }
 
     /// Before quitting: waits for a start or a stop that is under way, stops the recording, and returns
@@ -798,7 +895,7 @@ public final class MeetingRecorderService {
         return saveFailure
     }
 
-    func finishRecording(settings: AppSettings, ending: MeetingRecordingEnding) async {
+    func finishRecording(settings: AppSettings, ending: MeetingRecordingEnding, announce: Bool = false) async {
         guard case .recording = state else { return }
         let lang = settings.appLanguage
         state = .finishing
@@ -830,7 +927,9 @@ public final class MeetingRecorderService {
         state = outcome.failed ? .error(outcome.detail) : .idle
         statusMessage = outcome.failed ? nil : outcome.detail
         SoundFeedbackService.shared.play(outcome.failed ? .error : .ocrComplete, enabled: settings.playSound)
-        if outcome.needsAttention { onAttentionNeeded?(outcome.title, outcome.detail) }
+        if announce || outcome.needsAttention {
+            onNotice?(MeetingNotice(kind: outcome.failed ? .failed : outcome.needsAttention ? .attention : .saved, title: outcome.title, detail: outcome.detail))
+        }
         if let savedURL { onRecordingSaved?(savedURL) }
     }
 

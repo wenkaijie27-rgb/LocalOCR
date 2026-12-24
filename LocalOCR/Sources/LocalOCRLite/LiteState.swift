@@ -134,6 +134,7 @@ public final class LiteInteractionState {
     let hotKeyRecorder = HotKeyRecorderState()
     let colorHotKeyRecorder = HotKeyRecorderState()
     let scrollHotKeyRecorder = HotKeyRecorderState()
+    let meetingHotKeyRecorder = HotKeyRecorderState()
     let popoverStudio = PopoverStudioState()
     /// The undo toast after 「清空」, in the main window and the popover.
     let historyActions = DestructiveActionCenter()

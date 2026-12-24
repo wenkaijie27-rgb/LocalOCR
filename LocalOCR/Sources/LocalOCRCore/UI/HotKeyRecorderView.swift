@@ -148,6 +148,32 @@ public struct HotKeyRecorderButton: View {
         self.onCommitBinding = onCommitBinding
     }
 
+    /// For an action that `registerAll` already knows: a taken shortcut leaves the old one working.
+    public init(
+        action: HotKeyAction,
+        binding: Binding<HotKeyBinding>,
+        lang: AppLanguage,
+        recorderState: HotKeyRecorderState,
+        hotKeyManager: HotKeyManager
+    ) {
+        self.init(
+            currentLabel: binding.wrappedValue.displayLabel,
+            lang: lang,
+            recorderState: recorderState,
+            hotKeyManager: hotKeyManager,
+            action: action,
+            onRestoreExisting: { hotKeyManager.rebind(action, to: binding.wrappedValue) },
+            onCommitBinding: { new in
+                if hotKeyManager.rebind(action, to: new) {
+                    binding.wrappedValue = new
+                    return true
+                }
+                hotKeyManager.rebind(action, to: binding.wrappedValue)
+                return false
+            }
+        )
+    }
+
     public var body: some View {
         VStack(alignment: .trailing, spacing: 4) {
             Button {

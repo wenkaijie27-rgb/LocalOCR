@@ -223,6 +223,11 @@ private struct LocalOCRMenuCommands: Commands {
     private var lang: AppLanguage { lifecycle.settings.appLanguage }
     private func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
 
+    /// Only a global shortcut that works is shown.
+    private func shortcut(_ action: HotKeyAction) -> KeyboardShortcut? {
+        lifecycle.hotKeyManager.binding(for: action)?.keyboardShortcut
+    }
+
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
             Button(t("关于 LocalOCR", "About LocalOCR")) {
@@ -266,21 +271,25 @@ private struct LocalOCRMenuCommands: Commands {
         }
 
         CommandMenu(t("操作", "Actions")) {
-            Button("\(t("截屏识别", "Capture Screenshot OCR")) (\(lifecycle.settings.activeHotKeyLabel))") {
-                lifecycle.coordinator.startScreenshotOCR(hideMainWindowIfNeeded: false)
+            Button(t("截屏识别", "Capture Screenshot OCR")) {
+                lifecycle.hotKeyManager.runFromMenu(.screenshotOCR) { lifecycle.coordinator.startScreenshotOCR(hideMainWindowIfNeeded: false) }
             }
+            .keyboardShortcut(shortcut(.screenshotOCR))
 
-            Button("\(t("滚动长截屏", "Scrolling Screenshot")) (\(lifecycle.settings.scrollCaptureHotKey.displayLabel))") {
-                lifecycle.startScrollCapture()
+            Button(t("滚动长截屏", "Scrolling Screenshot")) {
+                lifecycle.hotKeyManager.runFromMenu(.scrollCapture) { lifecycle.startScrollCapture() }
             }
+            .keyboardShortcut(shortcut(.scrollCapture))
 
-            Button("\(t("屏幕取色器", "Screen Color Picker")) (\(lifecycle.settings.colorPickerHotKey.displayLabel))") {
-                lifecycle.startColorPicker()
+            Button(t("屏幕取色器", "Screen Color Picker")) {
+                lifecycle.hotKeyManager.runFromMenu(.colorPicker) { lifecycle.startColorPicker() }
             }
+            .keyboardShortcut(shortcut(.colorPicker))
 
             Button(lifecycle.meetingRecorder.menuTitle(lang)) {
-                lifecycle.meetingRecorder.toggleRecording(settings: lifecycle.settings)
+                lifecycle.hotKeyManager.runFromMenu(.meetingRecording) { lifecycle.toggleMeetingRecording() }
             }
+            .keyboardShortcut(shortcut(.meetingRecording))
             .disabled(!lifecycle.meetingRecorder.canToggle)
 
             Divider()

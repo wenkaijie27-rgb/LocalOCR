@@ -342,6 +342,7 @@ struct StatusPopoverView: View {
                 span: span,
                 recorder: meetingRecorder,
                 mode: settings.meetingRecordingMode,
+                hotKeyLabel: settings.meetingRecordingHotKey.displayLabel,
                 parallaxStore: uiState.parallaxStore,
                 isEditMode: isEditMode,
                 lang: lang,

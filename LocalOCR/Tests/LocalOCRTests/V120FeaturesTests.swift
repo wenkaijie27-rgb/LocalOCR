@@ -40,7 +40,7 @@ struct V120FeaturesTests {
 
         let settings = AppSettings(defaults: defaults)
         #expect(settings.customHotKey == nil)
-        #expect(settings.activeHotKeyLabel == "⌘⇧2")
+        #expect(settings.activeHotKeyLabel == "⇧⌘2")
         #expect(settings.popoverWidgets == PopoverLayoutPreset.fullStudio.widgets)
         #expect(settings.litePopoverWidgets == PopoverWidgetID.liteDefaultWidgets)
 

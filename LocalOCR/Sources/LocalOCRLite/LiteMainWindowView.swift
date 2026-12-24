@@ -729,6 +729,7 @@ struct LiteMainWindowView: View {
                 shortcutChip(settings.activeHotKeyLabel, t("截屏 OCR", "Screenshot"))
                 shortcutChip(settings.scrollCaptureHotKey.displayLabel, t("长截屏拼接", "Scroll"))
                 shortcutChip(settings.colorPickerHotKey.displayLabel, t("像素取色", "Color"))
+                shortcutChip(settings.meetingRecordingHotKey.displayLabel, t("会议录制", "Meeting"))
             }
             Text(t(
                 "结果显示在上方并自动复制；会议录制在左边栏",

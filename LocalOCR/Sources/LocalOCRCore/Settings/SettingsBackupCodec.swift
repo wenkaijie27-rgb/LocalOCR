@@ -17,6 +17,9 @@ public struct AppSettingsSnapshot: Codable, Equatable, Sendable {
     public var customHotKey: HotKeyBinding?
     public var colorPickerHotKey: HotKeyBinding
     public var scrollCaptureHotKey: HotKeyBinding
+    /// nil (a backup without it) keeps the current one, like `showRecordingDot`.
+    public var meetingRecordingHotKey: HotKeyBinding?
+    public var showRecordingDot: Bool?
     public var playSound: Bool
 
     public var popoverWidgets: [PopoverWidgetID]
@@ -258,6 +261,8 @@ extension AppSettings {
             customHotKey: customHotKey,
             colorPickerHotKey: colorPickerHotKey,
             scrollCaptureHotKey: scrollCaptureHotKey,
+            meetingRecordingHotKey: meetingRecordingHotKey,
+            showRecordingDot: showRecordingDot,
             playSound: playSound,
             popoverWidgets: popoverWidgets,
             litePopoverWidgets: litePopoverWidgets,
@@ -379,6 +384,8 @@ extension AppSettings {
         customHotKey = s.customHotKey
         colorPickerHotKey = s.colorPickerHotKey
         scrollCaptureHotKey = s.scrollCaptureHotKey
+        if let hotKey = s.meetingRecordingHotKey { meetingRecordingHotKey = hotKey }
+        if let showDot = s.showRecordingDot { showRecordingDot = showDot }
         playSound = s.playSound
 
         if !s.popoverWidgets.isEmpty { popoverWidgets = s.popoverWidgets }

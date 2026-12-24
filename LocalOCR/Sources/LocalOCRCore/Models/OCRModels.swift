@@ -181,12 +181,7 @@ public enum HotKeyPreset: String, CaseIterable, Sendable, Codable, Identifiable 
     public var id: String { rawValue }
 
     public var displayLabel: String {
-        switch self {
-        case .cmdShift2: "⌘⇧2"
-        case .optShiftS: "⌥⇧S"
-        case .ctrlShiftO: "⌃⇧O"
-        case .cmdShiftX: "⌘⇧X"
-        }
+        HotKeyBinding.from(preset: self).displayLabel
     }
 }
 
@@ -206,6 +201,11 @@ public struct HotKeyBinding: Codable, Equatable, Hashable, Sendable {
 
     public static let defaultScrollCapture = HotKeyBinding(
         keyCode: UInt32(kVK_ANSI_L),
+        carbonModifiers: UInt32(optionKey | shiftKey)
+    )
+
+    public static let defaultMeetingRecording = HotKeyBinding(
+        keyCode: UInt32(kVK_ANSI_R),
         carbonModifiers: UInt32(optionKey | shiftKey)
     )
 
@@ -275,7 +275,7 @@ public struct HotKeyBinding: Codable, Equatable, Hashable, Sendable {
         return fKeys.contains(keyCode)
     }
 
-    private static func keyDisplayString(for keyCode: UInt32) -> String {
+    static func keyDisplayString(for keyCode: UInt32) -> String {
         switch Int(keyCode) {
         case kVK_ANSI_A: "A"
         case kVK_ANSI_B: "B"

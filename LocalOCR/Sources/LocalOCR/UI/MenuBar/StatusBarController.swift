@@ -16,6 +16,8 @@ final class StatusBarController: NSObject {
     private let colorPickerService: ScreenColorPickerService
     private let meetingRecorder: MeetingRecorderService
     private let settings: AppSettings
+    private let hotKeyManager: HotKeyManager
+    private let recordingMark: RecordingMark
     private let uiState: UIInteractionState
     private let updateChecker: ModelUpdateChecker
     private let appUpdater: AppUpdateManager
@@ -65,6 +67,7 @@ final class StatusBarController: NSObject {
         colorPickerService: ScreenColorPickerService,
         meetingRecorder: MeetingRecorderService,
         settings: AppSettings,
+        hotKeyManager: HotKeyManager,
         uiState: UIInteractionState,
         updateChecker: ModelUpdateChecker,
         appUpdater: AppUpdateManager,
@@ -92,6 +95,7 @@ final class StatusBarController: NSObject {
         self.colorPickerService = colorPickerService
         self.meetingRecorder = meetingRecorder
         self.settings = settings
+        self.hotKeyManager = hotKeyManager
         self.uiState = uiState
         self.updateChecker = updateChecker
         self.appUpdater = appUpdater
@@ -112,16 +116,11 @@ final class StatusBarController: NSObject {
         self.onStartScrollCapture = onStartScrollCapture
         self.onDroppedURLs = onDroppedURLs
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        self.recordingMark = RecordingMark(button: statusItem.button, recorder: meetingRecorder, settings: settings)
         super.init()
 
         configureStatusButton()
         configurePopupPanel()
-    }
-
-    /// Follows the meeting recorder.
-    func setRecording(_ recording: Bool) {
-        guard let button = statusItem.button else { return }
-        RecordingDotView.set(recording, on: button)
     }
 
     func update(for status: OCRStatus) {
@@ -599,7 +598,8 @@ final class StatusBarController: NSObject {
         let lang = settings.appLanguage
         func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
         let menu = NSMenu()
-        let captureItem = NSMenuItem(title: "\(t("截屏识别", "Capture Screen")) (\(settings.activeHotKeyLabel))", action: #selector(triggerCapture), keyEquivalent: "")
+        let captureItem = NSMenuItem(title: t("截屏识别", "Capture Screen"), action: #selector(triggerCapture), keyEquivalent: "")
+        captureItem.showGlobalShortcut(hotKeyManager.binding(for: .screenshotOCR))
         captureItem.target = self
         if let failure = jobWatcher.firstUnseenFailure {
             let name = failure.job.title(lang)
@@ -610,11 +610,13 @@ final class StatusBarController: NSObject {
         }
         menu.addItem(captureItem)
 
-        let scrollItem = NSMenuItem(title: "\(t("滚动长截屏", "Scrolling Screenshot")) (\(settings.scrollCaptureHotKey.displayLabel))", action: #selector(triggerScrollCapture), keyEquivalent: "")
+        let scrollItem = NSMenuItem(title: t("滚动长截屏", "Scrolling Screenshot"), action: #selector(triggerScrollCapture), keyEquivalent: "")
+        scrollItem.showGlobalShortcut(hotKeyManager.binding(for: .scrollCapture))
         scrollItem.target = self
         menu.addItem(scrollItem)
 
-        let colorItem = NSMenuItem(title: "\(t("屏幕取色器", "Color Picker")) (\(settings.colorPickerHotKey.displayLabel))", action: #selector(triggerColorPicker), keyEquivalent: "")
+        let colorItem = NSMenuItem(title: t("屏幕取色器", "Color Picker"), action: #selector(triggerColorPicker), keyEquivalent: "")
+        colorItem.showGlobalShortcut(hotKeyManager.binding(for: .colorPicker))
         colorItem.target = self
         menu.addItem(colorItem)
 
@@ -630,6 +632,7 @@ final class StatusBarController: NSObject {
 
         menu.autoenablesItems = false
         let meetingItem = NSMenuItem(title: meetingRecorder.menuTitle(lang, withElapsed: true), action: #selector(triggerToggleMeetingRecording), keyEquivalent: "")
+        meetingItem.showGlobalShortcut(hotKeyManager.binding(for: .meetingRecording))
         meetingItem.isEnabled = meetingRecorder.canToggle
         meetingItem.target = self
         menu.addItem(meetingItem)
@@ -689,15 +692,15 @@ final class StatusBarController: NSObject {
     }
 
     @objc private func triggerCapture() {
-        coordinator.startScreenshotOCR(hideMainWindowIfNeeded: false)
+        hotKeyManager.runFromMenu(.screenshotOCR) { coordinator.startScreenshotOCR(hideMainWindowIfNeeded: false) }
     }
 
     @objc private func triggerScrollCapture() {
-        onStartScrollCapture()
+        hotKeyManager.runFromMenu(.scrollCapture) { onStartScrollCapture() }
     }
 
     @objc private func triggerColorPicker() {
-        onStartColorPicker()
+        hotKeyManager.runFromMenu(.colorPicker) { onStartColorPicker() }
     }
 
     @objc private func triggerUploadBatch() {
@@ -709,7 +712,7 @@ final class StatusBarController: NSObject {
     }
 
     @objc private func triggerToggleMeetingRecording() {
-        meetingRecorder.toggleRecording(settings: settings)
+        hotKeyManager.runFromMenu(.meetingRecording) { meetingRecorder.toggleRecording(settings: settings) }
     }
 
     @objc private func triggerShowFailedJob() {
@@ -780,7 +783,7 @@ final class StatusBarController: NSObject {
         }
         if button.toolTip != tooltip {
             button.toolTip = tooltip
-            button.setAccessibilityLabel(tooltip)
+            recordingMark.label = tooltip
         }
     }
 
@@ -803,7 +806,7 @@ final class StatusBarController: NSObject {
         }
         if button.toolTip != tooltip {
             button.toolTip = tooltip
-            button.setAccessibilityLabel(tooltip)
+            recordingMark.label = tooltip
         }
     }
 }

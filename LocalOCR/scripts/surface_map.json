@@ -143,13 +143,14 @@
    "id": "meeting",
    "name": "会议录制",
    "claims": [
+    "hotkey.meetingRecording",
     "widget.meetingRecorder"
    ],
    "on": {
-    "menu": "toggleRecording",
+    "menu": "toggleMeetingRecording",
     "status": "triggerToggleMeetingRecording",
     "popover": "meetingRecorder",
-    "hotkey": "不适用：需要主人决定（是否占用一个全局快捷键）",
+    "hotkey": "meetingRecording",
     "search": "会议录|录音",
     "onboarding": "麦克风|[Mm]icrophone",
     "readme": "会议",
