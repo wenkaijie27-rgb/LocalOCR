@@ -8,16 +8,16 @@
 
 ---
 
-## 下载安装（`v2.0.0`）
+## 下载安装（`v2.0.1`）
 
 在 [**GitHub Releases**](https://github.com/wenkaijie27-rgb/LocalOCR/releases) 下载适合这台 Mac 的安装包，打开 `.dmg`，把 App 拖进「应用程序」（同时提供 `.zip` 与 `.sha256` 校验文件）。
 
 | 版本 | 适用的 Mac | 安装包 | 包含什么 |
 | --- | --- | --- | --- |
-| **Picktype `v2.0.0`** | Apple Silicon（M 系列），macOS 26 以上 | `Picktype-AppleSilicon-v2.0.0-arm64.dmg` | 全部功能，模型按需下载 |
-| **Picktype Lite `v2.0.0`** | Intel，macOS 26 | `Picktype-Lite-v2.0.0-Intel-macOS26.dmg` | 截屏识别、翻译、长截屏、取色、会议录制；不需要 Python 和模型 |
+| **Picktype `v2.0.1`** | Apple Silicon（M 系列），macOS 26 以上 | `Picktype-AppleSilicon-v2.0.1-arm64.dmg` | 全部功能，模型按需下载 |
+| **Picktype Lite `v2.0.1`** | Intel，macOS 26 | `Picktype-Lite-v2.0.1-Intel-macOS26.dmg` | 截屏识别、翻译、长截屏、取色、会议录制；不需要 Python 和模型 |
 
-> **从 LocalOCR 平滑升级**：`v2.0.0` 已更名为 **Picktype / Picktype Lite** 并换装全新浅/深色自适应图标，同时保留原有的 Bundle ID、签名证书名称、设置项、模型目录与系统权限，升级后无需重新配置。
+> **从 LocalOCR 平滑升级**：`v2.0.x` 已更名为 **Picktype / Picktype Lite** 并换装全新浅/深色自适应图标，同时保留原有的 Bundle ID、签名证书名称、设置项、模型目录与系统权限，升级后无需重新配置。
 
 > **首次打开**：App 没有付费的 Apple 开发者签名，macOS 可能提示“无法验证开发者”。到 **系统设置 › 隐私与安全性** 点 **仍要打开** 即可。把 App 放进「应用程序」后，可以在引导或设置里启用本机签名，更新后尽量保留已经给过的系统权限。
 

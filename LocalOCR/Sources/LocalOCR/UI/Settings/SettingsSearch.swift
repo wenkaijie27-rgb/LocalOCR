@@ -24,9 +24,9 @@ struct SettingsSearchEntry: Identifiable, Hashable {
 
 enum SettingsSearch {
     static let index: [SettingsSearchEntry] = [
-        .init(.general, "语言与快捷键", "Language & shortcuts", ["界面语言", "language", "快捷键", "shortcut", "hotkey", "截屏识别", "capture", "取色", "长截屏", "会议录制", "录音", "meeting", "recording", "红点", "red dot", "状态栏", "提示音", "sound", "引导", "onboarding", "运行环境"]),
+        .init(.general, "语言与快捷键", "Language & shortcuts", ["界面语言", "language", "快捷键", "shortcut", "hotkey", "截屏识别", "capture", "取色", "长截屏", "会议录制", "录音", "meeting", "recording", "microphone", "mic", "麦克风", "audio", "音频", "permission", "权限", "screen recording", "录屏", "屏幕录制", "红点", "red dot", "状态栏", "提示音", "sound", "引导", "onboarding", "运行环境"]),
         .init(.general, "取色与长截屏", "Color picker & scrolling capture", ["色号", "HEX", "RGB", "color", "阴影", "shadow", "长截屏", "scroll", "保存位置", "PNG", "PDF", "Markdown"]),
-        .init(.general, "这台 Mac", "This Mac", ["芯片", "内存", "chip", "memory", "硬件", "hardware", "组件", "Whisper", "FFmpeg"]),
+        .init(.general, "这台 Mac", "This Mac", ["芯片", "内存", "chip", "memory", "硬件", "hardware", "组件", "Whisper", "FFmpeg", "microphone", "mic", "麦克风", "audio", "音频", "permission", "权限", "screen recording", "录屏", "屏幕录制"]),
         .init(.general, "文件位置", "Folders", ["目录", "folder", "模型文件夹", "path"]),
         .init(.general, "更新", "Updates", ["版本", "version", "升级", "update", "下载"]),
         .init(.general, "备份与迁移", "Backup & migration", ["导出", "导入", "export", "import", "备份", "backup", "换 Mac"]),
@@ -41,7 +41,7 @@ enum SettingsSearch {
         .init(.translation, "漫画翻译", "Manga translation", ["拟声词", "SFX", "气泡", "bubble", "竖排", "压缩", "擦除"]),
         .init(.translation, "术语和指定译法", "Terms and required translations", ["术语", "glossary", "词库", "译法"]),
         .init(.translation, "翻译记忆与测试", "Translation memory & test", ["翻译记忆", "memory", "清空", "测试", "test"]),
-        .init(.subtitle, "语音识别", "Speech recognition", ["Whisper", "语音模型", "音频语言", "speech", "拖入", "会议录制", "录音", "meeting", "recording"]),
+        .init(.subtitle, "语音识别", "Speech recognition", ["Whisper", "语音模型", "音频语言", "speech", "拖入", "会议录制", "录音", "meeting", "recording", "microphone", "mic", "麦克风", "audio", "音频"]),
         .init(.subtitle, "字幕格式与保存位置", "Format & output folder", ["SRT", "ASS", "VTT", "TXT", "格式", "format", "保存", "output"]),
         .init(.subtitle, "这次用的词", "Terms for this session", ["场景", "scene", "热词"]),
         .init(.subtitle, "术语纠错与校对", "Term correction & proofreading", ["纠错", "correction", "校对", "proofread", "大模型", "读音", "拼写", "Qwen"]),

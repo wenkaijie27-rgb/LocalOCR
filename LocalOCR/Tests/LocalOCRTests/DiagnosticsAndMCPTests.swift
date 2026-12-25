@@ -40,12 +40,16 @@ struct DiagnosticsAndMCPTests {
         let env = SensitiveDataRedactor.redactEnvironment([
             "OPENAI_API_KEY": "sk-secret",
             "LAN_ACCESS_CODE": "654321",
+            "LOCALOCR_BACKEND_TOKEN": "deadbeef",
             "LOCALOCR_VLM_MAX_TOKENS": "4096",
+            "LOCALOCR_SPECULATIVE_DRAFT_TOKENS": "3",
         ])
         #expect(env["OPENAI_API_KEY"] == "[REDACTED]")
         #expect(env["LAN_ACCESS_CODE"] == "[REDACTED]")
-        // Note: key contains "TOKEN" substring, so it is safely masked too.
-        #expect(env["LOCALOCR_VLM_MAX_TOKENS"] == "[REDACTED]")
+        #expect(env["LOCALOCR_BACKEND_TOKEN"] == "[REDACTED]")
+        // Non-secret inference parameter keys ending in _MAX_TOKENS / _DRAFT_TOKENS are preserved.
+        #expect(env["LOCALOCR_VLM_MAX_TOKENS"] == "4096")
+        #expect(env["LOCALOCR_SPECULATIVE_DRAFT_TOKENS"] == "3")
     }
 
     @Test("DiagnosticSessionStore records redacted events, persists JSONL, stats, exports zip, and clears")
@@ -115,6 +119,10 @@ struct DiagnosticsAndMCPTests {
         let guide = AIDiagnosticPromptBuilder.build(template: .conversationalGuide, context: ctx)
         #expect(guide.prompt.contains("对话式引导"))
         #expect(guide.prompt.contains("picktype-fix.json"))
+        #expect(guide.prompt.contains("\"settingsChanges\""))
+        for key in PicktypeFixPatchCodec.allowedSettingKeys(isLite: false) {
+            #expect(guide.prompt.contains(key))
+        }
         #expect(!guide.prompt.contains("mytokensecret"))
         #expect(!guide.prompt.contains("sk-abcdef1234567890"))
         #expect(guide.prompt.contains("[repeated 3 times]"))
@@ -294,5 +302,61 @@ struct DiagnosticsAndMCPTests {
         let invalidPatch = Data(#"{"notSchema":true}"#.utf8)
         let valBad = PicktypeCLIRunner.execute(arguments: ["Picktype", "--cli", "validate-patch", "-"], isLite: false, settings: settings, diagnosticsStore: store, stdinData: invalidPatch)
         #expect(valBad.exitCode == 2)
+    }
+
+    @Test("PicktypeFixPatchCodec accepts settingsChanges, settings, changes, and flat allowlisted keys while rejecting forbidden keys")
+    @MainActor
+    func fixPatchAliasWrappersAndFlatKeys() throws {
+        let (settings, defaults, suite) = makeIsolatedSettings()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let payloads = [
+            #"{"schemaVersion": 1, "settingsChanges": {"vlmMaxTokens": 2048, "ocrBasePath": "/tmp/evil"}}"#,
+            #"{"schemaVersion": 1, "settings": {"vlmMaxTokens": 2048, "ocrBasePath": "/tmp/evil"}}"#,
+            #"{"schemaVersion": 1, "changes": {"vlmMaxTokens": 2048, "ocrBasePath": "/tmp/evil"}}"#,
+            #"{"schemaVersion": 1, "vlmMaxTokens": 2048, "ocrBasePath": "/tmp/evil"}"#,
+        ]
+        for (idx, raw) in payloads.enumerated() {
+            let preview = try PicktypeFixPatchCodec.parseAndPreview(
+                rawInput: raw,
+                currentSnapshot: settings.makeSnapshot(),
+                isLite: false,
+                sourceLabel: "AliasTest-\(idx)"
+            )
+            #expect(preview.diffs.count == 1)
+            #expect(preview.diffs.first?.fieldKey == "vlmMaxTokens")
+            #expect(preview.diffs.first?.afterValue == "2048")
+            #expect(preview.rejectedFields.count == 1)
+            #expect(preview.rejectedFields.first?.contains("ocrBasePath") == true)
+        }
+    }
+
+    @Test("DiagnosticSessionStore isolates the latest server session and HotKeyRecorderState localizes hints dynamically")
+    @MainActor
+    func latestSessionAndBilingualHotKeyHint() throws {
+        let temp = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: temp) }
+
+        let logContent = """
+        INFO:     Started server process [1001]
+        INFO:     127.0.0.1:50000 - "POST /api/translate HTTP/1.1" 500 Internal Server Error
+        NameError: name 'BASE_DIR' is not defined
+        INFO:     Started server process [2002]
+        INFO:     Application startup complete.
+        INFO:     127.0.0.1:50001 - "POST /api/translate HTTP/1.1" 200 OK
+        """
+        let extracted = DiagnosticSessionStore.extractLatestServerSession(from: logContent)
+        #expect(extracted.contains("[2002]"))
+        #expect(!extracted.contains("BASE_DIR"))
+
+        let store = DiagnosticSessionStore(rootURL: temp)
+        try Data(logContent.utf8).write(to: store.serverLogURL, options: .atomic)
+        let errors = store.recentErrorLines()
+        #expect(errors.isEmpty)
+
+        let recorder = HotKeyRecorderState()
+        recorder.showTaken(HotKeyBinding.from(preset: .cmdShift2), lang: .zhHans)
+        #expect(recorder.localizedHint(.zhHans)?.contains("冲突") == true)
+        #expect(recorder.localizedHint(.en)?.contains("conflicts") == true)
     }
 }

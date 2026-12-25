@@ -6,6 +6,32 @@
 
 ---
 
+## 2026-12-25 · `v2.0.1`（build 21）：QA 桌面实测问题修复与体验收口（`main`）
+
+**动机**：针对 `v2.0.0` 桌面实测反馈的 P0/P1/P2 问题进行集中修复并发布双架构 `v2.0.1` 热修复版本。
+
+### 改动
+- **P0 日志作用域与 `/api/translate` 回归测试**：
+  - 确认 `translator.py` 已在 `2955a4c` 定义 `BASE_DIR = Path(__file__).resolve().parent`，日志中的 `NameError` 来自重启前的历史会话记录。
+  - `DiagnosticSessionStore.swift` 新增 `extractLatestServerSession(from:)`，使 `recentErrorLines()` 仅提取最后一次 `Started server process` 之后的报错，避免历史错误干扰诊断与 AI 提示词。
+  - `tests/test_runtime_config.py` 新增 `test_translator_base_dir_and_api_translate_smoke` 回归测试。
+- **P1 AI 修复提案契约统一与弹窗体验**：
+  - `PicktypeFixPatchCodec.swift` 暴露 `allowedSettingKeys(isLite:)` 作为单一真源；解析器除 canonical `settingsChanges` 外，兼容 `settings` / `changes` 包装与扁平顶层白名单键（`vlmMaxTokens` 等），并持续拦截所有禁用字段。
+  - `AIDiagnosticPromptBuilder.swift` 直接读取 `allowedSettingKeys` 并在规则中内联单行 JSON 示例。
+  - `DiagnosticsSettingsPage.swift` / `LiteSettingsAndOnboardingView.swift` 在打开、取消及解析成功时清空导入草稿；`PicktypeFixPatchSheet.swift` 在无有效变更时将应用按钮降级为禁用 `.bordered` 样式。
+- **P1 英文热切换菜单栏与快捷键冲突提示**：
+  - `HotKeyRecorderView.swift` 保存双语 `hintPair` 并通过 `localizedHint(_:)` 随当前语言实时刷新。
+  - `AppLifecycle.swift` 新增 `followLanguage()` 与 `localizeStandardMainMenu()`，动态同步顶部标准菜单（文件/编辑/显示/窗口/帮助等）与状态栏。
+- **P2 细节收口**：
+  - `SettingsSearch.swift` 补充 `microphone` / `mic` / `麦克风` / `audio` / `permission` 等双语关键词。
+  - `SettingsView.swift` 端口号改为 `String(settings.lanWebPort)` 消除 `:8,766` 千分位逗号；`generalTab` 底部留白加大至 24/28pt（Lite 同步加至 16/24pt），防止备份成功提示被裁切。
+  - `DiagnosticSessionStore.swift` 脱敏豁免 `_MAX_TOKENS` / `_DRAFT_TOKENS` 推理参数键，保留关键排障值。
+  - `LocalOCRApp.swift` 抽取 `SceneOpenerRegistrar` 挂至全部窗口场景；`AppLifecycle.swift` 与 `LocalOCRLiteApp.swift` 修复引导完成自动打开主窗及无窗口重新激活 `applicationShouldHandleReopen`。
+  - `DestructiveActionCenter.swift` 将撤回 toast 改为支持鼠标悬停暂停倒计时（非悬停累计 8 秒 + 移出 1.5 秒缓冲）。
+  - 版本号升至 `2.0.1`（build `21`）。
+
+---
+
 ## 2026-12-25 · 阶段 5：会议纪要 Markdown 导出、字幕校对后重译、`README` v2.0.0 更新与正式发布（`main`）
 
 **动机**：补齐 `v2.0.0` 最后两项高频实用功能（会议纪要 Markdown 导出模板 + 字幕校对修改原文后重译），更新 `README.md` 与测试清单，完成双架构打包、校验与 GitHub Release `v2.0.0` 发布。

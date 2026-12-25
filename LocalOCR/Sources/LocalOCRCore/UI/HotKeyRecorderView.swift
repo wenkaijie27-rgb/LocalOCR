@@ -9,10 +9,30 @@ public final class HotKeyRecorderState {
     public var isRecording = false
     public var hintMessage: String?
     public var isError = false
+    private var hintPair: (zh: String, en: String)?
 
     private var keyMonitor: Any?
 
     public init() {}
+
+    public func localizedHint(_ lang: AppLanguage) -> String? {
+        if let hintPair {
+            return L10n.t(hintPair.zh, hintPair.en, lang)
+        }
+        return hintMessage
+    }
+
+    private func setHint(zh: String, en: String, isError: Bool, lang: AppLanguage) {
+        self.hintPair = (zh, en)
+        self.hintMessage = L10n.t(zh, en, lang)
+        self.isError = isError
+    }
+
+    private func clearHint() {
+        self.hintPair = nil
+        self.hintMessage = nil
+        self.isError = false
+    }
 
     public func stopRecording(onCancel: (() -> Void)? = nil) {
         if let keyMonitor {
@@ -27,11 +47,11 @@ public final class HotKeyRecorderState {
 
     /// Shows under the shortcut that it could not be registered.
     public func showTaken(_ binding: HotKeyBinding, lang: AppLanguage) {
-        isError = true
-        hintMessage = L10n.t(
-            "快捷键 \(binding.displayLabel) 冲突或已被其他功能/应用占用",
-            "Shortcut \(binding.displayLabel) conflicts with another action or system app",
-            lang
+        setHint(
+            zh: "快捷键 \(binding.displayLabel) 冲突或已被其他功能/应用占用",
+            en: "Shortcut \(binding.displayLabel) conflicts with another action or system app",
+            isError: true,
+            lang: lang
         )
     }
 
@@ -48,8 +68,7 @@ public final class HotKeyRecorderState {
         if hotKeyManager.register(action: .screenshotOCR, binding: binding, onTrigger: onTrigger) {
             settings.customHotKey = nil
             settings.hotKeyPreset = preset
-            isError = false
-            hintMessage = nil
+            clearHint()
         } else {
             // Recording released the old shortcut; take it back.
             if hotKeyManager.binding(for: .screenshotOCR) == nil {
@@ -72,8 +91,7 @@ public final class HotKeyRecorderState {
             return
         }
 
-        hintMessage = nil
-        isError = false
+        clearHint()
         onBeforeRecord()
         if let action {
             hotKeyManager.pauseActionForRecording(action)
@@ -87,18 +105,17 @@ public final class HotKeyRecorderState {
 
             // Esc cancels recording cleanly
             if event.keyCode == 53 && event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
-                self.hintMessage = nil
-                self.isError = false
+                self.clearHint()
                 self.stopRecording(onCancel: onCancel)
                 return nil
             }
 
             guard let binding = HotKeyBinding.from(keyCode: event.keyCode, modifierFlags: event.modifierFlags) else {
-                self.isError = true
-                self.hintMessage = L10n.t(
-                    "请按下 ⌘ / ⌥ / ⌃ 组合键或 F1–F12 功能键",
-                    "Press a combo with ⌘ / ⌥ / ⌃ or an F1–F12 key",
-                    lang
+                self.setHint(
+                    zh: "请按下 ⌘ / ⌥ / ⌃ 组合键或 F1–F12 功能键",
+                    en: "Press a combo with ⌘ / ⌥ / ⌃ or an F1–F12 key",
+                    isError: true,
+                    lang: lang
                 )
                 return nil
             }
@@ -111,8 +128,12 @@ public final class HotKeyRecorderState {
 
             let registered = onCaptured(binding)
             if registered {
-                self.isError = false
-                self.hintMessage = L10n.t("已设为 \(binding.displayLabel) ✓", "Shortcut set to \(binding.displayLabel) ✓", lang)
+                self.setHint(
+                    zh: "已设为 \(binding.displayLabel) ✓",
+                    en: "Shortcut set to \(binding.displayLabel) ✓",
+                    isError: false,
+                    lang: lang
+                )
             } else {
                 self.showTaken(binding, lang: lang)
             }
@@ -222,7 +243,7 @@ public struct HotKeyRecorderButton: View {
                 recorderState.stopRecording(onCancel: onRestoreExisting)
             }
 
-            if let hint = recorderState.hintMessage {
+            if let hint = recorderState.localizedHint(lang) {
                 Text(hint)
                     .font(.caption2)
                     .foregroundStyle(recorderState.isError ? Color.red : Color.green)

@@ -71,6 +71,7 @@ struct DiagnosticsSettingsPage: View {
                 onParse: parseFixDraft,
                 onCancel: {
                     uiState.showingFixImportSheet = false
+                    uiState.fixImportDraftText = ""
                     uiState.fixImportError = nil
                 }
             )
@@ -111,6 +112,7 @@ struct DiagnosticsSettingsPage: View {
                         .controlSize(.small)
                     }
                     Button(t("导入修复建议…", "Import Fix…")) {
+                        uiState.fixImportDraftText = ""
                         uiState.fixImportError = nil
                         uiState.showingFixImportSheet = true
                     }
@@ -418,6 +420,7 @@ struct DiagnosticsSettingsPage: View {
                 sourceLabel: t("手动导入", "Manual Import")
             )
             uiState.showingFixImportSheet = false
+            uiState.fixImportDraftText = ""
             uiState.pendingFixPatchPreview = preview
         } catch {
             uiState.fixImportError = error.localizedDescription

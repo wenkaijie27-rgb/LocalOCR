@@ -20,6 +20,7 @@ public final class DestructiveActionCenter {
     public var pending: Confirmation?
     public private(set) var toast: UndoableDeletion?
     public private(set) var toastNote: String?
+    public var isToastHovered = false
 
     public init() {}
 
@@ -27,16 +28,32 @@ public final class DestructiveActionCenter {
         pending = Confirmation(title: title, message: message, confirmTitle: confirmTitle, action: action)
     }
 
-    /// Shows the undo toast for ~10 s.
+    /// Shows the undo toast for ~8 s of unhovered time, pausing while the pointer hovers over it.
     public func offerUndo(_ deletion: UndoableDeletion?) {
         guard let deletion else { return }
         toast = deletion
         toastNote = nil
+        isToastHovered = false
         let id = deletion.id
         Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 10_000_000_000)
+            var elapsed: Double = 0
+            var graceAfterUnhover: Double = 0
+            let step: Double = 0.25
+            while elapsed < 8.0 || graceAfterUnhover > 0 {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard let self, self.toast?.id == id else { return }
+                if self.isToastHovered {
+                    graceAfterUnhover = 1.5
+                } else if elapsed < 8.0 {
+                    elapsed += step
+                    graceAfterUnhover = max(0, graceAfterUnhover - step)
+                } else {
+                    graceAfterUnhover = max(0, graceAfterUnhover - step)
+                }
+            }
             guard let self, self.toast?.id == id else { return }
             self.toast = nil
+            self.isToastHovered = false
         }
     }
 
@@ -119,6 +136,7 @@ private struct DestructiveActionHost: ViewModifier {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
                     .glassEffect(.regular, in: Capsule())
+                    .onHover { center.isToastHovered = $0 }
                     .padding(.bottom, 16)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }

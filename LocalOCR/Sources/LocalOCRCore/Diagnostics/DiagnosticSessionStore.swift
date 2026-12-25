@@ -14,6 +14,9 @@ public enum SensitiveDataRedactor {
     private nonisolated static let sensitiveEnvSubstrings: [String] = [
         "KEY", "TOKEN", "SECRET", "PASS", "AUTH", "CREDENTIAL", "COOKIE", "ACCESS_CODE", "ACCESSCODE"
     ]
+    private nonisolated static let nonSecretTokenEnvSuffixes: [String] = [
+        "_MAX_TOKENS", "_DRAFT_TOKENS"
+    ]
 
     public nonisolated static func redact(_ text: String) -> String {
         guard !text.isEmpty else { return text }
@@ -38,7 +41,8 @@ public enum SensitiveDataRedactor {
         result.reserveCapacity(env.count)
         for (key, value) in env {
             let upper = key.uppercased()
-            if sensitiveEnvSubstrings.contains(where: { upper.contains($0) }) {
+            let isNonSecretTokenParam = nonSecretTokenEnvSuffixes.contains(where: { upper.hasSuffix($0) })
+            if !isNonSecretTokenParam && sensitiveEnvSubstrings.contains(where: { upper.contains($0) }) {
                 result[key] = "[REDACTED]"
             } else {
                 result[key] = redact(value)
@@ -269,6 +273,14 @@ public final class DiagnosticSessionStore: @unchecked Sendable {
         return Array(filtered.suffix(limit))
     }
 
+    public nonisolated static func extractLatestServerSession(from tail: String) -> String {
+        guard let range = tail.range(of: "Started server process", options: .backwards) else {
+            return tail
+        }
+        let lineStart = tail[..<range.lowerBound].lastIndex(of: "\n").map { tail.index(after: $0) } ?? tail.startIndex
+        return String(tail[lineStart...])
+    }
+
     public func recentErrorLines(limit: Int = 40) -> [String] {
         let events = recentEvents(limit: 200)
         var lines: [String] = []
@@ -277,9 +289,13 @@ public final class DiagnosticSessionStore: @unchecked Sendable {
             let extra = ev.detail.map { " — \($0)" } ?? ""
             lines.append("[\(tag)][\(ev.source)] \(ev.message)\(extra)")
         }
-        let serverTail = readFileTail(url: serverLogURL, maxBytes: 48_000)
+        let serverTail = Self.extractLatestServerSession(from: readFileTail(url: serverLogURL, maxBytes: 48_000))
         if !serverTail.isEmpty {
-            let keys = ["error", "exception", "traceback", "fatal", "failed", "401", "403", "500"]
+            let keys = [
+                "error", "exception", "traceback", "fatal", "failed",
+                " 401 ", " 403 ", " 500 ", " 502 ", " 503 ",
+                "internal server error", "unauthorized", "forbidden"
+            ]
             for raw in serverTail.components(separatedBy: .newlines) {
                 let lower = raw.lowercased()
                 if keys.contains(where: { lower.contains($0) }) {

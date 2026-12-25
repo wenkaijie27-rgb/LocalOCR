@@ -13,7 +13,7 @@ RUN_AFTER_BUILD=false
 ADHOC_ONLY=false
 LITE_INTEL=false
 RELEASE_DIR=""
-RELEASE_VERSION="v2.0.0"
+RELEASE_VERSION="v2.0.1"
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -35,7 +35,7 @@ while [ $# -gt 0 ]; do
             shift 2
             ;;
         --version)
-            RELEASE_VERSION="${2:-v2.0.0}"
+            RELEASE_VERSION="${2:-v2.0.1}"
             shift 2
             ;;
         *)

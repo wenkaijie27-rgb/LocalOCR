@@ -94,6 +94,34 @@ class RuntimeConfigTests(unittest.TestCase):
         dilated = onnx_inpaint._dilate_mask(hole, pixels=1)
         self.assertEqual(int(dilated.sum()), 9)
 
+    def test_translator_base_dir_and_api_translate_smoke(self):
+        import asyncio
+
+        self.assertIsInstance(translator.BASE_DIR, Path)
+        env_without_hf = {k: v for k, v in os.environ.items() if k != "HF_HOME"}
+        with mock.patch.dict(os.environ, env_without_hf, clear=True):
+            resolved = translator._resolve_local_hf_snapshot("org/nonexistent-repo-smoke")
+            self.assertEqual(resolved, "org/nonexistent-repo-smoke")
+
+        fake_result = {
+            "translated_text": "你好世界",
+            "engine": "google",
+            "engine_label": "Google",
+            "target_lang": "zh-Hans",
+            "elapsed_ms": 1,
+        }
+        from types import SimpleNamespace
+
+        fake_request = SimpleNamespace(state=SimpleNamespace(localocr_trusted=True))
+        with mock.patch.object(ocr_server, "translate_text", return_value=fake_result):
+            req = ocr_server.TranslateRequest(text="hello world", target_lang="zh-Hans", engine="google")
+            resp = asyncio.run(ocr_server.api_translate(req, fake_request))
+            self.assertEqual(resp["translated_text"], "你好世界")
+
+        empty_req = ocr_server.TranslateRequest(text="   ", target_lang="zh-Hans", engine="google")
+        empty_resp = asyncio.run(ocr_server.api_translate(empty_req, fake_request))
+        self.assertEqual(empty_resp["translated_text"], "")
+
 
 if __name__ == "__main__":
     unittest.main()

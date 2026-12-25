@@ -24,6 +24,7 @@ struct LocalOCRApp: App {
     var body: some Scene {
         Window("Picktype", id: "main") {
             MainSceneHost(lifecycle: lifecycle)
+                .modifier(SceneOpenerRegistrar(lifecycle: lifecycle))
                 .frame(minWidth: 760, minHeight: 560)
                 .preferredColorScheme(lifecycle.settings.appAppearanceMode.colorScheme)
         }
@@ -46,6 +47,7 @@ struct LocalOCRApp: App {
                 }
             )
             .navigationTitle(t("批量 OCR", "Batch OCR"))
+            .modifier(SceneOpenerRegistrar(lifecycle: lifecycle))
             .frame(minWidth: 620, minHeight: 580)
             .preferredColorScheme(lifecycle.settings.appAppearanceMode.colorScheme)
         }
@@ -65,6 +67,7 @@ struct LocalOCRApp: App {
                 }
             )
             .navigationTitle(t("视频生成字幕", "Subtitles"))
+            .modifier(SceneOpenerRegistrar(lifecycle: lifecycle))
             .frame(minWidth: 600, minHeight: 560)
             .preferredColorScheme(lifecycle.settings.appAppearanceMode.colorScheme)
         }
@@ -81,6 +84,7 @@ struct LocalOCRApp: App {
                 uiState: lifecycle.uiState
             )
             .navigationTitle(t("字幕校对", "Subtitle Proofreading"))
+            .modifier(SceneOpenerRegistrar(lifecycle: lifecycle))
             .frame(minWidth: 720, minHeight: 520)
         }
         .defaultLaunchBehavior(.suppressed)
@@ -102,6 +106,7 @@ struct LocalOCRApp: App {
             )
             // Capped so a restored or zoomed window never stretches the steps across the screen.
             .navigationTitle(t("欢迎使用 Picktype", "Welcome to Picktype"))
+            .modifier(SceneOpenerRegistrar(lifecycle: lifecycle))
             .frame(minWidth: 640, maxWidth: 880, minHeight: 580, maxHeight: 900)
             .preferredColorScheme(lifecycle.settings.appAppearanceMode.colorScheme)
         }
@@ -171,6 +176,7 @@ struct LocalOCRApp: App {
                 }
             )
             .navigationTitle(t("Picktype 设置", "Picktype Settings"))
+            .modifier(SceneOpenerRegistrar(lifecycle: lifecycle))
             .frame(minWidth: 820, minHeight: 600)
             .preferredColorScheme(lifecycle.settings.appAppearanceMode.colorScheme)
         }
@@ -180,8 +186,43 @@ struct LocalOCRApp: App {
     }
 }
 
-private struct MainSceneHost: View {
+private struct SceneOpenerRegistrar: ViewModifier {
     @Environment(\.openWindow) private var openWindow
+    let lifecycle: AppLifecycle
+
+    func body(content: Content) -> some View {
+        content.onAppear {
+            let action = openWindow
+            lifecycle.openMainWindow = {
+                action(id: "main")
+                NSApp.activate(ignoringOtherApps: true)
+            }
+            lifecycle.openBatchWindowAction = {
+                action(id: "batch")
+                NSApp.activate(ignoringOtherApps: true)
+            }
+            lifecycle.openSubtitleWindowAction = {
+                action(id: "subtitle")
+                NSApp.activate(ignoringOtherApps: true)
+            }
+            lifecycle.openSubtitleEditorWindowAction = {
+                action(id: "subtitleEditor")
+                NSApp.activate(ignoringOtherApps: true)
+            }
+            lifecycle.openOnboardingWindowAction = {
+                action(id: "onboarding")
+                NSApp.activate(ignoringOtherApps: true)
+            }
+            lifecycle.openSettingsWindow = {
+                action(id: "settings")
+                NSApp.activate(ignoringOtherApps: true)
+            }
+            lifecycle.bindWindowLifecycleIfNeeded()
+        }
+    }
+}
+
+private struct MainSceneHost: View {
     let lifecycle: AppLifecycle
 
     var body: some View {
@@ -215,34 +256,6 @@ private struct MainSceneHost: View {
                 lifecycle.handleDroppedURLs(urls)
             }
         )
-        .onAppear {
-            let action = openWindow
-            lifecycle.openMainWindow = {
-                action(id: "main")
-                NSApp.activate(ignoringOtherApps: true)
-            }
-            lifecycle.openBatchWindowAction = {
-                action(id: "batch")
-                NSApp.activate(ignoringOtherApps: true)
-            }
-            lifecycle.openSubtitleWindowAction = {
-                action(id: "subtitle")
-                NSApp.activate(ignoringOtherApps: true)
-            }
-            lifecycle.openSubtitleEditorWindowAction = {
-                action(id: "subtitleEditor")
-                NSApp.activate(ignoringOtherApps: true)
-            }
-            lifecycle.openOnboardingWindowAction = {
-                action(id: "onboarding")
-                NSApp.activate(ignoringOtherApps: true)
-            }
-            lifecycle.openSettingsWindow = {
-                action(id: "settings")
-                NSApp.activate(ignoringOtherApps: true)
-            }
-            lifecycle.bindWindowLifecycleIfNeeded()
-        }
         .onChange(of: lifecycle.uiState.selectedMainTab) { _, _ in
             lifecycle.markShownJobsSeen()
         }

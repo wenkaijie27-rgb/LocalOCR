@@ -820,8 +820,9 @@ struct LiteSettingsView: View {
 
                 liteDiagnosticsCard
             }
+            .padding(.bottom, 16)
         }
-        .pageScrollGutter(bottom: 20)
+        .pageScrollGutter(bottom: 24)
         .background(Color(nsColor: .windowBackgroundColor))
         .preferredColorScheme(settings.appAppearanceMode.colorScheme)
         .onAppear {
@@ -839,6 +840,7 @@ struct LiteSettingsView: View {
                 onParse: parseLiteFixDraft,
                 onCancel: {
                     uiState.showingFixImportSheet = false
+                    uiState.fixImportDraftText = ""
                     uiState.fixImportError = nil
                 }
             )
@@ -919,6 +921,7 @@ struct LiteSettingsView: View {
             subtitle: t("复制脱敏提示词、导出日志或启用本机只读接口", "Copy redacted prompts, export logs, or enable local read-only MCP"),
             accessory: {
                 Button(t("导入修复建议…", "Import Fix…")) {
+                    uiState.fixImportDraftText = ""
                     uiState.fixImportError = nil
                     uiState.showingFixImportSheet = true
                 }
@@ -1036,6 +1039,7 @@ struct LiteSettingsView: View {
                 sourceLabel: t("手动导入", "Manual Import")
             )
             uiState.showingFixImportSheet = false
+            uiState.fixImportDraftText = ""
             uiState.pendingFixPatchPreview = preview
         } catch {
             uiState.fixImportError = error.localizedDescription

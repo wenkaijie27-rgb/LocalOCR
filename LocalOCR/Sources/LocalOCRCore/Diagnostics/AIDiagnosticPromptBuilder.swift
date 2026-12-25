@@ -332,9 +332,10 @@ public enum AIDiagnosticPromptBuilder {
         let settingsHint = context.isLite
             ? L10n.t("Picktype Lite 设置（外观、Vision 高级参数、翻译引擎、权限与签名）", "Picktype Lite Settings (Appearance, Vision advanced, Translation, Permissions & Signing)", lang)
             : L10n.t("Picktype 设置 → 通用与快捷键 / OCR 引擎 / 模型选择 / 高级设置 / 排障与日志", "Picktype Settings → General / OCR Engine / Model Selection / Advanced / Diagnostics & Logs", lang)
-        let allowedKeysNote = context.isLite
-            ? "freezeScreenOnCapture, computeDeviceMode, appAppearanceMode, buttonHoverStyle, translationEngine, translationMemoryEnabled, visionRecognitionLevel, visionUsesLanguageCorrection, visionMinimumTextHeight"
-            : "routingMode, freezeScreenOnCapture, computeDeviceMode, mlxIdleTimeoutMinutes, prewarmMLXOnLaunch, useHFMirror, mlxResidentBudgetMB, mlxWiredLimitEnabled, mlxMetalCacheLimitMB, coreMLComputeUnits, coreMLEPCacheEnabled, visionRecognitionLevel, visionUsesLanguageCorrection, visionMinimumTextHeight, vlmMaxTokens, vlmBatchSize, translationTemperature, translationTopP, translationRepetitionPenalty, textRegionScoreThreshold, inpaintMaskDilatePixels"
+        let allowedKeysNote = PicktypeFixPatchCodec.allowedSettingKeys(isLite: context.isLite).joined(separator: ", ")
+        let inlineExample = context.isLite
+            ? #"{"schemaVersion":1,"settingsChanges":{"freezeScreenOnCapture":false}}"#
+            : #"{"schemaVersion":1,"settingsChanges":{"vlmMaxTokens":2048}}"#
 
         if lang == .en {
             return """
@@ -344,7 +345,7 @@ public enum AIDiagnosticPromptBuilder {
             1. Start by explaining the most likely root cause in plain language.
             2. Ask **at most 1–2 short follow-up questions per turn** until we pinpoint the issue.
             3. When suggesting UI changes, cite exact menu paths: **\(settingsHint)**.
-            4. If a safe settings change can fix it, output a fenced JSON block (`picktype-fix.json`, `schemaVersion: 1`) using ONLY allowlisted keys: `\(allowedKeysNote)`. Never include API keys, paths, or LAN tokens.
+            4. If a safe settings change can fix it, output a fenced JSON block (`picktype-fix.json`, `schemaVersion: 1`) placing allowlisted keys inside `"settingsChanges"`, e.g. `\(inlineExample)`. Allowed keys: `\(allowedKeysNote)`. Never include API keys, paths, or LAN tokens.
 
             ### Context Snapshot
             - Edition: \(context.edition) v\(context.appVersion) (build \(context.appBuild), commit \(context.gitCommit))
@@ -388,7 +389,7 @@ public enum AIDiagnosticPromptBuilder {
         1. 先用通俗语言给出最可能的原因判断，避免一次性丢出大段术语。
         2. **每轮最多问我 1～2 个简短问题**，带我一步步验证并缩小范围。
         3. 需要我点界面时，请给出精确路径：**\(settingsHint)**。
-        4. 如果可以通过安全参数修改解决，请在回复末尾附上一个 `json` 代码块（`picktype-fix.json`，`schemaVersion: 1`），**仅允许**使用白名单字段：`\(allowedKeysNote)`。不要包含任何密钥、路径或访问码。
+        4. 如果可以通过安全参数修改解决，请在回复末尾附上一个 `json` 代码块（`picktype-fix.json`，`schemaVersion: 1`），将允许修改的字段放在 `"settingsChanges"` 对象内，例如：`\(inlineExample)`。**仅允许**使用白名单字段：`\(allowedKeysNote)`。不要包含任何密钥、路径或访问码。
 
         ### 环境与问题快照
         - 版本：\(context.edition) v\(context.appVersion)（build \(context.appBuild)，commit \(context.gitCommit)）

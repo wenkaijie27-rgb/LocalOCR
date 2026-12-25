@@ -171,7 +171,7 @@ struct SettingsView: View {
                     : t("计算：硬件加速", "Compute: accelerated"))
                     .font(.caption)
                     .foregroundStyle(settings.computeDeviceMode == .cpuOnly ? Color.orange : Color.secondary)
-                Text(lanProxy.isRunning ? "\(t("局域网", "LAN"))：\(t("已开启", "On")) (:\(settings.lanWebPort))" : "\(t("局域网", "LAN"))：\(t("未开启", "Off"))")
+                Text(lanProxy.isRunning ? "\(t("局域网", "LAN"))：\(t("已开启", "On")) (:\(String(settings.lanWebPort)))" : "\(t("局域网", "LAN"))：\(t("未开启", "Off"))")
                     .font(.caption)
                     .foregroundStyle(lanProxy.isRunning ? Color.green : Color.secondary)
             }
@@ -404,9 +404,9 @@ struct SettingsView: View {
             case .general:
                 ScrollView(.vertical) {
                     generalTab
-                        .padding(.bottom, 8)
+                        .padding(.bottom, 24)
                 }
-                .pageScrollGutter(bottom: 20)
+                .pageScrollGutter(bottom: 28)
                 .scrollIndicators(.automatic)
             case .appearance:
                 ScrollView(.vertical) {

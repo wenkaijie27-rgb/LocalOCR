@@ -185,9 +185,14 @@ public struct PicktypeFixPatchPreviewSheet: View {
                 Button(t("取消", "Cancel"), action: onCancel)
                     .keyboardShortcut(.cancelAction)
                 Spacer()
-                Button(t("应用这些更改（可 ⌘Z 撤回）", "Apply Changes (Undoable)"), action: onApply)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(preview.diffs.isEmpty)
+                if preview.diffs.isEmpty {
+                    Button(t("应用这些更改（可 ⌘Z 撤回）", "Apply Changes (Undoable)"), action: onApply)
+                        .buttonStyle(.bordered)
+                        .disabled(true)
+                } else {
+                    Button(t("应用这些更改（可 ⌘Z 撤回）", "Apply Changes (Undoable)"), action: onApply)
+                        .buttonStyle(.borderedProminent)
+                }
             }
         }
         .padding(DS.Space.xl)

@@ -45,7 +45,7 @@ struct PicktypeBrandTests {
         #expect(AppUpdateManager.selectAsset(from: picktypeAssets, edition: .lite)?.name == "Picktype-Lite-v2.0.0-Intel-macOS26.zip")
     }
 
-    @Test("Info.plist and Info-Lite.plist rebrand visible names to Picktype 2.0.0 while keeping Option-A Bundle IDs")
+    @Test("Info.plist and Info-Lite.plist rebrand visible names to Picktype 2.0.1 while keeping Option-A Bundle IDs")
     func infoPlistIdentity() throws {
         let packageRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -56,16 +56,16 @@ struct PicktypeBrandTests {
         #expect(fullPlist["CFBundleDisplayName"] as? String == "Picktype")
         #expect(fullPlist["CFBundleName"] as? String == "Picktype")
         #expect(fullPlist["CFBundleIdentifier"] as? String == "local.wenkaijie.localocr")
-        #expect(fullPlist["CFBundleShortVersionString"] as? String == "2.0.0")
-        #expect(fullPlist["CFBundleVersion"] as? String == "20")
+        #expect(fullPlist["CFBundleShortVersionString"] as? String == "2.0.1")
+        #expect(fullPlist["CFBundleVersion"] as? String == "21")
         #expect((fullPlist["NSMicrophoneUsageDescription"] as? String)?.contains("Picktype") == true)
 
         let litePlist = try #require(NSDictionary(contentsOf: packageRoot.appendingPathComponent("Resources/Info-Lite.plist")) as? [String: Any])
         #expect(litePlist["CFBundleDisplayName"] as? String == "Picktype Lite")
         #expect(litePlist["CFBundleName"] as? String == "Picktype Lite")
         #expect(litePlist["CFBundleIdentifier"] as? String == "local.wenkaijie.localocr.lite")
-        #expect(litePlist["CFBundleShortVersionString"] as? String == "2.0.0")
-        #expect(litePlist["CFBundleVersion"] as? String == "20")
+        #expect(litePlist["CFBundleShortVersionString"] as? String == "2.0.1")
+        #expect(litePlist["CFBundleVersion"] as? String == "21")
         #expect((litePlist["NSMicrophoneUsageDescription"] as? String)?.contains("Picktype Lite") == true)
     }
 }

@@ -137,6 +137,7 @@ public enum PicktypeFixPatchCodec {
     private nonisolated static let allowedTopLevelKeys: Set<String> = [
         "schemaVersion", "summary", "rationale", "settingsChanges"
     ]
+    private nonisolated static let aliasWrapperKeys: Set<String> = ["settings", "changes"]
 
     private nonisolated static let fullAllowedSettingKeys: Set<String> = [
         "routingMode", "freezeScreenOnCapture", "computeDeviceMode", "mlxIdleTimeoutMinutes",
@@ -163,6 +164,10 @@ public enum PicktypeFixPatchCodec {
         "lanAccessCode", "lanRequireAccessCode", "customAPIBaseURL", "apiKey",
         "autoDownloadAppUpdates", "enableLocalMCPServer", "scrollCaptureOutputDir", "meetingOutputDir"
     ]
+
+    public nonisolated static func allowedSettingKeys(isLite: Bool) -> [String] {
+        Array(isLite ? liteAllowedSettingKeys : fullAllowedSettingKeys).sorted()
+    }
 
     public nonisolated static func extractJSONPayload(from rawInput: String) -> String {
         let trimmed = rawInput.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -209,24 +214,47 @@ public enum PicktypeFixPatchCodec {
         var rejectedFields: [String] = []
         var warnings: [String] = []
         let allowedKeys = isLite ? liteAllowedSettingKeys : fullAllowedSettingKeys
+        var filteredChangesDict: [String: Any] = [:]
 
-        for key in rawObj.keys.sorted() where !allowedTopLevelKeys.contains(key) {
-            rejectedFields.append(key)
+        func acceptSettingEntry(key: String, value: Any, prefix: String) {
+            if !allowedKeys.contains(key) {
+                rejectedFields.append("\(prefix)\(key)")
+                return
+            }
+            if isLite && key == "translationEngine", let str = value as? String, str == TranslationEngine.localMLX.rawValue {
+                rejectedFields.append("\(prefix)translationEngine=local_mlx")
+                warnings.append(L10n.now("Lite 版不支持本地大模型翻译，已忽略。", "Lite does not support local MLX translation; ignored."))
+                return
+            }
+            if filteredChangesDict[key] == nil {
+                filteredChangesDict[key] = value
+            }
         }
 
-        var filteredChangesDict: [String: Any] = [:]
+        // Canonical wrapper first.
         if let rawChanges = rawObj["settingsChanges"] as? [String: Any] {
             for (key, value) in rawChanges.sorted(by: { $0.key < $1.key }) {
-                if !allowedKeys.contains(key) {
-                    rejectedFields.append("settingsChanges.\(key)")
-                    continue
+                acceptSettingEntry(key: key, value: value, prefix: "settingsChanges.")
+            }
+        }
+
+        // Common LLM wrapper aliases ("settings" / "changes") accepted gracefully when dictionaries.
+        for alias in aliasWrapperKeys.sorted() {
+            if let aliasDict = rawObj[alias] as? [String: Any] {
+                for (key, value) in aliasDict.sorted(by: { $0.key < $1.key }) {
+                    acceptSettingEntry(key: key, value: value, prefix: "\(alias).")
                 }
-                if isLite && key == "translationEngine", let str = value as? String, str == TranslationEngine.localMLX.rawValue {
-                    rejectedFields.append("settingsChanges.translationEngine=local_mlx")
-                    warnings.append(L10n.now("Lite 版不支持本地大模型翻译，已忽略。", "Lite does not support local MLX translation; ignored."))
-                    continue
-                }
-                filteredChangesDict[key] = value
+            } else if rawObj[alias] != nil {
+                rejectedFields.append(alias)
+            }
+        }
+
+        // Flat top-level allowlisted keys; reject every unknown/forbidden top-level key.
+        for key in rawObj.keys.sorted() where !allowedTopLevelKeys.contains(key) && !aliasWrapperKeys.contains(key) {
+            if allowedKeys.contains(key) {
+                acceptSettingEntry(key: key, value: rawObj[key] as Any, prefix: "")
+            } else {
+                rejectedFields.append(key)
             }
         }
 
@@ -317,7 +345,7 @@ public enum PicktypeFixPatchCodec {
     }
 
     public nonisolated static func patchSchemaJSON(isLite: Bool = false) -> String {
-        let allowed = Array(isLite ? liteAllowedSettingKeys : fullAllowedSettingKeys).sorted()
+        let allowed = allowedSettingKeys(isLite: isLite)
         let obj: [String: Any] = [
             "schemaVersion": 1,
             "edition": isLite ? "Picktype Lite" : "Picktype",

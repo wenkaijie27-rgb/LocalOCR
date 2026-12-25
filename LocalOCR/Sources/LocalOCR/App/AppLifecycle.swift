@@ -213,6 +213,10 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.regular)
         _ = setupManager.syncBundledRuntimeIfNeeded(ocrBasePath: settings.ocrBasePath)
         applyAppearanceAndHoverStyle()
+        followLanguage()
+        DispatchQueue.main.async { [weak self] in
+            self?.localizeStandardMainMenu()
+        }
 
         let hud = HUDController(coordinator: coordinator)
         let colorHUD = ColorPickedHUDController(service: colorPickerService, settings: settings)
@@ -398,12 +402,123 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         false
     }
 
+    private var hasVisibleAppWindow: Bool {
+        let sceneIDs = ["main", "settings", "batch", "subtitle", "subtitleEditor", "onboarding"]
+        return NSApp.windows.contains { win in
+            guard win.isVisible, !win.isMiniaturized else { return false }
+            let rawID = win.identifier?.rawValue
+            return sceneIDs.contains { WindowIdentity.matches(rawID, sceneID: $0) }
+        }
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag {
+        if !flag || !hasVisibleAppWindow {
             showMainWindow()
             return false
         }
         return true
+    }
+
+    private func followLanguage() {
+        withObservationTracking {
+            _ = settings.appLanguage
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                self.localizeStandardMainMenu()
+                self.statusBarController?.update(for: self.coordinator.status)
+                self.followLanguage()
+            }
+        }
+    }
+
+    private func localizeStandardMainMenu() {
+        guard let mainMenu = NSApp.mainMenu else { return }
+        let lang = settings.appLanguage
+        let pairs: [(zh: String, en: String)] = [
+            // Top-level menus
+            (zh: "文件", en: "File"),
+            (zh: "编辑", en: "Edit"),
+            (zh: "显示", en: "View"),
+            (zh: "窗口", en: "Window"),
+            (zh: "帮助", en: "Help"),
+            (zh: "操作", en: "Actions"),
+            // App menu
+            (zh: "关于 Picktype", en: "About Picktype"),
+            (zh: "隐藏 Picktype", en: "Hide Picktype"),
+            (zh: "隐藏其他", en: "Hide Others"),
+            (zh: "全部显示", en: "Show All"),
+            (zh: "退出 Picktype", en: "Quit Picktype"),
+            // File / Window
+            (zh: "关闭", en: "Close"),
+            (zh: "全部关闭", en: "Close All"),
+            (zh: "最小化", en: "Minimize"),
+            (zh: "全部最小化", en: "Minimize All"),
+            (zh: "缩放", en: "Zoom"),
+            (zh: "全部缩放", en: "Zoom All"),
+            (zh: "居中", en: "Center"),
+            (zh: "前置全部窗口", en: "Bring All to Front"),
+            (zh: "移动与调整大小", en: "Move & Resize"),
+            (zh: "进入全屏幕", en: "Enter Full Screen"),
+            (zh: "退出全屏幕", en: "Exit Full Screen"),
+            (zh: "将窗口拼贴到屏幕左侧", en: "Tile Window to Left of Screen"),
+            (zh: "将窗口拼贴到屏幕右侧", en: "Tile Window to Right of Screen"),
+            (zh: "填充", en: "Fill"),
+            (zh: "显示标签页栏", en: "Show Tab Bar"),
+            (zh: "隐藏标签页栏", en: "Hide Tab Bar"),
+            (zh: "显示所有标签页", en: "Show All Tabs"),
+            (zh: "显示工具栏", en: "Show Toolbar"),
+            (zh: "隐藏工具栏", en: "Hide Toolbar"),
+            (zh: "自定义工具栏…", en: "Customize Toolbar…"),
+            (zh: "显示边栏", en: "Show Sidebar"),
+            (zh: "隐藏边栏", en: "Hide Sidebar"),
+            // Edit
+            (zh: "剪切", en: "Cut"),
+            (zh: "拷贝", en: "Copy"),
+            (zh: "复制", en: "Copy"),
+            (zh: "粘贴", en: "Paste"),
+            (zh: "粘贴并匹配样式", en: "Paste and Match Style"),
+            (zh: "删除", en: "Delete"),
+            (zh: "全选", en: "Select All"),
+            (zh: "查找", en: "Find"),
+            (zh: "拼写和语法", en: "Spelling and Grammar"),
+            (zh: "替换", en: "Substitutions"),
+            (zh: "转换", en: "Transformations"),
+            (zh: "语音", en: "Speech"),
+            (zh: "开始听写…", en: "Start Dictation…"),
+            (zh: "表情与符号", en: "Emoji & Symbols"),
+            (zh: "撤销", en: "Undo"),
+            (zh: "重做", en: "Redo"),
+        ]
+
+        var zhToTarget: [String: String] = [:]
+        var enToTarget: [String: String] = [:]
+        for pair in pairs {
+            let target = L10n.t(pair.zh, pair.en, lang)
+            zhToTarget[pair.zh] = target
+            enToTarget[pair.en.lowercased()] = target
+        }
+
+        func translateTitle(_ title: String) -> String? {
+            if let mapped = zhToTarget[title] { return mapped }
+            if let mapped = enToTarget[title.lowercased()] { return mapped }
+            return nil
+        }
+
+        func walk(_ menu: NSMenu) {
+            if let newTitle = translateTitle(menu.title) {
+                menu.title = newTitle
+            }
+            for item in menu.items {
+                if let newTitle = translateTitle(item.title) {
+                    item.title = newTitle
+                }
+                if let sub = item.submenu {
+                    walk(sub)
+                }
+            }
+        }
+        walk(mainMenu)
     }
 
     func bindWindowLifecycleIfNeeded() {
@@ -435,6 +550,15 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     func closeOnboardingAndOpenMain() {
         WindowIdentity.window("onboarding")?.close()
         showMainWindow()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            guard let self else { return }
+            if let existing = WindowIdentity.window("main"), existing.isVisible {
+                existing.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
+            } else {
+                self.showMainWindow()
+            }
+        }
     }
 
     func showSettingsWindow(tab: SettingsTab? = nil) {
@@ -497,7 +621,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         if let tab {
             uiState.selectedMainTab = tab
         }
-        if let existing = WindowIdentity.window("main") {
+        if let existing = WindowIdentity.window("main"), (existing.isVisible || existing.isMiniaturized) {
             if existing.isMiniaturized {
                 existing.deminiaturize(nil)
             }
@@ -514,6 +638,9 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
             return
         }
         openMainWindow?()
+        if let existing = WindowIdentity.window("main") {
+            existing.makeKeyAndOrderFront(nil)
+        }
         NSApp.activate(ignoringOtherApps: true)
     }
 

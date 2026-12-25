@@ -215,6 +215,17 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
         false
     }
 
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        let anyVisible = (mainWindow?.isVisible == true && mainWindow?.isMiniaturized == false)
+            || (settingsWindow?.isVisible == true && settingsWindow?.isMiniaturized == false)
+            || (onboardingWindow?.isVisible == true && onboardingWindow?.isMiniaturized == false)
+        if !flag || !anyVisible {
+            showMainWindow()
+            return false
+        }
+        return true
+    }
+
     // MARK: - Native macOS Top Menu Bar (Settings ⌘,, Edit, Actions, Window)
 
     /// The menu bar and open windows change language as soon as the setting does.
@@ -613,7 +624,7 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
 
     func closeOnboarding() {
         onboardingWindow?.close()
-        syncActivationPolicyAfterWindowChange()
+        showMainWindow()
     }
 
     func windowWillClose(_ notification: Notification) {
