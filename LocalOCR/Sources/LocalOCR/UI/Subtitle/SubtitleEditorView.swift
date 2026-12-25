@@ -93,6 +93,45 @@ struct SubtitleEditorView: View {
                     .frame(width: 160)
             }
             Button(t("打开字幕文件…", "Open Subtitle…")) { openFile() }
+            if session.hasDocument {
+                Menu {
+                    Button(t("重译为双语字幕", "Re-translate (Bilingual)")) {
+                        retranslate(mode: .bilingual)
+                    }
+                    Button(t("重译为仅译文字幕", "Re-translate (Translation Only)")) {
+                        retranslate(mode: .translatedOnly)
+                    }
+                } label: {
+                    if session.isRetranslating {
+                        HStack(spacing: DS.Space.xs) {
+                            ProgressView().controlSize(.mini)
+                            Text(t("重译中…", "Translating…"))
+                        }
+                    } else {
+                        Label(t("重译", "Re-translate"), systemImage: "character.bubble")
+                    }
+                }
+                .disabled(session.isRetranslating)
+
+                Menu {
+                    Button(t("导出会议纪要 (.md)…", "Export Minutes (.md)…")) {
+                        exportMinutes(includeAISummary: false)
+                    }
+                    Button(t("导出会议纪要（附带 AI 摘要）…", "Export Minutes (with AI Summary)…")) {
+                        exportMinutes(includeAISummary: true)
+                    }
+                } label: {
+                    if session.isExportingMinutes {
+                        HStack(spacing: DS.Space.xs) {
+                            ProgressView().controlSize(.mini)
+                            Text(t("导出中…", "Exporting…"))
+                        }
+                    } else {
+                        Label(t("导出纪要", "Minutes"), systemImage: "doc.text")
+                    }
+                }
+                .disabled(session.isExportingMinutes)
+            }
             Button(t("撤销", "Undo")) { session.undo() }
                 .disabled(!session.canUndo)
                 .keyboardShortcut("z", modifiers: .command)
@@ -461,6 +500,86 @@ struct SubtitleEditorView: View {
             try session.save()
         } catch {
             session.statusMessage = t("保存失败：", "Save failed: ") + error.localizedDescription
+        }
+    }
+
+    private func retranslate(mode: SubtitleTranslateMode) {
+        guard let doc = session.document, !session.isRetranslating else { return }
+        if session.isDirty {
+            do {
+                try session.save()
+            } catch {
+                session.statusMessage = t("保存失败，未开始重译：", "Save failed before re-translating: ") + error.localizedDescription
+                return
+            }
+        }
+        session.setRetranslating(true)
+        session.statusMessage = t("正在按校对后的原文重译…", "Re-translating from the edited transcript…")
+        let manager = subtitleManager
+        let session = session
+        Task { @MainActor in
+            defer { session.setRetranslating(false) }
+            do {
+                let outs = try await manager.retranslateSubtitle(fileURL: doc.fileURL, mode: mode)
+                let names = outs.map(\.lastPathComponent).joined(separator: "、")
+                session.statusMessage = L10n.t("已完成重译并保存：\(names)", "Re-translated and saved: \(names)", settings.appLanguage)
+            } catch {
+                session.statusMessage = L10n.t("重译失败：\(error.localizedDescription)", "Re-translation failed: \(error.localizedDescription)", settings.appLanguage)
+            }
+        }
+    }
+
+    private func exportMinutes(includeAISummary: Bool) {
+        guard let doc = session.document, !session.isExportingMinutes else { return }
+        if session.isDirty {
+            try? session.save()
+        }
+        let stem = doc.fileURL.deletingPathExtension().lastPathComponent
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.plainText]
+        panel.nameFieldStringValue = "\(stem)_minutes.md"
+        guard panel.runModal() == .OK, let destURL = panel.url else { return }
+
+        let cues = doc.cues
+        let speakers = session.knownSpeakers
+        let lang = settings.appLanguage
+        let settingsRef = settings
+        let mlxRef = subtitleManager.mlxManager
+        session.setExportingMinutes(true)
+        Task { @MainActor in
+            defer { session.setExportingMinutes(false) }
+            var aiSummary: String?
+            var summaryNote = ""
+            if includeAISummary {
+                do {
+                    aiSummary = try await MeetingMinutesExporter.generateAISummary(
+                        cues: cues,
+                        knownSpeakers: speakers,
+                        settings: settingsRef,
+                        mlxManager: mlxRef
+                    )
+                } catch {
+                    summaryNote = L10n.t("（AI 摘要未生成：\(error.localizedDescription)，已保留模板）", " (AI summary skipped: \(error.localizedDescription); template kept)", lang)
+                }
+            }
+            let md = MeetingMinutesExporter.renderMarkdown(
+                cues: cues,
+                knownSpeakers: speakers,
+                options: MeetingMinutesOptions(
+                    title: stem,
+                    recordedAt: Date(),
+                    language: lang,
+                    includeTimestamps: true,
+                    mergeConsecutiveSpeakerTurns: true,
+                    aiSummaryMarkdown: aiSummary
+                )
+            )
+            do {
+                try Data(md.utf8).write(to: destURL, options: .atomic)
+                session.statusMessage = L10n.t("会议纪要已导出：\(destURL.lastPathComponent)\(summaryNote)", "Exported meeting minutes: \(destURL.lastPathComponent)\(summaryNote)", lang)
+            } catch {
+                session.statusMessage = L10n.t("导出纪要失败：\(error.localizedDescription)", "Failed to export minutes: \(error.localizedDescription)", lang)
+            }
         }
     }
 

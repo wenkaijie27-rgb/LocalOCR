@@ -6,6 +6,31 @@
 
 ---
 
+## 2026-12-25 · 阶段 5：会议纪要 Markdown 导出、字幕校对后重译、`README` v2.0.0 更新与正式发布（`main`）
+
+**动机**：补齐 `v2.0.0` 最后两项高频实用功能（会议纪要 Markdown 导出模板 + 字幕校对修改原文后重译），更新 `README.md` 与测试清单，完成双架构打包、校验与 GitHub Release `v2.0.0` 发布。
+
+### 改动
+- **会议纪要 Markdown 导出**：
+  - 新增 `MeetingMinutesExporter.swift`（`groupTurns` 按说话人合并连续发言并保留起止时间戳、`renderMarkdown` 双语结构化纪要模板与参会统计、`generateAISummary` 支持云端 BYOK 与本地 MLX 模型生成三段式核心议题/关键结论/待办摘要）。
+  - 在 `SubtitleEditorView.swift` 顶栏新增「导出纪要」菜单（纯模板 / 附带 AI 摘要，缺失模型/Key 时优雅降级为模板）。
+  - 在 `MeetingRecorderWorkbenchView.swift` 新增可选 `onExportMinutes` 并在 `MainWindowView.swift` 接入（Lite 保持精简不受影响）。
+- **字幕校对后重译**：
+  - `SubtitleManager.swift` 新增 `resolveRetranslateMode` 与 `retranslateSubtitle(fileURL:mode:)`（复用当前翻译引擎、词库与 Keychain API Key）。
+  - `SubtitleEditorView.swift` 顶栏新增「重译」菜单（重译为双语字幕 / 仅译文字幕，自动先保存未保存校对改动）。
+  - `SubtitleProofreadSession.swift` 新增 `isRetranslating` 与 `isExportingMinutes` 状态。
+- **测试、文档与发布准备**：
+  - 新增 `Phase5MinutesAndRetranslateTests.swift`（3 组测试）。
+  - 全面更新 `README.md` 至 `v2.0.0`（完整版在上、Intel Lite 在下）并新增 `QA_COMPUTER_USE_PROMPT.md` 场景 16。
+
+### 验证
+- 静检：`@State`/`@StateObject` 代码调用 0 处；`/Users/wenkaijie` 硬编码 0 处。
+- 检查脚本：`update_benchmarks.py --check` 通过；`ui_lint.py --check` 通过；`surface_check.py --check` 通过（合计 0 个缺口，新增 0 个）。
+- 单元测试：`swift test` **273 项 / 53 组全过**（含新增 3 组 `Phase5MinutesAndRetranslateTests`，3.463s）；Python unittest **118 项通过（1 项按环境变量跳过，2.839s）**。
+- 接下来基于本提交执行双架构 `build.sh --release-dir /tmp/picktype-v2.0.0-release --version v2.0.0` 打包、校验 SHA-256 与签名，并打 `v2.0.0` tag 发布 GitHub Release。
+
+---
+
 ## 2026-12-25 · 阶段 4：深度排障与日志中心、双模式 AI 提示词、安全补丁导入、本机只读 MCP 与 `--cli`（Full & Lite）（`main`）
 
 **动机**：暴露脱敏日志、结构化配置快照、只读命令行与默认关闭的本机只读 MCP 调试服务，并区分「对话式引导」与「任务式 Agent」两种 AI 排障 Prompt，支持粘贴/导入白名单 `picktype-fix.json` 并在应用前展示 Diff 预览（可 `⌘Z` 撤回）。

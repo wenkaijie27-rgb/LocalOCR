@@ -63,7 +63,7 @@ public final class SubtitleManager {
     public var onCompletedSound: (() -> Void)?
 
     private let settings: AppSettings
-    private let mlxManager: MLXServerManager?
+    public let mlxManager: MLXServerManager?
     private let lexiconStore: LexiconStore?
     private let translationService = TranslationService()
     private var runTask: Task<Void, Never>?
@@ -612,6 +612,48 @@ public final class SubtitleManager {
             elapsedSec: elapsed,
             etaSec: eta
         )))
+    }
+
+    public nonisolated static func resolveRetranslateMode(
+        requested: SubtitleTranslateMode?,
+        configured: SubtitleTranslateMode
+    ) -> SubtitleTranslateMode {
+        if let requested, requested != .none { return requested }
+        return configured == .none ? .bilingual : configured
+    }
+
+    /// Re-translates a proofread subtitle file using the current translation engine, lexicon, and API settings.
+    @MainActor
+    public func retranslateSubtitle(
+        fileURL: URL,
+        mode: SubtitleTranslateMode? = nil
+    ) async throws -> [URL] {
+        let effectiveMode = Self.resolveRetranslateMode(requested: mode, configured: settings.subtitleTranslateMode)
+        let glossaryPayload = lexiconStore?.translationGlossaryPayload() ?? ""
+        let apiKey = KeychainStore.loadAPIKey() ?? ""
+        let options = TranslationRequestOptions(
+            persona: settings.translationPersona == .general ? .subtitle : settings.translationPersona,
+            customPersonaPrompt: settings.customPersonaPrompt,
+            glossary: glossaryPayload.isEmpty ? nil : glossaryPayload,
+            mlxModel: ModelResolver.modelArgument(.translateLocal, settings: settings),
+            apiBaseURL: settings.customAPIBaseURL,
+            apiKey: apiKey,
+            apiModel: settings.customAPIModel,
+            usePersistentCache: settings.translationMemoryEnabled
+        )
+        let exportASS = settings.subtitleFormats.contains(.ass)
+        let exportSRT = settings.subtitleFormats.contains(.srt) || !exportASS
+        return try await translationService.translateSubtitleFile(
+            subtitleURL: fileURL,
+            outDir: fileURL.deletingLastPathComponent(),
+            targetLang: settings.translationTargetLang,
+            engine: settings.translationEngine,
+            mode: effectiveMode,
+            exportSRT: exportSRT,
+            exportASS: exportASS,
+            mlxManager: mlxManager,
+            options: options
+        )
     }
 
     private func setJobState(_ newState: SubtitleJobState) {

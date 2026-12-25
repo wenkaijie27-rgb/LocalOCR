@@ -28,6 +28,8 @@ public final class SubtitleProofreadSession {
     public private(set) var isRetranscribing = false
     public private(set) var retranscribeDone = 0
     public private(set) var retranscribeTotal = 0
+    public private(set) var isRetranslating = false
+    public private(set) var isExportingMinutes = false
     public private(set) var undoDepth = 0
     /// Speaker names this transcript knows (from `<name>.speakers.json`, the default labels, and renames).
     public private(set) var knownSpeakers: [String] = []
@@ -253,6 +255,14 @@ public final class SubtitleProofreadSession {
         retranscribeTotal = total
     }
 
+    public func setRetranslating(_ value: Bool) {
+        isRetranslating = value
+    }
+
+    public func setExportingMinutes(_ value: Bool) {
+        isExportingMinutes = value
+    }
+
     public func undo() {
         guard var doc = document, let previous = undoStack.popLast() else { return }
         undoDepth = undoStack.count
@@ -315,7 +325,7 @@ public extension SubtitleProofreadSession {
     }
 
     /// The speaker label at the start of a line ("说话人 1：…" / "Speaker 1: …"), and the rest of the line.
-    static func splitSpeaker(_ text: String, known: [String]) -> (name: String, body: String)? {
+    nonisolated static func splitSpeaker(_ text: String, known: [String]) -> (name: String, body: String)? {
         for name in known.sorted(by: { $0.count > $1.count }) {
             for sep in ["：", ": ", ":"] where text.hasPrefix(name + sep) {
                 return (name, String(text.dropFirst(name.count + sep.count)))

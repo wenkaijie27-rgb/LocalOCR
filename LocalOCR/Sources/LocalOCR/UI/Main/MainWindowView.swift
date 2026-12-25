@@ -215,6 +215,9 @@ struct MainWindowView: View {
                     openWindow(id: "subtitleEditor")
                     NSApp.activate(ignoringOtherApps: true)
                 },
+                onExportMinutes: { subtitle, item in
+                    exportMeetingMinutes(subtitleURL: subtitle, item: item)
+                },
                 onOpenModels: {
                     uiState.openModelLibrary(role: .speakers)
                     openSettings()
@@ -1078,5 +1081,34 @@ struct MainWindowView: View {
             }
         }
         return matched
+    }
+
+    private func exportMeetingMinutes(subtitleURL: URL, item: MeetingRecordingItem) {
+        let stem = subtitleURL.deletingPathExtension().lastPathComponent
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.plainText]
+        panel.nameFieldStringValue = "\(stem)_minutes.md"
+        guard panel.runModal() == .OK, let destURL = panel.url else { return }
+        do {
+            let doc = try SubtitleEditDocument.load(fileURL: subtitleURL, outputs: [subtitleURL], mediaURL: item.url)
+            let speakers = SpeakerNamesFile.load(for: subtitleURL) ?? []
+            let md = MeetingMinutesExporter.renderMarkdown(
+                cues: doc.cues,
+                knownSpeakers: speakers,
+                options: MeetingMinutesOptions(
+                    title: stem,
+                    recordedAt: Date(),
+                    durationText: item.formattedDuration,
+                    language: lang,
+                    includeTimestamps: true,
+                    mergeConsecutiveSpeakerTurns: true,
+                    aiSummaryMarkdown: nil
+                )
+            )
+            try Data(md.utf8).write(to: destURL, options: .atomic)
+            meetingRecorder.setStatusMessage(t("会议纪要已导出：\(destURL.lastPathComponent)", "Exported meeting minutes: \(destURL.lastPathComponent)"))
+        } catch {
+            meetingRecorder.setStatusMessage(t("导出纪要失败：\(error.localizedDescription)", "Failed to export minutes: \(error.localizedDescription)"))
+        }
     }
 }

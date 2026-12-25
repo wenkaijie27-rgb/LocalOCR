@@ -10,6 +10,8 @@ public struct MeetingRecorderWorkbenchView: View {
     public let transcriptionProgress: ((URL) -> MeetingTranscriptionProgress?)?
     /// Opens a finished subtitle (the file, then the recording it belongs to) for proofreading.
     public let onOpenSubtitle: ((URL, URL) -> Void)?
+    /// Exports structured Markdown meeting minutes from a finished recording's subtitle.
+    public let onExportMinutes: ((URL, MeetingRecordingItem) -> Void)?
     public let onOpenModels: (() -> Void)?
 
     public init(
@@ -19,6 +21,7 @@ public struct MeetingRecorderWorkbenchView: View {
         onSendToSubtitles: ((URL) -> Void)? = nil,
         transcriptionProgress: ((URL) -> MeetingTranscriptionProgress?)? = nil,
         onOpenSubtitle: ((URL, URL) -> Void)? = nil,
+        onExportMinutes: ((URL, MeetingRecordingItem) -> Void)? = nil,
         onOpenModels: (() -> Void)? = nil
     ) {
         self.recorder = recorder
@@ -27,6 +30,7 @@ public struct MeetingRecorderWorkbenchView: View {
         self.onSendToSubtitles = onSendToSubtitles
         self.transcriptionProgress = transcriptionProgress
         self.onOpenSubtitle = onOpenSubtitle
+        self.onExportMinutes = onExportMinutes
         self.onOpenModels = onOpenModels
     }
 
@@ -363,6 +367,18 @@ public struct MeetingRecorderWorkbenchView: View {
                                     .buttonStyle(.bordered)
                                     .controlSize(.small)
                                     .help(t("打开字幕校对", "Open in the subtitle editor"))
+
+                                    if let onExportMinutes {
+                                        Button {
+                                            onExportMinutes(subtitle, item)
+                                        } label: {
+                                            Label(t("纪要", "Minutes"), systemImage: "doc.text")
+                                                .font(.caption2.weight(.semibold))
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .controlSize(.small)
+                                        .help(t("导出 Markdown 会议纪要", "Export Markdown meeting minutes"))
+                                    }
                                 } else if let onSendToSubtitles, progress == nil || progress?.failed == true {
                                     Button {
                                         onSendToSubtitles(item.url)
