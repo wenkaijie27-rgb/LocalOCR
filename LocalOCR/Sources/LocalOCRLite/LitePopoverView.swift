@@ -193,9 +193,8 @@ struct LitePopoverView: View {
     private func headerRow(isSlender: Bool) -> some View {
         HStack {
             HStack(spacing: 8) {
-                Image(systemName: "text.viewfinder")
-                    .foregroundStyle(.tint)
-                Text("LocalOCR Lite")
+                PicktypeAppIconView(size: 20)
+                Text("Picktype Lite")
                     .font(.headline)
                     .lineLimit(1)
             }

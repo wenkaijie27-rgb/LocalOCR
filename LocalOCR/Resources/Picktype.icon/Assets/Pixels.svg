@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<title>Picktype · Pixels</title>
+<defs>
+<linearGradient id="pixel-1" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="1024">
+  <stop offset="0" stop-color="#241d18" stop-opacity="1"/>
+  <stop offset="1" stop-color="#100c09" stop-opacity="1"/>
+</linearGradient>
+<linearGradient id="pixel-2" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="1024">
+  <stop offset="0" stop-color="#241d18" stop-opacity="1"/>
+  <stop offset="1" stop-color="#100c09" stop-opacity="1"/>
+</linearGradient>
+<linearGradient id="pixel-3" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="1024">
+  <stop offset="0" stop-color="#241d18" stop-opacity="1"/>
+  <stop offset="1" stop-color="#100c09" stop-opacity="1"/>
+</linearGradient>
+<linearGradient id="pixel-4" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="1024">
+  <stop offset="0" stop-color="#241d18" stop-opacity="1"/>
+  <stop offset="1" stop-color="#100c09" stop-opacity="1"/>
+</linearGradient>
+</defs>
+<g id="Dot1">
+<circle cx="148" cy="625" r="17.4" fill="url(#pixel-1)"/>
+</g>
+<g id="Dot2">
+<circle cx="249.25" cy="517.75" r="13.3" fill="url(#pixel-2)"/>
+</g>
+<g id="Dot3">
+<circle cx="200.8" cy="530.1" r="8.25" fill="url(#pixel-3)"/>
+</g>
+<g id="Dot4">
+<circle cx="200.8" cy="748.6" r="13.3" fill="url(#pixel-4)"/>
+</g>
+</svg>

@@ -56,7 +56,7 @@ enum SettingsSearch {
         .init(.lexicon, "学到的纠错", "Learned corrections", section: .learned, ["学到", "learned", "校对"]),
         .init(.lexicon, "场景预设", "Scene presets", section: .presets, ["场景", "scene", "preset", "会议"]),
         .init(.lexicon, "词库源", "Term sources", section: .sources, ["下载", "安装", "install", "MeSH", "IATE", "TBX", "医学", "法律", "金融", "计算机", "GitHub", "scel", "镜像"]),
-        .init(.lexicon, "LocalOCR 整理的分层词库", "Curated layered lexicons", section: .sources, ["下载", "安装", "install", "Wikidata", "领域", "医学", "法律"]),
+        .init(.lexicon, "Picktype 整理的分层词库", "Curated layered lexicons", section: .sources, ["下载", "安装", "install", "Wikidata", "领域", "医学", "法律"]),
         .init(.lexicon, "从官方网站下载到本机", "Download from the official site", section: .sources, ["MeSH", "IATE", "许可", "license", "下载"]),
         .init(.lexicon, "其他开源词表", "Other open word lists", section: .sources, ["开源", "open source", "词表", "下载"]),
         .init(.lexicon, "从 GitHub、链接或文件安装", "Install from GitHub, a link or a file", section: .sources, ["GitHub", "链接", "link", "scel", "TBX", "导入", "import"]),

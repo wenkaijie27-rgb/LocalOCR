@@ -71,14 +71,14 @@ public enum LANAccessGate {
             let note = wrong ? "<p class=err>访问码不对，请再看一下 Mac 上的设置。<br>Wrong code.</p>" : ""
             let body = """
             <!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-            <title>LocalOCR</title><style>
+            <title>Picktype</title><style>
             body{font:16px -apple-system,system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;background:#1d1d1f;color:#f5f5f7}
             form{background:#2c2c2e;padding:24px;border-radius:14px;width:min(320px,86vw)}
             h1{font-size:20px;margin:0 0 8px}p{color:#a1a1a6;font-size:14px;margin:0 0 16px}.err{color:#ff9f0a}
             input{font-size:24px;letter-spacing:6px;width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #48484a;background:#1c1c1e;color:#fff;text-align:center}
             button{margin-top:12px;width:100%;padding:10px;border:0;border-radius:10px;background:#ffd60a;font-size:16px;font-weight:600}
             </style></head><body><form method="get" action="\(escapedPath)">
-            <h1>输入访问码</h1><p>访问码在 Mac 上 LocalOCR 的「设置 › 局域网服务」里。<br>Enter the access code shown in LocalOCR settings on the Mac.</p>
+            <h1>输入访问码</h1><p>访问码在 Mac 上 Picktype 的「设置 › 局域网服务」里。<br>Enter the access code shown in Picktype settings on the Mac.</p>
             \(note)<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" autofocus>
             <button type="submit">进入 · Continue</button></form></body></html>
             """

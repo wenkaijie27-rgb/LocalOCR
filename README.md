@@ -1,10 +1,10 @@
-# LocalOCR — macOS 上的截屏识别、翻译、批量 OCR 和字幕工具
+# Picktype — macOS 上的截屏识别、翻译、批量 OCR 和字幕工具
 
 [![macOS](https://img.shields.io/badge/macOS-26%2B%20Apple%20Silicon%20%7C%20Intel-black?logo=apple)](https://developer.apple.com)
 [![Swift](https://img.shields.io/badge/Swift-6.2%2B%20SwiftUI-F05138?logo=swift)](https://swift.org)
 [![MLX](https://img.shields.io/badge/MLX-GPU%20%2B%20Neural%20Accelerator-blue)](https://github.com/ml-explore/mlx)
 
-**LocalOCR** 在本机识别屏幕、图片、PDF 和漫画里的文字，翻译它们，并给音视频生成字幕。完整版本用于 Apple Silicon Mac；**LocalOCR Lite** 用于 Intel Mac。
+**Picktype**（原名 LocalOCR）在本机识别屏幕、图片、PDF 和漫画里的文字，翻译它们，并给音视频生成字幕。完整版本用于 Apple Silicon Mac；**Picktype Lite** 用于 Intel Mac。
 
 ---
 
@@ -14,8 +14,8 @@
 
 | 版本 | 适用的 Mac | 安装包 | 包含什么 |
 | --- | --- | --- | --- |
-| **LocalOCR `v1.4.0`** | Apple Silicon（M 系列），macOS 26 以上 | `LocalOCR-AppleSilicon-v1.4.0-arm64.dmg` | 全部功能，模型按需下载 |
-| **LocalOCR Lite `v1.4.0`** | Intel，macOS 26 | `LocalOCR-Lite-v1.4.0-Intel-macOS26.dmg` | 截屏识别、翻译、长截屏、取色、会议录制；不需要 Python 和模型 |
+| **Picktype `v2.0.0`** | Apple Silicon（M 系列），macOS 26 以上 | `Picktype-AppleSilicon-v2.0.0-arm64.dmg` | 全部功能，模型按需下载 |
+| **Picktype Lite `v2.0.0`** | Intel，macOS 26 | `Picktype-Lite-v2.0.0-Intel-macOS26.dmg` | 截屏识别、翻译、长截屏、取色、会议录制；不需要 Python 和模型 |
 
 > **首次打开**：App 没有付费的 Apple 开发者签名，macOS 可能提示“无法验证开发者”。到 **系统设置 › 隐私与安全性** 点 **仍要打开** 即可。把 App 放进「应用程序」后，可以在引导或设置里启用本机签名，更新后尽量保留已经给过的系统权限。
 
@@ -60,9 +60,9 @@ swift test --package-path LocalOCR \
   -Xswiftc -plugin-path \
   -Xswiftc /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing
 
-# 打包 Apple Silicon 满血版并安装到 ~/Applications/LocalOCR.app
+# 打包 Apple Silicon 完整版并安装到 ~/Applications/Picktype.app
 bash LocalOCR/build.sh --run
 
 # 交叉编译打包 Intel macOS 26 Lite 特别版到指定目录
-bash LocalOCR/build.sh --lite-intel --release-dir /tmp/release --version v1.4.0
+bash LocalOCR/build.sh --lite-intel --release-dir /tmp/release --version v2.0.0
 ```

@@ -19,25 +19,25 @@ struct V140FeaturesTests {
         #expect(SemanticVersion(parsing: "invalid") == nil)
     }
 
-    @Test("AppUpdateManager matches arm64 Full and x86_64 Lite release zip assets accurately")
+    @Test("AppUpdateManager matches Picktype and legacy LocalOCR arm64/x86_64 release zip assets accurately")
     func releaseAssetSelection() {
         let assets = [
-            GitHubReleaseAssetPayload(name: "LocalOCR-AppleSilicon-v1.4.0-arm64.dmg", size: 5_800_000, browser_download_url: "https://example.com/full.dmg"),
-            GitHubReleaseAssetPayload(name: "LocalOCR-AppleSilicon-v1.4.0-arm64.zip", size: 4_900_000, browser_download_url: "https://example.com/full.zip"),
-            GitHubReleaseAssetPayload(name: "LocalOCR-Lite-v1.4.0-Intel-macOS26.dmg", size: 4_400_000, browser_download_url: "https://example.com/lite.dmg"),
-            GitHubReleaseAssetPayload(name: "LocalOCR-Lite-v1.4.0-Intel-macOS26.zip", size: 3_800_000, browser_download_url: "https://example.com/lite.zip"),
+            GitHubReleaseAssetPayload(name: "Picktype-AppleSilicon-v2.0.0-arm64.dmg", size: 5_800_000, browser_download_url: "https://example.com/full.dmg"),
+            GitHubReleaseAssetPayload(name: "Picktype-AppleSilicon-v2.0.0-arm64.zip", size: 4_900_000, browser_download_url: "https://example.com/full.zip"),
+            GitHubReleaseAssetPayload(name: "Picktype-Lite-v2.0.0-Intel-macOS26.dmg", size: 4_400_000, browser_download_url: "https://example.com/lite.dmg"),
+            GitHubReleaseAssetPayload(name: "Picktype-Lite-v2.0.0-Intel-macOS26.zip", size: 3_800_000, browser_download_url: "https://example.com/lite.zip"),
         ]
 
         let fullAsset = AppUpdateManager.selectAsset(from: assets, edition: .full)
         let liteAsset = AppUpdateManager.selectAsset(from: assets, edition: .lite)
 
-        #expect(fullAsset?.name == "LocalOCR-AppleSilicon-v1.4.0-arm64.zip")
-        #expect(liteAsset?.name == "LocalOCR-Lite-v1.4.0-Intel-macOS26.zip")
+        #expect(fullAsset?.name == "Picktype-AppleSilicon-v2.0.0-arm64.zip")
+        #expect(liteAsset?.name == "Picktype-Lite-v2.0.0-Intel-macOS26.zip")
 
-        let redirectURL = URL(string: "https://github.com/wenkaijie27-rgb/LocalOCR/releases/tag/v1.4.0")!
-        #expect(AppUpdateManager.extractTagFromRedirectURL(redirectURL) == "v1.4.0")
-        #expect(AppUpdateManager.expectedAssetName(tag: "v1.4.0", edition: .full) == "LocalOCR-AppleSilicon-v1.4.0-arm64.zip")
-        #expect(AppUpdateManager.expectedAssetName(tag: "v1.4.0", edition: .lite) == "LocalOCR-Lite-v1.4.0-Intel-macOS26.zip")
+        let redirectURL = URL(string: "https://github.com/wenkaijie27-rgb/LocalOCR/releases/tag/v2.0.0")!
+        #expect(AppUpdateManager.extractTagFromRedirectURL(redirectURL) == "v2.0.0")
+        #expect(AppUpdateManager.expectedAssetName(tag: "v2.0.0", edition: .full) == "Picktype-AppleSilicon-v2.0.0-arm64.zip")
+        #expect(AppUpdateManager.expectedAssetName(tag: "v2.0.0", edition: .lite) == "Picktype-Lite-v2.0.0-Intel-macOS26.zip")
         #expect(TermPackCatalog.builtIn.first { $0.id == "thuocl-car" }?.category == .industry)
         #expect(TermPackCatalog.builtIn.filter { $0.category == .medical }.count >= 10)
     }

@@ -48,13 +48,9 @@ struct MainWindowView: View {
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
-                Image(systemName: "viewfinder")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(.black)
-                    .frame(width: 30, height: 30)
-                    .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                PicktypeAppIconView(size: 30)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("LocalOCR")
+                    Text("Picktype")
                         .font(.headline.weight(.bold))
                     Text(uiState.hardwareProfile.chipFamily.displayName(lang: lang))
                         .font(.caption2)

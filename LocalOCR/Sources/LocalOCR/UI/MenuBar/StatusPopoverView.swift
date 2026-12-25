@@ -218,9 +218,8 @@ struct StatusPopoverView: View {
     private func headerRow(isCompact: Bool) -> some View {
         HStack(spacing: 8) {
             HStack(spacing: 8) {
-                Image(systemName: "sparkles.rectangle.stack")
-                    .foregroundStyle(.tint)
-                Text("LocalOCR")
+                PicktypeAppIconView(size: 20)
+                Text("Picktype")
                     .font(.headline)
             }
             Spacer()

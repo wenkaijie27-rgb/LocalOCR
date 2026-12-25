@@ -24,7 +24,7 @@ enum OnboardingStep: Int, CaseIterable, Identifiable {
 
     func localizedHeadline(_ lang: AppLanguage) -> String {
         switch self {
-        case .welcome: L10n.t("欢迎使用 LocalOCR", "Welcome to LocalOCR", lang)
+        case .welcome: L10n.t("欢迎使用 Picktype", "Welcome to Picktype", lang)
         case .environment: L10n.t("配置本地模型环境", "Set up local models", lang)
         case .ocrModels: L10n.t("选择高精度文档 OCR 模型（可跳过）", "Select Document OCR Models (Optional)", lang)
         case .translationAndManga: L10n.t("选择本地翻译与漫画视觉模型（可跳过）", "Select Local MT & Manga Models (Optional)", lang)
@@ -218,13 +218,17 @@ struct OnboardingView: View {
 
     private var stepHeader: some View {
         HStack(spacing: 16) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(LinearGradient(colors: [.cyan, .indigo], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .frame(width: 48, height: 48)
-                Image(systemName: currentStep.systemImage)
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(.white)
+            if currentStep == .welcome {
+                PicktypeAppIconView(size: 52)
+            } else {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(LinearGradient(colors: [.cyan, .indigo], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .frame(width: 48, height: 48)
+                    Image(systemName: currentStep.systemImage)
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
             }
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
@@ -913,7 +917,7 @@ struct OnboardingView: View {
                     settings.hasCompletedOnboarding = true
                     onFinish()
                 } label: {
-                    Label(t("完成并开始使用 LocalOCR", "Finish & Launch LocalOCR"), systemImage: "checkmark.circle.fill")
+                    Label(t("完成并开始使用 Picktype", "Finish & Launch Picktype"), systemImage: "checkmark.circle.fill")
                 }
                 .buttonStyle(.glassProminent)
             } else {

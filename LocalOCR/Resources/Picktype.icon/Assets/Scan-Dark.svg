@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<title>Picktype · Scan Dark</title>
+<defs>
+<radialGradient id="wash" gradientUnits="userSpaceOnUse" cx="109.246" cy="-892.569" r="1579.172">
+  <stop offset="0.5124028" stop-color="#bddbff" stop-opacity="0.28"/>
+  <stop offset="0.658682" stop-color="#d7daff" stop-opacity="0.18"/>
+  <stop offset="0.7805813" stop-color="#ffeabb" stop-opacity="0.063"/>
+  <stop offset="0.8927286" stop-color="#ffad1c" stop-opacity="0.15"/>
+  <stop offset="0.9707442" stop-color="#ff7600" stop-opacity="0.56"/>
+  <stop offset="1" stop-color="#ff5800" stop-opacity="0.94"/>
+</radialGradient>
+<linearGradient id="reflex" gradientUnits="userSpaceOnUse" x1="-100.867" y1="261.214" x2="1086.174" y2="519.008">
+  <stop offset="0" stop-color="#a0bfff" stop-opacity="0.22"/>
+  <stop offset="0.22" stop-color="#b2ddff" stop-opacity="0.13"/>
+  <stop offset="0.295" stop-color="#faffff" stop-opacity="0.19"/>
+  <stop offset="0.365" stop-color="#ffffff" stop-opacity="0.55"/>
+  <stop offset="0.436" stop-color="#d2e4ff" stop-opacity="0.025"/>
+  <stop offset="0.55" stop-color="#fffcf5" stop-opacity="0"/>
+  <stop offset="0.66" stop-color="#fff4d9" stop-opacity="0.045"/>
+  <stop offset="0.76" stop-color="#fff3d3" stop-opacity="0.41"/>
+  <stop offset="0.795" stop-color="#fffdf7" stop-opacity="0.19"/>
+  <stop offset="0.86" stop-color="#ffffff" stop-opacity="0"/>
+  <stop offset="1" stop-color="#ffdc95" stop-opacity="0.06"/>
+</linearGradient>
+<radialGradient id="focus" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(581.882 614.216) rotate(-17.415) scale(128 40)">
+  <stop offset="0" stop-color="#ffe3c7" stop-opacity="1"/>
+  <stop offset="0.28" stop-color="#ffd4af" stop-opacity="0.66"/>
+  <stop offset="0.72" stop-color="#ffba81" stop-opacity="0.11"/>
+  <stop offset="1" stop-color="#ffac79" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="spark" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(547.408 624.599) rotate(-16.109) scale(165 16)">
+  <stop offset="0" stop-color="#ffedd9" stop-opacity="0.52"/>
+  <stop offset="0.29" stop-color="#ffdfc3" stop-opacity="0.29"/>
+  <stop offset="0.78" stop-color="#ffc999" stop-opacity="0.07"/>
+  <stop offset="1" stop-color="#ffb984" stop-opacity="0"/>
+</radialGradient>
+<linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="-26.307" y1="666.357" x2="1050.307" y2="357.643">
+  <stop offset="0" stop-color="#ffedbe" stop-opacity="0.41"/>
+  <stop offset="0.23" stop-color="#ffffff" stop-opacity="0.98"/>
+  <stop offset="0.35" stop-color="#ffffc5" stop-opacity="0.58"/>
+  <stop offset="0.61" stop-color="#ffe18f" stop-opacity="0.91"/>
+  <stop offset="0.73" stop-color="#ffffff" stop-opacity="1"/>
+  <stop offset="0.93" stop-color="#fff5b4" stop-opacity="0.55"/>
+  <stop offset="1" stop-color="#fff6d5" stop-opacity="0.78"/>
+</linearGradient>
+</defs>
+<g id="Wash">
+<path fill="url(#wash)" fill-rule="evenodd" d="M 0 685.523 Q 561.372 713.745 1024 397.606 L 1024 0 L 0 0 Z"/>
+</g>
+<g opacity="0.105" id="Reflection">
+<path fill="url(#reflex)" fill-rule="evenodd" d="M 0 685.523 Q 561.372 713.745 1024 397.606 L 1024 0 L 0 0 Z"/>
+</g>
+<g opacity="0" id="Focus">
+<path fill="url(#focus)" fill-rule="evenodd" d="M 0 685.523 Q 561.372 713.745 1024 397.606 L 1024 0 L 0 0 Z"/>
+</g>
+<g opacity="0" id="Spark">
+<path fill="url(#spark)" fill-rule="evenodd" d="M 0 685.523 Q 561.372 713.745 1024 397.606 L 1024 0 L 0 0 Z"/>
+</g>
+<g id="Edge">
+<path d="M 0 684.149 Q 561.38 712.251 1024 395.939" fill="none" stroke="url(#edge)" stroke-width="2.9"/>
+</g>
+</svg>

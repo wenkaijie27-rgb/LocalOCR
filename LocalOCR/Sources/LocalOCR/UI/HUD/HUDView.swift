@@ -146,7 +146,7 @@ struct HUDView: View {
         case .error:
             return t("识别失败", "OCR failed")
         default:
-            return "LocalOCR"
+            return "Picktype"
         }
     }
 

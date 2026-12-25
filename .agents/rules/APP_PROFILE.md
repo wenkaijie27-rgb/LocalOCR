@@ -5,7 +5,7 @@ description: LocalOCR 的文件位置、硬规则和没有的机制，配合 mac
 
 # LocalOCR 档案（配合 mac-app-change-gate.md 使用）
 
-- **版本**：满血版 `LocalOCR`（Apple Silicon）和 `LocalOCRLite`（Intel，macOS 26，不带 Python 和 MLX）。截屏识别、长截屏、取色、会议录制、提示音、状态栏、浮窗、弹窗的改动两边都做；批量、字幕、词库、模型管理、局域网只有满血版有。
+- **版本**：完整版 `Picktype`（Apple Silicon，包 `LocalOCR`）和 `Picktype Lite`（Intel，macOS 26，不带 Python 和 MLX，包 `LocalOCRLite`）。两者保留 `local.wenkaijie.localocr` / `.lite` Bundle ID 与 `LocalOCR Local Dev` 签名证书以实现权限零中断升级。截屏识别、长截屏、取色、会议录制、提示音、状态栏、浮窗、弹窗的改动两边都做；批量、字幕、词库、模型管理、局域网只有完整版有。
 - **布局和文案**：以 `.agents/rules/macos-swiftui-hig.md` 为准，由 `scripts/ui_lint.py` 检查。通用规范的 E 组不重复它的数值，只查它没覆盖的部分。
 - **波及面登记**：`LocalOCR/scripts/surface_map.json`，由 `surface_check.py` 检查。加功能先在这里加一行。
 

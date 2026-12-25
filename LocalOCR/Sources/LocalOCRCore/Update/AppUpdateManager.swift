@@ -9,8 +9,8 @@ public enum AppEdition: String, Codable, Sendable {
 
     public func displayName(_ lang: AppLanguage) -> String {
         switch self {
-        case .full: L10n.t("LocalOCR 满血版 (Apple Silicon)", "LocalOCR Full (Apple Silicon)", lang)
-        case .lite: L10n.t("LocalOCR Lite 极简版 (Intel)", "LocalOCR Lite (Intel)", lang)
+        case .full: L10n.t("Picktype (Apple Silicon)", "Picktype (Apple Silicon)", lang)
+        case .lite: L10n.t("Picktype Lite (Intel)", "Picktype Lite (Intel)", lang)
         }
     }
 }
@@ -509,15 +509,15 @@ public final class AppUpdateManager {
 
     nonisolated public static func expectedAssetName(tag: String, edition: AppEdition) -> String {
         switch edition {
-        case .full: "LocalOCR-AppleSilicon-\(tag)-arm64.zip"
-        case .lite: "LocalOCR-Lite-\(tag)-Intel-macOS26.zip"
+        case .full: "Picktype-AppleSilicon-\(tag)-arm64.zip"
+        case .lite: "Picktype-Lite-\(tag)-Intel-macOS26.zip"
         }
     }
 
     private nonisolated static func fetchLatestRelease(edition: AppEdition) async throws -> AppReleaseInfo {
         var req = URLRequest(url: releasesLatestAPI, timeoutInterval: 12)
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        req.setValue("LocalOCR-Updater", forHTTPHeaderField: "User-Agent")
+        req.setValue("Picktype-Updater", forHTTPHeaderField: "User-Agent")
 
         do {
             let (data, response) = try await URLSession.shared.data(for: req)
@@ -549,7 +549,7 @@ public final class AppUpdateManager {
     private nonisolated static func fetchLatestReleaseViaWebRedirect(edition: AppEdition) async throws -> AppReleaseInfo {
         var headReq = URLRequest(url: releasesLatestWebURL, timeoutInterval: 12)
         headReq.httpMethod = "HEAD"
-        headReq.setValue("Mozilla/5.0 LocalOCR-Updater", forHTTPHeaderField: "User-Agent")
+        headReq.setValue("Mozilla/5.0 Picktype-Updater", forHTTPHeaderField: "User-Agent")
         let (_, response) = try await URLSession.shared.data(for: headReq)
         guard let finalURL = response.url,
               let tag = extractTagFromRedirectURL(finalURL),
@@ -567,7 +567,7 @@ public final class AppUpdateManager {
         if let candidateURL = URL(string: assetURLString) {
             var assetHead = URLRequest(url: candidateURL, timeoutInterval: 10)
             assetHead.httpMethod = "HEAD"
-            assetHead.setValue("Mozilla/5.0 LocalOCR-Updater", forHTTPHeaderField: "User-Agent")
+            assetHead.setValue("Mozilla/5.0 Picktype-Updater", forHTTPHeaderField: "User-Agent")
             if let (_, assetResp) = try? await URLSession.shared.data(for: assetHead),
                let http = assetResp as? HTTPURLResponse,
                (200...299).contains(http.statusCode) {
@@ -632,7 +632,7 @@ public final class AppUpdateManager {
         }
         guard let sidecarURL = release.checksumURL else { return nil }
         var req = URLRequest(url: sidecarURL, timeoutInterval: 15)
-        req.setValue("LocalOCR-Updater", forHTTPHeaderField: "User-Agent")
+        req.setValue("Picktype-Updater", forHTTPHeaderField: "User-Agent")
         guard let (data, resp) = try? await URLSession.shared.data(for: req),
               let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode),
               let text = String(data: data, encoding: .utf8) else {

@@ -5,7 +5,7 @@
     <key>CFBundleDevelopmentRegion</key>
     <string>zh-Hans</string>
     <key>CFBundleDisplayName</key>
-    <string>LocalOCR Lite</string>
+    <string>Picktype Lite</string>
     <key>CFBundleExecutable</key>
     <string>LocalOCRLite</string>
     <key>CFBundleIdentifier</key>
@@ -15,13 +15,13 @@
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>LocalOCR Lite</string>
+    <string>Picktype Lite</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.4.0</string>
+    <string>2.0.0</string>
     <key>CFBundleVersion</key>
-    <string>5</string>
+    <string>20</string>
     <key>LSMinimumSystemVersion</key>
     <string>26.0</string>
     <key>LSUIElement</key>
@@ -29,7 +29,7 @@
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSMicrophoneUsageDescription</key>
-    <string>LocalOCR Lite 录制会议时，用麦克风录下你说的话。</string>
+    <string>Picktype Lite 录制会议时，用麦克风录下你说的话。</string>
     <key>NSSupportsAutomaticTermination</key>
     <false/>
     <key>NSSupportsSuddenTermination</key>

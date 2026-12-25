@@ -190,7 +190,7 @@ final class StatusBarController: NSObject {
 
         switch status {
         case .idle:
-            applySymbol("text.viewfinder", title: "", tooltip: t("LocalOCR · 截屏识别和翻译（\(settings.activeHotKeyLabel)）", "LocalOCR · Capture, recognise & translate (\(settings.activeHotKeyLabel))"), to: button)
+            applyBrandIcon(title: "", tooltip: t("Picktype · 截屏识别和翻译（\(settings.activeHotKeyLabel)）", "Picktype · Capture, recognise & translate (\(settings.activeHotKeyLabel))"), to: button)
         case .capturing:
             applySymbol("crop", title: "", tooltip: t("正在框选截图…", "Selecting capture region…"), to: button)
         case .analyzingVision:
@@ -682,7 +682,7 @@ final class StatusBarController: NSObject {
         updateItem.target = self
         menu.addItem(updateItem)
 
-        let quitItem = NSMenuItem(title: t("退出 LocalOCR", "Quit LocalOCR"), action: #selector(triggerQuit), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: t("退出 Picktype", "Quit Picktype"), action: #selector(triggerQuit), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
 
@@ -790,6 +790,21 @@ final class StatusBarController: NSObject {
     private func stopPulseTimer() {
         refiningPulseTimer?.invalidate()
         refiningPulseTimer = nil
+    }
+
+    private func applyBrandIcon(title: String, tooltip: String, to button: NSStatusBarButton) {
+        if shownSymbol != "picktype.brand" {
+            shownSymbol = "picktype.brand"
+            button.image = PicktypeMenuBarIcon.renderTemplateImage(size: 16)
+        }
+        let formattedTitle = title.isEmpty ? "" : " \(title)"
+        if button.title != formattedTitle {
+            button.title = formattedTitle
+        }
+        if button.toolTip != tooltip {
+            button.toolTip = tooltip
+            recordingMark.label = tooltip
+        }
     }
 
     private func applySymbol(_ symbol: String, title: String, tooltip: String, to button: NSStatusBarButton) {

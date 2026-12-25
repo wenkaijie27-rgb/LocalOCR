@@ -9,5 +9,25 @@ public enum AppearanceManager {
         for window in NSApp.windows {
             window.appearance = appearance
         }
+        syncDockIcon(for: mode)
+    }
+
+    public static func syncDockIcon(for mode: AppAppearanceMode) {
+        // When compiled with full Xcode's actool (Assets.car), macOS Tahoe manages layered appearances natively.
+        if Bundle.main.url(forResource: "Assets", withExtension: "car") != nil {
+            return
+        }
+        let isDark: Bool
+        switch mode {
+        case .dark:
+            isDark = true
+        case .light:
+            isDark = false
+        case .system:
+            isDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        }
+        if let icon = PicktypeBrand.loadDockIcon(dark: isDark) {
+            NSApp.applicationIconImage = icon
+        }
     }
 }

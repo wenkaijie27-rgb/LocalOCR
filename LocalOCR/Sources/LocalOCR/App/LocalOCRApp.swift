@@ -11,7 +11,7 @@ struct LocalOCRApp: App {
     }
 
     var body: some Scene {
-        Window("LocalOCR", id: "main") {
+        Window("Picktype", id: "main") {
             MainSceneHost(lifecycle: lifecycle)
                 .frame(minWidth: 760, minHeight: 560)
                 .preferredColorScheme(lifecycle.settings.appAppearanceMode.colorScheme)
@@ -76,7 +76,7 @@ struct LocalOCRApp: App {
         .defaultSize(width: 820, height: 680)
         .windowResizability(.contentMinSize)
 
-        Window(t("欢迎使用 LocalOCR", "Welcome to LocalOCR"), id: "onboarding") {
+        Window(t("欢迎使用 Picktype", "Welcome to Picktype"), id: "onboarding") {
             OnboardingView(
                 settings: lifecycle.settings,
                 modelInstaller: lifecycle.modelInstaller,
@@ -90,7 +90,7 @@ struct LocalOCRApp: App {
                 }
             )
             // Capped so a restored or zoomed window never stretches the steps across the screen.
-            .navigationTitle(t("欢迎使用 LocalOCR", "Welcome to LocalOCR"))
+            .navigationTitle(t("欢迎使用 Picktype", "Welcome to Picktype"))
             .frame(minWidth: 640, maxWidth: 880, minHeight: 580, maxHeight: 900)
             .preferredColorScheme(lifecycle.settings.appAppearanceMode.colorScheme)
         }
@@ -98,7 +98,7 @@ struct LocalOCRApp: App {
         .defaultSize(width: 720, height: 640)
         .windowResizability(.contentSize)
 
-        Window(t("LocalOCR 设置", "LocalOCR Settings"), id: "settings") {
+        Window(t("Picktype 设置", "Picktype Settings"), id: "settings") {
             SettingsView(
                 settings: lifecycle.settings,
                 coordinator: lifecycle.coordinator,
@@ -138,7 +138,7 @@ struct LocalOCRApp: App {
                     Task { await lifecycle.lanProxy.applySettings() }
                 }
             )
-            .navigationTitle(t("LocalOCR 设置", "LocalOCR Settings"))
+            .navigationTitle(t("Picktype 设置", "Picktype Settings"))
             .frame(minWidth: 820, minHeight: 600)
             .preferredColorScheme(lifecycle.settings.appAppearanceMode.colorScheme)
         }
@@ -230,7 +230,7 @@ private struct LocalOCRMenuCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
-            Button(t("关于 LocalOCR", "About LocalOCR")) {
+            Button(t("关于 Picktype", "About Picktype")) {
                 NSApp.orderFrontStandardAboutPanel(nil)
             }
         }
@@ -262,7 +262,7 @@ private struct LocalOCRMenuCommands: Commands {
         }
 
         CommandGroup(replacing: .help) {
-            Button(t("LocalOCR 使用说明", "LocalOCR Guide")) {
+            Button(t("Picktype 使用说明", "Picktype Guide")) {
                 NSWorkspace.shared.open(AppUpdateManager.readmeURL)
             }
             Button(t("欢迎引导…", "Welcome Guide…")) {

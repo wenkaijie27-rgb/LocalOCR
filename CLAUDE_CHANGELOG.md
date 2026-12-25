@@ -6,6 +6,25 @@
 
 ---
 
+## 2026-12-25 · 阶段 0：仓库清理、Picktype 品牌重塑（选项 A）与 Picktype-Final 图标接入（`main`）
+
+**动机**：进入 Picktype v2.0.0 开发周期，用户确认选项 A（可见品牌、`.app` 包名、图标、发布文件名改为 `Picktype` / `Picktype Lite`，保留 `local.wenkaijie.localocr*` Bundle ID、本机签名证书及数据目录以零痛点保留系统权限与已有数据），并清理全部历史残留 worktree 与分支。
+
+### 改动
+- **仓库卫生**：移除 `.claude-worktrees/` 下 9 个残留 worktree、删除未追踪的重复 `AGENTS.md`，删除本地与远程 `origin` 全部已合入/过期分支，仅保留单一干净 `main`。
+- **图标资产**：从 `Picktype-Final` 导入 `LocalOCR/Resources/Picktype.icon`，用 `iconutil` 生成浅/深双套 `AppIcon.icns`（3.5 MB）与 `AppIconDark.icns`（4.9 MB），复制 `Resources/brand/Picktype-{Light,Dark}.png`；新增 `PicktypeBrand.swift`（`PicktypeBrand`、`PicktypeAppIconView`、`PicktypeMenuBarIcon` 弧光扫描 `a` 模板图标）；`AppearanceManager.syncDockIcon` 在无 `Assets.car` 时跟随浅/深外观自动切换 Dock 图标。
+- **打包与身份（选项 A）**：`Info.plist` / `Info-Lite.plist` 更新为 `Picktype` / `Picktype Lite` `2.0.0`（build `20`），`localized*/InfoPlist.strings` 同步更新；`build.sh` 输出 `Picktype.app` / `Picktype Lite.app` 及 `Picktype-AppleSilicon-v2.0.0-arm64` / `Picktype-Lite-v2.0.0-Intel-macOS26` 产物，写入 `PicktypeGitCommit` 与 `PicktypeGitRepoURL`（有 `actool` 时自动编译 `Picktype.icon` 进 `Assets.car`）。
+- **双版 UI 与文档**：更新 Full & Lite 菜单栏、主窗、设置、欢迎引导、弹窗、HUD、备份文件名、`AppUpdateManager`、`EnvironmentSetupManager`、`LANAccessGate`、`SessionTermsEditor`、`web_ui.html`、`README.md`、`APP_PROFILE.md`、`QA_COMPUTER_USE_PROMPT.md`；保留 `LocalOCR-Lexicons` 仓库引用与所有现有磁盘路径。
+- **测试**：更新 `V140FeaturesTests.swift`，新增 `PicktypeBrandTests.swift`。
+
+### 验证
+- 静检：`@State`/`@StateObject` 代码调用 0 处；`/Users/wenkaijie` 硬编码 0 处。
+- 检查脚本：`ui_lint.py --check` 通过；`surface_check.py --check` 通过（合计 0 个缺口，新增 0 个）。
+- 测试：`swift test` **249 项 / 48 组全过**（含新增 `PicktypeBrandTests` 与 16 张快照测试）；Python unittest **114 项通过（1 项按环境变量跳过）**。
+- 双架构打包验证：`Picktype-AppleSilicon-v2.0.0-arm64`（20M `.dmg` / 18M `.zip` / `.sha256`）与 `Picktype-Lite-v2.0.0-Intel-macOS26`（14M `.dmg` / 13M `.zip` / `.sha256`）均编译、签名、`codesign --verify --deep --strict` 通过；核对 `Info.plist` 显示名、版本号 `2.0.0`（build `20`）、`PicktypeGitCommit` 与保留的 `local.wenkaijie.localocr*` Bundle ID，临时产物目录已清理。
+
+---
+
 ## 2026-12-24 · 会话 29：会议录制快捷键、红点开关、菜单快捷键栏（分支 `claude/meeting-hotkey`）
 
 **动机**：主人决定（2026-12-24）：红点默认打开，但设置里能关；会议录制要有快捷键，由 Claude 选定，设置里能改。

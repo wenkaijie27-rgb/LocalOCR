@@ -291,7 +291,7 @@ public struct SessionTermsEditor: View {
                 }
             }
             TextField(
-                terms.isEmpty ? t("例如：温开杰、LocalOCR、房颤", "e.g. Jane Doe, LocalOCR") : t("继续输入…", "Add more…"),
+                terms.isEmpty ? t("例如：温开杰、Picktype、房颤", "e.g. Jane Doe, Picktype") : t("继续输入…", "Add more…"),
                 text: Binding(get: { state.draft }, set: { draftChanged($0) })
             )
             .textFieldStyle(.plain)

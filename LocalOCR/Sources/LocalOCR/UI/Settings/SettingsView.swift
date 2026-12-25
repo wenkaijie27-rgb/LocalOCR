@@ -84,11 +84,9 @@ struct SettingsView: View {
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Image(systemName: "sparkles.rectangle.stack")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.tint)
+                PicktypeAppIconView(size: 26)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("LocalOCR")
+                    Text("Picktype")
                         .font(.headline.weight(.semibold))
                     Text(uiState.hardwareProfile.chipFamily.displayName(lang: lang))
                         .font(.caption2)
@@ -2163,11 +2161,11 @@ struct SettingsView: View {
         uiState.backupErrorMessage = nil
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
-        panel.nameFieldStringValue = "LocalOCR-Settings-Backup.json"
+        panel.nameFieldStringValue = "Picktype-Settings-Backup.json"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             let data = try settings.exportBackupData(
-                edition: "LocalOCR Full",
+                edition: "Picktype",
                 appVersion: appUpdater.currentVersion.formatted,
                 glossaryStore: glossaryStore,
                 lexiconStore: lexiconStore,

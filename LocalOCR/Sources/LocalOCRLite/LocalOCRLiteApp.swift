@@ -143,8 +143,8 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
 
     private func applyWindowTitles() {
         let lang = settings.appLanguage
-        settingsWindow?.title = L10n.t("LocalOCR Lite 设置", "LocalOCR Lite Settings", lang)
-        onboardingWindow?.title = L10n.t("LocalOCR Lite 欢迎引导", "LocalOCR Lite Welcome", lang)
+        settingsWindow?.title = L10n.t("Picktype Lite 设置", "Picktype Lite Settings", lang)
+        onboardingWindow?.title = L10n.t("Picktype Lite 欢迎引导", "Picktype Lite Welcome", lang)
     }
 
     func setupMainMenu() {
@@ -153,10 +153,10 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
 
         let mainMenu = NSMenu()
 
-        // 1. App Menu (LocalOCR Lite)
+        // 1. App Menu (Picktype Lite)
         let appMenuItem = NSMenuItem()
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: t("关于 LocalOCR Lite", "About LocalOCR Lite"), action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(withTitle: t("关于 Picktype Lite", "About Picktype Lite"), action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
 
         let settingsItem = NSMenuItem(title: t("设置…", "Settings…"), action: #selector(menuShowSettings), keyEquivalent: ",")
@@ -172,13 +172,13 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
         appMenu.addItem(onboardingItem)
 
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: t("隐藏 LocalOCR Lite", "Hide LocalOCR Lite"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(withTitle: t("隐藏 Picktype Lite", "Hide Picktype Lite"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         let hideOthers = NSMenuItem(title: t("隐藏其他", "Hide Others"), action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
         hideOthers.keyEquivalentModifierMask = [.command, .option]
         appMenu.addItem(hideOthers)
         appMenu.addItem(withTitle: t("显示全部", "Show All"), action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: t("退出 LocalOCR Lite", "Quit LocalOCR Lite"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: t("退出 Picktype Lite", "Quit Picktype Lite"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appMenuItem.submenu = appMenu
         mainMenu.addItem(appMenuItem)
 
@@ -395,7 +395,7 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
                 defer: false
             )
             window.identifier = NSUserInterfaceItemIdentifier("lite-main")
-            window.title = "LocalOCR Lite"
+            window.title = "Picktype Lite"
             window.contentMinSize = NSSize(width: 680, height: 520)
             window.isReleasedWhenClosed = false
             window.delegate = self

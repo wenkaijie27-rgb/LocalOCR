@@ -176,7 +176,7 @@ final class LiteHUDController {
         newPanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         newPanel.isMovableByWindowBackground = true
 
-        let placeholder = LiteHUDPayload(title: "LocalOCR Lite", preview: "")
+        let placeholder = LiteHUDPayload(title: "Picktype Lite", preview: "")
         let hosting = NSHostingView(rootView: makeToastView(payload: placeholder))
         hosting.frame = newPanel.contentView?.bounds ?? .zero
         hosting.autoresizingMask = [.width, .height]

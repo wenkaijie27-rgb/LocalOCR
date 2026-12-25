@@ -26,7 +26,7 @@ struct LexiconGuideView: View {
                 title: t("这次用的词", "This job's terms"),
                 body: t("这次会议、视频或文档里特有的人名、产品名和缩写。它们最先放进模型的提示里，模型听到或看到时更容易写对。", // ui-lint: allow introduction body text
                         "Names, products and abbreviations specific to this meeting, video or document. They go into the model's prompt first, so it is more likely to get them right."),
-                example: t("例：小温、温开杰、LocalOCR、PPI", "e.g. Dana, LocalOCR, PPI")
+                example: t("例：小温、温开杰、Picktype、PPI", "e.g. Dana, Picktype, PPI")
             ),
             Page(
                 color: LexiconPalette.ochre, icon: "books.vertical",

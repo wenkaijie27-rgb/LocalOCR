@@ -89,7 +89,7 @@ final class LiteStatusBarController: NSObject {
 
         switch status {
         case .idle:
-            applySymbol("text.viewfinder", title: "", tooltip: "LocalOCR Lite (\(settings.activeHotKeyLabel))", to: button)
+            applyBrandIcon(title: "", tooltip: "Picktype Lite (\(settings.activeHotKeyLabel))", to: button)
         case .capturing:
             applySymbol("crop", title: "", tooltip: L10n.t("正在框选截图…", "Selecting region…", lang), to: button)
         case .analyzing:
@@ -128,6 +128,13 @@ final class LiteStatusBarController: NSObject {
             button.toolTip = tooltip
             recordingMark.label = tooltip
         }
+    }
+
+    private func applyBrandIcon(title: String, tooltip: String, to button: NSStatusBarButton) {
+        button.image = PicktypeMenuBarIcon.renderTemplateImage(size: 16)
+        button.title = title.isEmpty ? "" : " \(title)"
+        button.toolTip = tooltip
+        recordingMark.label = tooltip
     }
 
     private func applySymbol(_ symbol: String, title: String, tooltip: String, to button: NSStatusBarButton) {
@@ -437,7 +444,7 @@ final class LiteStatusBarController: NSObject {
 
         menu.addItem(.separator())
 
-        let quitItem = NSMenuItem(title: t("退出 LocalOCR Lite", "Quit LocalOCR Lite"), action: #selector(triggerQuit), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: t("退出 Picktype Lite", "Quit Picktype Lite"), action: #selector(triggerQuit), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
 

@@ -5,13 +5,15 @@ APP_DIR="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 ROOT_DIR="$(CDPATH='' cd -- "$APP_DIR/.." && pwd)"
 RESOURCES="$APP_DIR/Resources"
 ICNS="$RESOURCES/AppIcon.icns"
+ICNS_DARK="$RESOURCES/AppIconDark.icns"
+ICON_COMPOSER_SRC="$RESOURCES/Picktype.icon"
 SIGN_CN="LocalOCR Local Dev"
 
 RUN_AFTER_BUILD=false
 ADHOC_ONLY=false
 LITE_INTEL=false
 RELEASE_DIR=""
-RELEASE_VERSION="v1.4.0"
+RELEASE_VERSION="v2.0.0"
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -33,7 +35,7 @@ while [ $# -gt 0 ]; do
             shift 2
             ;;
         --version)
-            RELEASE_VERSION="${2:-v1.4.0}"
+            RELEASE_VERSION="${2:-v2.0.0}"
             shift 2
             ;;
         *)
@@ -188,13 +190,14 @@ python3 "$APP_DIR/scripts/surface_check.py" --check
 
 if [ "$LITE_INTEL" = true ]; then
     PRODUCT_NAME="LocalOCRLite"
-    APP_DISPLAY_NAME="LocalOCR Lite.app"
+    APP_DISPLAY_NAME="Picktype Lite.app"
+    LEGACY_DISPLAY_NAME="LocalOCR Lite.app"
     INFO_PLIST_SRC="$RESOURCES/Info-Lite.plist"
     EXPECTED_BUNDLE_ID="local.wenkaijie.localocr.lite"
-    ARTIFACT_STEM="LocalOCR-Lite-${RELEASE_VERSION}-Intel-macOS26"
-    VOL_NAME="LocalOCR Lite ${RELEASE_VERSION}"
+    ARTIFACT_STEM="Picktype-Lite-${RELEASE_VERSION}-Intel-macOS26"
+    VOL_NAME="Picktype Lite ${RELEASE_VERSION}"
 
-    echo "Building LocalOCRLite (x86_64 release for Intel macOS 26)..."
+    echo "Building Picktype Lite / LocalOCRLite (x86_64 release for Intel macOS 26)..."
     swift build --package-path "$APP_DIR" -c release --arch x86_64 --product "$PRODUCT_NAME"
     BIN_DIR="$(swift build --package-path "$APP_DIR" -c release --arch x86_64 --show-bin-path)"
     BIN_PATH="$BIN_DIR/$PRODUCT_NAME"
@@ -205,14 +208,15 @@ if [ "$LITE_INTEL" = true ]; then
     file "$BIN_PATH"
 else
     PRODUCT_NAME="LocalOCR"
-    APP_DISPLAY_NAME="LocalOCR.app"
+    APP_DISPLAY_NAME="Picktype.app"
+    LEGACY_DISPLAY_NAME="LocalOCR.app"
     INFO_PLIST_SRC="$RESOURCES/Info.plist"
     EXPECTED_BUNDLE_ID="local.wenkaijie.localocr"
-    ARTIFACT_STEM="LocalOCR-AppleSilicon-${RELEASE_VERSION}-arm64"
-    VOL_NAME="LocalOCR ${RELEASE_VERSION}"
+    ARTIFACT_STEM="Picktype-AppleSilicon-${RELEASE_VERSION}-arm64"
+    VOL_NAME="Picktype ${RELEASE_VERSION}"
 
     ensure_helper_binaries
-    echo "Building LocalOCR (arm64 release)..."
+    echo "Building Picktype / LocalOCR (arm64 release)..."
     swift build --package-path "$APP_DIR" -c release --product "$PRODUCT_NAME"
     BIN_DIR="$(swift build --package-path "$APP_DIR" -c release --show-bin-path)"
     BIN_PATH="$BIN_DIR/$PRODUCT_NAME"
@@ -228,8 +232,35 @@ trap 'rm -rf "$STAGING"' EXIT
 APP_BUNDLE="$STAGING/$APP_DISPLAY_NAME"
 mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
 cp -X "$INFO_PLIST_SRC" "$APP_BUNDLE/Contents/Info.plist"
+GIT_COMMIT="$(git -C "$ROOT_DIR" rev-parse --short=12 HEAD 2>/dev/null || echo "unknown")"
+/usr/libexec/PlistBuddy -c "Delete :PicktypeGitCommit" "$APP_BUNDLE/Contents/Info.plist" >/dev/null 2>&1 || true
+/usr/libexec/PlistBuddy -c "Add :PicktypeGitCommit string $GIT_COMMIT" "$APP_BUNDLE/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Delete :PicktypeGitRepoURL" "$APP_BUNDLE/Contents/Info.plist" >/dev/null 2>&1 || true
+/usr/libexec/PlistBuddy -c "Add :PicktypeGitRepoURL string https://github.com/wenkaijie27-rgb/LocalOCR" "$APP_BUNDLE/Contents/Info.plist"
 cp -X "$BIN_PATH" "$APP_BUNDLE/Contents/MacOS/$PRODUCT_NAME"
 cp -X "$ICNS" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+if [ -f "$ICNS_DARK" ]; then
+    cp -X "$ICNS_DARK" "$APP_BUNDLE/Contents/Resources/AppIconDark.icns"
+fi
+if [ -d "$RESOURCES/brand" ]; then
+    mkdir -p "$APP_BUNDLE/Contents/Resources/brand"
+    cp -X "$RESOURCES/brand/Picktype-Light.png" "$APP_BUNDLE/Contents/Resources/brand/Picktype-Light.png"
+    cp -X "$RESOURCES/brand/Picktype-Dark.png" "$APP_BUNDLE/Contents/Resources/brand/Picktype-Dark.png"
+fi
+# Full Xcode can compile Icon Composer layered assets into Assets.car for native macOS 26 appearances.
+if [ -d "$ICON_COMPOSER_SRC" ] && xcrun --find actool >/dev/null 2>&1; then
+    MIN_OS="$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$INFO_PLIST_SRC")"
+    ICON_CATALOG="$(mktemp -d "$STAGING/icons.XXXXXX")"
+    if xcrun actool "$ICON_COMPOSER_SRC" --compile "$ICON_CATALOG" --platform macosx \
+        --target-device mac --minimum-deployment-target "$MIN_OS" --app-icon Picktype \
+        --output-partial-info-plist "$ICON_CATALOG/partial.plist" >/dev/null 2>&1 && [ -s "$ICON_CATALOG/Assets.car" ]; then
+        cp -X "$ICON_CATALOG/Assets.car" "$APP_BUNDLE/Contents/Resources/Assets.car"
+        /usr/libexec/PlistBuddy -c "Delete :CFBundleIconName" "$APP_BUNDLE/Contents/Info.plist" >/dev/null 2>&1 || true
+        /usr/libexec/PlistBuddy -c "Add :CFBundleIconName string Picktype" "$APP_BUNDLE/Contents/Info.plist"
+        echo "Embedded Icon Composer Assets.car for Picktype."
+    fi
+    rm -rf "$ICON_CATALOG"
+fi
 # Permission texts in both languages; the .lproj folders also tell macOS which languages the app speaks.
 LOCALIZED="$RESOURCES/localized"
 [ "$LITE_INTEL" = true ] && LOCALIZED="$RESOURCES/localized-lite"
@@ -310,6 +341,10 @@ codesign --verify --deep --strict "$INSTALLED"
 
 echo "Installed: $INSTALLED"
 du -sh "$INSTALLED"
+
+if [ -e "$OUT_DIR/$LEGACY_DISPLAY_NAME" ]; then
+    echo "Note: legacy bundle still exists at $OUT_DIR/$LEGACY_DISPLAY_NAME — quit it and move it to Trash once Picktype is verified."
+fi
 
 if [ "$RUN_AFTER_BUILD" = true ]; then
     open "$INSTALLED"

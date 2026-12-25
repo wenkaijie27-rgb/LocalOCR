@@ -169,7 +169,7 @@ extension LexiconBrowserView {
 
     private var curatedCard: some View {
         let domains = curatedDomains
-        return card(title: t("LocalOCR 整理的分层词库", "Curated layered lexicons"), info: t("按领域分好文件夹的词库，每种语言单独安装，来自 Wikidata 和 Disease Ontology（CC0）。装好后一个词都不勾，在常用领域词里只勾你需要的文件夹。更新来自 GitHub 仓库 LocalOCR-Lexicons，不用等 App 更新。", "Lexicons sorted into folders, one install per language, from Wikidata and the Disease Ontology (CC0). Nothing is checked after install; check only the folders you need. Updates come from the LocalOCR-Lexicons repository, independent of app releases.")) {
+        return card(title: t("Picktype 整理的分层词库", "Curated layered lexicons"), info: t("按领域分好文件夹的词库，每种语言单独安装，来自 Wikidata 和 Disease Ontology（CC0）。装好后一个词都不勾，在常用领域词里只勾你需要的文件夹。更新来自 GitHub 仓库 LocalOCR-Lexicons，不用等 App 更新。", "Lexicons sorted into folders, one install per language, from Wikidata and the Disease Ontology (CC0). Nothing is checked after install; check only the folders you need. Updates come from the LocalOCR-Lexicons repository, independent of app releases.")) {
             VStack(alignment: .leading, spacing: 8) {
                 if domains.isEmpty {
                     emptyNote(t("没有符合筛选的分层词库。点「更新目录」获取最新目录，或放宽语言和分类。", "No curated lexicon matches the filters. Refresh the catalog or widen the filters."))

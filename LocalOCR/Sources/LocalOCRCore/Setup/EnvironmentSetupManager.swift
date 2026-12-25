@@ -185,7 +185,7 @@ public final class EnvironmentSetupManager {
         let lower = rawOutput.lowercased()
         if lower.contains("x86_64") || lower.contains("not supported on this architecture") {
             return SetupDiagnostic(
-                summary: L10n.now("当前检测到非原生 Apple Silicon 运行环境", "LocalOCR is not running natively on Apple Silicon"),
+                summary: L10n.now("当前检测到非原生 Apple Silicon 运行环境", "Picktype is not running natively on Apple Silicon"),
                 suggestion: L10n.now("MLX 本地 AI 引擎需要 Apple Silicon（M 系列芯片）原生运行。若在 Rosetta 下打开，请在访达「显示简介」中取消勾选“使用 Rosetta 打开”；仍可使用内置 Apple Vision 与在线翻译。", "MLX needs to run natively on Apple Silicon. If the app was opened with Rosetta, turn off “Open using Rosetta” in Finder › Get Info. Apple Vision and online translation still work."),
                 canAutoRepair: false
             )
@@ -920,17 +920,17 @@ public final class EnvironmentSetupManager {
         """
         #!/bin/bash
         set -e
-        echo "LocalOCR：正在安装 Homebrew（请按提示输入开机密码）…"
+        echo "Picktype：正在安装 Homebrew（请按提示输入开机密码）…"
         /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
         if [ -x /opt/homebrew/bin/brew ]; then
           eval "$(/opt/homebrew/bin/brew shellenv)"
         elif [ -x /usr/local/bin/brew ]; then
           eval "$(/usr/local/bin/brew shellenv)"
         fi
-        echo "LocalOCR：正在安装 whisper-cpp 与 ffmpeg…"
+        echo "Picktype：正在安装 whisper-cpp 与 ffmpeg…"
         brew install whisper-cpp ffmpeg
         echo ""
-        echo "✓ 完成。现在可以回到 LocalOCR 重新点击「配置字幕引擎」，然后关闭此窗口。"
+        echo "✓ 完成。现在可以回到 Picktype 重新点击「配置字幕引擎」，然后关闭此窗口。"
         """
     }
 

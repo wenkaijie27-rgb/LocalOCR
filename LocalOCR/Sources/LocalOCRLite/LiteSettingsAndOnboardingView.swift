@@ -33,11 +33,9 @@ struct LiteSettingsView: View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 12) {
-                    Image(systemName: "text.viewfinder")
-                        .font(.title2.weight(.semibold))
-                        .foregroundStyle(.tint)
+                    PicktypeAppIconView(size: 36)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("LocalOCR Lite")
+                        Text("Picktype Lite")
                             .font(.title3.weight(.semibold))
                         Text(t("Intel macOS 26 专用极简截图 OCR + 侧栏翻译版", "Lightweight Screenshot OCR & Live Translation for Intel macOS 26"))
                             .font(.caption)
@@ -760,11 +758,11 @@ struct LiteSettingsView: View {
         uiState.backupErrorMessage = nil
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
-        panel.nameFieldStringValue = "LocalOCRLite-Settings-Backup.json"
+        panel.nameFieldStringValue = "PicktypeLite-Settings-Backup.json"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             let data = try settings.exportBackupData(
-                edition: "LocalOCR Lite",
+                edition: "Picktype Lite",
                 appVersion: appUpdater.currentVersion.formatted,
                 glossaryStore: nil,
                 includeGlossariesAndPresets: false
@@ -896,17 +894,21 @@ struct LiteOnboardingView: View {
         GlassEffectContainer(spacing: 16) {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 12) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(LinearGradient(colors: [.cyan, .blue], startPoint: .topLeading, endPoint: .bottomTrailing))
-                            .frame(width: 46, height: 46)
-                        Image(systemName: uiState.onboardingStepRaw == 0 ? "text.viewfinder" : "lock.shield.fill")
-                            .font(.system(size: 20, weight: .semibold))
-                            .foregroundStyle(.white)
+                    if uiState.onboardingStepRaw == 0 {
+                        PicktypeAppIconView(size: 46)
+                    } else {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(LinearGradient(colors: [.cyan, .blue], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .frame(width: 46, height: 46)
+                            Image(systemName: "lock.shield.fill")
+                                .font(.system(size: 20, weight: .semibold))
+                                .foregroundStyle(.white)
+                        }
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         Text(uiState.onboardingStepRaw == 0
-                            ? t("欢迎使用 LocalOCR Lite", "Welcome to LocalOCR Lite")
+                            ? t("欢迎使用 Picktype Lite", "Welcome to Picktype Lite")
                             : t("系统权限与持久化签名", "Permissions & Persistent Signing"))
                             .font(.title3.weight(.bold))
                         Text(uiState.onboardingStepRaw == 0
@@ -998,7 +1000,7 @@ struct LiteOnboardingView: View {
                         .font(.callout.weight(.semibold))
                     Text(uiState.screenRecordingGranted
                         ? t("已授权", "Granted")
-                        : t("未授权，请点击申请并在系统设置勾选 LocalOCR Lite。", "Required for global screenshot OCR."))
+                        : t("未授权，请点击申请并在系统设置勾选 Picktype Lite。", "Required for global screenshot OCR."))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -1028,7 +1030,7 @@ struct LiteOnboardingView: View {
                     }
                     .buttonStyle(.glass)
                 }
-                Text(t("先把 LocalOCR Lite 拖进「应用程序」，再点下面的按钮重新签名", "Move LocalOCR Lite to Applications, then click below to re-sign"))
+                Text(t("先把 Picktype Lite 拖进「应用程序」，再点下面的按钮重新签名", "Move Picktype Lite to Applications, then click below to re-sign"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
