@@ -138,6 +138,9 @@ public final class LiteInteractionState {
     let popoverStudio = PopoverStudioState()
     /// The undo toast after 「清空」, in the main window and the popover.
     let historyActions = DestructiveActionCenter()
+    /// Undo toast & reset sheet state for Lite settings.
+    let settingsActions = DestructiveActionCenter()
+    var showingResetChoiceSheet: Bool = false
     var draftLiteWidgets: [PopoverWidgetID] = []
     var popoverSaveNotice: String? = nil
     var translationTestInput: String = "君の名は。Quick Vision OCR & Live Translation test."
@@ -299,15 +302,16 @@ public final class LiteOCRCoordinator {
         setStatus(.analyzing)
         do {
             let res: VisionAnalysisResult
+            let visionOptions = settings.makeVisionOptions()
             if let cgImage {
                 res = try await visionEngine.recognize(
                     cgImage: cgImage,
-                    cpuOnly: settings.computeDeviceMode == .cpuOnly
+                    options: visionOptions
                 )
             } else {
                 res = try await visionEngine.recognize(
                     imageURL: url,
-                    cpuOnly: settings.computeDeviceMode == .cpuOnly
+                    options: visionOptions
                 )
             }
             if owned { try? FileManager.default.removeItem(at: url) }

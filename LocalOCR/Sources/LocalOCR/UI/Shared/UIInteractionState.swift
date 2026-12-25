@@ -13,6 +13,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     case models
     case modelLibrary
     case lan
+    case advanced
 
     public var id: String { rawValue }
 
@@ -30,6 +31,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .models: L10n.t("模型选择", "Model Selection", lang)
         case .modelLibrary: L10n.t("模型下载", "Model Library", lang)
         case .lan: L10n.t("局域网服务", "LAN Web", lang)
+        case .advanced: L10n.t("高级设置", "Advanced", lang)
         case .translation: L10n.t("翻译与漫画", "Translate & Manga", lang)
         }
     }
@@ -48,6 +50,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .models: L10n.t("每个环节正在使用的模型与回退", "Active models and fallbacks for each role", lang)
         case .modelLibrary: L10n.t("按能力与角色浏览、对比评分并下载模型", "Browse, compare benchmarks, and download models by role", lang)
         case .lan: L10n.t("同一 Wi-Fi 下的设备用浏览器上传文件", "Upload files from devices on the same Wi-Fi", lang)
+        case .advanced: L10n.t("框架底层参数、单模型微调与实时硬件诊断", "Framework tuning, per-model overrides and live diagnostics", lang)
         case .translation: L10n.t("翻译引擎、风格、漫画和翻译记忆", "Engine, style, manga and translation memory", lang)
         }
     }
@@ -62,7 +65,44 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .models: "slider.horizontal.3"
         case .modelLibrary: "arrow.down.circle.fill"
         case .lan: "network"
+        case .advanced: "wrench.and.screwdriver.fill"
         case .translation: "character.bubble.fill"
+        }
+    }
+}
+
+public enum AdvancedFrameworkKind: String, CaseIterable, Identifiable, Sendable {
+    case mlx
+    case coreML
+    case vision
+    case speech
+
+    public var id: String { rawValue }
+
+    public func localizedTitle(_ lang: AppLanguage) -> String {
+        switch self {
+        case .mlx: "MLX"
+        case .coreML: "CoreML / ONNX"
+        case .vision: "Apple Vision"
+        case .speech: L10n.t("语音与音频", "Speech & Audio", lang)
+        }
+    }
+}
+
+public enum AdvancedModelTuningKind: String, CaseIterable, Identifiable, Sendable {
+    case fineOCR
+    case translation
+    case textRegions
+    case inpaint
+
+    public var id: String { rawValue }
+
+    public func localizedTitle(_ lang: AppLanguage) -> String {
+        switch self {
+        case .fineOCR: L10n.t("精识别 VLM", "Fine OCR VLM", lang)
+        case .translation: L10n.t("本地翻译", "Translation", lang)
+        case .textRegions: L10n.t("文字区域检测", "Text regions", lang)
+        case .inpaint: L10n.t("擦字补画", "Inpainting", lang)
         }
     }
 }
@@ -139,6 +179,16 @@ final class UIInteractionState {
     var selectedModelRole: ModelRole = .fineOCR
     var modelSortMode: ModelSortMode = .recommended
     var activeBenchmarkPopoverModelID: String? = nil
+
+    // Phase 3 Advanced Settings & Reset UI state
+    var selectedAdvancedFramework: AdvancedFrameworkKind = .mlx
+    var selectedAdvancedModelRole: AdvancedModelTuningKind = .fineOCR
+    var showingResetChoiceSheet: Bool = false
+    var runtimeDiagnostics: RuntimeDiagnosticsReport? = nil
+    var isLoadingDiagnostics: Bool = false
+    var diagnosticsError: String? = nil
+    var coreMLCacheSizeText: String = ""
+    var coreMLCacheNotice: String? = nil
 
     public func selectModelCapability(_ capability: ModelCapability) {
         selectedModelCapability = capability

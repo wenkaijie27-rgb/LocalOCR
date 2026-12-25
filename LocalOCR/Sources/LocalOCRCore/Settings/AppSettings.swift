@@ -99,6 +99,31 @@ public final class AppSettings {
         static let subtitleLLMProofreadMode = "localocr.subtitleLLMProofreadMode"
         static let subtitleProofreadProvider = "localocr.subtitleProofreadProvider"
         static let selectedProofreadModel = "localocr.selectedProofreadModel"
+        // Advanced framework-layer tuning
+        static let mlxResidentBudgetMB = "localocr.mlxResidentBudgetMB"
+        static let mlxWiredLimitEnabled = "localocr.mlxWiredLimitEnabled"
+        static let mlxMetalCacheLimitMB = "localocr.mlxMetalCacheLimitMB"
+        static let mlxCacheClearIntervalPages = "localocr.mlxCacheClearIntervalPages"
+        static let mlxWarmImportsEnabled = "localocr.mlxWarmImportsEnabled"
+        static let coreMLComputeUnits = "localocr.coreMLComputeUnits"
+        static let coreMLEPCacheEnabled = "localocr.coreMLEPCacheEnabled"
+        static let visionRecognitionLevel = "localocr.visionRecognitionLevel"
+        static let visionUsesLanguageCorrection = "localocr.visionUsesLanguageCorrection"
+        static let visionMinimumTextHeight = "localocr.visionMinimumTextHeight"
+        static let visionCustomWordsLimit = "localocr.visionCustomWordsLimit"
+        static let whisperVADThreshold = "localocr.whisperVADThreshold"
+        static let speechMaxSegmentSeconds = "localocr.speechMaxSegmentSeconds"
+        static let speakerMergeThreshold = "localocr.speakerMergeThreshold"
+        // Advanced model-layer overrides
+        static let vlmMaxTokens = "localocr.vlmMaxTokens"
+        static let vlmBatchSize = "localocr.vlmBatchSize"
+        static let translationTemperature = "localocr.translationTemperature"
+        static let translationTopP = "localocr.translationTopP"
+        static let translationRepetitionPenalty = "localocr.translationRepetitionPenalty"
+        static let translationPrefixCacheEnabled = "localocr.translationPrefixCacheEnabled"
+        static let translationSpeculativeDraftTokens = "localocr.translationSpeculativeDraftTokens"
+        static let textRegionScoreThreshold = "localocr.textRegionScoreThreshold"
+        static let inpaintMaskDilatePixels = "localocr.inpaintMaskDilatePixels"
     }
 
     nonisolated public static let defaultVLMModel = "mlx-community/PaddleOCR-VL-1.6-5bit"
@@ -111,64 +136,80 @@ public final class AppSettings {
 
     private let defaults: UserDefaults
 
+    /// Fired when a user-facing setting mutates outside `withoutRecordingUndo`.
+    @ObservationIgnored public var onSettingMutated: ((_ key: String) -> Void)?
+    @ObservationIgnored private var undoSuppressionDepth = 0
+
+    public func withoutRecordingUndo<T>(_ body: () throws -> T) rethrows -> T {
+        undoSuppressionDepth += 1
+        defer { undoSuppressionDepth -= 1 }
+        return try body()
+    }
+
+    private func notifySettingChanged(_ key: String) {
+        if undoSuppressionDepth == 0 {
+            onSettingMutated?(key)
+        }
+    }
+
     public var ocrBasePath: String {
-        didSet { defaults.set(ocrBasePath, forKey: Keys.ocrBasePath) }
+        didSet { defaults.set(ocrBasePath, forKey: Keys.ocrBasePath); notifySettingChanged("ocrBasePath") }
     }
 
     public var routingMode: RoutingMode {
-        didSet { defaults.set(routingMode.rawValue, forKey: Keys.routingMode) }
+        didSet { defaults.set(routingMode.rawValue, forKey: Keys.routingMode); notifySettingChanged("routingMode") }
     }
 
     /// Freeze all displays with ScreenCaptureKit at T=0 so dropdown menus and tooltips stay visible.
     public var freezeScreenOnCapture: Bool {
-        didSet { defaults.set(freezeScreenOnCapture, forKey: Keys.freezeScreenOnCapture) }
+        didSet { defaults.set(freezeScreenOnCapture, forKey: Keys.freezeScreenOnCapture); notifySettingChanged("freezeScreenOnCapture") }
     }
 
     /// 0 means never auto-unload
     public var mlxIdleTimeoutMinutes: Int {
-        didSet { defaults.set(mlxIdleTimeoutMinutes, forKey: Keys.mlxIdleTimeoutMinutes) }
+        didSet { defaults.set(mlxIdleTimeoutMinutes, forKey: Keys.mlxIdleTimeoutMinutes); notifySettingChanged("mlxIdleTimeoutMinutes") }
     }
 
     public var hotKeyPreset: HotKeyPreset {
-        didSet { defaults.set(hotKeyPreset.rawValue, forKey: Keys.hotKeyPreset) }
+        didSet { defaults.set(hotKeyPreset.rawValue, forKey: Keys.hotKeyPreset); notifySettingChanged("hotKeyPreset") }
     }
 
     public var playSound: Bool {
-        didSet { defaults.set(playSound, forKey: Keys.playSound) }
+        didSet { defaults.set(playSound, forKey: Keys.playSound); notifySettingChanged("playSound") }
     }
 
     public var selectedVLMModel: String {
-        didSet { defaults.set(selectedVLMModel, forKey: Keys.selectedVLMModel) }
+        didSet { defaults.set(selectedVLMModel, forKey: Keys.selectedVLMModel); notifySettingChanged("selectedVLMModel") }
     }
 
     /// Empty string disables layout cropping (fullpage mode)
     public var selectedLayoutModel: String {
-        didSet { defaults.set(selectedLayoutModel, forKey: Keys.selectedLayoutModel) }
+        didSet { defaults.set(selectedLayoutModel, forKey: Keys.selectedLayoutModel); notifySettingChanged("selectedLayoutModel") }
     }
 
     public var prewarmMLXOnLaunch: Bool {
-        didSet { defaults.set(prewarmMLXOnLaunch, forKey: Keys.prewarmMLXOnLaunch) }
+        didSet { defaults.set(prewarmMLXOnLaunch, forKey: Keys.prewarmMLXOnLaunch); notifySettingChanged("prewarmMLXOnLaunch") }
     }
 
     /// Use the installed 1.8B sibling of a larger Hy-MT model as a speculative-decoding draft (experimental).
     public var translationSpeculativeDecoding: Bool {
-        didSet { defaults.set(translationSpeculativeDecoding, forKey: Keys.translationSpeculativeDecoding) }
+        didSet { defaults.set(translationSpeculativeDecoding, forKey: Keys.translationSpeculativeDecoding); notifySettingChanged("translationSpeculativeDecoding") }
     }
 
     public var lanWebEnabled: Bool {
-        didSet { defaults.set(lanWebEnabled, forKey: Keys.lanWebEnabled) }
+        didSet { defaults.set(lanWebEnabled, forKey: Keys.lanWebEnabled); notifySettingChanged("lanWebEnabled") }
     }
 
     public var lanWebPort: Int {
-        didSet { defaults.set(lanWebPort, forKey: Keys.lanWebPort) }
+        didSet { defaults.set(lanWebPort, forKey: Keys.lanWebPort); notifySettingChanged("lanWebPort") }
     }
 
     public var lanWebOutputDir: String {
-        didSet { defaults.set(lanWebOutputDir, forKey: Keys.lanWebOutputDir) }
+        didSet { defaults.set(lanWebOutputDir, forKey: Keys.lanWebOutputDir); notifySettingChanged("lanWebOutputDir") }
     }
 
     public var lanShowQRCode: Bool {
-        didSet { defaults.set(lanShowQRCode, forKey: Keys.lanShowQRCode) }
+        didSet { defaults.set(lanShowQRCode, forKey: Keys.lanShowQRCode); notifySettingChanged("lanShowQRCode") }
     }
 
     /// Six digits a browser must enter before it can use the LAN page (see `LANAccessGate`).
@@ -178,11 +219,11 @@ public final class AppSettings {
 
     /// On by default; off lets anyone on the same Wi-Fi in, as before.
     public var lanRequireAccessCode: Bool {
-        didSet { defaults.set(lanRequireAccessCode, forKey: Keys.lanRequireAccessCode) }
+        didSet { defaults.set(lanRequireAccessCode, forKey: Keys.lanRequireAccessCode); notifySettingChanged("lanRequireAccessCode") }
     }
 
     public var useHFMirror: Bool {
-        didSet { defaults.set(useHFMirror, forKey: Keys.useHFMirror) }
+        didSet { defaults.set(useHFMirror, forKey: Keys.useHFMirror); notifySettingChanged("useHFMirror") }
     }
 
     public var hasCompletedOnboarding: Bool {
@@ -192,23 +233,24 @@ public final class AppSettings {
     public var batchFormats: Set<BatchExportFormat> {
         didSet {
             defaults.set(batchFormats.map(\.rawValue).sorted(), forKey: Keys.batchFormats)
+            notifySettingChanged("batchFormats")
         }
     }
 
     public var batchEngineMode: BatchEngineMode {
-        didSet { defaults.set(batchEngineMode.rawValue, forKey: Keys.batchEngineMode) }
+        didSet { defaults.set(batchEngineMode.rawValue, forKey: Keys.batchEngineMode); notifySettingChanged("batchEngineMode") }
     }
 
     public var batchUseCustomOutputDir: Bool {
-        didSet { defaults.set(batchUseCustomOutputDir, forKey: Keys.batchUseCustomOutputDir) }
+        didSet { defaults.set(batchUseCustomOutputDir, forKey: Keys.batchUseCustomOutputDir); notifySettingChanged("batchUseCustomOutputDir") }
     }
 
     public var batchCustomOutputDir: String {
-        didSet { defaults.set(batchCustomOutputDir, forKey: Keys.batchCustomOutputDir) }
+        didSet { defaults.set(batchCustomOutputDir, forKey: Keys.batchCustomOutputDir); notifySettingChanged("batchCustomOutputDir") }
     }
 
     public var transcribeBasePath: String {
-        didSet { defaults.set(transcribeBasePath, forKey: Keys.transcribeBasePath) }
+        didSet { defaults.set(transcribeBasePath, forKey: Keys.transcribeBasePath); notifySettingChanged("transcribeBasePath") }
     }
 
     /// Whether the user (or an install they started) picked the transcription model; until then it follows the default.
@@ -218,7 +260,7 @@ public final class AppSettings {
 
     /// The aligner that adds word times for speech models that give only text ("" = off).
     public var selectedWordTimesModel: String {
-        didSet { defaults.set(selectedWordTimesModel, forKey: Keys.selectedWordTimesModel) }
+        didSet { defaults.set(selectedWordTimesModel, forKey: Keys.selectedWordTimesModel); notifySettingChanged("selectedWordTimesModel") }
     }
 
     /// The user switched word timing off (an empty selection that was set, not the empty default).
@@ -227,91 +269,93 @@ public final class AppSettings {
     }
 
     public var subtitleModel: String {
-        didSet { defaults.set(subtitleModel, forKey: Keys.subtitleModel) }
+        didSet { defaults.set(subtitleModel, forKey: Keys.subtitleModel); notifySettingChanged("subtitleModel") }
     }
 
     public var subtitleLanguage: SubtitleLanguage {
-        didSet { defaults.set(subtitleLanguage.rawValue, forKey: Keys.subtitleLanguage) }
+        didSet { defaults.set(subtitleLanguage.rawValue, forKey: Keys.subtitleLanguage); notifySettingChanged("subtitleLanguage") }
     }
 
     public var subtitleFormats: Set<SubtitleExportFormat> {
         didSet {
             defaults.set(subtitleFormats.map(\.rawValue).sorted(), forKey: Keys.subtitleFormats)
+            notifySettingChanged("subtitleFormats")
         }
     }
 
     public var subtitleAutoStartOnDrop: Bool {
-        didSet { defaults.set(subtitleAutoStartOnDrop, forKey: Keys.subtitleAutoStartOnDrop) }
+        didSet { defaults.set(subtitleAutoStartOnDrop, forKey: Keys.subtitleAutoStartOnDrop); notifySettingChanged("subtitleAutoStartOnDrop") }
     }
 
     public var subtitleUseCustomOutputDir: Bool {
-        didSet { defaults.set(subtitleUseCustomOutputDir, forKey: Keys.subtitleUseCustomOutputDir) }
+        didSet { defaults.set(subtitleUseCustomOutputDir, forKey: Keys.subtitleUseCustomOutputDir); notifySettingChanged("subtitleUseCustomOutputDir") }
     }
 
     public var subtitleCustomOutputDir: String {
-        didSet { defaults.set(subtitleCustomOutputDir, forKey: Keys.subtitleCustomOutputDir) }
+        didSet { defaults.set(subtitleCustomOutputDir, forKey: Keys.subtitleCustomOutputDir); notifySettingChanged("subtitleCustomOutputDir") }
     }
 
     public var translationEngine: TranslationEngine {
-        didSet { defaults.set(translationEngine.rawValue, forKey: Keys.translationEngine) }
+        didSet { defaults.set(translationEngine.rawValue, forKey: Keys.translationEngine); notifySettingChanged("translationEngine") }
     }
 
     public var translationTargetLang: TranslationLanguage {
-        didSet { defaults.set(translationTargetLang.rawValue, forKey: Keys.translationTargetLang) }
+        didSet { defaults.set(translationTargetLang.rawValue, forKey: Keys.translationTargetLang); notifySettingChanged("translationTargetLang") }
     }
 
     public var selectedTranslationModel: String {
-        didSet { defaults.set(selectedTranslationModel, forKey: Keys.selectedTranslationModel) }
+        didSet { defaults.set(selectedTranslationModel, forKey: Keys.selectedTranslationModel); notifySettingChanged("selectedTranslationModel") }
     }
 
     public var autoTranslateScreenshot: Bool {
-        didSet { defaults.set(autoTranslateScreenshot, forKey: Keys.autoTranslateScreenshot) }
+        didSet { defaults.set(autoTranslateScreenshot, forKey: Keys.autoTranslateScreenshot); notifySettingChanged("autoTranslateScreenshot") }
     }
 
     public var copyTranslationToClipboard: Bool {
-        didSet { defaults.set(copyTranslationToClipboard, forKey: Keys.copyTranslationToClipboard) }
+        didSet { defaults.set(copyTranslationToClipboard, forKey: Keys.copyTranslationToClipboard); notifySettingChanged("copyTranslationToClipboard") }
     }
 
     public var batchTranslateEnabled: Bool {
-        didSet { defaults.set(batchTranslateEnabled, forKey: Keys.batchTranslateEnabled) }
+        didSet { defaults.set(batchTranslateEnabled, forKey: Keys.batchTranslateEnabled); notifySettingChanged("batchTranslateEnabled") }
     }
 
     public var subtitleTranslateMode: SubtitleTranslateMode {
         didSet {
             defaults.set(subtitleTranslateMode.rawValue, forKey: Keys.subtitleTranslateMode)
+            notifySettingChanged("subtitleTranslateMode")
         }
     }
 
     public var translationPersona: TranslationPersona {
-        didSet { defaults.set(translationPersona.rawValue, forKey: Keys.translationPersona) }
+        didSet { defaults.set(translationPersona.rawValue, forKey: Keys.translationPersona); notifySettingChanged("translationPersona") }
     }
 
     public var customPersonaPrompt: String {
-        didSet { defaults.set(customPersonaPrompt, forKey: Keys.customPersonaPrompt) }
+        didSet { defaults.set(customPersonaPrompt, forKey: Keys.customPersonaPrompt); notifySettingChanged("customPersonaPrompt") }
     }
 
     public var customAPIBaseURL: String {
-        didSet { defaults.set(customAPIBaseURL, forKey: Keys.customAPIBaseURL) }
+        didSet { defaults.set(customAPIBaseURL, forKey: Keys.customAPIBaseURL); notifySettingChanged("customAPIBaseURL") }
     }
 
     public var customAPIModel: String {
-        didSet { defaults.set(customAPIModel, forKey: Keys.customAPIModel) }
+        didSet { defaults.set(customAPIModel, forKey: Keys.customAPIModel); notifySettingChanged("customAPIModel") }
     }
 
     public var translationMemoryEnabled: Bool {
-        didSet { defaults.set(translationMemoryEnabled, forKey: Keys.translationMemoryEnabled) }
+        didSet { defaults.set(translationMemoryEnabled, forKey: Keys.translationMemoryEnabled); notifySettingChanged("translationMemoryEnabled") }
     }
 
     public var comicSFXStrategy: ComicSFXStrategy {
-        didSet { defaults.set(comicSFXStrategy.rawValue, forKey: Keys.comicSFXStrategy) }
+        didSet { defaults.set(comicSFXStrategy.rawValue, forKey: Keys.comicSFXStrategy); notifySettingChanged("comicSFXStrategy") }
     }
 
     public var comicVerticalTypesetting: Bool {
-        didSet { defaults.set(comicVerticalTypesetting, forKey: Keys.comicVerticalTypesetting) }
+        didSet { defaults.set(comicVerticalTypesetting, forKey: Keys.comicVerticalTypesetting); notifySettingChanged("comicVerticalTypesetting") }
     }
 
     public var comicPDFCompressionEnabled: Bool {
-        didSet { defaults.set(comicPDFCompressionEnabled, forKey: Keys.comicPDFCompressionEnabled) }
+        didSet { defaults.set(comicPDFCompressionEnabled, forKey: Keys.comicPDFCompressionEnabled); notifySettingChanged("comicPDFCompressionEnabled") }
     }
 
     public var dismissedUpgradeIDs: Set<String> {
@@ -323,13 +367,14 @@ public final class AppSettings {
     }
 
     public var computeDeviceMode: ComputeDeviceMode {
-        didSet { defaults.set(computeDeviceMode.rawValue, forKey: Keys.computeDeviceMode) }
+        didSet { defaults.set(computeDeviceMode.rawValue, forKey: Keys.computeDeviceMode); notifySettingChanged("computeDeviceMode") }
     }
 
     public var appLanguage: AppLanguage {
         didSet {
             defaults.set(appLanguage.rawValue, forKey: Keys.appLanguage)
             if isAppInstance { publishLanguage() }
+            notifySettingChanged("appLanguage")
         }
     }
 
@@ -356,6 +401,7 @@ public final class AppSettings {
             } else {
                 defaults.removeObject(forKey: Keys.customHotKey)
             }
+            notifySettingChanged("customHotKey")
         }
     }
 
@@ -370,35 +416,38 @@ public final class AppSettings {
     public var popoverWidgets: [PopoverWidgetID] {
         didSet {
             defaults.set(popoverWidgets.map(\.rawValue), forKey: Keys.popoverWidgets)
+            notifySettingChanged("popoverWidgets")
         }
     }
 
     public var litePopoverWidgets: [PopoverWidgetID] {
         didSet {
             defaults.set(litePopoverWidgets.map(\.rawValue), forKey: Keys.litePopoverWidgets)
+            notifySettingChanged("litePopoverWidgets")
         }
     }
 
     public var popoverCustomWidth: Double {
-        didSet { defaults.set(popoverCustomWidth, forKey: Keys.popoverCustomWidth) }
+        didSet { defaults.set(popoverCustomWidth, forKey: Keys.popoverCustomWidth); notifySettingChanged("popoverCustomWidth") }
     }
 
     public var popoverCustomHeight: Double {
-        didSet { defaults.set(popoverCustomHeight, forKey: Keys.popoverCustomHeight) }
+        didSet { defaults.set(popoverCustomHeight, forKey: Keys.popoverCustomHeight); notifySettingChanged("popoverCustomHeight") }
     }
 
     public var litePopoverCustomWidth: Double {
-        didSet { defaults.set(litePopoverCustomWidth, forKey: Keys.litePopoverCustomWidth) }
+        didSet { defaults.set(litePopoverCustomWidth, forKey: Keys.litePopoverCustomWidth); notifySettingChanged("litePopoverCustomWidth") }
     }
 
     public var litePopoverCustomHeight: Double {
-        didSet { defaults.set(litePopoverCustomHeight, forKey: Keys.litePopoverCustomHeight) }
+        didSet { defaults.set(litePopoverCustomHeight, forKey: Keys.litePopoverCustomHeight); notifySettingChanged("litePopoverCustomHeight") }
     }
 
     public var popoverWidgetSizes: [String: PopoverWidgetSize] {
         didSet {
             let raw = popoverWidgetSizes.mapValues(\.rawValue)
             defaults.set(raw, forKey: Keys.popoverWidgetSizes)
+            notifySettingChanged("popoverWidgetSizes")
         }
     }
 
@@ -406,6 +455,7 @@ public final class AppSettings {
         didSet {
             let raw = litePopoverWidgetSizes.mapValues(\.rawValue)
             defaults.set(raw, forKey: Keys.litePopoverWidgetSizes)
+            notifySettingChanged("litePopoverWidgetSizes")
         }
     }
 
@@ -414,6 +464,7 @@ public final class AppSettings {
             if let data = try? JSONEncoder().encode(popoverWidgetSpans) {
                 defaults.set(data, forKey: Keys.popoverWidgetSpans)
             }
+            notifySettingChanged("popoverWidgetSpans")
         }
     }
 
@@ -422,6 +473,7 @@ public final class AppSettings {
             if let data = try? JSONEncoder().encode(litePopoverWidgetSpans) {
                 defaults.set(data, forKey: Keys.litePopoverWidgetSpans)
             }
+            notifySettingChanged("litePopoverWidgetSpans")
         }
     }
 
@@ -430,6 +482,7 @@ public final class AppSettings {
             if let data = try? JSONEncoder().encode(colorPickerHotKey) {
                 defaults.set(data, forKey: Keys.colorPickerHotKey)
             }
+            notifySettingChanged("colorPickerHotKey")
         }
     }
 
@@ -438,6 +491,7 @@ public final class AppSettings {
             if let data = try? JSONEncoder().encode(scrollCaptureHotKey) {
                 defaults.set(data, forKey: Keys.scrollCaptureHotKey)
             }
+            notifySettingChanged("scrollCaptureHotKey")
         }
     }
 
@@ -446,32 +500,36 @@ public final class AppSettings {
             if let data = try? JSONEncoder().encode(meetingRecordingHotKey) {
                 defaults.set(data, forKey: Keys.meetingRecordingHotKey)
             }
+            notifySettingChanged("meetingRecordingHotKey")
         }
     }
 
     /// The red dot on the status bar icon while a meeting is recorded.
     public var showRecordingDot: Bool {
-        didSet { defaults.set(showRecordingDot, forKey: Keys.showRecordingDot) }
+        didSet { defaults.set(showRecordingDot, forKey: Keys.showRecordingDot); notifySettingChanged("showRecordingDot") }
     }
 
     public var colorCopyFormat: ColorCopyFormat {
-        didSet { defaults.set(colorCopyFormat.rawValue, forKey: Keys.colorCopyFormat) }
+        didSet { defaults.set(colorCopyFormat.rawValue, forKey: Keys.colorCopyFormat); notifySettingChanged("colorCopyFormat") }
     }
 
     public var scrollCaptureIncludeShadow: Bool {
-        didSet { defaults.set(scrollCaptureIncludeShadow, forKey: Keys.scrollCaptureIncludeShadow) }
+        didSet { defaults.set(scrollCaptureIncludeShadow, forKey: Keys.scrollCaptureIncludeShadow); notifySettingChanged("scrollCaptureIncludeShadow") }
     }
 
     public var scrollCaptureOutputDir: String {
-        didSet { defaults.set(scrollCaptureOutputDir, forKey: Keys.scrollCaptureOutputDir) }
+        didSet { defaults.set(scrollCaptureOutputDir, forKey: Keys.scrollCaptureOutputDir); notifySettingChanged("scrollCaptureOutputDir") }
     }
 
     public var scrollCaptureAutoOCR: Bool {
-        didSet { defaults.set(scrollCaptureAutoOCR, forKey: Keys.scrollCaptureAutoOCR) }
+        didSet { defaults.set(scrollCaptureAutoOCR, forKey: Keys.scrollCaptureAutoOCR); notifySettingChanged("scrollCaptureAutoOCR") }
     }
 
     public var scrollCaptureExportFormats: Set<ScrollExportFormat> {
-        didSet { defaults.set(scrollCaptureExportFormats.map(\.rawValue).sorted(), forKey: Keys.scrollCaptureExportFormats) }
+        didSet {
+            defaults.set(scrollCaptureExportFormats.map(\.rawValue).sorted(), forKey: Keys.scrollCaptureExportFormats)
+            notifySettingChanged("scrollCaptureExportFormats")
+        }
     }
 
     public var scrollCaptureOutputDirectoryURL: URL {
@@ -479,35 +537,35 @@ public final class AppSettings {
     }
 
     public var meetingRecordingMode: MeetingRecordingMode {
-        didSet { defaults.set(meetingRecordingMode.rawValue, forKey: Keys.meetingRecordingMode) }
+        didSet { defaults.set(meetingRecordingMode.rawValue, forKey: Keys.meetingRecordingMode); notifySettingChanged("meetingRecordingMode") }
     }
 
     public var meetingCaptureSystemAudio: Bool {
-        didSet { defaults.set(meetingCaptureSystemAudio, forKey: Keys.meetingCaptureSystemAudio) }
+        didSet { defaults.set(meetingCaptureSystemAudio, forKey: Keys.meetingCaptureSystemAudio); notifySettingChanged("meetingCaptureSystemAudio") }
     }
 
     public var meetingCaptureMicrophone: Bool {
-        didSet { defaults.set(meetingCaptureMicrophone, forKey: Keys.meetingCaptureMicrophone) }
+        didSet { defaults.set(meetingCaptureMicrophone, forKey: Keys.meetingCaptureMicrophone); notifySettingChanged("meetingCaptureMicrophone") }
     }
 
     /// After a meeting recording is saved, queue it for subtitles right away. On by default; the full app only (Lite has no speech recognition).
     public var meetingAutoTranscribe: Bool {
-        didSet { defaults.set(meetingAutoTranscribe, forKey: Keys.meetingAutoTranscribe) }
+        didSet { defaults.set(meetingAutoTranscribe, forKey: Keys.meetingAutoTranscribe); notifySettingChanged("meetingAutoTranscribe") }
     }
 
     /// Text region detector for comic and PDF translation ("" = off, lay out by text lines).
     public var selectedTextRegionsModel: String {
-        didSet { defaults.set(selectedTextRegionsModel, forKey: Keys.selectedTextRegionsModel) }
+        didSet { defaults.set(selectedTextRegionsModel, forKey: Keys.selectedTextRegionsModel); notifySettingChanged("selectedTextRegionsModel") }
     }
 
     /// Reader for small crops of lettering and handwriting in comics ("" = off: Apple Vision and fine recognition only).
     public var selectedCropTextModel: String {
-        didSet { defaults.set(selectedCropTextModel, forKey: Keys.selectedCropTextModel) }
+        didSet { defaults.set(selectedCropTextModel, forKey: Keys.selectedCropTextModel); notifySettingChanged("selectedCropTextModel") }
     }
 
     /// A second text-region model whose boxes are added to the first's ("" = off, the default).
     public var secondTextRegionsModel: String {
-        didSet { defaults.set(secondTextRegionsModel, forKey: Keys.secondTextRegionsModel) }
+        didSet { defaults.set(secondTextRegionsModel, forKey: Keys.secondTextRegionsModel); notifySettingChanged("secondTextRegionsModel") }
     }
 
     /// The user turned the crop reader off (as opposed to never having installed one).
@@ -517,27 +575,27 @@ public final class AppSettings {
 
     /// Inpainting model that erases text from images ("" = off, fill with the background colour).
     public var selectedInpaintModel: String {
-        didSet { defaults.set(selectedInpaintModel, forKey: Keys.selectedInpaintModel) }
+        didSet { defaults.set(selectedInpaintModel, forKey: Keys.selectedInpaintModel); notifySettingChanged("selectedInpaintModel") }
     }
 
     /// Voice activity model run before transcription ("" = off, transcribe everything).
     public var selectedVADModel: String {
-        didSet { defaults.set(selectedVADModel, forKey: Keys.selectedVADModel) }
+        didSet { defaults.set(selectedVADModel, forKey: Keys.selectedVADModel); notifySettingChanged("selectedVADModel") }
     }
 
     /// Speaker separation model ("" = off).
     public var selectedSpeakersModel: String {
-        didSet { defaults.set(selectedSpeakersModel, forKey: Keys.selectedSpeakersModel) }
+        didSet { defaults.set(selectedSpeakersModel, forKey: Keys.selectedSpeakersModel); notifySettingChanged("selectedSpeakersModel") }
     }
 
     /// Put "说话人 1：" in front of subtitle lines (meetings and video subtitles). Off by default.
     public var subtitleSpeakerLabels: Bool {
-        didSet { defaults.set(subtitleSpeakerLabels, forKey: Keys.subtitleSpeakerLabels) }
+        didSet { defaults.set(subtitleSpeakerLabels, forKey: Keys.subtitleSpeakerLabels); notifySettingChanged("subtitleSpeakerLabels") }
     }
 
     /// How many people speak, if the user knows (0 = unknown). Only a hint for merging voices.
     public var subtitleSpeakerCount: Int {
-        didSet { defaults.set(subtitleSpeakerCount, forKey: Keys.subtitleSpeakerCount) }
+        didSet { defaults.set(subtitleSpeakerCount, forKey: Keys.subtitleSpeakerCount); notifySettingChanged("subtitleSpeakerCount") }
     }
 
     /// For each role (`ModelRole.rawValue`), the model it used before the last update or switch.
@@ -546,7 +604,7 @@ public final class AppSettings {
     }
 
     public var meetingOutputDir: String {
-        didSet { defaults.set(meetingOutputDir, forKey: Keys.meetingOutputDir) }
+        didSet { defaults.set(meetingOutputDir, forKey: Keys.meetingOutputDir); notifySettingChanged("meetingOutputDir") }
     }
 
     public var meetingOutputDirectoryURL: URL {
@@ -554,19 +612,19 @@ public final class AppSettings {
     }
 
     public var appAppearanceMode: AppAppearanceMode {
-        didSet { defaults.set(appAppearanceMode.rawValue, forKey: Keys.appAppearanceMode) }
+        didSet { defaults.set(appAppearanceMode.rawValue, forKey: Keys.appAppearanceMode); notifySettingChanged("appAppearanceMode") }
     }
 
     public var buttonHoverStyle: ButtonHoverStyle {
-        didSet { defaults.set(buttonHoverStyle.rawValue, forKey: Keys.buttonHoverStyle) }
+        didSet { defaults.set(buttonHoverStyle.rawValue, forKey: Keys.buttonHoverStyle); notifySettingChanged("buttonHoverStyle") }
     }
 
     public var autoCheckAppUpdates: Bool {
-        didSet { defaults.set(autoCheckAppUpdates, forKey: Keys.autoCheckAppUpdates) }
+        didSet { defaults.set(autoCheckAppUpdates, forKey: Keys.autoCheckAppUpdates); notifySettingChanged("autoCheckAppUpdates") }
     }
 
     public var autoDownloadAppUpdates: Bool {
-        didSet { defaults.set(autoDownloadAppUpdates, forKey: Keys.autoDownloadAppUpdates) }
+        didSet { defaults.set(autoDownloadAppUpdates, forKey: Keys.autoDownloadAppUpdates); notifySettingChanged("autoDownloadAppUpdates") }
     }
 
     public var lastAppUpdateCheckTime: Double {
@@ -578,23 +636,234 @@ public final class AppSettings {
     }
 
     public var subtitleCustomHotwords: String {
-        didSet { defaults.set(subtitleCustomHotwords, forKey: Keys.subtitleCustomHotwords) }
+        didSet { defaults.set(subtitleCustomHotwords, forKey: Keys.subtitleCustomHotwords); notifySettingChanged("subtitleCustomHotwords") }
     }
 
     public var subtitlePhoneticCorrectionEnabled: Bool {
-        didSet { defaults.set(subtitlePhoneticCorrectionEnabled, forKey: Keys.subtitlePhoneticCorrectionEnabled) }
+        didSet { defaults.set(subtitlePhoneticCorrectionEnabled, forKey: Keys.subtitlePhoneticCorrectionEnabled); notifySettingChanged("subtitlePhoneticCorrectionEnabled") }
     }
 
     public var subtitleLLMProofreadMode: SubtitleLLMProofreadMode {
-        didSet { defaults.set(subtitleLLMProofreadMode.rawValue, forKey: Keys.subtitleLLMProofreadMode) }
+        didSet { defaults.set(subtitleLLMProofreadMode.rawValue, forKey: Keys.subtitleLLMProofreadMode); notifySettingChanged("subtitleLLMProofreadMode") }
     }
 
     public var subtitleProofreadProvider: SubtitleProofreadProvider {
-        didSet { defaults.set(subtitleProofreadProvider.rawValue, forKey: Keys.subtitleProofreadProvider) }
+        didSet { defaults.set(subtitleProofreadProvider.rawValue, forKey: Keys.subtitleProofreadProvider); notifySettingChanged("subtitleProofreadProvider") }
     }
 
     public var selectedProofreadModel: String {
-        didSet { defaults.set(selectedProofreadModel, forKey: Keys.selectedProofreadModel) }
+        didSet { defaults.set(selectedProofreadModel, forKey: Keys.selectedProofreadModel); notifySettingChanged("selectedProofreadModel") }
+    }
+
+    // MARK: - Advanced Framework-Layer Tuning
+
+    /// 0 = automatic based on Metal max_recommended_working_set_size.
+    public var mlxResidentBudgetMB: Int {
+        didSet {
+            let clamped = min(65536, max(0, mlxResidentBudgetMB))
+            if mlxResidentBudgetMB != clamped { mlxResidentBudgetMB = clamped; return }
+            defaults.set(clamped, forKey: Keys.mlxResidentBudgetMB)
+            notifySettingChanged("mlxResidentBudgetMB")
+        }
+    }
+
+    public var mlxWiredLimitEnabled: Bool {
+        didSet { defaults.set(mlxWiredLimitEnabled, forKey: Keys.mlxWiredLimitEnabled); notifySettingChanged("mlxWiredLimitEnabled") }
+    }
+
+    /// 0 = automatic MLX Metal buffer cache limit.
+    public var mlxMetalCacheLimitMB: Int {
+        didSet {
+            let clamped = min(16384, max(0, mlxMetalCacheLimitMB))
+            if mlxMetalCacheLimitMB != clamped { mlxMetalCacheLimitMB = clamped; return }
+            defaults.set(clamped, forKey: Keys.mlxMetalCacheLimitMB)
+            notifySettingChanged("mlxMetalCacheLimitMB")
+        }
+    }
+
+    public var mlxCacheClearIntervalPages: Int {
+        didSet {
+            let clamped = min(32, max(1, mlxCacheClearIntervalPages))
+            if mlxCacheClearIntervalPages != clamped { mlxCacheClearIntervalPages = clamped; return }
+            defaults.set(clamped, forKey: Keys.mlxCacheClearIntervalPages)
+            notifySettingChanged("mlxCacheClearIntervalPages")
+        }
+    }
+
+    public var mlxWarmImportsEnabled: Bool {
+        didSet { defaults.set(mlxWarmImportsEnabled, forKey: Keys.mlxWarmImportsEnabled); notifySettingChanged("mlxWarmImportsEnabled") }
+    }
+
+    public var coreMLComputeUnits: CoreMLComputeUnitsMode {
+        didSet { defaults.set(coreMLComputeUnits.rawValue, forKey: Keys.coreMLComputeUnits); notifySettingChanged("coreMLComputeUnits") }
+    }
+
+    public var coreMLEPCacheEnabled: Bool {
+        didSet { defaults.set(coreMLEPCacheEnabled, forKey: Keys.coreMLEPCacheEnabled); notifySettingChanged("coreMLEPCacheEnabled") }
+    }
+
+    public var visionRecognitionLevel: VisionRecognitionLevelMode {
+        didSet { defaults.set(visionRecognitionLevel.rawValue, forKey: Keys.visionRecognitionLevel); notifySettingChanged("visionRecognitionLevel") }
+    }
+
+    public var visionUsesLanguageCorrection: Bool {
+        didSet { defaults.set(visionUsesLanguageCorrection, forKey: Keys.visionUsesLanguageCorrection); notifySettingChanged("visionUsesLanguageCorrection") }
+    }
+
+    public var visionMinimumTextHeight: Double {
+        didSet {
+            let clamped = min(0.15, max(0.0, visionMinimumTextHeight))
+            if visionMinimumTextHeight != clamped { visionMinimumTextHeight = clamped; return }
+            defaults.set(clamped, forKey: Keys.visionMinimumTextHeight)
+            notifySettingChanged("visionMinimumTextHeight")
+        }
+    }
+
+    public var visionCustomWordsLimit: Int {
+        didSet {
+            let clamped = min(2000, max(0, visionCustomWordsLimit))
+            if visionCustomWordsLimit != clamped { visionCustomWordsLimit = clamped; return }
+            defaults.set(clamped, forKey: Keys.visionCustomWordsLimit)
+            notifySettingChanged("visionCustomWordsLimit")
+        }
+    }
+
+    public var whisperVADThreshold: Double {
+        didSet {
+            let clamped = min(0.90, max(0.10, whisperVADThreshold))
+            if whisperVADThreshold != clamped { whisperVADThreshold = clamped; return }
+            defaults.set(clamped, forKey: Keys.whisperVADThreshold)
+            notifySettingChanged("whisperVADThreshold")
+        }
+    }
+
+    public var speechMaxSegmentSeconds: Double {
+        didSet {
+            let clamped = min(30.0, max(8.0, speechMaxSegmentSeconds))
+            if speechMaxSegmentSeconds != clamped { speechMaxSegmentSeconds = clamped; return }
+            defaults.set(clamped, forKey: Keys.speechMaxSegmentSeconds)
+            notifySettingChanged("speechMaxSegmentSeconds")
+        }
+    }
+
+    public var speakerMergeThreshold: Double {
+        didSet {
+            let clamped = min(0.85, max(0.40, speakerMergeThreshold))
+            if speakerMergeThreshold != clamped { speakerMergeThreshold = clamped; return }
+            defaults.set(clamped, forKey: Keys.speakerMergeThreshold)
+            notifySettingChanged("speakerMergeThreshold")
+        }
+    }
+
+    // MARK: - Advanced Model-Layer Overrides
+
+    public var vlmMaxTokens: Int {
+        didSet {
+            let clamped = min(8192, max(512, vlmMaxTokens))
+            if vlmMaxTokens != clamped { vlmMaxTokens = clamped; return }
+            defaults.set(clamped, forKey: Keys.vlmMaxTokens)
+            notifySettingChanged("vlmMaxTokens")
+        }
+    }
+
+    public var vlmBatchSize: Int {
+        didSet {
+            let clamped = min(8, max(1, vlmBatchSize))
+            if vlmBatchSize != clamped { vlmBatchSize = clamped; return }
+            defaults.set(clamped, forKey: Keys.vlmBatchSize)
+            notifySettingChanged("vlmBatchSize")
+        }
+    }
+
+    public var translationTemperature: Double {
+        didSet {
+            let clamped = min(1.0, max(0.0, translationTemperature))
+            if translationTemperature != clamped { translationTemperature = clamped; return }
+            defaults.set(clamped, forKey: Keys.translationTemperature)
+            notifySettingChanged("translationTemperature")
+        }
+    }
+
+    public var translationTopP: Double {
+        didSet {
+            let clamped = min(1.0, max(0.5, translationTopP))
+            if translationTopP != clamped { translationTopP = clamped; return }
+            defaults.set(clamped, forKey: Keys.translationTopP)
+            notifySettingChanged("translationTopP")
+        }
+    }
+
+    public var translationRepetitionPenalty: Double {
+        didSet {
+            let clamped = min(1.5, max(1.0, translationRepetitionPenalty))
+            if translationRepetitionPenalty != clamped { translationRepetitionPenalty = clamped; return }
+            defaults.set(clamped, forKey: Keys.translationRepetitionPenalty)
+            notifySettingChanged("translationRepetitionPenalty")
+        }
+    }
+
+    public var translationPrefixCacheEnabled: Bool {
+        didSet { defaults.set(translationPrefixCacheEnabled, forKey: Keys.translationPrefixCacheEnabled); notifySettingChanged("translationPrefixCacheEnabled") }
+    }
+
+    public var translationSpeculativeDraftTokens: Int {
+        didSet {
+            let clamped = min(8, max(1, translationSpeculativeDraftTokens))
+            if translationSpeculativeDraftTokens != clamped { translationSpeculativeDraftTokens = clamped; return }
+            defaults.set(clamped, forKey: Keys.translationSpeculativeDraftTokens)
+            notifySettingChanged("translationSpeculativeDraftTokens")
+        }
+    }
+
+    public var textRegionScoreThreshold: Double {
+        didSet {
+            let clamped = min(0.75, max(0.15, textRegionScoreThreshold))
+            if textRegionScoreThreshold != clamped { textRegionScoreThreshold = clamped; return }
+            defaults.set(clamped, forKey: Keys.textRegionScoreThreshold)
+            notifySettingChanged("textRegionScoreThreshold")
+        }
+    }
+
+    public var inpaintMaskDilatePixels: Int {
+        didSet {
+            let clamped = min(16, max(0, inpaintMaskDilatePixels))
+            if inpaintMaskDilatePixels != clamped { inpaintMaskDilatePixels = clamped; return }
+            defaults.set(clamped, forKey: Keys.inpaintMaskDilatePixels)
+            notifySettingChanged("inpaintMaskDilatePixels")
+        }
+    }
+
+    public func advancedRuntimeEnvironmentVariables() -> [String: String] {
+        [
+            "LOCALOCR_RESIDENT_BUDGET_MB": mlxResidentBudgetMB > 0 ? String(mlxResidentBudgetMB) : "",
+            "LOCALOCR_WIRED_LIMIT": mlxWiredLimitEnabled ? "1" : "0",
+            "LOCALOCR_MLX_CACHE_MB": mlxMetalCacheLimitMB > 0 ? String(mlxMetalCacheLimitMB) : "",
+            "LOCALOCR_CACHE_CLEAR_PAGES": String(mlxCacheClearIntervalPages),
+            "LOCALOCR_WARM_IMPORTS": mlxWarmImportsEnabled ? "1" : "0",
+            "LOCALOCR_COREML_COMPUTE_UNITS": coreMLComputeUnits.rawValue,
+            "LOCALOCR_COREML_CACHE": coreMLEPCacheEnabled ? "1" : "0",
+            "LOCALOCR_VLM_MAX_TOKENS": String(vlmMaxTokens),
+            "LOCALOCR_VLM_BATCH_SIZE": String(vlmBatchSize),
+            "LOCALOCR_TRANSLATION_TEMP": String(format: "%.2f", translationTemperature),
+            "LOCALOCR_TRANSLATION_TOP_P": String(format: "%.2f", translationTopP),
+            "LOCALOCR_TRANSLATION_REP_PENALTY": String(format: "%.2f", translationRepetitionPenalty),
+            "LOCALOCR_PREFIX_CACHE": translationPrefixCacheEnabled ? "1" : "0",
+            "LOCALOCR_SPECULATIVE": translationSpeculativeDecoding ? "1" : "0",
+            "LOCALOCR_SPECULATIVE_DRAFT_TOKENS": String(translationSpeculativeDraftTokens),
+            "LOCALOCR_TEXT_REGION_THRESHOLD": String(format: "%.2f", textRegionScoreThreshold),
+            "LOCALOCR_INPAINT_MASK_DILATE": String(inpaintMaskDilatePixels),
+        ]
+    }
+
+    public func makeVisionOptions(customWords: [String] = []) -> VisionRecognitionOptions {
+        let limitedWords = visionCustomWordsLimit > 0 ? Array(customWords.prefix(visionCustomWordsLimit)) : []
+        return VisionRecognitionOptions(
+            cpuOnly: computeDeviceMode == .cpuOnly,
+            recognitionLevel: visionRecognitionLevel,
+            usesLanguageCorrection: visionUsesLanguageCorrection,
+            minimumTextHeight: visionMinimumTextHeight,
+            customWords: limitedWords
+        )
     }
 
     public var effectiveProofreadModel: String {
@@ -1047,5 +1316,98 @@ public final class AppSettings {
         }
 
         self.selectedProofreadModel = defaults.string(forKey: Keys.selectedProofreadModel) ?? ""
+
+        // Advanced framework-layer tuning
+        self.mlxResidentBudgetMB = min(65536, max(0, defaults.integer(forKey: Keys.mlxResidentBudgetMB)))
+        self.mlxWiredLimitEnabled = defaults.object(forKey: Keys.mlxWiredLimitEnabled) as? Bool ?? true
+        self.mlxMetalCacheLimitMB = min(16384, max(0, defaults.integer(forKey: Keys.mlxMetalCacheLimitMB)))
+        if defaults.object(forKey: Keys.mlxCacheClearIntervalPages) != nil {
+            self.mlxCacheClearIntervalPages = min(32, max(1, defaults.integer(forKey: Keys.mlxCacheClearIntervalPages)))
+        } else {
+            self.mlxCacheClearIntervalPages = 8
+        }
+        self.mlxWarmImportsEnabled = defaults.object(forKey: Keys.mlxWarmImportsEnabled) as? Bool ?? true
+        if let rawUnits = defaults.string(forKey: Keys.coreMLComputeUnits),
+           let units = CoreMLComputeUnitsMode(rawValue: rawUnits) {
+            self.coreMLComputeUnits = units
+        } else {
+            self.coreMLComputeUnits = .all
+        }
+        self.coreMLEPCacheEnabled = defaults.object(forKey: Keys.coreMLEPCacheEnabled) as? Bool ?? true
+        if let rawLevel = defaults.string(forKey: Keys.visionRecognitionLevel),
+           let level = VisionRecognitionLevelMode(rawValue: rawLevel) {
+            self.visionRecognitionLevel = level
+        } else {
+            self.visionRecognitionLevel = .accurate
+        }
+        self.visionUsesLanguageCorrection = defaults.object(forKey: Keys.visionUsesLanguageCorrection) as? Bool ?? true
+        if defaults.object(forKey: Keys.visionMinimumTextHeight) != nil {
+            self.visionMinimumTextHeight = min(0.15, max(0.0, defaults.double(forKey: Keys.visionMinimumTextHeight)))
+        } else {
+            self.visionMinimumTextHeight = 0.0
+        }
+        if defaults.object(forKey: Keys.visionCustomWordsLimit) != nil {
+            self.visionCustomWordsLimit = min(2000, max(0, defaults.integer(forKey: Keys.visionCustomWordsLimit)))
+        } else {
+            self.visionCustomWordsLimit = 500
+        }
+        if defaults.object(forKey: Keys.whisperVADThreshold) != nil {
+            self.whisperVADThreshold = min(0.90, max(0.10, defaults.double(forKey: Keys.whisperVADThreshold)))
+        } else {
+            self.whisperVADThreshold = 0.50
+        }
+        if defaults.object(forKey: Keys.speechMaxSegmentSeconds) != nil {
+            self.speechMaxSegmentSeconds = min(30.0, max(8.0, defaults.double(forKey: Keys.speechMaxSegmentSeconds)))
+        } else {
+            self.speechMaxSegmentSeconds = 20.0
+        }
+        if defaults.object(forKey: Keys.speakerMergeThreshold) != nil {
+            self.speakerMergeThreshold = min(0.85, max(0.40, defaults.double(forKey: Keys.speakerMergeThreshold)))
+        } else {
+            self.speakerMergeThreshold = 0.60
+        }
+
+        // Advanced model-layer overrides
+        if defaults.object(forKey: Keys.vlmMaxTokens) != nil {
+            self.vlmMaxTokens = min(8192, max(512, defaults.integer(forKey: Keys.vlmMaxTokens)))
+        } else {
+            self.vlmMaxTokens = 4096
+        }
+        if defaults.object(forKey: Keys.vlmBatchSize) != nil {
+            self.vlmBatchSize = min(8, max(1, defaults.integer(forKey: Keys.vlmBatchSize)))
+        } else {
+            self.vlmBatchSize = 2
+        }
+        if defaults.object(forKey: Keys.translationTemperature) != nil {
+            self.translationTemperature = min(1.0, max(0.0, defaults.double(forKey: Keys.translationTemperature)))
+        } else {
+            self.translationTemperature = 0.0
+        }
+        if defaults.object(forKey: Keys.translationTopP) != nil {
+            self.translationTopP = min(1.0, max(0.5, defaults.double(forKey: Keys.translationTopP)))
+        } else {
+            self.translationTopP = 1.0
+        }
+        if defaults.object(forKey: Keys.translationRepetitionPenalty) != nil {
+            self.translationRepetitionPenalty = min(1.5, max(1.0, defaults.double(forKey: Keys.translationRepetitionPenalty)))
+        } else {
+            self.translationRepetitionPenalty = 1.0
+        }
+        self.translationPrefixCacheEnabled = defaults.object(forKey: Keys.translationPrefixCacheEnabled) as? Bool ?? true
+        if defaults.object(forKey: Keys.translationSpeculativeDraftTokens) != nil {
+            self.translationSpeculativeDraftTokens = min(8, max(1, defaults.integer(forKey: Keys.translationSpeculativeDraftTokens)))
+        } else {
+            self.translationSpeculativeDraftTokens = 3
+        }
+        if defaults.object(forKey: Keys.textRegionScoreThreshold) != nil {
+            self.textRegionScoreThreshold = min(0.75, max(0.15, defaults.double(forKey: Keys.textRegionScoreThreshold)))
+        } else {
+            self.textRegionScoreThreshold = 0.35
+        }
+        if defaults.object(forKey: Keys.inpaintMaskDilatePixels) != nil {
+            self.inpaintMaskDilatePixels = min(16, max(0, defaults.integer(forKey: Keys.inpaintMaskDilatePixels)))
+        } else {
+            self.inpaintMaskDilatePixels = 0
+        }
     }
 }

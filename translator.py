@@ -540,7 +540,48 @@ class _PrefixPromptCache:
 
 
 _prefix_cache = _PrefixPromptCache()
-_PREFIX_CACHE_ENABLED = os.environ.get("LOCALOCR_PREFIX_CACHE", "1").strip() != "0"
+
+
+def _prefix_cache_enabled() -> bool:
+    return os.environ.get("LOCALOCR_PREFIX_CACHE", "1").strip() != "0"
+
+
+def _speculative_draft_tokens() -> int:
+    try:
+        return max(1, min(8, int(os.environ.get("LOCALOCR_SPECULATIVE_DRAFT_TOKENS", "3") or 3)))
+    except ValueError:
+        return 3
+
+
+def _translation_sampling_kwargs() -> Dict[str, Any]:
+    """Optional sampling & repetition-penalty kwargs from LOCALOCR_TRANSLATION_* env vars."""
+    kwargs: Dict[str, Any] = {}
+    try:
+        temp = max(0.0, min(1.0, float(os.environ.get("LOCALOCR_TRANSLATION_TEMP", "0") or 0)))
+    except ValueError:
+        temp = 0.0
+    try:
+        top_p = max(0.5, min(1.0, float(os.environ.get("LOCALOCR_TRANSLATION_TOP_P", "1") or 1)))
+    except ValueError:
+        top_p = 1.0
+    try:
+        rep_penalty = max(1.0, min(1.5, float(os.environ.get("LOCALOCR_TRANSLATION_REP_PENALTY", "1") or 1)))
+    except ValueError:
+        rep_penalty = 1.0
+
+    if temp > 0.0 or top_p < 1.0:
+        try:
+            from mlx_lm.sample_utils import make_sampler
+            kwargs["sampler"] = make_sampler(temp=temp, top_p=top_p)
+        except Exception:
+            pass
+    if rep_penalty > 1.0:
+        try:
+            from mlx_lm.sample_utils import make_logits_processors
+            kwargs["logits_processors"] = make_logits_processors(repetition_penalty=rep_penalty)
+        except Exception:
+            pass
+    return kwargs
 
 
 def _encode_like_mlx_lm(tokenizer: Any, prompt: str) -> List[int]:
@@ -567,9 +608,10 @@ def _mlx_generate_cached(model: Any, tokenizer: Any, prompt: str, max_tokens: in
     from mlx_lm import generate
 
     draft = _draft_models.get(id(model))
-    extra: Dict[str, Any] = {"draft_model": draft, "num_draft_tokens": _SPECULATIVE_DRAFT_TOKENS} if draft is not None else {}
+    extra: Dict[str, Any] = {"draft_model": draft, "num_draft_tokens": _speculative_draft_tokens()} if draft is not None else {}
+    extra.update(_translation_sampling_kwargs())
 
-    if not _PREFIX_CACHE_ENABLED:
+    if not _prefix_cache_enabled():
         return generate(model, tokenizer, prompt=prompt, max_tokens=max_tokens, verbose=False, **extra)
     try:
         from mlx_lm import stream_generate
@@ -617,7 +659,6 @@ def _mlx_generate_cached(model: Any, tokenizer: Any, prompt: str, max_tokens: in
 # ---- Speculative decoding (opt-in, LOCALOCR_SPECULATIVE=1) ----
 # A larger Hy-MT model (e.g. 7B) is paired with its installed 1.8B sibling as the draft model.
 # Both share one tokenizer, so mlx_lm can verify draft tokens in a single batched forward pass.
-_SPECULATIVE_DRAFT_TOKENS = max(1, int(os.environ.get("LOCALOCR_SPECULATIVE_DRAFT_TOKENS", "3") or 3))
 _draft_models: Dict[int, Any] = {}
 
 
@@ -886,13 +927,18 @@ def _call_openai_compat(
     if eff_key:
         headers["Authorization"] = f"Bearer {eff_key}"
 
+    try:
+        raw_temp = float(os.environ.get("LOCALOCR_TRANSLATION_TEMP", "0") or 0)
+        byok_temp = max(0.0, min(1.0, raw_temp)) if raw_temp > 0 else 0.2
+    except ValueError:
+        byok_temp = 0.2
     payload = {
         "model": eff_model,
         "messages": [
             {"role": "system", "content": sys_prompt},
             {"role": "user", "content": user_prompt},
         ],
-        "temperature": 0.2,
+        "temperature": byok_temp,
     }
 
     last_err: Optional[Exception] = None

@@ -18,6 +18,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     let appUpdater = AppUpdateManager(edition: .full)
     let termPackManager = TermPackManager()
     let hotKeyManager = HotKeyManager()
+    let configUndoManager = AppConfigurationUndoManager()
     let colorPickerService = ScreenColorPickerService()
     let scrollCaptureController: ScrollCaptureController
     let meetingRecorder = MeetingRecorderService()
@@ -102,6 +103,48 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         state.byokAPIKeyDraft = KeychainStore.loadAPIKey() ?? ""
         self.uiState = state
         super.init()
+        configUndoManager.attach(to: settings) { [weak self] scope in
+            self?.handleConfigurationRestored(scope: scope)
+        }
+    }
+
+    func undoConfigurationChange() {
+        guard let entry = configUndoManager.undo() else { return }
+        let lang = settings.appLanguage
+        uiState.lexiconActions.note(L10n.t("已撤回：\(entry.localizedTitle(lang))", "Undid: \(entry.localizedTitle(lang))", lang))
+    }
+
+    func redoConfigurationChange() {
+        guard let entry = configUndoManager.redo() else { return }
+        let lang = settings.appLanguage
+        uiState.lexiconActions.note(L10n.t("已重做：\(entry.localizedTitle(lang))", "Redid: \(entry.localizedTitle(lang))", lang))
+    }
+
+    func handleConfigurationRestored(scope: ConfigUndoScope) {
+        switch scope {
+        case .appearance, .allSettings:
+            applyAppearanceAndHoverStyle()
+            syncPopoverSizeFromSettings()
+        default:
+            break
+        }
+        switch scope {
+        case .general, .allSettings:
+            registerAllGlobalHotKeys()
+        default:
+            break
+        }
+        if scope == .lan || scope == .allSettings {
+            Task { await lanProxy.applySettings() }
+        }
+        if [.ocr, .advanced, .advancedMLX, .advancedCoreML, .advancedVLM,
+            .advancedTranslationModel, .advancedTextRegions, .advancedInpaint,
+            .translation, .allSettings].contains(scope) {
+            Task {
+                await mlxManager.syncComputeDevice(settings.computeDeviceMode)
+                await mlxManager.syncAdvancedRuntimeConfig()
+            }
+        }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

@@ -13,12 +13,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any, Dict, Optional
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
+
+
+_VALID_COREML_UNITS = {"ALL", "CPU_AND_GPU", "CPU_AND_NE", "CPU_ONLY"}
 
 
 def _session(path: Path, compute_device: str = "auto"):
@@ -26,13 +30,30 @@ def _session(path: Path, compute_device: str = "auto"):
 
     opts = ort.SessionOptions()
     opts.log_severity_level = 3
+    units = os.environ.get("LOCALOCR_COREML_COMPUTE_UNITS", "ALL").strip().upper()
+    if units not in _VALID_COREML_UNITS:
+        units = "ALL"
     providers: list[Any] = ["CPUExecutionProvider"]
-    if compute_device != "cpu" and "CoreMLExecutionProvider" in ort.get_available_providers():
-        providers = [("CoreMLExecutionProvider", {"ModelFormat": "MLProgram", "MLComputeUnits": "ALL"}), "CPUExecutionProvider"]
+    if compute_device != "cpu" and units != "CPU_ONLY" and "CoreMLExecutionProvider" in ort.get_available_providers():
+        providers = [("CoreMLExecutionProvider", {"ModelFormat": "MLProgram", "MLComputeUnits": units}), "CPUExecutionProvider"]
     try:
         return ort.InferenceSession(str(path), sess_options=opts, providers=providers)
     except Exception:
         return ort.InferenceSession(str(path), sess_options=opts, providers=["CPUExecutionProvider"])
+
+
+def _dilate_mask(hole: np.ndarray, pixels: Optional[int] = None) -> np.ndarray:
+    if pixels is None:
+        try:
+            pixels = int(os.environ.get("LOCALOCR_INPAINT_MASK_DILATE", "0") or 0)
+        except ValueError:
+            pixels = 0
+    px = max(0, min(16, int(pixels)))
+    if px <= 0:
+        return hole
+    mask_img = Image.fromarray(hole.astype(np.uint8) * 255, mode="L")
+    dilated = mask_img.filter(ImageFilter.MaxFilter(2 * px + 1))
+    return np.asarray(dilated) > 127
 
 
 # One way of feeding an image+mask model. Exports differ in value range (0..1, -1..1, 0..255), in which mask
@@ -247,6 +268,7 @@ class OnnxInpainter:
 
     def inpaint(self, rgb: np.ndarray, hole: np.ndarray) -> np.ndarray:
         """rgb uint8 [H,W,3], hole bool [H,W] (True = remove). Returns uint8 [H,W,3]; outside the hole is unchanged."""
+        hole = _dilate_mask(hole)
         h, w = hole.shape
         mh, mw = self._model_size(h, w)
         img, mask = rgb, hole

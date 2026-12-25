@@ -7,6 +7,7 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
     let settings: AppSettings
     let coordinator: LiteOCRCoordinator
     let hotKeyManager = HotKeyManager()
+    let configUndoManager = AppConfigurationUndoManager()
     let setupManager = EnvironmentSetupManager()
     let appUpdater = AppUpdateManager(edition: .lite)
     let colorPickerService = ScreenColorPickerService()
@@ -41,6 +42,31 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
         self.scrollCaptureController = ScrollCaptureController(settings: settings, streamingOCRHandler: nil)
         self.uiState.byokAPIKeyDraft = KeychainStore.loadAPIKey() ?? ""
         super.init()
+        configUndoManager.attach(to: settings) { [weak self] scope in
+            self?.handleConfigurationRestored(scope: scope)
+        }
+    }
+
+    func undoConfigurationChange() {
+        guard let entry = configUndoManager.undo() else { return }
+        let lang = settings.appLanguage
+        uiState.settingsActions.note(L10n.t("已撤回：\(entry.localizedTitle(lang))", "Undid: \(entry.localizedTitle(lang))", lang))
+    }
+
+    func redoConfigurationChange() {
+        guard let entry = configUndoManager.redo() else { return }
+        let lang = settings.appLanguage
+        uiState.settingsActions.note(L10n.t("已重做：\(entry.localizedTitle(lang))", "Redid: \(entry.localizedTitle(lang))", lang))
+    }
+
+    func handleConfigurationRestored(scope: ConfigUndoScope) {
+        if scope == .appearance || scope == .allSettings {
+            applyAppearanceAndHoverStyle()
+            statusBarController?.syncPopoverSizeFromSettings()
+        }
+        if scope == .general || scope == .allSettings {
+            registerAllGlobalHotKeys()
+        }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -188,8 +214,12 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
         // 2. Edit Menu (standard Copy/Paste inside API fields & selected OCR text)
         let editMenuItem = NSMenuItem()
         let editMenu = NSMenu(title: t("编辑", "Edit"))
-        editMenu.addItem(withTitle: t("撤销", "Undo"), action: Selector(("undo:")), keyEquivalent: "z")
-        editMenu.addItem(withTitle: t("重做", "Redo"), action: Selector(("redo:")), keyEquivalent: "Z")
+        let undoItem = NSMenuItem(title: t("撤销", "Undo"), action: #selector(menuUndo(_:)), keyEquivalent: "z")
+        undoItem.target = self
+        editMenu.addItem(undoItem)
+        let redoItem = NSMenuItem(title: t("重做", "Redo"), action: #selector(menuRedo(_:)), keyEquivalent: "Z")
+        redoItem.target = self
+        editMenu.addItem(redoItem)
         editMenu.addItem(.separator())
         editMenu.addItem(withTitle: t("剪切", "Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         editMenu.addItem(withTitle: t("拷贝", "Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
@@ -264,9 +294,35 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
         }
     }
 
+    @objc private func menuUndo(_ sender: Any?) {
+        if NSApp.keyWindow?.firstResponder is NSTextView {
+            NSApp.sendAction(Selector(("undo:")), to: nil, from: sender)
+        } else if configUndoManager.canUndo {
+            undoConfigurationChange()
+        } else {
+            NSApp.sendAction(Selector(("undo:")), to: nil, from: sender)
+        }
+    }
+
+    @objc private func menuRedo(_ sender: Any?) {
+        if NSApp.keyWindow?.firstResponder is NSTextView {
+            NSApp.sendAction(Selector(("redo:")), to: nil, from: sender)
+        } else if configUndoManager.canRedo {
+            redoConfigurationChange()
+        } else {
+            NSApp.sendAction(Selector(("redo:")), to: nil, from: sender)
+        }
+    }
+
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if let action = Self.globalAction(of: item) { item.showGlobalShortcut(hotKeyManager.binding(for: action)) }
         switch item.action {
+        case #selector(menuUndo(_:)):
+            if NSApp.keyWindow?.firstResponder is NSTextView { return true }
+            return configUndoManager.canUndo
+        case #selector(menuRedo(_:)):
+            if NSApp.keyWindow?.firstResponder is NSTextView { return true }
+            return configUndoManager.canRedo
         case #selector(menuToggleMeetingRecording):
             item.title = meetingRecorder.menuTitle(settings.appLanguage)
             return meetingRecorder.canToggle
@@ -423,6 +479,7 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
                 coordinator: coordinator,
                 setupManager: setupManager,
                 appUpdater: appUpdater,
+                configUndoManager: configUndoManager,
                 colorPickerService: colorPickerService,
                 uiState: uiState,
                 openOnboarding: { [weak self] in self?.showOnboardingWindow() },
@@ -430,6 +487,8 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
                 onStartScrollCapture: { [weak self] in self?.startScrollCapture() },
                 onPopoverLayoutChanged: { [weak self] in self?.statusBarController?.syncPopoverSizeFromSettings() },
                 onAppearanceChanged: { [weak self] in self?.applyAppearanceAndHoverStyle() },
+                onUndoConfig: { [weak self] in self?.undoConfigurationChange() },
+                onRedoConfig: { [weak self] in self?.redoConfigurationChange() },
                 onSettingsImported: { [weak self] in
                     self?.applyAppearanceAndHoverStyle()
                     self?.registerAllGlobalHotKeys()

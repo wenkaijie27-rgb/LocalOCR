@@ -88,7 +88,27 @@ def get_comic_vision_status(text_regions_model: Optional[str] = None, inpaint_mo
     }
 
 
+_VALID_COREML_UNITS = {"ALL", "CPU_AND_GPU", "CPU_AND_NE", "CPU_ONLY"}
+
+
+def _coreml_compute_units() -> str:
+    raw = os.environ.get("LOCALOCR_COREML_COMPUTE_UNITS", "ALL").strip().upper()
+    return raw if raw in _VALID_COREML_UNITS else "ALL"
+
+
+def _default_text_region_threshold(fallback: float = 0.35) -> float:
+    raw = os.environ.get("LOCALOCR_TEXT_REGION_THRESHOLD", "").strip()
+    if not raw:
+        return fallback
+    try:
+        return max(0.15, min(0.75, float(raw)))
+    except ValueError:
+        return fallback
+
+
 def _coreml_ep_cache_dir(onnx_path: Path) -> Optional[Path]:
+    if os.environ.get("LOCALOCR_COREML_CACHE", "1").strip() == "0":
+        return None
     try:
         st = onnx_path.stat()
         root = Path.home() / "Library" / "Caches" / "LocalOCR" / "coreml_ep"
@@ -118,8 +138,9 @@ def _onnx_session(onnx_path: Path, compute_device: str):
     opts = ort.SessionOptions()
     opts.log_severity_level = 3
     available = ort.get_available_providers()
+    units = _coreml_compute_units()
     attempts: List[List[Any]] = []
-    if compute_device != "cpu" and "CoreMLExecutionProvider" in available:
+    if compute_device != "cpu" and units != "CPU_ONLY" and "CoreMLExecutionProvider" in available:
         try:
             cpu = ort.InferenceSession(str(onnx_path), sess_options=opts, providers=["CPUExecutionProvider"])
             if _image_size_is_free(cpu):
@@ -127,7 +148,7 @@ def _onnx_session(onnx_path: Path, compute_device: str):
             del cpu
         except Exception:
             pass
-        base_opts = {"ModelFormat": "MLProgram", "MLComputeUnits": "ALL"}
+        base_opts = {"ModelFormat": "MLProgram", "MLComputeUnits": units}
         cache_dir = _coreml_ep_cache_dir(onnx_path)
         if cache_dir is not None:
             # Without ModelCacheDirectory the CoreML EP recompiles the graph on every session load
@@ -1400,7 +1421,8 @@ def classify_page_blocks(
 
     With a crop reader (lettering and handwriting, Japanese) on a Japanese page: it reads boxes Vision read nothing
     in, and boxes where Vision's text looks wrong. Without one, or on other pages, reading is as before."""
-    detections = detector.detect(page_image, score_thresh=0.30) if (detector is not None and page_image is not None) else None
+    region_thresh = _default_text_region_threshold(0.30)
+    detections = detector.detect(page_image, score_thresh=region_thresh) if (detector is not None and page_image is not None) else None
     page_arr = np.asarray(page_image.convert("RGB")) if page_image is not None else None
 
     clean_lines: List[dict] = []

@@ -123,6 +123,10 @@ public struct VisionOCREngine: Sendable {
         try await recognize(cgImage: Self.loadImage(imageURL), cpuOnly: cpuOnly, customWords: customWords)
     }
 
+    public func recognize(imageURL: URL, options: VisionRecognitionOptions) async throws -> VisionAnalysisResult {
+        try await recognize(cgImage: Self.loadImage(imageURL), options: options)
+    }
+
     /// Fast first pass (`.fast`, no language correction): tens of milliseconds. Used to detect the
     /// domain of a capture so the accurate pass can get domain-adaptive `customWords`.
     public func recognizeFast(imageURL: URL) async throws -> String {
@@ -148,11 +152,18 @@ public struct VisionOCREngine: Sendable {
 
     /// - Parameter customWords: domain-lexicon terms (Vision `customWords`, effective with language correction).
     public func recognize(cgImage: CGImage, cpuOnly: Bool = false, customWords: [String] = []) async throws -> VisionAnalysisResult {
+        try await recognize(
+            cgImage: cgImage,
+            options: VisionRecognitionOptions(cpuOnly: cpuOnly, customWords: customWords)
+        )
+    }
+
+    public func recognize(cgImage: CGImage, options: VisionRecognitionOptions) async throws -> VisionAnalysisResult {
         let clock = ContinuousClock()
         let start = clock.now
 
-        if cpuOnly {
-            let lines = try await recognizeWithLegacyVNRequest(cgImage: cgImage, cpuOnly: true, customWords: customWords)
+        if options.cpuOnly {
+            let lines = try await recognizeWithLegacyVNRequest(cgImage: cgImage, options: options)
             let (assembled, isVerticalJP) = VerticalTextLayout.assembleReadingOrder(lines)
             let elapsed = Self.elapsedMilliseconds(since: start, clock: clock)
             return VisionAnalysisResult(
@@ -167,43 +178,49 @@ public struct VisionOCREngine: Sendable {
             )
         }
 
-        var docRequest = RecognizeDocumentsRequest()
-        docRequest.textRecognitionOptions.recognitionLanguages = Self.defaultLanguages
-        docRequest.textRecognitionOptions.automaticallyDetectLanguage = true
-        docRequest.textRecognitionOptions.useLanguageCorrection = true
-        docRequest.textRecognitionOptions.customWords = customWords
-        docRequest.barcodeDetectionOptions.enabled = false
+        if options.recognitionLevel == .accurate {
+            var docRequest = RecognizeDocumentsRequest()
+            docRequest.textRecognitionOptions.recognitionLanguages = Self.defaultLanguages
+            docRequest.textRecognitionOptions.automaticallyDetectLanguage = true
+            docRequest.textRecognitionOptions.useLanguageCorrection = options.usesLanguageCorrection
+            docRequest.textRecognitionOptions.customWords = options.customWords
+            docRequest.barcodeDetectionOptions.enabled = false
 
-        let docObservations = try await docRequest.perform(on: cgImage)
-        if let doc = docObservations.first?.document {
-            let transcript = doc.text.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
-            let mappedLines = doc.text.lines.map(Self.mapObservation)
-            if !transcript.isEmpty || !mappedLines.isEmpty {
-                let (orderedText, isVerticalJP) = VerticalTextLayout.assembleReadingOrder(mappedLines)
-                let finalText = (isVerticalJP || transcript.isEmpty) ? orderedText : transcript
-                let elapsed = Self.elapsedMilliseconds(since: start, clock: clock)
-                return VisionAnalysisResult(
-                    text: finalText,
-                    lines: mappedLines,
-                    tableCount: doc.tables.count,
-                    listCount: doc.lists.count,
-                    paragraphCount: doc.paragraphs.count,
-                    hasTitle: doc.title != nil,
-                    isVerticalJapanese: isVerticalJP,
-                    elapsedMs: elapsed
-                )
+            let docObservations = try await docRequest.perform(on: cgImage)
+            if let doc = docObservations.first?.document {
+                let transcript = doc.text.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+                let mappedLines = doc.text.lines
+                    .map(Self.mapObservation)
+                    .filter { options.minimumTextHeight <= 0 || $0.height >= options.minimumTextHeight }
+                if !transcript.isEmpty || !mappedLines.isEmpty {
+                    let (orderedText, isVerticalJP) = VerticalTextLayout.assembleReadingOrder(mappedLines)
+                    let finalText = (options.minimumTextHeight > 0 || isVerticalJP || transcript.isEmpty) ? orderedText : transcript
+                    let elapsed = Self.elapsedMilliseconds(since: start, clock: clock)
+                    return VisionAnalysisResult(
+                        text: finalText,
+                        lines: mappedLines,
+                        tableCount: doc.tables.count,
+                        listCount: doc.lists.count,
+                        paragraphCount: doc.paragraphs.count,
+                        hasTitle: doc.title != nil,
+                        isVerticalJapanese: isVerticalJP,
+                        elapsedMs: elapsed
+                    )
+                }
             }
         }
 
-        // Fallback to RecognizeTextRequest for sparse or stylized UI/single-line captures
+        // Fast mode or fallback to RecognizeTextRequest for sparse or stylized UI/single-line captures
         var textRequest = RecognizeTextRequest()
-        textRequest.recognitionLevel = .accurate
-        textRequest.usesLanguageCorrection = true
+        textRequest.recognitionLevel = options.recognitionLevel == .fast ? .fast : .accurate
+        textRequest.usesLanguageCorrection = options.usesLanguageCorrection
         textRequest.recognitionLanguages = Self.defaultLanguages
-        textRequest.customWords = customWords
+        textRequest.customWords = options.customWords
 
         let textObservations = try await textRequest.perform(on: cgImage)
-        let lines = textObservations.map(Self.mapObservation)
+        let lines = textObservations
+            .map(Self.mapObservation)
+            .filter { options.minimumTextHeight <= 0 || $0.height >= options.minimumTextHeight }
         let (assembled, isVerticalJP) = VerticalTextLayout.assembleReadingOrder(lines)
         let elapsed = Self.elapsedMilliseconds(since: start, clock: clock)
 
@@ -220,6 +237,13 @@ public struct VisionOCREngine: Sendable {
     }
 
     private func recognizeWithLegacyVNRequest(cgImage: CGImage, cpuOnly: Bool, customWords: [String] = []) async throws -> [VisionLine] {
+        try await recognizeWithLegacyVNRequest(
+            cgImage: cgImage,
+            options: VisionRecognitionOptions(cpuOnly: cpuOnly, customWords: customWords)
+        )
+    }
+
+    private func recognizeWithLegacyVNRequest(cgImage: CGImage, options: VisionRecognitionOptions) async throws -> [VisionLine] {
         try await Task.detached(priority: .userInitiated) {
             var capturedLines: [VisionLine] = []
             var capturedError: Error?
@@ -246,11 +270,14 @@ public struct VisionOCREngine: Sendable {
                     ))
                 }
             }
-            request.recognitionLevel = .accurate
-            request.usesLanguageCorrection = true
+            request.recognitionLevel = options.recognitionLevel == .fast ? .fast : .accurate
+            request.usesLanguageCorrection = options.usesLanguageCorrection
             request.automaticallyDetectsLanguage = true
-            request.usesCPUOnly = cpuOnly
-            request.customWords = customWords
+            request.usesCPUOnly = options.cpuOnly
+            request.customWords = options.customWords
+            if options.minimumTextHeight > 0 {
+                request.minimumTextHeight = Float(options.minimumTextHeight)
+            }
             request.recognitionLanguages = ["zh-Hans", "zh-Hant", "ja-JP", "en-US", "ko-KR"]
 
             let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])

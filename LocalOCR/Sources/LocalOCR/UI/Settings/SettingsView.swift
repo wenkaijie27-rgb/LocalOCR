@@ -23,12 +23,16 @@ struct SettingsView: View {
     let setupManager: EnvironmentSetupManager
     let updateChecker: ModelUpdateChecker
     let appUpdater: AppUpdateManager
+    let configUndoManager: AppConfigurationUndoManager
     let uiState: UIInteractionState
     let openOnboarding: () -> Void
     let onStartColorPicker: () -> Void
     let onStartScrollCapture: () -> Void
     let onPopoverLayoutChanged: () -> Void
     let onAppearanceChanged: () -> Void
+    let onUndoConfig: () -> Void
+    let onRedoConfig: () -> Void
+    let onAdvancedConfigChanged: () -> Void
     let onSettingsImported: () -> Void
 
     private let translationService = TranslationService()
@@ -77,6 +81,51 @@ struct SettingsView: View {
         }
         .environment(\.highlightedCard, uiState.settingsHighlight)
         .destructiveActionHost(uiState.lexiconActions, lang: lang)
+        .sheet(isPresented: Binding(
+            get: { uiState.showingResetChoiceSheet },
+            set: { uiState.showingResetChoiceSheet = $0 }
+        )) {
+            let tab = uiState.selectedSettingsTab
+            let scoped = resetScope(for: tab)
+            SettingsResetChoiceSheet(
+                currentScopeTitle: tab.localizedTitle(lang),
+                currentScopeDetail: scoped != nil ? t("仅将「\(tab.localizedTitle(lang))」页内的参数恢复为默认值。", "Resets only the settings inside “\(tab.localizedTitle(lang))”.") : nil,
+                showCurrentScopeOption: scoped != nil,
+                lang: lang,
+                onResetCurrentScope: {
+                    uiState.showingResetChoiceSheet = false
+                    guard let scoped else { return }
+                    let tabTitleZh = tab.localizedTitle(.zhHans)
+                    let tabTitleEn = tab.localizedTitle(.en)
+                    if configUndoManager.resetScope(
+                        scoped,
+                        titleZh: "恢复「\(tabTitleZh)」默认",
+                        titleEn: "Reset “\(tabTitleEn)” defaults"
+                    ) {
+                        uiState.draftPopoverWidgets = settings.popoverWidgets
+                        uiState.lexiconActions.offerActionUndo(
+                            message: L10n.t("已恢复「\(tabTitleZh)」默认", "Reset “\(tabTitleEn)” defaults", lang)
+                        ) {
+                            configUndoManager.undo() != nil
+                        }
+                    }
+                },
+                onResetAll: {
+                    uiState.showingResetChoiceSheet = false
+                    if configUndoManager.resetScope(.allSettings, titleZh: "恢复全部默认设置", titleEn: "Reset all settings") {
+                        uiState.draftPopoverWidgets = settings.popoverWidgets
+                        onSettingsImported()
+                        uiState.lexiconActions.offerActionUndo(message: t("已恢复全部默认设置", "Reset all settings to defaults")) {
+                            configUndoManager.undo() != nil
+                        }
+                    }
+                },
+                onCancel: {
+                    uiState.showingResetChoiceSheet = false
+                }
+            )
+            .preferredColorScheme(settings.appAppearanceMode.colorScheme)
+        }
     }
 
     // MARK: - Sidebar
@@ -310,12 +359,38 @@ struct SettingsView: View {
 
     private var detailPane: some View {
         VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(uiState.selectedSettingsTab.localizedTitle(lang))
-                    .font(.title2.weight(.semibold))
-                Text(uiState.selectedSettingsTab.localizedSubtitle(lang))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            HStack(alignment: .center, spacing: DS.Space.m) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(uiState.selectedSettingsTab.localizedTitle(lang))
+                        .font(.title2.weight(.semibold))
+                    Text(uiState.selectedSettingsTab.localizedSubtitle(lang))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: DS.Space.s)
+                HStack(spacing: DS.Space.xs) {
+                    Button(action: onUndoConfig) {
+                        Image(systemName: "arrow.uturn.backward")
+                    }
+                    .controlSize(.small)
+                    .disabled(!configUndoManager.canUndo)
+                    .help(configUndoManager.nextUndoTitle(lang).map { t("撤回：\($0) (⌘Z)", "Undo: \($0) (⌘Z)") } ?? t("暂无可撤回操作 (⌘Z)", "Nothing to undo (⌘Z)"))
+
+                    Button(action: onRedoConfig) {
+                        Image(systemName: "arrow.uturn.forward")
+                    }
+                    .controlSize(.small)
+                    .disabled(!configUndoManager.canRedo)
+                    .help(configUndoManager.nextRedoTitle(lang).map { t("重做：\($0) (⇧⌘Z)", "Redo: \($0) (⇧⌘Z)") } ?? t("暂无可重做操作 (⇧⌘Z)", "Nothing to redo (⇧⌘Z)"))
+
+                    Button {
+                        uiState.showingResetChoiceSheet = true
+                    } label: {
+                        Label(t("恢复默认…", "Reset…"), systemImage: "arrow.counterclockwise")
+                    }
+                    .controlSize(.small)
+                    .help(t("恢复当前页或全部默认设置（可 ⌘Z 撤回）", "Reset current tab or all settings (undoable with ⌘Z)"))
+                }
             }
             .padding(.horizontal, 24)
             .padding(.top, 24)
@@ -404,6 +479,19 @@ struct SettingsView: View {
                 ScrollView(.vertical) {
                     lanTab
                         .padding(.bottom, 8)
+                }
+                .pageScrollGutter(bottom: 20)
+                .scrollIndicators(.automatic)
+            case .advanced:
+                ScrollView(.vertical) {
+                    AdvancedSettingsPage(
+                        settings: settings,
+                        mlxManager: coordinator.mlxManager,
+                        configUndoManager: configUndoManager,
+                        uiState: uiState,
+                        onAdvancedConfigChanged: onAdvancedConfigChanged
+                    )
+                    .padding(.bottom, 8)
                 }
                 .pageScrollGutter(bottom: 20)
                 .scrollIndicators(.automatic)
@@ -2196,6 +2284,20 @@ struct SettingsView: View {
         }
     }
 
+    private func resetScope(for tab: SettingsTab) -> ConfigUndoScope? {
+        switch tab {
+        case .general: .general
+        case .appearance: .appearance
+        case .ocr: .ocr
+        case .translation: .translation
+        case .subtitle: .subtitle
+        case .models: .models
+        case .lan: .lan
+        case .advanced: .advanced
+        case .lexicon, .modelLibrary: nil
+        }
+    }
+
     private func importSettingsBackup() {
         uiState.backupStatusMessage = nil
         uiState.backupErrorMessage = nil
@@ -2207,8 +2309,20 @@ struct SettingsView: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             let data = try Data(contentsOf: url)
-            let result = try settings.importBackupData(data, glossaryStore: glossaryStore, lexiconStore: lexiconStore)
-            uiState.backupStatusMessage = result.summaryText(lang: lang) + " ✓"
+            var result: SettingsBackupImportResult?
+            var importError: Error?
+            _ = configUndoManager.performTransaction(scope: .allSettings, titleZh: "导入设置备份", titleEn: "Import settings backup") {
+                do {
+                    result = try settings.importBackupData(data, glossaryStore: glossaryStore, lexiconStore: lexiconStore)
+                } catch {
+                    importError = error
+                }
+            }
+            if let importError { throw importError }
+            if let result {
+                uiState.backupStatusMessage = result.summaryText(lang: lang) + " ✓"
+            }
+            uiState.draftPopoverWidgets = settings.popoverWidgets
             onSettingsImported()
         } catch {
             uiState.backupErrorMessage = error.localizedDescription

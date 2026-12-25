@@ -66,6 +66,9 @@ enum SettingsSearch {
         .init(.modelLibrary, "全部模型", "All models", ["模型管理", "模型下载", "模型库", "下载", "download", "Hugging Face", "镜像", "mirror", "删除", "卸载", "评分", "排行榜", "benchmark", "OmniDocBench", "Open ASR", "Whisper", "Qwen", "Hy-MT", "PaddleOCR"]),
         .init(.lan, "局域网服务", "LAN service", ["Wi-Fi", "手机", "iPad", "浏览器", "browser", "二维码", "QR", "地址", "端口", "访问码", "access code", "密码"]),
         .init(.lan, "上传结果保存位置", "Where uploads are saved", ["上传", "upload", "保存", "folder"]),
+        .init(.advanced, "运行时硬件诊断", "Runtime diagnostics", ["高级", "诊断", "diagnostics", "MLX", "GPU", "内存", "memory", "wired", "加速器", "neural"]),
+        .init(.advanced, "框架底层参数", "Framework parameters", ["高级", "MLX", "wired", "cache", "缓存", "CoreML", "ONNX", "Vision", "识别级别", "VAD", "语音", "说话人", "恢复默认", "撤销"]),
+        .init(.advanced, "单模型微调参数", "Per-model parameters", ["高级", "VLM", "max_tokens", "batch", "temperature", "温度", "top_p", "repetition", "重复惩罚", "prefix", "投机解码", "score_thresh", "阈值", "dilate", "外扩"]),
     ]
 
     /// Entries whose title, tab name or keywords contain every word of the query, best matches first.

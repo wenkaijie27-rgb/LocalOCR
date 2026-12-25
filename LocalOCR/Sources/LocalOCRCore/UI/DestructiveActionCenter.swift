@@ -40,6 +40,12 @@ public final class DestructiveActionCenter {
         }
     }
 
+    /// Shows the same undo toast for non-deletion actions such as resetting settings to defaults.
+    public func offerActionUndo(message: String, undo: @escaping @MainActor @Sendable () -> Bool) {
+        let wrapped = UndoableDeletion(message: message, undo: undo)
+        offerUndo(wrapped)
+    }
+
     /// Shows a short note in the same place (no undo button).
     public func note(_ text: String) {
         toast = nil

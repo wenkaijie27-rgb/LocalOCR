@@ -6,7 +6,7 @@ import re
 
 CJK = re.compile(r"[一-龥]")
 BILINGUAL = re.compile(r"(?:^|[^\w])(?:t|L10n\.t|L10n\.now|tr)$")
-ZH_LABEL = re.compile(r"\b(?:zh\w*|nameZH|\w*ZH|\w*Chinese|keywords)\s*:\s*$")
+ZH_LABEL = re.compile(r"\b(?:zh\w*|nameZH|\w*ZH|\w*Zh|\w*Chinese|keywords)\s*:\s*$")
 
 
 def literals(src):

@@ -131,7 +131,8 @@ public enum SpeakerAttributionPipeline {
         wavPath: String,
         whisperJSON: URL,
         chinese: Bool,
-        countHint: Int?
+        countHint: Int?,
+        mergeThreshold: Double = 0.60
     ) async throws -> SpeakerAttributionResult {
         var words = WhisperWordTimings.words(fromJSON: try Data(contentsOf: whisperJSON))
         guard !words.isEmpty else { throw SpeakerDiarizerError.message(L10n.now("转写结果里没有逐词时间", "The transcript has no word times")) }
@@ -169,7 +170,11 @@ public enum SpeakerAttributionPipeline {
             let samples = zip(sampleOwner, sampleVoices).filter { $0.0 == id }.map(\.1)
             return SpeakerCluster(id: id, talkSeconds: talk[id] ?? 0, centroid: mean(samples) ?? diarizerCentroids[id] ?? [], samples: samples)
         }
-        let mapping = SpeakerClusterMerger.plan(clusters, countHint: countHint)
+        var mergePolicy = MergePolicy()
+        let clampedThreshold = min(0.85, max(0.40, mergeThreshold))
+        mergePolicy.centroidSimilarity = clampedThreshold
+        mergePolicy.centroidOnlySimilarity = min(0.95, clampedThreshold + 0.15)
+        let mapping = SpeakerClusterMerger.plan(clusters, countHint: countHint, policy: mergePolicy)
         func merged(_ id: String) -> String { mapping[id] ?? id }
         let turns = rawTurns.map { SpeakerTurn(speaker: merged($0.speaker), start: $0.start, end: $0.end) }
         labels = labels.map { $0.map(merged) }
@@ -237,6 +242,7 @@ public struct SpeakerJob: Sendable {
     public let selectedID: String
     public let unavailableReason: String?
     public let countHint: Int?
+    public let mergeThreshold: Double
 
     public var isRunnable: Bool { !attempts.isEmpty }
 
@@ -246,12 +252,13 @@ public struct SpeakerJob: Sendable {
         guard settings.subtitleSpeakerLabels else { return nil }
         let selected = settings.selectedModelID(for: .speakers)
         let hint = settings.subtitleSpeakerCount > 0 ? settings.subtitleSpeakerCount : nil
+        let mergeThreshold = settings.speakerMergeThreshold
         guard let executable = SpeakerDiarizerTool.locate(ocrBasePath: settings.ocrBasePath) else {
-            return SpeakerJob(attempts: [], selectedID: selected, unavailableReason: L10n.now("缺少 speaker-diarize 小工具，重新安装 App 可以补上", "The speaker-diarize tool is missing; reinstalling the app restores it"), countHint: hint)
+            return SpeakerJob(attempts: [], selectedID: selected, unavailableReason: L10n.now("缺少 speaker-diarize 小工具，重新安装 App 可以补上", "The speaker-diarize tool is missing; reinstalling the app restores it"), countHint: hint, mergeThreshold: mergeThreshold)
         }
         guard let resolved = ModelResolver.resolve(.speakers, settings: settings, postNotice: false), let path = resolved.path else {
             let reason = selected.isEmpty ? L10n.now("模型页里「区分说话人」设成了不使用", "Speaker labels are set to “not used” on the Models page") : L10n.now("模型没有安装", "the model is not installed")
-            return SpeakerJob(attempts: [], selectedID: selected, unavailableReason: reason, countHint: hint)
+            return SpeakerJob(attempts: [], selectedID: selected, unavailableReason: reason, countHint: hint, mergeThreshold: mergeThreshold)
         }
         var attempts = [Attempt(id: resolved.id, tool: SpeakerDiarizerTool(executable: executable, models: path))]
         if resolved.origin == .selected, let previous = settings.previousModelID(for: .speakers),
@@ -261,7 +268,7 @@ public struct SpeakerJob: Sendable {
             attempts.append(Attempt(id: previous, tool: SpeakerDiarizerTool(executable: executable, models: url)))
         }
         let notice = resolved.origin == .previousVersion ? L10n.now("已安装的版本用不了", "the installed version does not work") : nil
-        return SpeakerJob(attempts: attempts, selectedID: resolved.origin == .selected ? resolved.id : selected, unavailableReason: notice, countHint: hint)
+        return SpeakerJob(attempts: attempts, selectedID: resolved.origin == .selected ? resolved.id : selected, unavailableReason: notice, countHint: hint, mergeThreshold: mergeThreshold)
     }
 
     /// Runs the attempts in order; the first that works labels the file.
@@ -273,7 +280,13 @@ public struct SpeakerJob: Sendable {
         for attempt in attempts {
             do {
                 let result = try await SpeakerAttributionPipeline.run(
-                    tool: attempt.tool, wavPath: wavPath, whisperJSON: whisperJSON, chinese: chinese, countHint: countHint)
+                    tool: attempt.tool,
+                    wavPath: wavPath,
+                    whisperJSON: whisperJSON,
+                    chinese: chinese,
+                    countHint: countHint,
+                    mergeThreshold: mergeThreshold
+                )
                 if let firstError, attempt.id != first.id {
                     return .labelled(result, notice: ModelFallbackNotice(role: .speakers, failedID: first.id, usedID: attempt.id, reason: firstError))
                 }

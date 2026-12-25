@@ -367,7 +367,7 @@ public final class OCRCoordinator {
     /// pass (tens of ms) first finds which subtree the capture belongs to, so the accurate pass gets
     /// the terms of that domain instead of a static top-N.
     private func domainCustomWords(for fileURL: URL, cgImage: CGImage? = nil) async -> [String] {
-        guard let lexiconStore else { return [] }
+        guard settings.visionCustomWordsLimit > 0, let lexiconStore else { return [] }
         let selectedCount = lexiconStore.selectedEntries(scope: .ocr).count
         guard selectedCount > 0 else { return [] }
         var context: String?
@@ -378,7 +378,7 @@ public final class OCRCoordinator {
                 context = try? await visionEngine.recognizeFast(imageURL: fileURL)
             }
         }
-        return lexiconStore.visionCustomWords(contextText: context)
+        return Array(lexiconStore.visionCustomWords(contextText: context).prefix(settings.visionCustomWordsLimit))
     }
 
     /// Stage B for OCR text: glyph-confusion "candidate + gate" correction to lexicon spellings.
@@ -414,17 +414,16 @@ public final class OCRCoordinator {
         let visionResult: VisionAnalysisResult
         do {
             let customWords = await domainCustomWords(for: fileURL, cgImage: cgImage)
+            let visionOptions = settings.makeVisionOptions(customWords: customWords)
             if let cgImage {
                 visionResult = try await visionEngine.recognize(
                     cgImage: cgImage,
-                    cpuOnly: settings.computeDeviceMode == .cpuOnly,
-                    customWords: customWords
+                    options: visionOptions
                 )
             } else {
                 visionResult = try await visionEngine.recognize(
                     imageURL: fileURL,
-                    cpuOnly: settings.computeDeviceMode == .cpuOnly,
-                    customWords: customWords
+                    options: visionOptions
                 )
             }
         } catch {

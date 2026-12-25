@@ -283,6 +283,8 @@ public final class SubtitleManager {
         let trService = self.translationService
         let mlxMgr = self.mlxManager
         let cpuOnly = (settings.computeDeviceMode == .cpuOnly)
+        let vadThreshold = settings.whisperVADThreshold
+        let maxSegmentSeconds = settings.speechMaxSegmentSeconds
 
         var completedCount = 0
         var lastOutputDirSummary = L10n.now("原视频所在目录", "the folder of each video")
@@ -391,6 +393,8 @@ public final class SubtitleManager {
                         prompt: prompt,
                         threads: pCores,
                         cpuOnly: cpuOnly,
+                        vadThreshold: vadThreshold,
+                        maxSegmentSeconds: maxSegmentSeconds,
                         preloadedWavTask: preloadedWavTask,
                         speakerJob: speakerJob,
                         box: box,
@@ -842,6 +846,8 @@ public final class SubtitleManager {
         prompt: String,
         threads: Int,
         cpuOnly: Bool,
+        vadThreshold: Double = 0.50,
+        maxSegmentSeconds: Double = 20.0,
         preloadedWavTask: Task<URL, Error>?,
         speakerJob: SpeakerJob? = nil,
         box: ActiveProcessBox,
@@ -895,7 +901,7 @@ public final class SubtitleManager {
         }
         let outPrefix = outDirURL.appendingPathComponent(effectiveStem).path
         onStageProgress(10, cpuOnly ? L10n.now("正在用处理器识别语音", "Transcribing on the CPU") : L10n.now("正在加速识别语音", "Transcribing"))
-        let vadArgs = whisperBin.isEmpty ? [] : WhisperVADSupport.arguments(whisperBin: whisperBin, vadModel: vadModel)
+        let vadArgs = whisperBin.isEmpty ? [] : WhisperVADSupport.arguments(whisperBin: whisperBin, vadModel: vadModel, threshold: vadThreshold)
 
         try await runTranscription(
             chain: chain,
@@ -908,6 +914,7 @@ public final class SubtitleManager {
             threads: threads,
             cpuOnly: cpuOnly,
             vadArgs: vadArgs,
+            maxSegmentSeconds: maxSegmentSeconds,
             extraArgs: speakerJob?.isRunnable == true ? ["-ojf"] : [],
             wavPath: wavPath,
             box: box,
@@ -1030,6 +1037,7 @@ public final class SubtitleManager {
         threads: Int,
         cpuOnly: Bool,
         vadArgs: [String] = [],
+        maxSegmentSeconds: Double = 20.0,
         extraArgs: [String] = [],
         wavPath: String,
         box: ActiveProcessBox,
@@ -1049,7 +1057,8 @@ public final class SubtitleManager {
                         python: python,
                         arguments: SpeechWorkerRunner.arguments(
                             script: script, model: step.path, wav: wavPath, outPrefix: outPrefix, formats: wanted,
-                            language: language, prompt: prompt, aligner: extraArgs.contains("-ojf") ? chain.aligner : nil
+                            language: language, prompt: prompt, aligner: extraArgs.contains("-ojf") ? chain.aligner : nil,
+                            maxSegmentSeconds: maxSegmentSeconds
                         ),
                         box: box,
                         onPercent: onWhisperPercent
@@ -1128,6 +1137,7 @@ public final class SubtitleManager {
         threads: Int,
         cpuOnly: Bool,
         vadArgs: [String] = [],
+        maxSegmentSeconds: Double = 20.0,
         extraArgs: [String] = [],
         wavPath: String,
         box: ActiveProcessBox,

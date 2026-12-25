@@ -103,6 +103,33 @@ public struct AppSettingsSnapshot: Codable, Equatable, Sendable {
     /// "" means no second model; nil (older backup) keeps the current one.
     public var secondTextRegionsModel: String?
 
+    // Advanced framework-layer tuning (optional so older v1 backups remain compatible)
+    public var mlxResidentBudgetMB: Int?
+    public var mlxWiredLimitEnabled: Bool?
+    public var mlxMetalCacheLimitMB: Int?
+    public var mlxCacheClearIntervalPages: Int?
+    public var mlxWarmImportsEnabled: Bool?
+    public var coreMLComputeUnits: CoreMLComputeUnitsMode?
+    public var coreMLEPCacheEnabled: Bool?
+    public var visionRecognitionLevel: VisionRecognitionLevelMode?
+    public var visionUsesLanguageCorrection: Bool?
+    public var visionMinimumTextHeight: Double?
+    public var visionCustomWordsLimit: Int?
+    public var whisperVADThreshold: Double?
+    public var speechMaxSegmentSeconds: Double?
+    public var speakerMergeThreshold: Double?
+
+    // Advanced model-layer overrides (optional so older v1 backups remain compatible)
+    public var vlmMaxTokens: Int?
+    public var vlmBatchSize: Int?
+    public var translationTemperature: Double?
+    public var translationTopP: Double?
+    public var translationRepetitionPenalty: Double?
+    public var translationPrefixCacheEnabled: Bool?
+    public var translationSpeculativeDraftTokens: Int?
+    public var textRegionScoreThreshold: Double?
+    public var inpaintMaskDilatePixels: Int?
+
     /// Settings this backup carries (a value an older backup does not have is not counted).
     var fieldCount: Int {
         Mirror(reflecting: self).children.reduce(0) { count, child in
@@ -336,8 +363,475 @@ extension AppSettings {
                 ModelRole.speakers.rawValue: selectedSpeakersModel,
                 ModelRole.wordTimes.rawValue: selectedWordTimesModel,
             ],
-            secondTextRegionsModel: secondTextRegionsModel
+            secondTextRegionsModel: secondTextRegionsModel,
+            mlxResidentBudgetMB: mlxResidentBudgetMB,
+            mlxWiredLimitEnabled: mlxWiredLimitEnabled,
+            mlxMetalCacheLimitMB: mlxMetalCacheLimitMB,
+            mlxCacheClearIntervalPages: mlxCacheClearIntervalPages,
+            mlxWarmImportsEnabled: mlxWarmImportsEnabled,
+            coreMLComputeUnits: coreMLComputeUnits,
+            coreMLEPCacheEnabled: coreMLEPCacheEnabled,
+            visionRecognitionLevel: visionRecognitionLevel,
+            visionUsesLanguageCorrection: visionUsesLanguageCorrection,
+            visionMinimumTextHeight: visionMinimumTextHeight,
+            visionCustomWordsLimit: visionCustomWordsLimit,
+            whisperVADThreshold: whisperVADThreshold,
+            speechMaxSegmentSeconds: speechMaxSegmentSeconds,
+            speakerMergeThreshold: speakerMergeThreshold,
+            vlmMaxTokens: vlmMaxTokens,
+            vlmBatchSize: vlmBatchSize,
+            translationTemperature: translationTemperature,
+            translationTopP: translationTopP,
+            translationRepetitionPenalty: translationRepetitionPenalty,
+            translationPrefixCacheEnabled: translationPrefixCacheEnabled,
+            translationSpeculativeDraftTokens: translationSpeculativeDraftTokens,
+            textRegionScoreThreshold: textRegionScoreThreshold,
+            inpaintMaskDilatePixels: inpaintMaskDilatePixels
         )
+    }
+
+    public static func factoryDefaultSnapshot(
+        preservingPathsFrom current: AppSettingsSnapshot,
+        memoryGB: Int = HardwareProfile.detect().memoryGB
+    ) -> AppSettingsSnapshot {
+        let fm = FileManager.default
+        let homeDir = fm.homeDirectoryForCurrentUser
+        let picturesDir = fm.urls(for: .picturesDirectory, in: .userDomainMask).first
+            ?? homeDir.appendingPathComponent("Pictures", isDirectory: true)
+        let docsDir = fm.urls(for: .documentDirectory, in: .userDomainMask).first
+            ?? homeDir.appendingPathComponent("Documents", isDirectory: true)
+        return AppSettingsSnapshot(
+            appLanguage: .system,
+            appAppearanceMode: .system,
+            buttonHoverStyle: .appleTVParallax,
+            routingMode: .auto,
+            freezeScreenOnCapture: true,
+            computeDeviceMode: .autoHardware,
+            mlxIdleTimeoutMinutes: Self.defaultIdleTimeoutMinutes(memoryGB: memoryGB),
+            prewarmMLXOnLaunch: false,
+            translationSpeculativeDecoding: false,
+            selectedVLMModel: Self.defaultVLMModel,
+            selectedLayoutModel: Self.defaultLayoutModel,
+            hotKeyPreset: .cmdShift2,
+            customHotKey: nil,
+            colorPickerHotKey: .defaultColorPicker,
+            scrollCaptureHotKey: .defaultScrollCapture,
+            meetingRecordingHotKey: .defaultMeetingRecording,
+            showRecordingDot: true,
+            playSound: true,
+            popoverWidgets: PopoverLayoutPreset.fullStudio.widgets,
+            litePopoverWidgets: PopoverWidgetID.liteDefaultWidgets,
+            popoverCustomWidth: 0,
+            popoverCustomHeight: 0,
+            litePopoverCustomWidth: 0,
+            litePopoverCustomHeight: 0,
+            popoverWidgetSizes: [:],
+            litePopoverWidgetSizes: [:],
+            popoverWidgetSpans: [:],
+            litePopoverWidgetSpans: [:],
+            colorCopyFormat: .hex,
+            scrollCaptureIncludeShadow: true,
+            scrollCaptureOutputDir: picturesDir.appendingPathComponent("LocalOCR", isDirectory: true).path,
+            scrollCaptureAutoOCR: true,
+            scrollCaptureExportFormats: [.png],
+            meetingRecordingMode: .audioOnly,
+            meetingCaptureSystemAudio: true,
+            meetingCaptureMicrophone: true,
+            meetingAutoTranscribe: true,
+            subtitleSpeakerLabels: false,
+            subtitleSpeakerCount: 0,
+            meetingOutputDir: docsDir.appendingPathComponent("LocalOCR Meetings", isDirectory: true).path,
+            batchFormats: [.markdown, .searchablePDF],
+            batchEngineMode: .auto,
+            batchUseCustomOutputDir: false,
+            batchCustomOutputDir: ("~/Downloads/LocalOCR-Output" as NSString).expandingTildeInPath,
+            subtitleModel: Self.unchosenTranscribeModel(transcribeBasePath: current.transcribeBasePath),
+            subtitleLanguage: .zh,
+            subtitleFormats: [.srt],
+            subtitleAutoStartOnDrop: true,
+            subtitleUseCustomOutputDir: false,
+            subtitleCustomOutputDir: ("~/Downloads/LocalOCR-Subtitles" as NSString).expandingTildeInPath,
+            subtitleCustomHotwords: "",
+            subtitlePhoneticCorrectionEnabled: true,
+            subtitleLLMProofreadMode: .onDemand,
+            subtitleProofreadProvider: .localMLX,
+            selectedProofreadModel: "",
+            translationEngine: .google,
+            translationTargetLang: .zhHans,
+            selectedTranslationModel: Self.defaultTranslationModel,
+            autoTranslateScreenshot: true,
+            copyTranslationToClipboard: false,
+            batchTranslateEnabled: false,
+            subtitleTranslateMode: .none,
+            translationPersona: .general,
+            customPersonaPrompt: "",
+            customAPIBaseURL: BYOKProviderPreset.deepseek.defaultBaseURL,
+            customAPIModel: BYOKProviderPreset.deepseek.defaultModel,
+            translationMemoryEnabled: true,
+            comicSFXStrategy: .sideNote,
+            comicVerticalTypesetting: true,
+            comicPDFCompressionEnabled: true,
+            lanWebEnabled: false,
+            lanWebPort: 8766,
+            lanWebOutputDir: ("~/Downloads/LocalOCR-Web" as NSString).expandingTildeInPath,
+            lanShowQRCode: false,
+            lanRequireAccessCode: true,
+            useHFMirror: false,
+            autoCheckAppUpdates: true,
+            autoDownloadAppUpdates: false,
+            ocrBasePath: current.ocrBasePath,
+            transcribeBasePath: current.transcribeBasePath,
+            extraModelSelections: [
+                ModelRole.textRegions.rawValue: ModelCatalog.defaultModelID(for: .textRegions),
+                ModelRole.cropText.rawValue: ModelCatalog.defaultModelID(for: .cropText),
+                ModelRole.inpaint.rawValue: ModelCatalog.defaultModelID(for: .inpaint),
+                ModelRole.voiceActivity.rawValue: ModelCatalog.defaultModelID(for: .voiceActivity),
+                ModelRole.speakers.rawValue: ModelCatalog.defaultModelID(for: .speakers),
+                ModelRole.wordTimes.rawValue: ModelCatalog.defaultModelID(for: .wordTimes),
+            ],
+            secondTextRegionsModel: "",
+            mlxResidentBudgetMB: 0,
+            mlxWiredLimitEnabled: true,
+            mlxMetalCacheLimitMB: 0,
+            mlxCacheClearIntervalPages: 8,
+            mlxWarmImportsEnabled: true,
+            coreMLComputeUnits: .all,
+            coreMLEPCacheEnabled: true,
+            visionRecognitionLevel: .accurate,
+            visionUsesLanguageCorrection: true,
+            visionMinimumTextHeight: 0.0,
+            visionCustomWordsLimit: 500,
+            whisperVADThreshold: 0.50,
+            speechMaxSegmentSeconds: 20.0,
+            speakerMergeThreshold: 0.60,
+            vlmMaxTokens: 4096,
+            vlmBatchSize: 2,
+            translationTemperature: 0.0,
+            translationTopP: 1.0,
+            translationRepetitionPenalty: 1.0,
+            translationPrefixCacheEnabled: true,
+            translationSpeculativeDraftTokens: 3,
+            textRegionScoreThreshold: 0.35,
+            inpaintMaskDilatePixels: 0
+        )
+    }
+
+    public static func resetting(
+        scope: ConfigUndoScope,
+        from current: AppSettingsSnapshot,
+        memoryGB: Int = HardwareProfile.detect().memoryGB
+    ) -> AppSettingsSnapshot {
+        let def = factoryDefaultSnapshot(preservingPathsFrom: current, memoryGB: memoryGB)
+        var next = current
+        switch scope {
+        case .allSettings:
+            return def
+        case .general:
+            next.appLanguage = def.appLanguage
+            next.hotKeyPreset = def.hotKeyPreset
+            next.customHotKey = def.customHotKey
+            next.colorPickerHotKey = def.colorPickerHotKey
+            next.scrollCaptureHotKey = def.scrollCaptureHotKey
+            next.meetingRecordingHotKey = def.meetingRecordingHotKey
+            next.showRecordingDot = def.showRecordingDot
+            next.playSound = def.playSound
+            next.colorCopyFormat = def.colorCopyFormat
+            next.scrollCaptureIncludeShadow = def.scrollCaptureIncludeShadow
+            next.scrollCaptureOutputDir = def.scrollCaptureOutputDir
+            next.scrollCaptureAutoOCR = def.scrollCaptureAutoOCR
+            next.scrollCaptureExportFormats = def.scrollCaptureExportFormats
+            next.autoCheckAppUpdates = def.autoCheckAppUpdates
+            next.autoDownloadAppUpdates = def.autoDownloadAppUpdates
+        case .appearance:
+            next.appAppearanceMode = def.appAppearanceMode
+            next.buttonHoverStyle = def.buttonHoverStyle
+            next.popoverWidgets = def.popoverWidgets
+            next.litePopoverWidgets = def.litePopoverWidgets
+            next.popoverCustomWidth = def.popoverCustomWidth
+            next.popoverCustomHeight = def.popoverCustomHeight
+            next.litePopoverCustomWidth = def.litePopoverCustomWidth
+            next.litePopoverCustomHeight = def.litePopoverCustomHeight
+            next.popoverWidgetSizes = def.popoverWidgetSizes
+            next.litePopoverWidgetSizes = def.litePopoverWidgetSizes
+            next.popoverWidgetSpans = def.popoverWidgetSpans
+            next.litePopoverWidgetSpans = def.litePopoverWidgetSpans
+        case .ocr:
+            next.routingMode = def.routingMode
+            next.freezeScreenOnCapture = def.freezeScreenOnCapture
+            next.computeDeviceMode = def.computeDeviceMode
+            next.mlxIdleTimeoutMinutes = def.mlxIdleTimeoutMinutes
+            next.prewarmMLXOnLaunch = def.prewarmMLXOnLaunch
+            next.batchFormats = def.batchFormats
+            next.batchEngineMode = def.batchEngineMode
+            next.batchUseCustomOutputDir = def.batchUseCustomOutputDir
+            next.batchCustomOutputDir = def.batchCustomOutputDir
+        case .translation:
+            next.translationEngine = def.translationEngine
+            next.translationTargetLang = def.translationTargetLang
+            next.autoTranslateScreenshot = def.autoTranslateScreenshot
+            next.copyTranslationToClipboard = def.copyTranslationToClipboard
+            next.batchTranslateEnabled = def.batchTranslateEnabled
+            next.subtitleTranslateMode = def.subtitleTranslateMode
+            next.translationPersona = def.translationPersona
+            next.customPersonaPrompt = def.customPersonaPrompt
+            next.customAPIBaseURL = def.customAPIBaseURL
+            next.customAPIModel = def.customAPIModel
+            next.translationMemoryEnabled = def.translationMemoryEnabled
+            next.comicSFXStrategy = def.comicSFXStrategy
+            next.comicVerticalTypesetting = def.comicVerticalTypesetting
+            next.comicPDFCompressionEnabled = def.comicPDFCompressionEnabled
+            next.translationSpeculativeDecoding = def.translationSpeculativeDecoding
+        case .subtitle:
+            next.subtitleModel = def.subtitleModel
+            next.subtitleLanguage = def.subtitleLanguage
+            next.subtitleFormats = def.subtitleFormats
+            next.subtitleAutoStartOnDrop = def.subtitleAutoStartOnDrop
+            next.subtitleUseCustomOutputDir = def.subtitleUseCustomOutputDir
+            next.subtitleCustomOutputDir = def.subtitleCustomOutputDir
+            next.subtitleCustomHotwords = def.subtitleCustomHotwords
+            next.subtitlePhoneticCorrectionEnabled = def.subtitlePhoneticCorrectionEnabled
+            next.subtitleLLMProofreadMode = def.subtitleLLMProofreadMode
+            next.subtitleProofreadProvider = def.subtitleProofreadProvider
+            next.selectedProofreadModel = def.selectedProofreadModel
+            next.subtitleSpeakerLabels = def.subtitleSpeakerLabels
+            next.subtitleSpeakerCount = def.subtitleSpeakerCount
+            next.meetingRecordingMode = def.meetingRecordingMode
+            next.meetingCaptureSystemAudio = def.meetingCaptureSystemAudio
+            next.meetingCaptureMicrophone = def.meetingCaptureMicrophone
+            next.meetingAutoTranscribe = def.meetingAutoTranscribe
+            next.meetingOutputDir = def.meetingOutputDir
+        case .models:
+            next.selectedVLMModel = def.selectedVLMModel
+            next.selectedLayoutModel = def.selectedLayoutModel
+            next.selectedTranslationModel = def.selectedTranslationModel
+            next.extraModelSelections = def.extraModelSelections
+            next.secondTextRegionsModel = def.secondTextRegionsModel
+            next.useHFMirror = def.useHFMirror
+        case .lan:
+            next.lanWebEnabled = def.lanWebEnabled
+            next.lanWebPort = def.lanWebPort
+            next.lanWebOutputDir = def.lanWebOutputDir
+            next.lanShowQRCode = def.lanShowQRCode
+            next.lanRequireAccessCode = def.lanRequireAccessCode
+        case .advanced:
+            next.mlxResidentBudgetMB = def.mlxResidentBudgetMB
+            next.mlxWiredLimitEnabled = def.mlxWiredLimitEnabled
+            next.mlxMetalCacheLimitMB = def.mlxMetalCacheLimitMB
+            next.mlxCacheClearIntervalPages = def.mlxCacheClearIntervalPages
+            next.mlxWarmImportsEnabled = def.mlxWarmImportsEnabled
+            next.coreMLComputeUnits = def.coreMLComputeUnits
+            next.coreMLEPCacheEnabled = def.coreMLEPCacheEnabled
+            next.visionRecognitionLevel = def.visionRecognitionLevel
+            next.visionUsesLanguageCorrection = def.visionUsesLanguageCorrection
+            next.visionMinimumTextHeight = def.visionMinimumTextHeight
+            next.visionCustomWordsLimit = def.visionCustomWordsLimit
+            next.whisperVADThreshold = def.whisperVADThreshold
+            next.speechMaxSegmentSeconds = def.speechMaxSegmentSeconds
+            next.speakerMergeThreshold = def.speakerMergeThreshold
+            next.vlmMaxTokens = def.vlmMaxTokens
+            next.vlmBatchSize = def.vlmBatchSize
+            next.translationTemperature = def.translationTemperature
+            next.translationTopP = def.translationTopP
+            next.translationRepetitionPenalty = def.translationRepetitionPenalty
+            next.translationPrefixCacheEnabled = def.translationPrefixCacheEnabled
+            next.translationSpeculativeDraftTokens = def.translationSpeculativeDraftTokens
+            next.textRegionScoreThreshold = def.textRegionScoreThreshold
+            next.inpaintMaskDilatePixels = def.inpaintMaskDilatePixels
+        case .advancedMLX:
+            next.mlxResidentBudgetMB = def.mlxResidentBudgetMB
+            next.mlxWiredLimitEnabled = def.mlxWiredLimitEnabled
+            next.mlxMetalCacheLimitMB = def.mlxMetalCacheLimitMB
+            next.mlxCacheClearIntervalPages = def.mlxCacheClearIntervalPages
+            next.mlxWarmImportsEnabled = def.mlxWarmImportsEnabled
+        case .advancedCoreML:
+            next.coreMLComputeUnits = def.coreMLComputeUnits
+            next.coreMLEPCacheEnabled = def.coreMLEPCacheEnabled
+        case .advancedVision:
+            next.visionRecognitionLevel = def.visionRecognitionLevel
+            next.visionUsesLanguageCorrection = def.visionUsesLanguageCorrection
+            next.visionMinimumTextHeight = def.visionMinimumTextHeight
+            next.visionCustomWordsLimit = def.visionCustomWordsLimit
+        case .advancedSpeech:
+            next.whisperVADThreshold = def.whisperVADThreshold
+            next.speechMaxSegmentSeconds = def.speechMaxSegmentSeconds
+            next.speakerMergeThreshold = def.speakerMergeThreshold
+        case .advancedVLM:
+            next.vlmMaxTokens = def.vlmMaxTokens
+            next.vlmBatchSize = def.vlmBatchSize
+        case .advancedTranslationModel:
+            next.translationTemperature = def.translationTemperature
+            next.translationTopP = def.translationTopP
+            next.translationRepetitionPenalty = def.translationRepetitionPenalty
+            next.translationPrefixCacheEnabled = def.translationPrefixCacheEnabled
+            next.translationSpeculativeDraftTokens = def.translationSpeculativeDraftTokens
+        case .advancedTextRegions:
+            next.textRegionScoreThreshold = def.textRegionScoreThreshold
+        case .advancedInpaint:
+            next.inpaintMaskDilatePixels = def.inpaintMaskDilatePixels
+        }
+        return next
+    }
+
+    @discardableResult
+    public func applySnapshot(
+        _ s: AppSettingsSnapshot,
+        preservingUnwritablePaths: Bool,
+        pathValidator: (String) -> Bool = SettingsBackupCodec.isPathUsableOnCurrentMac
+    ) -> [String] {
+        withoutRecordingUndo {
+            appLanguage = s.appLanguage
+            appAppearanceMode = s.appAppearanceMode
+            buttonHoverStyle = s.buttonHoverStyle
+
+            routingMode = s.routingMode
+            freezeScreenOnCapture = s.freezeScreenOnCapture ?? true
+            computeDeviceMode = s.computeDeviceMode
+            mlxIdleTimeoutMinutes = s.mlxIdleTimeoutMinutes
+            prewarmMLXOnLaunch = s.prewarmMLXOnLaunch
+            translationSpeculativeDecoding = s.translationSpeculativeDecoding ?? false
+            if !s.selectedVLMModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                selectedVLMModel = s.selectedVLMModel
+            }
+            selectedLayoutModel = s.selectedLayoutModel
+
+            hotKeyPreset = s.hotKeyPreset
+            customHotKey = s.customHotKey
+            colorPickerHotKey = s.colorPickerHotKey
+            scrollCaptureHotKey = s.scrollCaptureHotKey
+            if let hotKey = s.meetingRecordingHotKey { meetingRecordingHotKey = hotKey }
+            if let showDot = s.showRecordingDot { showRecordingDot = showDot }
+            playSound = s.playSound
+
+            if !s.popoverWidgets.isEmpty { popoverWidgets = s.popoverWidgets }
+            if !s.litePopoverWidgets.isEmpty {
+                let filtered = s.litePopoverWidgets.filter(\.isLiteSupported)
+                if !filtered.isEmpty { litePopoverWidgets = filtered }
+            }
+            popoverCustomWidth = s.popoverCustomWidth
+            popoverCustomHeight = s.popoverCustomHeight
+            litePopoverCustomWidth = s.litePopoverCustomWidth
+            litePopoverCustomHeight = s.litePopoverCustomHeight
+            popoverWidgetSizes = s.popoverWidgetSizes
+            litePopoverWidgetSizes = s.litePopoverWidgetSizes
+            popoverWidgetSpans = s.popoverWidgetSpans
+            litePopoverWidgetSpans = s.litePopoverWidgetSpans
+
+            colorCopyFormat = s.colorCopyFormat
+            scrollCaptureIncludeShadow = s.scrollCaptureIncludeShadow
+            scrollCaptureAutoOCR = s.scrollCaptureAutoOCR
+            if !s.scrollCaptureExportFormats.isEmpty {
+                scrollCaptureExportFormats = Set(s.scrollCaptureExportFormats)
+            }
+
+            meetingRecordingMode = s.meetingRecordingMode
+            meetingCaptureSystemAudio = s.meetingCaptureSystemAudio
+            meetingCaptureMicrophone = s.meetingCaptureMicrophone
+            meetingAutoTranscribe = s.meetingAutoTranscribe ?? true
+            subtitleSpeakerLabels = s.subtitleSpeakerLabels ?? false
+            subtitleSpeakerCount = max(0, s.subtitleSpeakerCount ?? 0)
+
+            if !s.batchFormats.isEmpty { batchFormats = Set(s.batchFormats) }
+            batchEngineMode = s.batchEngineMode
+            batchUseCustomOutputDir = s.batchUseCustomOutputDir
+
+            if !s.subtitleModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                subtitleModel = s.subtitleModel
+            }
+            subtitleLanguage = s.subtitleLanguage
+            if !s.subtitleFormats.isEmpty { subtitleFormats = Set(s.subtitleFormats) }
+            subtitleAutoStartOnDrop = s.subtitleAutoStartOnDrop
+            subtitleUseCustomOutputDir = s.subtitleUseCustomOutputDir
+
+            subtitleCustomHotwords = s.subtitleCustomHotwords
+            subtitlePhoneticCorrectionEnabled = s.subtitlePhoneticCorrectionEnabled
+            subtitleLLMProofreadMode = s.subtitleLLMProofreadMode
+            subtitleProofreadProvider = s.subtitleProofreadProvider
+            selectedProofreadModel = s.selectedProofreadModel
+
+            translationEngine = s.translationEngine
+            translationTargetLang = s.translationTargetLang
+            if !s.selectedTranslationModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                selectedTranslationModel = s.selectedTranslationModel
+            }
+            autoTranslateScreenshot = s.autoTranslateScreenshot
+            copyTranslationToClipboard = s.copyTranslationToClipboard
+            batchTranslateEnabled = s.batchTranslateEnabled
+            subtitleTranslateMode = s.subtitleTranslateMode
+            translationPersona = s.translationPersona
+            customPersonaPrompt = s.customPersonaPrompt
+            if !s.customAPIBaseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                customAPIBaseURL = s.customAPIBaseURL
+            }
+            if !s.customAPIModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                customAPIModel = s.customAPIModel
+            }
+            translationMemoryEnabled = s.translationMemoryEnabled
+
+            for (key, value) in s.extraModelSelections ?? [:] {
+                if let role = ModelRole(rawValue: key) { setSelectedModelID(value, for: role) }
+            }
+
+            if let second = s.secondTextRegionsModel { secondTextRegionsModel = second }
+
+            comicSFXStrategy = s.comicSFXStrategy
+            comicVerticalTypesetting = s.comicVerticalTypesetting
+            comicPDFCompressionEnabled = s.comicPDFCompressionEnabled
+
+            lanWebEnabled = s.lanWebEnabled
+            if s.lanWebPort > 0 { lanWebPort = s.lanWebPort }
+            lanShowQRCode = s.lanShowQRCode
+            if let required = s.lanRequireAccessCode { lanRequireAccessCode = required }
+            useHFMirror = s.useHFMirror
+
+            autoCheckAppUpdates = s.autoCheckAppUpdates
+            autoDownloadAppUpdates = s.autoDownloadAppUpdates
+
+            // Advanced framework-layer tuning (nil in older backups keeps current value)
+            if let v = s.mlxResidentBudgetMB { mlxResidentBudgetMB = v }
+            if let v = s.mlxWiredLimitEnabled { mlxWiredLimitEnabled = v }
+            if let v = s.mlxMetalCacheLimitMB { mlxMetalCacheLimitMB = v }
+            if let v = s.mlxCacheClearIntervalPages { mlxCacheClearIntervalPages = v }
+            if let v = s.mlxWarmImportsEnabled { mlxWarmImportsEnabled = v }
+            if let v = s.coreMLComputeUnits { coreMLComputeUnits = v }
+            if let v = s.coreMLEPCacheEnabled { coreMLEPCacheEnabled = v }
+            if let v = s.visionRecognitionLevel { visionRecognitionLevel = v }
+            if let v = s.visionUsesLanguageCorrection { visionUsesLanguageCorrection = v }
+            if let v = s.visionMinimumTextHeight { visionMinimumTextHeight = v }
+            if let v = s.visionCustomWordsLimit { visionCustomWordsLimit = v }
+            if let v = s.whisperVADThreshold { whisperVADThreshold = v }
+            if let v = s.speechMaxSegmentSeconds { speechMaxSegmentSeconds = v }
+            if let v = s.speakerMergeThreshold { speakerMergeThreshold = v }
+
+            // Advanced model-layer overrides
+            if let v = s.vlmMaxTokens { vlmMaxTokens = v }
+            if let v = s.vlmBatchSize { vlmBatchSize = v }
+            if let v = s.translationTemperature { translationTemperature = v }
+            if let v = s.translationTopP { translationTopP = v }
+            if let v = s.translationRepetitionPenalty { translationRepetitionPenalty = v }
+            if let v = s.translationPrefixCacheEnabled { translationPrefixCacheEnabled = v }
+            if let v = s.translationSpeculativeDraftTokens { translationSpeculativeDraftTokens = v }
+            if let v = s.textRegionScoreThreshold { textRegionScoreThreshold = v }
+            if let v = s.inpaintMaskDilatePixels { inpaintMaskDilatePixels = v }
+
+            var skippedPaths: [String] = []
+            let pathAssignments: [(String, (String) -> Void)] = [
+                (s.scrollCaptureOutputDir, { self.scrollCaptureOutputDir = $0 }),
+                (s.meetingOutputDir, { self.meetingOutputDir = $0 }),
+                (s.batchCustomOutputDir, { self.batchCustomOutputDir = $0 }),
+                (s.subtitleCustomOutputDir, { self.subtitleCustomOutputDir = $0 }),
+                (s.lanWebOutputDir, { self.lanWebOutputDir = $0 }),
+                (s.ocrBasePath, { self.ocrBasePath = $0 }),
+                (s.transcribeBasePath, { self.transcribeBasePath = $0 }),
+            ]
+            for (candidate, setter) in pathAssignments {
+                if !preservingUnwritablePaths || pathValidator(candidate) {
+                    setter(candidate)
+                } else if !candidate.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    skippedPaths.append(candidate)
+                }
+            }
+            return skippedPaths
+        }
     }
 
     public func exportBackupData(
@@ -367,131 +861,7 @@ extension AppSettings {
     ) throws -> SettingsBackupImportResult {
         let envelope = try SettingsBackupCodec.decodeBackup(from: data)
         let s = envelope.snapshot
-
-        appLanguage = s.appLanguage
-        appAppearanceMode = s.appAppearanceMode
-        buttonHoverStyle = s.buttonHoverStyle
-
-        routingMode = s.routingMode
-        freezeScreenOnCapture = s.freezeScreenOnCapture ?? true
-        computeDeviceMode = s.computeDeviceMode
-        mlxIdleTimeoutMinutes = s.mlxIdleTimeoutMinutes
-        prewarmMLXOnLaunch = s.prewarmMLXOnLaunch
-        translationSpeculativeDecoding = s.translationSpeculativeDecoding ?? false
-        if !s.selectedVLMModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            selectedVLMModel = s.selectedVLMModel
-        }
-        selectedLayoutModel = s.selectedLayoutModel
-
-        hotKeyPreset = s.hotKeyPreset
-        customHotKey = s.customHotKey
-        colorPickerHotKey = s.colorPickerHotKey
-        scrollCaptureHotKey = s.scrollCaptureHotKey
-        if let hotKey = s.meetingRecordingHotKey { meetingRecordingHotKey = hotKey }
-        if let showDot = s.showRecordingDot { showRecordingDot = showDot }
-        playSound = s.playSound
-
-        if !s.popoverWidgets.isEmpty { popoverWidgets = s.popoverWidgets }
-        if !s.litePopoverWidgets.isEmpty {
-            let filtered = s.litePopoverWidgets.filter(\.isLiteSupported)
-            if !filtered.isEmpty { litePopoverWidgets = filtered }
-        }
-        popoverCustomWidth = s.popoverCustomWidth
-        popoverCustomHeight = s.popoverCustomHeight
-        litePopoverCustomWidth = s.litePopoverCustomWidth
-        litePopoverCustomHeight = s.litePopoverCustomHeight
-        popoverWidgetSizes = s.popoverWidgetSizes
-        litePopoverWidgetSizes = s.litePopoverWidgetSizes
-        popoverWidgetSpans = s.popoverWidgetSpans
-        litePopoverWidgetSpans = s.litePopoverWidgetSpans
-
-        colorCopyFormat = s.colorCopyFormat
-        scrollCaptureIncludeShadow = s.scrollCaptureIncludeShadow
-        scrollCaptureAutoOCR = s.scrollCaptureAutoOCR
-        if !s.scrollCaptureExportFormats.isEmpty {
-            scrollCaptureExportFormats = Set(s.scrollCaptureExportFormats)
-        }
-
-        meetingRecordingMode = s.meetingRecordingMode
-        meetingCaptureSystemAudio = s.meetingCaptureSystemAudio
-        meetingCaptureMicrophone = s.meetingCaptureMicrophone
-        meetingAutoTranscribe = s.meetingAutoTranscribe ?? true
-        subtitleSpeakerLabels = s.subtitleSpeakerLabels ?? false
-        subtitleSpeakerCount = max(0, s.subtitleSpeakerCount ?? 0)
-
-        if !s.batchFormats.isEmpty { batchFormats = Set(s.batchFormats) }
-        batchEngineMode = s.batchEngineMode
-        batchUseCustomOutputDir = s.batchUseCustomOutputDir
-
-        if !s.subtitleModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            subtitleModel = s.subtitleModel
-        }
-        subtitleLanguage = s.subtitleLanguage
-        if !s.subtitleFormats.isEmpty { subtitleFormats = Set(s.subtitleFormats) }
-        subtitleAutoStartOnDrop = s.subtitleAutoStartOnDrop
-        subtitleUseCustomOutputDir = s.subtitleUseCustomOutputDir
-
-        subtitleCustomHotwords = s.subtitleCustomHotwords
-        subtitlePhoneticCorrectionEnabled = s.subtitlePhoneticCorrectionEnabled
-        subtitleLLMProofreadMode = s.subtitleLLMProofreadMode
-        subtitleProofreadProvider = s.subtitleProofreadProvider
-        selectedProofreadModel = s.selectedProofreadModel
-
-        translationEngine = s.translationEngine
-        translationTargetLang = s.translationTargetLang
-        if !s.selectedTranslationModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            selectedTranslationModel = s.selectedTranslationModel
-        }
-        autoTranslateScreenshot = s.autoTranslateScreenshot
-        copyTranslationToClipboard = s.copyTranslationToClipboard
-        batchTranslateEnabled = s.batchTranslateEnabled
-        subtitleTranslateMode = s.subtitleTranslateMode
-        translationPersona = s.translationPersona
-        customPersonaPrompt = s.customPersonaPrompt
-        if !s.customAPIBaseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            customAPIBaseURL = s.customAPIBaseURL
-        }
-        if !s.customAPIModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            customAPIModel = s.customAPIModel
-        }
-        translationMemoryEnabled = s.translationMemoryEnabled
-
-        for (key, value) in s.extraModelSelections ?? [:] {
-            if let role = ModelRole(rawValue: key) { setSelectedModelID(value, for: role) }
-        }
-
-        if let second = s.secondTextRegionsModel { secondTextRegionsModel = second }
-
-        comicSFXStrategy = s.comicSFXStrategy
-        comicVerticalTypesetting = s.comicVerticalTypesetting
-        comicPDFCompressionEnabled = s.comicPDFCompressionEnabled
-
-        lanWebEnabled = s.lanWebEnabled
-        if s.lanWebPort > 0 { lanWebPort = s.lanWebPort }
-        lanShowQRCode = s.lanShowQRCode
-        if let required = s.lanRequireAccessCode { lanRequireAccessCode = required }
-        useHFMirror = s.useHFMirror
-
-        autoCheckAppUpdates = s.autoCheckAppUpdates
-        autoDownloadAppUpdates = s.autoDownloadAppUpdates
-
-        var skippedPaths: [String] = []
-        let pathAssignments: [(String, (String) -> Void)] = [
-            (s.scrollCaptureOutputDir, { self.scrollCaptureOutputDir = $0 }),
-            (s.meetingOutputDir, { self.meetingOutputDir = $0 }),
-            (s.batchCustomOutputDir, { self.batchCustomOutputDir = $0 }),
-            (s.subtitleCustomOutputDir, { self.subtitleCustomOutputDir = $0 }),
-            (s.lanWebOutputDir, { self.lanWebOutputDir = $0 }),
-            (s.ocrBasePath, { self.ocrBasePath = $0 }),
-            (s.transcribeBasePath, { self.transcribeBasePath = $0 }),
-        ]
-        for (candidate, setter) in pathAssignments {
-            if pathValidator(candidate) {
-                setter(candidate)
-            } else if !candidate.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                skippedPaths.append(candidate)
-            }
-        }
+        let skippedPaths = applySnapshot(s, preservingUnwritablePaths: true, pathValidator: pathValidator)
 
         var glossaryCount = 0
         if let importedGlossaries = envelope.glossaries, let glossaryStore {

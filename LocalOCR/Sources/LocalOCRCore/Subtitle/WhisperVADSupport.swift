@@ -9,17 +9,17 @@ import Foundation
 public enum WhisperVADSupport {
     private final class Cache: @unchecked Sendable {
         private let lock = NSLock()
-        private var support: [String: Bool] = [:]
+        private var helpFlags: [String: String] = [:]
         private var failedFetches: Set<String> = []
 
-        func supported(_ key: String) -> Bool? {
+        func helpText(_ key: String) -> String? {
             lock.lock(); defer { lock.unlock() }
-            return support[key]
+            return helpFlags[key]
         }
 
-        func setSupported(_ key: String, _ value: Bool) {
+        func setHelpText(_ key: String, _ value: String) {
             lock.lock(); defer { lock.unlock() }
-            support[key] = value
+            helpFlags[key] = value
         }
 
         func fetchFailed(_ id: String) -> Bool {
@@ -35,22 +35,37 @@ public enum WhisperVADSupport {
 
     private static let cache = Cache()
 
-    /// Whether this whisper-cli build understands `--vad` (cached per binary path + mtime).
-    public static func cliSupportsVAD(whisperBin: String) -> Bool {
+    private static func cachedHelpText(whisperBin: String) -> String {
         let mtime = (try? FileManager.default.attributesOfItem(atPath: whisperBin)[.modificationDate] as? Date)?
             .timeIntervalSince1970 ?? 0
         let key = "\(whisperBin)#\(mtime)"
-        if let hit = cache.supported(key) { return hit }
+        if let hit = cache.helpText(key) { return hit }
         let helpText = runHelp(whisperBin: whisperBin)
-        let ok = helpText.contains("--vad") && helpText.contains("--vad-model")
-        cache.setSupported(key, ok)
-        return ok
+        cache.setHelpText(key, helpText)
+        return helpText
+    }
+
+    /// Whether this whisper-cli build understands `--vad` (cached per binary path + mtime).
+    public static func cliSupportsVAD(whisperBin: String) -> Bool {
+        let helpText = cachedHelpText(whisperBin: whisperBin)
+        return helpText.contains("--vad") && helpText.contains("--vad-model")
     }
 
     /// Extra whisper-cli arguments for the given voice activity model, or `[]` (role off, or CLI too old).
-    public static func arguments(whisperBin: String, vadModel: URL?) -> [String] {
+    public static func arguments(whisperBin: String, vadModel: URL?, threshold: Double = 0.50) -> [String] {
         guard let vadModel, cliSupportsVAD(whisperBin: whisperBin) else { return [] }
-        return ["--vad", "--vad-model", vadModel.path]
+        var args = ["--vad", "--vad-model", vadModel.path]
+        let clamped = min(0.90, max(0.10, threshold))
+        if abs(clamped - 0.50) >= 0.005 {
+            let helpText = cachedHelpText(whisperBin: whisperBin)
+            let formatted = String(format: "%.2f", clamped)
+            if helpText.contains("--vad-threshold") {
+                args += ["--vad-threshold", formatted]
+            } else if helpText.contains("--vad-thold") {
+                args += ["--vad-thold", formatted]
+            }
+        }
+        return args
     }
 
     /// The selected voice activity model, fetched once if it is a catalog model that is not on disk yet

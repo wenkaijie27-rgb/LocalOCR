@@ -6,6 +6,38 @@
 
 ---
 
+## 2026-12-25 · 阶段 3：高级设置（框架层 + 模型层 + 运行时诊断）+ 全 App 事务性 Undo/Redo 与可撤销恢复默认（Full & Lite）（`main`）
+
+**动机**：开放 MLX / CoreML / Apple Vision / 语音音频与单模型底层参数调节；配套全 App 50 步可合并撤销/重做（`⌘Z` / `⇧⌘Z`）与区分「当前页 / 全部」的缓冲恢复默认弹窗，同时保持 Picktype Lite 精简纯原生体验。
+
+### 改动
+- **高级配置与快照模型（`LocalOCRCore`）**：
+  - 新增 `AdvancedRuntimeConfig.swift`（`CoreMLComputeUnitsMode`、`VisionRecognitionLevelMode`、`VisionRecognitionOptions`、`RuntimeDiagnosticsReport`、`CoreMLCacheManager` 对应 `~/Library/Caches/LocalOCR/coreml_ep`）。
+  - 扩展 `AppSettings.swift`：新增 MLX（常驻显存预算、Wired Limit、Metal 缓存上限、批量清理间隔、后台预导入）、CoreML/ONNX（计算单元、编译图缓存）、Apple Vision（识别级别、语言纠错、最小文字高度、customWords 上限）、语音音频（VAD 阈值、分段上限、说话人合并阈值）及单模型覆盖（VLM max tokens / batch size、翻译温度 / top-p / 重复惩罚 / 前缀缓存 / 投机解码草稿 Token、文字区域阈值、擦字遮罩外扩像素）；新增 `withoutRecordingUndo`、`onSettingMutated`、`advancedRuntimeEnvironmentVariables()` 与 `makeVisionOptions(customWords:)`。
+  - 扩展 `SettingsBackupCodec.swift`：所有新字段均设为可选保持旧版 v1 备份兼容；抽离共享 `applySnapshot(...)` 与 `factoryDefaultSnapshot` / `resetting(scope:from:)`。
+- **全 App 事务性 Undo/Redo 与恢复默认弹窗**：
+  - 新增 `AppConfigurationUndoManager.swift`（50 步栈、0.8s 同键合并、自动变更捕获、`performTransaction`、`resetScope`、完整中英文动作描述）。
+  - 新增共享 `SettingsResetChoiceSheet.swift` 并在 `DestructiveActionCenter.swift` 增加 `offerActionUndo(message:undo:)`（恢复默认后底部液态玻璃 Toast 直接提供「撤销」）。
+- **Python & Swift 运行时打通**：
+  - `ocr_server.py` 新增受鉴权保护的白名单 `POST /api/runtime/config`（实时生效 `os.environ`、重算 Wired Limit、刷新 `mx.set_cache_limit` / VLM `max_tokens` / CoreML 缓存）并在创建 `OcrEngine` 时读取 `LOCALOCR_VLM_MAX_TOKENS`。
+  - `translator.py` 将前缀缓存与投机解码草稿 Token 改为动态读取环境变量，新增 `_translation_sampling_kwargs()`（温度 / Top-P / 重复惩罚）并透传至 `mlx_lm.generate` 与 BYOK。
+  - `comic_translator.py` 与 `onnx_inpaint.py` 接入 `LOCALOCR_COREML_COMPUTE_UNITS`、`LOCALOCR_COREML_CACHE`、`LOCALOCR_TEXT_REGION_THRESHOLD` 与 `LOCALOCR_INPAINT_MASK_DILATE`（`ImageFilter.MaxFilter` 遮罩外扩）。
+  - Swift 侧打通 `MLXServerManager`（启动注入 + `fetchRuntimeDiagnostics` + `syncAdvancedRuntimeConfig`）、`VisionOCREngine`、`OCRCoordinator`、`LiteState`、`WhisperVADSupport`、`SpeechEngine`、`SpeakerDiarizer`、`SubtitleManager`。
+- **界面与菜单集成（Full & Lite）**：
+  - Full：新增 `SettingsTab.advanced` 与 `AdvancedSettingsPage.swift`（三卡：运行时硬件诊断、框架底层参数、单模型微调参数）；`SettingsView` 顶栏新增 `↶` / `↷` / `恢复默认…` 按钮与 `SettingsResetChoiceSheet`，导入备份纳入事务可撤销；`LocalOCRApp.swift` 接入 `⌘Z`/`⇧⌘Z`（文本框编辑优先）。
+  - Lite：`LiteSettingsAndOnboardingView.swift` 顶栏新增 `↶` / `↷` / `恢复默认…` 与 `Apple Vision 高级参数` 卡（零 Python/MLX 控件）；`LocalOCRLiteApp.swift` 编辑菜单撤销/重做接入 `AppConfigurationUndoManager`。
+  - 更新 `SettingsSearch.swift`、`tests/test_settings_search.py` 与 `QA_COMPUTER_USE_PROMPT.md`（场景 14）。
+- **测试**：新增 `AdvancedSettingsAndUndoTests.swift`（5 组测试）与 `tests/test_runtime_config.py`（3 项测试）。
+
+### 验证
+- 静检：`@State`/`@StateObject` 代码调用 0 处；`/Users/wenkaijie` 硬编码 0 处。
+- 检查脚本：`update_benchmarks.py --check` 通过；`ui_lint.py --check` 通过；`surface_check.py --check` 通过（合计 0 个缺口，新增 0 个）。
+- 测试：`swift test` **264 项 / 51 组全过**（含新增 5 组 `AdvancedSettingsAndUndoTests`，6.290s）；Python unittest **118 项通过（1 项按环境变量跳过，3.887s）**（含新增 4 项 `test_runtime_config.py` 及 `test_bilingual_text.py` 严格双语校验）。
+- Release 编译验证：`LocalOCR` (`arm64`, 121.48s) 与 `LocalOCRLite` (`x86_64`, 75.93s) 均零错误通过。
+- **待真机人工核验**：打开「设置 › 高级设置」验证实时诊断卡片、框架层与单模型参数切换；在 Full 与 Lite 设置顶栏测试 `↶` / `↷`（`⌘Z`/`⇧⌘Z`，文本框编辑优先）与「恢复默认…」选项框及底部撤销提示（`QA_COMPUTER_USE_PROMPT.md` 场景 14）。
+
+---
+
 ## 2026-12-25 · 阶段 2：模型管理拆分为「模型选择 + 模型下载」双页、二级子角色筛选与第三方权威评分（`main`）
 
 **动机**：解决单页同时塞入“当前选择”和“全部下载列表”导致反复长滚动的问题；在能力栏下增加细分角色切换；接入开源权威榜单评分与排序，方便用户直观判断模型优劣。

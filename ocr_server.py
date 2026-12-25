@@ -19,7 +19,7 @@ import uuid
 import zipfile
 from dataclasses import asdict
 from pathlib import Path
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 import anyio
 from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
@@ -263,7 +263,11 @@ def get_mlx_engine(
     budget_name = f"ocr:{key[0]}|{key[1] or ''}|{key[2]}"
     engine = _engine_cache.get(key)
     if engine is None:
-        engine = OcrEngine(model_id=model_id, layout_model_id=layout_model_id, mode=mode)
+        try:
+            vlm_max_tokens = min(8192, max(512, int(os.environ.get("LOCALOCR_VLM_MAX_TOKENS", "4096") or 4096)))
+        except ValueError:
+            vlm_max_tokens = 4096
+        engine = OcrEngine(model_id=model_id, layout_model_id=layout_model_id, mode=mode, max_tokens=vlm_max_tokens)
         engine.ensure_loaded()
         _engine_cache[key] = engine
         _MEMORY_BUDGET.register(
@@ -338,6 +342,91 @@ def set_runtime_compute_device(req: ComputeDeviceRequest) -> dict:
         except Exception:
             pass
     return {"compute_device": _runtime_compute_device}
+
+
+_ALLOWED_RUNTIME_CONFIG_KEYS = {
+    "LOCALOCR_RESIDENT_BUDGET_MB",
+    "LOCALOCR_WIRED_LIMIT",
+    "LOCALOCR_MLX_CACHE_MB",
+    "LOCALOCR_CACHE_CLEAR_PAGES",
+    "LOCALOCR_WARM_IMPORTS",
+    "LOCALOCR_COREML_COMPUTE_UNITS",
+    "LOCALOCR_COREML_CACHE",
+    "LOCALOCR_VLM_MAX_TOKENS",
+    "LOCALOCR_VLM_BATCH_SIZE",
+    "LOCALOCR_TRANSLATION_TEMP",
+    "LOCALOCR_TRANSLATION_TOP_P",
+    "LOCALOCR_TRANSLATION_REP_PENALTY",
+    "LOCALOCR_PREFIX_CACHE",
+    "LOCALOCR_SPECULATIVE",
+    "LOCALOCR_SPECULATIVE_DRAFT_TOKENS",
+    "LOCALOCR_TEXT_REGION_THRESHOLD",
+    "LOCALOCR_INPAINT_MASK_DILATE",
+}
+
+
+class RuntimeConfigRequest(BaseModel):
+    env: Dict[str, str] = {}
+
+
+@app.post("/api/runtime/config")
+def set_runtime_config(req: RuntimeConfigRequest) -> dict:
+    """Apply allowlisted advanced runtime env overrides live without restarting the worker."""
+    applied: Dict[str, str] = {}
+    coreml_changed = False
+    vlm_tokens_changed = False
+    cache_limit_changed = False
+    for key, raw_val in (req.env or {}).items():
+        if key not in _ALLOWED_RUNTIME_CONFIG_KEYS:
+            continue
+        val = str(raw_val).strip()
+        prev = os.environ.get(key, "")
+        if val == "":
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = val
+        applied[key] = val
+        if val != prev:
+            if key in ("LOCALOCR_COREML_COMPUTE_UNITS", "LOCALOCR_COREML_CACHE"):
+                coreml_changed = True
+            if key == "LOCALOCR_VLM_MAX_TOKENS":
+                vlm_tokens_changed = True
+            if key == "LOCALOCR_MLX_CACHE_MB":
+                cache_limit_changed = True
+
+    _MEMORY_BUDGET.apply_wired_limit()
+
+    if cache_limit_changed and "mlx.core" in sys.modules:
+        try:
+            mx = sys.modules["mlx.core"]
+            raw_mb = os.environ.get("LOCALOCR_MLX_CACHE_MB", "").strip()
+            if raw_mb and hasattr(mx, "set_cache_limit"):
+                mx.set_cache_limit(max(64, int(raw_mb)) * 1024 * 1024)
+        except Exception:
+            pass
+
+    if vlm_tokens_changed:
+        try:
+            new_tokens = min(8192, max(512, int(os.environ.get("LOCALOCR_VLM_MAX_TOKENS", "4096") or 4096)))
+        except ValueError:
+            new_tokens = 4096
+        for engine in _engine_cache.values():
+            if hasattr(engine, "max_tokens"):
+                engine.max_tokens = new_tokens
+
+    if coreml_changed:
+        try:
+            from comic_translator import clear_comic_detector_cache
+            clear_comic_detector_cache()
+        except Exception:
+            pass
+
+    return {
+        "ok": True,
+        "applied": applied,
+        "memory": _MEMORY_BUDGET.snapshot(),
+        "wired_limit_mb": _MEMORY_BUDGET.wired_limit_bytes() // (1024 * 1024),
+    }
 
 
 @app.get("/health")

@@ -117,13 +117,17 @@ public enum SpeechWorkerRunner {
 
     public static func arguments(
         script: String, model: String, wav: String, outPrefix: String, formats: [String],
-        language: String, prompt: String, aligner: String?
+        language: String, prompt: String, aligner: String?, maxSegmentSeconds: Double? = nil
     ) -> [String] {
         var args = ["-I", script, "--model", model, "--wav", wav, "--out-prefix", outPrefix,
                     "--formats", formats.joined(separator: ","), "--language", language]
         let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { args += ["--prompt", trimmed] }
         if let aligner, !aligner.isEmpty { args += ["--aligner", aligner] }
+        if let maxSegmentSeconds {
+            let clamped = min(30.0, max(8.0, maxSegmentSeconds))
+            args += ["--max-segment", String(format: "%.1f", clamped)]
+        }
         return args
     }
 

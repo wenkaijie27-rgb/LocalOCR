@@ -114,6 +114,7 @@ struct LocalOCRApp: App {
                 setupManager: lifecycle.setupManager,
                 updateChecker: lifecycle.updateChecker,
                 appUpdater: lifecycle.appUpdater,
+                configUndoManager: lifecycle.configUndoManager,
                 uiState: lifecycle.uiState,
                 openOnboarding: {
                     lifecycle.showOnboardingWindow()
@@ -130,12 +131,25 @@ struct LocalOCRApp: App {
                 onAppearanceChanged: {
                     lifecycle.applyAppearanceAndHoverStyle()
                 },
+                onUndoConfig: {
+                    lifecycle.undoConfigurationChange()
+                },
+                onRedoConfig: {
+                    lifecycle.redoConfigurationChange()
+                },
+                onAdvancedConfigChanged: {
+                    Task { await lifecycle.mlxManager.syncAdvancedRuntimeConfig() }
+                },
                 onSettingsImported: {
                     lifecycle.applyAppearanceAndHoverStyle()
                     lifecycle.registerAllGlobalHotKeys()
                     lifecycle.syncPopoverSizeFromSettings()
                     lifecycle.refreshAllScannedState()
-                    Task { await lifecycle.lanProxy.applySettings() }
+                    Task {
+                        await lifecycle.mlxManager.syncComputeDevice(lifecycle.settings.computeDeviceMode)
+                        await lifecycle.mlxManager.syncAdvancedRuntimeConfig()
+                        await lifecycle.lanProxy.applySettings()
+                    }
                 }
             )
             .navigationTitle(t("Picktype 设置", "Picktype Settings"))
@@ -252,6 +266,30 @@ private struct LocalOCRMenuCommands: Commands {
             Button(t("重新运行引导向导…", "Welcome & Setup Wizard…")) {
                 lifecycle.showOnboardingWindow()
             }
+        }
+
+        CommandGroup(replacing: .undoRedo) {
+            Button(t("撤销", "Undo")) {
+                if NSApp.keyWindow?.firstResponder is NSTextView {
+                    NSApp.sendAction(Selector(("undo:")), to: nil, from: nil)
+                } else if lifecycle.configUndoManager.canUndo {
+                    lifecycle.undoConfigurationChange()
+                } else {
+                    NSApp.sendAction(Selector(("undo:")), to: nil, from: nil)
+                }
+            }
+            .keyboardShortcut("z", modifiers: .command)
+
+            Button(t("重做", "Redo")) {
+                if NSApp.keyWindow?.firstResponder is NSTextView {
+                    NSApp.sendAction(Selector(("redo:")), to: nil, from: nil)
+                } else if lifecycle.configUndoManager.canRedo {
+                    lifecycle.redoConfigurationChange()
+                } else {
+                    NSApp.sendAction(Selector(("redo:")), to: nil, from: nil)
+                }
+            }
+            .keyboardShortcut("z", modifiers: [.command, .shift])
         }
 
         CommandGroup(replacing: .newItem) {

@@ -8,6 +8,7 @@ struct LiteSettingsView: View {
     let coordinator: LiteOCRCoordinator
     let setupManager: EnvironmentSetupManager
     let appUpdater: AppUpdateManager
+    let configUndoManager: AppConfigurationUndoManager
     let colorPickerService: ScreenColorPickerService
     @Bindable var uiState: LiteInteractionState
     let openOnboarding: () -> Void
@@ -15,6 +16,8 @@ struct LiteSettingsView: View {
     let onStartScrollCapture: () -> Void
     let onPopoverLayoutChanged: () -> Void
     let onAppearanceChanged: () -> Void
+    let onUndoConfig: () -> Void
+    let onRedoConfig: () -> Void
     let onSettingsImported: () -> Void
 
     private let translationService = TranslationService()
@@ -42,6 +45,29 @@ struct LiteSettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
+                    HStack(spacing: DS.Space.xs) {
+                        Button(action: onUndoConfig) {
+                            Image(systemName: "arrow.uturn.backward")
+                        }
+                        .controlSize(.small)
+                        .disabled(!configUndoManager.canUndo)
+                        .help(configUndoManager.nextUndoTitle(lang).map { t("撤回：\($0) (⌘Z)", "Undo: \($0) (⌘Z)") } ?? t("暂无可撤回操作 (⌘Z)", "Nothing to undo (⌘Z)"))
+
+                        Button(action: onRedoConfig) {
+                            Image(systemName: "arrow.uturn.forward")
+                        }
+                        .controlSize(.small)
+                        .disabled(!configUndoManager.canRedo)
+                        .help(configUndoManager.nextRedoTitle(lang).map { t("重做：\($0) (⇧⌘Z)", "Redo: \($0) (⇧⌘Z)") } ?? t("暂无可重做操作 (⇧⌘Z)", "Nothing to redo (⇧⌘Z)"))
+
+                        Button {
+                            uiState.showingResetChoiceSheet = true
+                        } label: {
+                            Label(t("恢复默认…", "Reset…"), systemImage: "arrow.counterclockwise")
+                        }
+                        .controlSize(.small)
+                        .help(t("恢复外观或全部默认设置（可 ⌘Z 撤回）", "Reset appearance or all defaults (undoable with ⌘Z)"))
+                    }
                 }
 
                 card(title: t("语言与快捷键", "Language & shortcuts")) {
@@ -213,6 +239,46 @@ struct LiteSettingsView: View {
                             }
                             .labelsHidden()
                             .frame(width: 260)
+                        }
+                    }
+                }
+
+                card(
+                    title: t("Apple Vision 高级参数", "Apple Vision advanced"),
+                    subtitle: t("调节系统 OCR 的识别级别与噪点过滤", "Tune recognition level and noise filtering"),
+                    accessory: {
+                        Button(t("恢复 Vision 默认", "Reset Vision")) {
+                            if configUndoManager.resetScope(.advancedVision, titleZh: "恢复 Apple Vision 默认参数", titleEn: "Reset Apple Vision defaults") {
+                                uiState.settingsActions.offerActionUndo(message: t("已恢复 Apple Vision 默认参数", "Reset Apple Vision defaults")) {
+                                    configUndoManager.undo() != nil
+                                }
+                            }
+                        }
+                        .controlSize(.small)
+                    }
+                ) {
+                    VStack(alignment: .leading, spacing: DS.Space.m) {
+                        SettingsRow(t("识别级别", "Recognition level")) {
+                            OptionButtons(
+                                t("识别级别", "Recognition level"),
+                                options: VisionRecognitionLevelMode.allCases.map { .init($0, $0.localizedTitle(lang)) },
+                                selection: $settings.visionRecognitionLevel
+                            )
+                        }
+
+                        Toggle(t("启用系统语言纠错", "Enable system language correction"), isOn: $settings.visionUsesLanguageCorrection)
+
+                        SettingsRow(
+                            t("最小文字高度比例", "Minimum text height"),
+                            help: t("过滤极小噪点文字，设为 0 不限制", "Filters tiny noise text; 0 disables filtering")
+                        ) {
+                            HStack(spacing: DS.Space.s) {
+                                Slider(value: $settings.visionMinimumTextHeight, in: 0.0...0.15, step: 0.005)
+                                    .frame(width: 180)
+                                Text(String(format: "%.3f", settings.visionMinimumTextHeight))
+                                    .font(.callout.monospacedDigit())
+                                    .frame(width: 48, alignment: .trailing)
+                            }
                         }
                     }
                 }
@@ -758,6 +824,40 @@ struct LiteSettingsView: View {
                 uiState.draftLiteWidgets = settings.litePopoverWidgets
             }
         }
+        .sheet(isPresented: $uiState.showingResetChoiceSheet) {
+            SettingsResetChoiceSheet(
+                currentScopeTitle: t("外观与弹窗", "Appearance & Popover"),
+                currentScopeDetail: t("仅重置浅/深色主题、按钮悬停动效与菜单栏弹窗布局。", "Resets only appearance mode, hover style, and menu bar popover layout."),
+                showCurrentScopeOption: true,
+                lang: lang,
+                onResetCurrentScope: {
+                    uiState.showingResetChoiceSheet = false
+                    if configUndoManager.resetScope(.appearance, titleZh: "恢复外观与弹窗默认", titleEn: "Reset appearance & popover defaults") {
+                        uiState.draftLiteWidgets = settings.litePopoverWidgets
+                        onPopoverLayoutChanged()
+                        onAppearanceChanged()
+                        uiState.settingsActions.offerActionUndo(message: t("已恢复外观与弹窗默认设置", "Reset appearance & popover defaults")) {
+                            configUndoManager.undo() != nil
+                        }
+                    }
+                },
+                onResetAll: {
+                    uiState.showingResetChoiceSheet = false
+                    if configUndoManager.resetScope(.allSettings, titleZh: "恢复全部 Lite 默认设置", titleEn: "Reset all Lite defaults") {
+                        uiState.draftLiteWidgets = settings.litePopoverWidgets
+                        onSettingsImported()
+                        uiState.settingsActions.offerActionUndo(message: t("已恢复全部默认设置", "Reset all settings to defaults")) {
+                            configUndoManager.undo() != nil
+                        }
+                    }
+                },
+                onCancel: {
+                    uiState.showingResetChoiceSheet = false
+                }
+            )
+            .preferredColorScheme(settings.appAppearanceMode.colorScheme)
+        }
+        .destructiveActionHost(uiState.settingsActions, lang: lang)
     }
 
     private func exportLiteBackup() {
@@ -792,8 +892,19 @@ struct LiteSettingsView: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             let data = try Data(contentsOf: url)
-            let res = try settings.importBackupData(data, glossaryStore: nil)
-            uiState.backupStatusMessage = res.summaryText(lang: lang) + " ✓"
+            var importResult: SettingsBackupImportResult?
+            var importError: Error?
+            _ = configUndoManager.performTransaction(scope: .allSettings, titleZh: "导入设置备份", titleEn: "Import settings backup") {
+                do {
+                    importResult = try settings.importBackupData(data, glossaryStore: nil)
+                } catch {
+                    importError = error
+                }
+            }
+            if let importError { throw importError }
+            if let res = importResult {
+                uiState.backupStatusMessage = res.summaryText(lang: lang) + " ✓"
+            }
             onSettingsImported()
         } catch {
             uiState.backupErrorMessage = error.localizedDescription

@@ -118,6 +118,29 @@ public final class MLXServerManager {
         _ = try? await URLSession.shared.data(for: req)
     }
 
+    public func fetchRuntimeDiagnostics() async throws -> RuntimeDiagnosticsReport {
+        var req = URLRequest(url: baseURL.appendingPathComponent("api/runtime/diagnostics"))
+        BackendAuth.authorize(&req)
+        req.httpMethod = "GET"
+        req.timeoutInterval = 5.0
+        let (data, response) = try await URLSession.shared.data(for: req)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            throw MLXServerError.invalidResponse
+        }
+        return try JSONDecoder().decode(RuntimeDiagnosticsReport.self, from: data)
+    }
+
+    public func syncAdvancedRuntimeConfig() async {
+        guard status == .warm else { return }
+        var req = URLRequest(url: baseURL.appendingPathComponent("api/runtime/config"))
+        BackendAuth.authorize(&req)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 5.0
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["env": settings.advancedRuntimeEnvironmentVariables()])
+        _ = try? await URLSession.shared.data(for: req)
+    }
+
     public func touchActivity() {
         scheduleIdleUnload()
     }
@@ -184,7 +207,13 @@ public final class MLXServerManager {
             env[k] = v
         }
         env["LOCALOCR_COMPUTE_DEVICE"] = settings.computeDeviceMode.rawValue
-        env["LOCALOCR_SPECULATIVE"] = settings.translationSpeculativeDecoding ? "1" : "0"
+        for (k, v) in settings.advancedRuntimeEnvironmentVariables() {
+            if v.isEmpty {
+                env.removeValue(forKey: k)
+            } else {
+                env[k] = v
+            }
+        }
         env[BackendAuth.environmentKey] = BackendAuth.token
         proc.environment = env
 
