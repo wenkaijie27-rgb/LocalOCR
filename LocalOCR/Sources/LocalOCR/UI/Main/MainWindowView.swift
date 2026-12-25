@@ -195,7 +195,7 @@ struct MainWindowView: View {
                     openSettings()
                 },
                 openModels: {
-                    uiState.selectedSettingsTab = .models
+                    uiState.openModelLibrary(role: .speakers)
                     openSettings()
                 }
             )
@@ -216,7 +216,7 @@ struct MainWindowView: View {
                     NSApp.activate(ignoringOtherApps: true)
                 },
                 onOpenModels: {
-                    uiState.selectedSettingsTab = .models
+                    uiState.openModelLibrary(role: .speakers)
                     openSettings()
                 }
             )
@@ -940,8 +940,8 @@ struct MainWindowView: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 4)
-            Button(t("前往模型管理", "Models")) {
-                uiState.selectedSettingsTab = .models
+            Button(t("前往模型下载", "Model Library")) {
+                uiState.selectedSettingsTab = .modelLibrary
                 openSettings()
             }
             .buttonStyle(.bordered)

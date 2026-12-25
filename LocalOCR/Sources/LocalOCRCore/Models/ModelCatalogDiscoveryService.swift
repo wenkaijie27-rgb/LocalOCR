@@ -158,8 +158,10 @@ public final class ModelCatalogDiscoveryService {
         defer { isRefreshing = false }
 
         let endpoint = useMirror ? "https://hf-mirror.com" : "https://huggingface.co"
-        // The curated file first: it carries the search terms.
-        _ = await CuratedModelCatalog.refreshFromRemote()
+        // The curated list and benchmark metadata refresh together.
+        async let catalogTask: Bool = CuratedModelCatalog.refreshFromRemote()
+        async let benchmarkTask: Bool = ModelBenchmarkCatalog.refreshFromRemote()
+        _ = await (catalogTask, benchmarkTask)
         async let archTask: MLXArchitectures? = Self.readArchitectures(ocrBasePath: settings.ocrBasePath)
         async let updatesTask: Void = updateChecker.checkForUpdates(installed: installed, settings: settings, force: true)
         let (found, failedRoles) = await discoverAll(endpoint: endpoint)

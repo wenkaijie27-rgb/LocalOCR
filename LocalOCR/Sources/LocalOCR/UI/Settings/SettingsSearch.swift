@@ -61,8 +61,9 @@ enum SettingsSearch {
         .init(.lexicon, "其他开源词表", "Other open word lists", section: .sources, ["开源", "open source", "词表", "下载"]),
         .init(.lexicon, "从 GitHub、链接或文件安装", "Install from GitHub, a link or a file", section: .sources, ["GitHub", "链接", "link", "scel", "TBX", "导入", "import"]),
         .init(.lexicon, "我的词库", "My lexicons", section: .mine, ["术语表", "glossary", "新建", "导入", "导出", "Finder"]),
-        .init(.models, "正在使用的模型", "Models in use", ["精识别", "版面", "layout", "翻译模型", "模型"]),
-        .init(.models, "全部模型", "All models", ["模型管理", "下载", "download", "Hugging Face", "镜像", "mirror", "删除", "卸载", "Whisper", "Qwen", "Hy-MT", "PaddleOCR"]),
+        .init(.models, "正在使用的模型", "Models in use", ["模型选择", "精识别", "版面", "layout", "翻译模型", "模型"]),
+        .init(.models, "已安装模型概览", "Installed overview", ["已安装", "占用", "空间", "disk", "目录", "folder"]),
+        .init(.modelLibrary, "全部模型", "All models", ["模型管理", "模型下载", "模型库", "下载", "download", "Hugging Face", "镜像", "mirror", "删除", "卸载", "评分", "排行榜", "benchmark", "OmniDocBench", "Open ASR", "Whisper", "Qwen", "Hy-MT", "PaddleOCR"]),
         .init(.lan, "局域网服务", "LAN service", ["Wi-Fi", "手机", "iPad", "浏览器", "browser", "二维码", "QR", "地址", "端口", "访问码", "access code", "密码"]),
         .init(.lan, "上传结果保存位置", "Where uploads are saved", ["上传", "upload", "保存", "folder"]),
     ]

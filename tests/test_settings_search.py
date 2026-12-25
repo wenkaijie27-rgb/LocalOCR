@@ -21,7 +21,7 @@ class SettingsSearchTests(unittest.TestCase):
 
     def test_cards_outside_the_helpers_can_be_jumped_to(self):
         """The page helpers add .searchTarget; a bare SettingsCard has to name itself."""
-        for name in ("ModelsSettingsPage.swift", "LexiconBrowserView.swift"):
+        for name in ("ModelSelectionSettingsPage.swift", "ModelLibrarySettingsPage.swift", "LexiconBrowserView.swift"):
             for zh, en in re.findall(r'[^\w]SettingsCard\(\s*t\("([^"]+)",\s*"([^"]+)"\)', self.pages[name]):
                 if zh in {z for _, z, _ in self.index}:
                     self.assertIn(f'.searchTarget(t("{zh}", "{en}"))', self.pages[name], zh)

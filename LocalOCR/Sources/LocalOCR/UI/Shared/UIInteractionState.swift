@@ -11,6 +11,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     case subtitle
     case lexicon
     case models
+    case modelLibrary
     case lan
 
     public var id: String { rawValue }
@@ -26,7 +27,8 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .ocr: L10n.t("OCR 引擎", "OCR Engine", lang)
         case .subtitle: L10n.t("视频字幕", "Subtitles", lang)
         case .lexicon: L10n.t("领域词库", "Lexicon", lang)
-        case .models: L10n.t("模型管理", "Models", lang)
+        case .models: L10n.t("模型选择", "Model Selection", lang)
+        case .modelLibrary: L10n.t("模型下载", "Model Library", lang)
         case .lan: L10n.t("局域网服务", "LAN Web", lang)
         case .translation: L10n.t("翻译与漫画", "Translate & Manga", lang)
         }
@@ -43,7 +45,8 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .ocr: L10n.t("识别方式、计算设备和模型内存", "Recognition, compute and model memory", lang)
         case .subtitle: L10n.t("语音识别、字幕格式和校对", "Speech recognition, formats and proofreading", lang)
         case .lexicon: L10n.t("字幕、截图识别和翻译共用的一份词库", "One lexicon shared by subtitles, OCR and translation", lang)
-        case .models: L10n.t("识别、翻译、漫画和语音模型，按这台 Mac 排序", "Recognition, translation, manga and speech models, sorted for this Mac", lang)
+        case .models: L10n.t("每个环节正在使用的模型与回退", "Active models and fallbacks for each role", lang)
+        case .modelLibrary: L10n.t("按能力与角色浏览、对比评分并下载模型", "Browse, compare benchmarks, and download models by role", lang)
         case .lan: L10n.t("同一 Wi-Fi 下的设备用浏览器上传文件", "Upload files from devices on the same Wi-Fi", lang)
         case .translation: L10n.t("翻译引擎、风格、漫画和翻译记忆", "Engine, style, manga and translation memory", lang)
         }
@@ -56,7 +59,8 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .ocr: "text.viewfinder"
         case .subtitle: "captions.bubble.fill"
         case .lexicon: "books.vertical.fill"
-        case .models: "cpu.fill"
+        case .models: "slider.horizontal.3"
+        case .modelLibrary: "arrow.down.circle.fill"
         case .lan: "network"
         case .translation: "character.bubble.fill"
         }
@@ -132,6 +136,22 @@ final class UIInteractionState {
     var settingsScrollTarget: String?
     var settingsHighlight: String?
     var selectedModelCapability: ModelCapability = .recognizeText
+    var selectedModelRole: ModelRole = .fineOCR
+    var modelSortMode: ModelSortMode = .recommended
+    var activeBenchmarkPopoverModelID: String? = nil
+
+    public func selectModelCapability(_ capability: ModelCapability) {
+        selectedModelCapability = capability
+        if selectedModelRole.capability != capability {
+            selectedModelRole = capability.roles.first ?? .fineOCR
+        }
+    }
+
+    public func openModelLibrary(role: ModelRole) {
+        selectedModelCapability = role.capability
+        selectedModelRole = role
+        selectedSettingsTab = .modelLibrary
+    }
     /// Group filters are keyed by role, shown only when a role group has more than eight models.
     var modelFilters: [ModelRole: ModelFilterCriteria] = [:]
     /// Models page: the variant picked in each family row (family key → model id).

@@ -1312,7 +1312,7 @@ struct StatusPopoverView: View {
                 compact: true
             ) {
                 if updateChecker.hasUnreadUpgrades {
-                    uiState.selectedSettingsTab = .models
+                    uiState.selectedSettingsTab = .modelLibrary
                 }
                 openSettings()
             }

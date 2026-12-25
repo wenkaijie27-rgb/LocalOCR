@@ -6,6 +6,32 @@
 
 ---
 
+## 2026-12-25 · 阶段 2：模型管理拆分为「模型选择 + 模型下载」双页、二级子角色筛选与第三方权威评分（`main`）
+
+**动机**：解决单页同时塞入“当前选择”和“全部下载列表”导致反复长滚动的问题；在能力栏下增加细分角色切换；接入开源权威榜单评分与排序，方便用户直观判断模型优劣。
+
+### 改动
+- **权威第三方评分库**：
+  - 新增 `LocalOCR/Resources/models/benchmarks.json`（覆盖 `OmniDocBench`、`olmOCR-Bench`、`Open ASR Leaderboard`、`AISHELL-1`、`WMT24++ / FLORES`、`JMangaBench_Hard` 及项目内漫画/擦字/会议实测；注明原版权重与量化版参考说明，含原榜单直链）。
+  - 新增 `ModelBenchmarkCatalog.swift`（结构校验、本地缓存、远程静默刷新、最长前缀匹配、量化版自动标记、`ModelSortMode`）。
+  - 新增 `LocalOCR/scripts/update_benchmarks.py`（`--check` 校验 schema 与推荐模型覆盖率；`--sync-asr` 可查 HF Open ASR API）。
+  - `build.sh` 同步打包 `benchmarks.json`；`ModelCatalogDiscoveryService.refreshLiveCatalog` 并行刷新 `catalog.json` 与 `benchmarks.json`。
+- **设置双页拆分与二级子角色钻取**：
+  - `UIInteractionState.swift`：`SettingsTab` 拆分为 `.models`（「模型选择」）与 `.modelLibrary`（「模型下载」），新增 `selectedModelRole`、`modelSortMode`、`activeBenchmarkPopoverModelID`、`selectModelCapability`、`openModelLibrary(role:)`。
+  - 新增 `ModelSelectionSettingsPage.swift`（聚焦各角色当前激活项、内联评分标签、「下载…」直达按钮及已安装总览）。
+  - 新增 `ModelLibrarySettingsPage.swift`（一级能力 → 二级细分角色切换，仅展示当前角色模型；支持「本机推荐 / 权威评分 / 下载量 / 体积最小」排序；顶部展示榜单参考直链；每行展示评分胶囊并可点击查看完整指标与量化说明 Popover）。移除旧 `ModelsSettingsPage.swift`。
+  - 同步更新 `SettingsView.swift`、`MainWindowView.swift`、`StatusPopoverView.swift`、`SettingsSearch.swift`、`surface_map.json`、`tests/test_settings_search.py` 与 `QA_COMPUTER_USE_PROMPT.md`。
+- **测试**：新增 `ModelBenchmarksAndSplitTests.swift`（4 项测试覆盖 JSON 校验与推荐模型全覆盖、量化版标注、最长匹配与榜单链接、双页拆分与角色联动）。
+
+### 验证
+- 静检：`@State`/`@StateObject` 代码调用 0 处；`/Users/wenkaijie` 硬编码 0 处。
+- 检查脚本：`update_benchmarks.py --check` 通过；`ui_lint.py --check` 通过；`surface_check.py --check` 通过（合计 0 个缺口，新增 0 个）。
+- 测试：`swift test` **259 项 / 50 组全过**（含新增 4 项 `ModelBenchmarksAndSplitTests`）；Python unittest **114 项通过（1 项按环境变量跳过）**。
+- Release 编译验证：`LocalOCR` (`arm64`) 与 `LocalOCRLite` (`x86_64`) 均零错误通过。
+- **待真机人工核验**：打开「设置 → 模型选择」与「设置 → 模型下载」，验证一级能力与二级细分角色切换、排序至「权威评分」、点击评分胶囊弹出详情及外链跳转（`QA_COMPUTER_USE_PROMPT.md` 场景 6）。
+
+---
+
 ## 2026-12-25 · 阶段 1：零抢焦弹窗与工具浮层 + T=0 瞬时冻屏截屏 + 内存直传 Vision（Full & Lite）
 
 **动机**：解决用户痛点——点弹窗「截屏识别」会把主窗口/设置窗口顶到前台，且按快捷键或点按钮截取下拉菜单/右键菜单时菜单会收回；同时消除截屏后 PNG 落盘再解码的冗余耗时。

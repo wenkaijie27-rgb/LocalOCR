@@ -1,0 +1,888 @@
+{
+  "schema": 1,
+  "version": 1,
+  "updated": "2026-12-25",
+  "sources": [
+    {
+      "id": "omnidocbench",
+      "name": {
+        "zh": "OmniDocBench",
+        "en": "OmniDocBench"
+      },
+      "url": "https://github.com/opendatalab/OmniDocBench",
+      "summary": {
+        "zh": "OpenDataLab 开源文档解析榜，综合评估正文、表格、公式与阅读顺序。",
+        "en": "OpenDataLab document parsing leaderboard covering text, tables, formulas, and reading order."
+      }
+    },
+    {
+      "id": "olmocr_bench",
+      "name": {
+        "zh": "olmOCR-Bench",
+        "en": "olmOCR-Bench"
+      },
+      "url": "https://huggingface.co/datasets/allenai/olmOCR-bench",
+      "summary": {
+        "zh": "AllenAI 端到端 PDF/OCR 单元测试榜单，重点测试老扫描件、公式、表格与页眉页脚。",
+        "en": "AllenAI end-to-end PDF/OCR benchmark testing scans, math, tables, and headers/footers."
+      }
+    },
+    {
+      "id": "open_asr",
+      "name": {
+        "zh": "Open ASR",
+        "en": "Open ASR Leaderboard"
+      },
+      "url": "https://huggingface.co/spaces/hf-audio/open_asr_leaderboard",
+      "summary": {
+        "zh": "Hugging Face 开源语音识别排行榜，按英文词错率（WER）与实时倍数评估。",
+        "en": "Hugging Face Open ASR Leaderboard measuring English WER and throughput."
+      }
+    },
+    {
+      "id": "aishell1",
+      "name": {
+        "zh": "AISHELL-1",
+        "en": "AISHELL-1"
+      },
+      "url": "https://www.openslr.org/33/",
+      "summary": {
+        "zh": "中文普通话测试集（字错率 CER，越低越好；含本机 200 句实测对比）。",
+        "en": "Mandarin ASR benchmark (CER, lower is better; includes local 200-utterance measurements)."
+      }
+    },
+    {
+      "id": "wmt_flores",
+      "name": {
+        "zh": "WMT24++ / FLORES",
+        "en": "WMT24++ / FLORES"
+      },
+      "url": "https://www2.statmt.org/wmt24/",
+      "summary": {
+        "zh": "多语翻译权威公开基准，使用 COMET / XCOMET 等神经指标评估译文质量。",
+        "en": "Multilingual translation benchmark using neural metrics such as COMET and XCOMET."
+      }
+    },
+    {
+      "id": "jmangabench",
+      "name": {
+        "zh": "JMangaBench",
+        "en": "JMangaBench_Hard"
+      },
+      "url": "https://huggingface.co/datasets/artsaraiva/JMangaBench",
+      "summary": {
+        "zh": "日漫难字公开测试集，衡量拟声字与手写字裁块全对率。",
+        "en": "Japanese manga hard-text benchmark measuring exact match on cropped SFX and handwriting."
+      }
+    },
+    {
+      "id": "manga_real_eval",
+      "name": {
+        "zh": "漫画 21 页实测",
+        "en": "21-Page Manga Eval"
+      },
+      "url": "https://github.com/wenkaijie27-rgb/LocalOCR",
+      "summary": {
+        "zh": "项目内真实日漫样本评测（配合 Hayai），对比气泡与拟声字召回。",
+        "en": "In-project evaluation on real Japanese manga pages comparing bubble and SFX recall."
+      }
+    },
+    {
+      "id": "inpaint_eval",
+      "name": {
+        "zh": "擦字修补实测",
+        "en": "Inpaint Eval"
+      },
+      "url": "https://github.com/wenkaijie27-rgb/LocalOCR",
+      "summary": {
+        "zh": "合成网点/渐变/斜线漫画样张擦字 PSNR 与笔画残留对比。",
+        "en": "PSNR and residue comparison on synthetic screentone, gradient, and hatched comic samples."
+      }
+    },
+    {
+      "id": "meeting_eval",
+      "name": {
+        "zh": "会议录音实测",
+        "en": "Meeting Eval"
+      },
+      "url": "https://github.com/wenkaijie27-rgb/LocalOCR",
+      "summary": {
+        "zh": "项目内双人对话与 72 分钟中文会议录音的说话人区分与时间戳实测。",
+        "en": "In-project diarization and timing evaluation on dialogue and 72-min meeting audio."
+      }
+    }
+  ],
+  "entries": [
+    {
+      "role": "recognizeText.fineOCR",
+      "match": ["paddleocr-vl-1.8"],
+      "primaryScore": 96.5,
+      "primaryMetric": {
+        "sourceID": "omnidocbench",
+        "label": { "zh": "OmniDocBench v1.6", "en": "OmniDocBench v1.6" },
+        "value": "~96.5%",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "recognizeText.fineOCR",
+      "match": ["paddleocr-vl-1.6"],
+      "primaryScore": 96.3,
+      "primaryMetric": {
+        "sourceID": "omnidocbench",
+        "label": { "zh": "OmniDocBench v1.6", "en": "OmniDocBench v1.6" },
+        "value": "96.3%",
+        "higherIsBetter": true
+      },
+      "secondaryMetrics": [
+        {
+          "sourceID": "omnidocbench",
+          "label": { "zh": "v1.5 综合", "en": "v1.5 Overall" },
+          "value": "94.5%",
+          "higherIsBetter": true
+        }
+      ],
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "recognizeText.fineOCR",
+      "match": ["paddleocr-vl-1.5", "paddleocr-vl"],
+      "primaryScore": 94.5,
+      "primaryMetric": {
+        "sourceID": "omnidocbench",
+        "label": { "zh": "OmniDocBench v1.5", "en": "OmniDocBench v1.5" },
+        "value": "94.5%",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "recognizeText.fineOCR",
+      "match": ["glm-ocr"],
+      "primaryScore": 95.2,
+      "primaryMetric": {
+        "sourceID": "omnidocbench",
+        "label": { "zh": "OmniDocBench v1.6", "en": "OmniDocBench v1.6" },
+        "value": "95.2%",
+        "higherIsBetter": true
+      },
+      "secondaryMetrics": [
+        {
+          "sourceID": "omnidocbench",
+          "label": { "zh": "v1.5 综合", "en": "v1.5 Overall" },
+          "value": "94.6%",
+          "higherIsBetter": true
+        }
+      ],
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "recognizeText.fineOCR",
+      "match": ["deepseek-ocr-2"],
+      "primaryScore": 90.3,
+      "primaryMetric": {
+        "sourceID": "omnidocbench",
+        "label": { "zh": "OmniDocBench v1.6", "en": "OmniDocBench v1.6" },
+        "value": "90.3%",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "recognizeText.fineOCR",
+      "match": ["deepseek-ocr"],
+      "primaryScore": 87.0,
+      "primaryMetric": {
+        "sourceID": "omnidocbench",
+        "label": { "zh": "OmniDocBench", "en": "OmniDocBench" },
+        "value": "~87.0%",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "recognizeText.fineOCR",
+      "match": ["qwen3-vl-32b", "qwen3-vl-30b"],
+      "primaryScore": 88.5,
+      "primaryMetric": {
+        "sourceID": "omnidocbench",
+        "label": { "zh": "OmniDocBench (通用)", "en": "OmniDocBench (general)" },
+        "value": "~88.5%",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "recognizeText.fineOCR",
+      "match": ["qwen3-vl"],
+      "primaryScore": 86.5,
+      "primaryMetric": {
+        "sourceID": "omnidocbench",
+        "label": { "zh": "OmniDocBench (通用)", "en": "OmniDocBench (general)" },
+        "value": "~86.5%",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "recognizeText.fineOCR",
+      "match": ["qwen2.5-vl-72b", "qwen2.5-vl-32b"],
+      "primaryScore": 85.0,
+      "primaryMetric": {
+        "sourceID": "omnidocbench",
+        "label": { "zh": "OmniDocBench (通用)", "en": "OmniDocBench (general)" },
+        "value": "~85.0%",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "recognizeText.fineOCR",
+      "match": ["qwen2.5-vl"],
+      "primaryScore": 83.2,
+      "primaryMetric": {
+        "sourceID": "omnidocbench",
+        "label": { "zh": "OmniDocBench (通用)", "en": "OmniDocBench (general)" },
+        "value": "~83.2%",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "recognizeText.fineOCR",
+      "match": ["olmocr"],
+      "primaryScore": 78.5,
+      "primaryMetric": {
+        "sourceID": "olmocr_bench",
+        "label": { "zh": "olmOCR-Bench 通过率", "en": "olmOCR-Bench Pass Rate" },
+        "value": "~78.5%",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "recognizeText.fineOCR",
+      "match": ["lightonocr"],
+      "primaryScore": 76.1,
+      "primaryMetric": {
+        "sourceID": "olmocr_bench",
+        "label": { "zh": "olmOCR-Bench 通过率", "en": "olmOCR-Bench Pass Rate" },
+        "value": "~76.1%",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "recognizeText.layout",
+      "match": ["pp-doclayout-v3", "pp-doclayout"],
+      "primaryScore": 92.0,
+      "primaryMetric": {
+        "sourceID": "omnidocbench",
+        "label": { "zh": "版面阅读顺序", "en": "Layout & Order" },
+        "value": "推荐基线",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "recognizeText.textRegions",
+      "match": ["koharu-layout"],
+      "primaryScore": 92.0,
+      "primaryMetric": {
+        "sourceID": "manga_real_eval",
+        "label": { "zh": "拟声字 / 气泡", "en": "SFX / Bubble" },
+        "value": "42/49 · 50/55",
+        "higherIsBetter": true
+      },
+      "secondaryMetrics": [
+        {
+          "sourceID": "manga_real_eval",
+          "label": { "zh": "每页耗时", "en": "Time/page" },
+          "value": "12–19 s",
+          "higherIsBetter": false
+        }
+      ],
+      "evaluatedOnBaseWeights": false,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "recognizeText.textRegions",
+      "match": ["typer-text-detect", "moji"],
+      "primaryScore": 89.0,
+      "primaryMetric": {
+        "sourceID": "manga_real_eval",
+        "label": { "zh": "拟声字 / 气泡", "en": "SFX / Bubble" },
+        "value": "38/49 · 50/55",
+        "higherIsBetter": true
+      },
+      "secondaryMetrics": [
+        {
+          "sourceID": "manga_real_eval",
+          "label": { "zh": "每页耗时", "en": "Time/page" },
+          "value": "5–11 s",
+          "higherIsBetter": false
+        }
+      ],
+      "evaluatedOnBaseWeights": false,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "recognizeText.textRegions",
+      "match": ["comic-text-and-bubble-detector", "rt-detr"],
+      "primaryScore": 76.0,
+      "primaryMetric": {
+        "sourceID": "manga_real_eval",
+        "label": { "zh": "拟声字 / 气泡", "en": "SFX / Bubble" },
+        "value": "14/49 · 51/55",
+        "higherIsBetter": true
+      },
+      "secondaryMetrics": [
+        {
+          "sourceID": "manga_real_eval",
+          "label": { "zh": "每页耗时", "en": "Time/page" },
+          "value": "~4 s",
+          "higherIsBetter": false
+        }
+      ],
+      "evaluatedOnBaseWeights": false,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "recognizeText.textRegions",
+      "match": ["manga-bubble-yolo", "yolo26"],
+      "primaryScore": 65.0,
+      "primaryMetric": {
+        "sourceID": "manga_real_eval",
+        "label": { "zh": "气泡检出", "en": "Bubble Recall" },
+        "value": "47/55",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": false,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "recognizeText.textRegions",
+      "match": ["comic-text-detector"],
+      "primaryScore": 60.0,
+      "primaryMetric": {
+        "sourceID": "manga_real_eval",
+        "label": { "zh": "合成文字框", "en": "Synthetic Box" },
+        "value": "5/10 · 0 误报",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": false,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "recognizeText.cropText",
+      "match": ["hayai-ocr"],
+      "primaryScore": 91.9,
+      "primaryMetric": {
+        "sourceID": "jmangabench",
+        "label": { "zh": "拟声字全对率", "en": "SFX Exact Match" },
+        "value": "91.9%",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "recognizeText.cropText",
+      "match": ["baberu"],
+      "primaryScore": 62.5,
+      "primaryMetric": {
+        "sourceID": "jmangabench",
+        "label": { "zh": "拟声字全对率", "en": "SFX Exact Match" },
+        "value": "62.5%",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "recognizeText.cropText",
+      "match": ["manga-ocr"],
+      "primaryScore": 23.2,
+      "primaryMetric": {
+        "sourceID": "jmangabench",
+        "label": { "zh": "拟声字全对率", "en": "SFX Exact Match" },
+        "value": "23.2%",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "translate.local",
+      "match": ["hy-mt2-7b", "hy-mt1.5-7b"],
+      "primaryScore": 90.1,
+      "primaryMetric": {
+        "sourceID": "wmt_flores",
+        "label": { "zh": "WMT / XCOMET", "en": "WMT / XCOMET" },
+        "value": "~90.1",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "translate.local",
+      "match": ["hy-mt2-1.8b", "hy-mt1.5-1.8b"],
+      "primaryScore": 86.4,
+      "primaryMetric": {
+        "sourceID": "wmt_flores",
+        "label": { "zh": "WMT / XCOMET", "en": "WMT / XCOMET" },
+        "value": "~86.4",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "translate.local",
+      "match": ["translategemma-27b"],
+      "primaryScore": 84.8,
+      "primaryMetric": {
+        "sourceID": "wmt_flores",
+        "label": { "zh": "WMT24++ COMET", "en": "WMT24++ COMET" },
+        "value": "~84.8",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "translate.local",
+      "match": ["translategemma-12b"],
+      "primaryScore": 82.9,
+      "primaryMetric": {
+        "sourceID": "wmt_flores",
+        "label": { "zh": "WMT24++ COMET", "en": "WMT24++ COMET" },
+        "value": "~82.9",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "translate.local",
+      "match": ["translategemma-4b"],
+      "primaryScore": 79.5,
+      "primaryMetric": {
+        "sourceID": "wmt_flores",
+        "label": { "zh": "WMT24++ COMET", "en": "WMT24++ COMET" },
+        "value": "~79.5",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "translate.local",
+      "match": ["qwen3-32b", "qwen3-30b-a3b"],
+      "primaryScore": 86.0,
+      "primaryMetric": {
+        "sourceID": "wmt_flores",
+        "label": { "zh": "多语翻译参考", "en": "Multilingual MT" },
+        "value": "~86.0",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "translate.local",
+      "match": ["qwen3-14b"],
+      "primaryScore": 84.5,
+      "primaryMetric": {
+        "sourceID": "wmt_flores",
+        "label": { "zh": "多语翻译参考", "en": "Multilingual MT" },
+        "value": "~84.5",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "translate.local",
+      "match": ["qwen3-8b"],
+      "primaryScore": 82.6,
+      "primaryMetric": {
+        "sourceID": "wmt_flores",
+        "label": { "zh": "多语翻译参考", "en": "Multilingual MT" },
+        "value": "~82.6",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "translate.local",
+      "match": ["qwen3-4b"],
+      "primaryScore": 79.0,
+      "primaryMetric": {
+        "sourceID": "wmt_flores",
+        "label": { "zh": "多语翻译参考", "en": "Multilingual MT" },
+        "value": "~79.0",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "translate.local",
+      "match": ["qwen3-1.7b"],
+      "primaryScore": 74.0,
+      "primaryMetric": {
+        "sourceID": "wmt_flores",
+        "label": { "zh": "轻量校对参考", "en": "Compact MT Ref" },
+        "value": "~74.0",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "translate.local",
+      "match": ["qwen2.5-72b"],
+      "primaryScore": 86.2,
+      "primaryMetric": {
+        "sourceID": "wmt_flores",
+        "label": { "zh": "多语翻译参考", "en": "Multilingual MT" },
+        "value": "~86.2",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "translate.local",
+      "match": ["qwen2.5-32b"],
+      "primaryScore": 84.2,
+      "primaryMetric": {
+        "sourceID": "wmt_flores",
+        "label": { "zh": "多语翻译参考", "en": "Multilingual MT" },
+        "value": "~84.2",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "translate.local",
+      "match": ["qwen2.5-14b"],
+      "primaryScore": 82.0,
+      "primaryMetric": {
+        "sourceID": "wmt_flores",
+        "label": { "zh": "多语翻译参考", "en": "Multilingual MT" },
+        "value": "~82.0",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "translate.local",
+      "match": ["qwen2.5-3b"],
+      "primaryScore": 75.0,
+      "primaryMetric": {
+        "sourceID": "wmt_flores",
+        "label": { "zh": "轻量校对参考", "en": "Compact MT Ref" },
+        "value": "~75.0",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "translate.local",
+      "match": ["gemma-3-27b"],
+      "primaryScore": 83.4,
+      "primaryMetric": {
+        "sourceID": "wmt_flores",
+        "label": { "zh": "多语翻译参考", "en": "Multilingual MT" },
+        "value": "~83.4",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "translate.local",
+      "match": ["gemma-3-12b"],
+      "primaryScore": 81.2,
+      "primaryMetric": {
+        "sourceID": "wmt_flores",
+        "label": { "zh": "多语翻译参考", "en": "Multilingual MT" },
+        "value": "~81.2",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "speechToText.transcribe",
+      "match": ["fireredasr2"],
+      "primaryScore": 99.5,
+      "primaryMetric": {
+        "sourceID": "aishell1",
+        "label": { "zh": "中文 CER", "en": "Mandarin CER" },
+        "value": "0.5% CER",
+        "higherIsBetter": false
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "speechToText.transcribe",
+      "match": ["qwen3-asr-1.7b"],
+      "primaryScore": 98.9,
+      "primaryMetric": {
+        "sourceID": "aishell1",
+        "label": { "zh": "中文 CER", "en": "Mandarin CER" },
+        "value": "1.1% CER",
+        "higherIsBetter": false
+      },
+      "secondaryMetrics": [
+        {
+          "sourceID": "open_asr",
+          "label": { "zh": "英文 WER", "en": "English WER" },
+          "value": "~6.1% WER",
+          "higherIsBetter": false
+        }
+      ],
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "speechToText.transcribe",
+      "match": ["qwen3-asr-0.6b"],
+      "primaryScore": 98.4,
+      "primaryMetric": {
+        "sourceID": "aishell1",
+        "label": { "zh": "中文 CER", "en": "Mandarin CER" },
+        "value": "1.6% CER",
+        "higherIsBetter": false
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "speechToText.transcribe",
+      "match": ["sensevoice"],
+      "primaryScore": 97.9,
+      "primaryMetric": {
+        "sourceID": "aishell1",
+        "label": { "zh": "中文 CER", "en": "Mandarin CER" },
+        "value": "2.1% CER",
+        "higherIsBetter": false
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "speechToText.transcribe",
+      "match": ["large-v3-turbo", "whisper-large-v3-turbo"],
+      "primaryScore": 93.7,
+      "primaryMetric": {
+        "sourceID": "aishell1",
+        "label": { "zh": "中文 CER", "en": "Mandarin CER" },
+        "value": "6.3% CER",
+        "higherIsBetter": false
+      },
+      "secondaryMetrics": [
+        {
+          "sourceID": "open_asr",
+          "label": { "zh": "英文 WER", "en": "English WER" },
+          "value": "~7.7% WER",
+          "higherIsBetter": false
+        }
+      ],
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "speechToText.transcribe",
+      "match": ["large-v3", "whisper-large-v3"],
+      "primaryScore": 92.6,
+      "primaryMetric": {
+        "sourceID": "open_asr",
+        "label": { "zh": "英文 WER", "en": "English WER" },
+        "value": "~8.2% WER",
+        "higherIsBetter": false
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "speechToText.transcribe",
+      "match": ["parakeet"],
+      "primaryScore": 93.5,
+      "primaryMetric": {
+        "sourceID": "open_asr",
+        "label": { "zh": "英文 WER", "en": "English WER" },
+        "value": "~6.3% WER",
+        "higherIsBetter": false
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "speechToText.transcribe",
+      "match": ["ggml-medium"],
+      "primaryScore": 90.5,
+      "primaryMetric": {
+        "sourceID": "open_asr",
+        "label": { "zh": "英文 WER", "en": "English WER" },
+        "value": "~9.5% WER",
+        "higherIsBetter": false
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "speechToText.transcribe",
+      "match": ["ggml-small"],
+      "primaryScore": 88.2,
+      "primaryMetric": {
+        "sourceID": "open_asr",
+        "label": { "zh": "英文 WER", "en": "English WER" },
+        "value": "~11.8% WER",
+        "higherIsBetter": false
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "speechToText.transcribe",
+      "match": ["ggml-base"],
+      "primaryScore": 85.0,
+      "primaryMetric": {
+        "sourceID": "open_asr",
+        "label": { "zh": "英文 WER", "en": "English WER" },
+        "value": "~15% WER",
+        "higherIsBetter": false
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "speechToText.transcribe",
+      "match": ["ggml-tiny"],
+      "primaryScore": 81.0,
+      "primaryMetric": {
+        "sourceID": "open_asr",
+        "label": { "zh": "英文 WER", "en": "English WER" },
+        "value": "~19% WER",
+        "higherIsBetter": false
+      },
+      "evaluatedOnBaseWeights": true,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "speechToText.voiceActivity",
+      "match": ["silero-v6"],
+      "primaryScore": 95.0,
+      "primaryMetric": {
+        "sourceID": "meeting_eval",
+        "label": { "zh": "静音跳过", "en": "VAD" },
+        "value": "默认推荐",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": false,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "speechToText.voiceActivity",
+      "match": ["silero-v5"],
+      "primaryScore": 90.0,
+      "primaryMetric": {
+        "sourceID": "meeting_eval",
+        "label": { "zh": "静音跳过", "en": "VAD" },
+        "value": "旧版兼容",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": false,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "speechToText.speakers",
+      "match": ["speaker-diarization-coreml", "pyannote"],
+      "primaryScore": 99.3,
+      "primaryMetric": {
+        "sourceID": "meeting_eval",
+        "label": { "zh": "双人 / 会议一致", "en": "Dialogue / 72m" },
+        "value": "36/36 · 99.3%",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": false,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "speechToText.wordTimes",
+      "match": ["qwen3-forcedaligner"],
+      "primaryScore": 98.0,
+      "primaryMetric": {
+        "sourceID": "meeting_eval",
+        "label": { "zh": "句首误差中位数", "en": "Median Start Err" },
+        "value": "0.02 s",
+        "higherIsBetter": false
+      },
+      "evaluatedOnBaseWeights": false,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "imageRepair.inpaint",
+      "match": ["lama-coreml"],
+      "primaryScore": 92.0,
+      "primaryMetric": {
+        "sourceID": "inpaint_eval",
+        "label": { "zh": "PSNR / 残留", "en": "PSNR / Residue" },
+        "value": "22.2 dB · 0.4%",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": false,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "imageRepair.inpaint",
+      "match": ["lama-manga-onnx", "lama-manga"],
+      "primaryScore": 89.0,
+      "primaryMetric": {
+        "sourceID": "inpaint_eval",
+        "label": { "zh": "PSNR / 残留", "en": "PSNR / Residue" },
+        "value": "21.6 dB · 0.7%",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": false,
+      "updated": "2026-12-25"
+    },
+    {
+      "role": "imageRepair.inpaint",
+      "match": ["migan"],
+      "primaryScore": 60.0,
+      "primaryMetric": {
+        "sourceID": "inpaint_eval",
+        "label": { "zh": "PSNR / 残留", "en": "PSNR / Residue" },
+        "value": "14.5 dB · 4.3%",
+        "higherIsBetter": true
+      },
+      "evaluatedOnBaseWeights": false,
+      "updated": "2026-12-25"
+    }
+  ]
+}

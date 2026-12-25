@@ -297,7 +297,7 @@ struct SettingsView: View {
             Circle().fill(selected ? .white : .green).frame(width: 7, height: 7)
         case .subtitle where subtitleManager.jobState.isRunning:
             Circle().fill(selected ? .white : .orange).frame(width: 7, height: 7)
-        case .models where updateChecker.hasUnreadUpgrades:
+        case .modelLibrary where updateChecker.hasUnreadUpgrades:
             Circle().fill(selected ? .white : .red).frame(width: 8, height: 8)
         case .lan where lanProxy.isRunning:
             Circle().fill(selected ? .white : .green).frame(width: 7, height: 7)
@@ -375,7 +375,19 @@ struct SettingsView: View {
                 .scrollIndicators(.automatic)
             case .models:
                 ScrollView(.vertical) {
-                    ModelsSettingsPage(
+                    ModelSelectionSettingsPage(
+                        settings: settings,
+                        uiState: uiState,
+                        noticeCenter: ModelNoticeCenter.shared,
+                        onSelectionChanged: { coordinator.notifyModelSelectionChanged() }
+                    )
+                    .padding(.bottom, 8)
+                }
+                .pageScrollGutter(bottom: 20)
+                .scrollIndicators(.automatic)
+            case .modelLibrary:
+                ScrollView(.vertical) {
+                    ModelLibrarySettingsPage(
                         settings: settings,
                         uiState: uiState,
                         installer: modelInstaller,
@@ -1826,10 +1838,9 @@ struct SettingsView: View {
                         HStack {
                             Spacer()
                             Button {
-                                uiState.selectedSettingsTab = .models
-                                uiState.selectedModelCapability = .translate
+                                uiState.openModelLibrary(role: .translateLocal)
                             } label: {
-                                Label(t("去模型管理下载校对模型", "Get proofreading models"), systemImage: "cpu.fill")
+                                Label(t("去模型下载选校对模型", "Browse proofreading models"), systemImage: "arrow.down.circle.fill")
                             }
                             .controlSize(.small)
                         }
@@ -2108,8 +2119,8 @@ struct SettingsView: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .help(label)
-            Button(t("在模型管理中更换…", "Change in Models…")) {
-                uiState.selectedModelCapability = capability
+            Button(t("在模型选择中更换…", "Change in Models…")) {
+                uiState.selectModelCapability(capability)
                 uiState.selectedSettingsTab = .models
             }
             .controlSize(.small)
