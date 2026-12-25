@@ -14,6 +14,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     case modelLibrary
     case lan
     case advanced
+    case diagnostics
 
     public var id: String { rawValue }
 
@@ -32,6 +33,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .modelLibrary: L10n.t("模型下载", "Model Library", lang)
         case .lan: L10n.t("局域网服务", "LAN Web", lang)
         case .advanced: L10n.t("高级设置", "Advanced", lang)
+        case .diagnostics: L10n.t("排障与日志", "Diagnostics & Logs", lang)
         case .translation: L10n.t("翻译与漫画", "Translate & Manga", lang)
         }
     }
@@ -51,6 +53,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .modelLibrary: L10n.t("按能力与角色浏览、对比评分并下载模型", "Browse, compare benchmarks, and download models by role", lang)
         case .lan: L10n.t("同一 Wi-Fi 下的设备用浏览器上传文件", "Upload files from devices on the same Wi-Fi", lang)
         case .advanced: L10n.t("框架底层参数、单模型微调与实时硬件诊断", "Framework tuning, per-model overrides and live diagnostics", lang)
+        case .diagnostics: L10n.t("AI 排障提示词、诊断日志、修复提案与只读调试接口", "AI prompts, diagnostic logs, fix patches and local debug interfaces", lang)
         case .translation: L10n.t("翻译引擎、风格、漫画和翻译记忆", "Engine, style, manga and translation memory", lang)
         }
     }
@@ -66,6 +69,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .modelLibrary: "arrow.down.circle.fill"
         case .lan: "network"
         case .advanced: "wrench.and.screwdriver.fill"
+        case .diagnostics: "stethoscope"
         case .translation: "character.bubble.fill"
         }
     }
@@ -189,6 +193,19 @@ final class UIInteractionState {
     var diagnosticsError: String? = nil
     var coreMLCacheSizeText: String = ""
     var coreMLCacheNotice: String? = nil
+
+    // Phase 4 Diagnostics, AI Prompts, Safe Patch & Local MCP UI state
+    var selectedDiagnosticDomain: PicktypeFailureDomain = .ocrAndModels
+    var selectedPromptTemplate: AIDiagnosticPromptTemplate = .conversationalGuide
+    var diagnosticUserDescription: String = ""
+    var diagnosticStorageStats: DiagnosticStorageStats = DiagnosticSessionStore.shared.storageStats()
+    var diagnosticStatusMessage: String? = nil
+    var showingFixImportSheet: Bool = false
+    var fixImportDraftText: String = ""
+    var fixImportError: String? = nil
+    var pendingFixPatchPreview: PicktypeFixPatchPreview? = nil
+    var localMCPStatus: LocalMCPStatus = LocalMCPStatus()
+    var showingMCPTokenPlaintext: Bool = false
 
     public func selectModelCapability(_ capability: ModelCapability) {
         selectedModelCapability = capability

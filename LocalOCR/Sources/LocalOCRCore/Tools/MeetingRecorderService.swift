@@ -605,7 +605,13 @@ private final class MeetingAudioEngine: NSObject, SCStreamOutput, SCStreamDelega
 @MainActor
 @Observable
 public final class MeetingRecorderService {
-    public private(set) var state: MeetingRecorderState = .idle
+    public private(set) var state: MeetingRecorderState = .idle {
+        didSet {
+            if case .error(let msg) = state {
+                DiagnosticSessionStore.shared.record(level: .error, domain: .meetingAndTools, source: "MeetingRecorderService", message: msg)
+            }
+        }
+    }
     public private(set) var elapsedSeconds: TimeInterval = 0
     public private(set) var systemAudioLevel: Double = 0
     public private(set) var micAudioLevel: Double = 0

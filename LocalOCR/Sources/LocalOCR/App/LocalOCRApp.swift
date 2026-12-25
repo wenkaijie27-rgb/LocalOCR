@@ -3,6 +3,17 @@ import LocalOCRCore
 import SwiftUI
 
 @main
+@MainActor
+enum PicktypeEntryPoint {
+    static func main() {
+        if PicktypeCLIRunner.shouldHandle(arguments: CommandLine.arguments) {
+            let code = PicktypeCLIRunner.run(arguments: CommandLine.arguments, isLite: false)
+            Foundation.exit(code)
+        }
+        LocalOCRApp.main()
+    }
+}
+
 struct LocalOCRApp: App {
     @NSApplicationDelegateAdaptor(AppLifecycle.self) private var lifecycle
 
@@ -115,6 +126,7 @@ struct LocalOCRApp: App {
                 updateChecker: lifecycle.updateChecker,
                 appUpdater: lifecycle.appUpdater,
                 configUndoManager: lifecycle.configUndoManager,
+                localMCPServer: lifecycle.localMCPServer,
                 uiState: lifecycle.uiState,
                 openOnboarding: {
                     lifecycle.showOnboardingWindow()
@@ -139,6 +151,12 @@ struct LocalOCRApp: App {
                 },
                 onAdvancedConfigChanged: {
                     Task { await lifecycle.mlxManager.syncAdvancedRuntimeConfig() }
+                },
+                onSyncMCPServer: {
+                    lifecycle.syncLocalMCPServerState()
+                },
+                onApplyFixPatch: { preview in
+                    lifecycle.applyFixPatch(preview)
                 },
                 onSettingsImported: {
                     lifecycle.applyAppearanceAndHoverStyle()

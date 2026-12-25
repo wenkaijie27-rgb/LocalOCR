@@ -616,6 +616,9 @@ public final class SubtitleManager {
 
     private func setJobState(_ newState: SubtitleJobState) {
         jobState = newState
+        if case .failed(let msg) = newState {
+            DiagnosticSessionStore.shared.record(level: .error, domain: .subtitlesAndAudio, source: "SubtitleManager", message: msg)
+        }
         onProgressChanged?(newState)
     }
 

@@ -8,6 +8,7 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
     let coordinator: LiteOCRCoordinator
     let hotKeyManager = HotKeyManager()
     let configUndoManager = AppConfigurationUndoManager()
+    let localMCPServer: PicktypeLocalMCPServer
     let setupManager = EnvironmentSetupManager()
     let appUpdater = AppUpdateManager(edition: .lite)
     let colorPickerService = ScreenColorPickerService()
@@ -41,9 +42,64 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
         self.coordinator = coordinator
         self.scrollCaptureController = ScrollCaptureController(settings: settings, streamingOCRHandler: nil)
         self.uiState.byokAPIKeyDraft = KeychainStore.loadAPIKey() ?? ""
+        let liteState = self.uiState
+        self.localMCPServer = PicktypeLocalMCPServer(
+            appVersion: appUpdater.currentVersion.formatted,
+            isLite: true,
+            diagnosticsStore: .shared,
+            settingsSnapshotProvider: {
+                MainActor.assumeIsolated { settings.makeSnapshot() }
+            },
+            modelsSummaryProvider: {
+                MainActor.assumeIsolated {
+                    [
+                        ["role": "ocr", "id": "apple-vision", "runtime": "system"],
+                        ["role": "translation", "id": settings.translationEngine.rawValue, "runtime": "system/online"]
+                    ]
+                }
+            }
+        )
         super.init()
         configUndoManager.attach(to: settings) { [weak self] scope in
             self?.handleConfigurationRestored(scope: scope)
+        }
+        localMCPServer.setCallbacks(
+            onProposalReceived: { [weak self] preview in
+                Task { @MainActor in
+                    guard let self else { return }
+                    liteState.pendingFixPatchPreview = preview
+                    liteState.diagnosticStatusMessage = L10n.t("收到待审 AI 修复提案，请核对差异后确认。", "Received an AI fix proposal; review diff to apply.", self.settings.appLanguage)
+                }
+            },
+            onStatusChanged: { status in
+                Task { @MainActor in
+                    liteState.localMCPStatus = status
+                }
+            }
+        )
+    }
+
+    func syncLocalMCPServerState() {
+        if settings.enableLocalMCPServer {
+            localMCPServer.start()
+        } else {
+            localMCPServer.stop()
+        }
+        uiState.localMCPStatus = localMCPServer.status
+    }
+
+    func applyFixPatch(_ preview: PicktypeFixPatchPreview) {
+        if PicktypeFixPatchCodec.apply(preview, to: settings, undoManager: configUndoManager) {
+            uiState.draftLiteWidgets = settings.litePopoverWidgets
+            applyAppearanceAndHoverStyle()
+            registerAllGlobalHotKeys()
+            statusBarController?.syncPopoverSizeFromSettings()
+            uiState.settingsActions.offerActionUndo(
+                message: L10n.t("已应用 AI 修复建议", "Applied AI fix proposal", settings.appLanguage)
+            ) { [weak self] in
+                guard let self else { return false }
+                return self.configUndoManager.undo() != nil
+            }
         }
     }
 
@@ -120,6 +176,11 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
 
         coordinator.warmupVision()
         meetingRecorder.refreshRecordings(settings: settings)
+        DiagnosticSessionStore.shared.pruneLogs(
+            maxAgeDays: settings.diagnosticLogMaxAgeDays,
+            maxSizeMB: settings.diagnosticLogMaxSizeMB
+        )
+        syncLocalMCPServerState()
 
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(4))
@@ -146,6 +207,7 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        localMCPServer.stop()
         hotKeyManager.unregister()
     }
 
@@ -480,6 +542,7 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
                 setupManager: setupManager,
                 appUpdater: appUpdater,
                 configUndoManager: configUndoManager,
+                localMCPServer: localMCPServer,
                 colorPickerService: colorPickerService,
                 uiState: uiState,
                 openOnboarding: { [weak self] in self?.showOnboardingWindow() },
@@ -489,6 +552,8 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
                 onAppearanceChanged: { [weak self] in self?.applyAppearanceAndHoverStyle() },
                 onUndoConfig: { [weak self] in self?.undoConfigurationChange() },
                 onRedoConfig: { [weak self] in self?.redoConfigurationChange() },
+                onSyncMCPServer: { [weak self] in self?.syncLocalMCPServerState() },
+                onApplyFixPatch: { [weak self] preview in self?.applyFixPatch(preview) },
                 onSettingsImported: { [weak self] in
                     self?.applyAppearanceAndHoverStyle()
                     self?.registerAllGlobalHotKeys()
@@ -575,6 +640,17 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
 }
 
 @main
+@MainActor
+enum PicktypeLiteEntryPoint {
+    static func main() {
+        if PicktypeCLIRunner.shouldHandle(arguments: CommandLine.arguments) {
+            let code = PicktypeCLIRunner.run(arguments: CommandLine.arguments, isLite: true)
+            Foundation.exit(code)
+        }
+        LocalOCRLiteApp.main()
+    }
+}
+
 struct LocalOCRLiteApp: App {
     @NSApplicationDelegateAdaptor(LiteAppLifecycle.self) private var lifecycle
 

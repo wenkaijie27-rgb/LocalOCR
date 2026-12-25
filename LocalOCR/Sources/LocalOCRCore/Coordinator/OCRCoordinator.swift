@@ -719,7 +719,8 @@ public final class OCRCoordinator {
 
     private func setStatus(_ newStatus: OCRStatus) {
         status = newStatus
-        if case .error = newStatus {
+        if case .error(let msg) = newStatus {
+            DiagnosticSessionStore.shared.record(level: .error, domain: .ocrAndModels, source: "OCRCoordinator", message: msg)
             SoundFeedbackService.shared.play(.error, enabled: settings.playSound)
         }
         onStatusChanged?(newStatus)

@@ -24,6 +24,7 @@ struct SettingsView: View {
     let updateChecker: ModelUpdateChecker
     let appUpdater: AppUpdateManager
     let configUndoManager: AppConfigurationUndoManager
+    let localMCPServer: PicktypeLocalMCPServer
     let uiState: UIInteractionState
     let openOnboarding: () -> Void
     let onStartColorPicker: () -> Void
@@ -33,6 +34,8 @@ struct SettingsView: View {
     let onUndoConfig: () -> Void
     let onRedoConfig: () -> Void
     let onAdvancedConfigChanged: () -> Void
+    let onSyncMCPServer: () -> Void
+    let onApplyFixPatch: (PicktypeFixPatchPreview) -> Void
     let onSettingsImported: () -> Void
 
     private let translationService = TranslationService()
@@ -490,6 +493,21 @@ struct SettingsView: View {
                         configUndoManager: configUndoManager,
                         uiState: uiState,
                         onAdvancedConfigChanged: onAdvancedConfigChanged
+                    )
+                    .padding(.bottom, 8)
+                }
+                .pageScrollGutter(bottom: 20)
+                .scrollIndicators(.automatic)
+            case .diagnostics:
+                ScrollView(.vertical) {
+                    DiagnosticsSettingsPage(
+                        settings: settings,
+                        appUpdater: appUpdater,
+                        localMCPServer: localMCPServer,
+                        configUndoManager: configUndoManager,
+                        uiState: uiState,
+                        onSyncMCPServer: onSyncMCPServer,
+                        onApplyFixPatch: onApplyFixPatch
                     )
                     .padding(.bottom, 8)
                 }
@@ -2294,6 +2312,7 @@ struct SettingsView: View {
         case .models: .models
         case .lan: .lan
         case .advanced: .advanced
+        case .diagnostics: .diagnostics
         case .lexicon, .modelLibrary: nil
         }
     }

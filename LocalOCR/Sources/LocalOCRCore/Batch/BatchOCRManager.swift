@@ -343,6 +343,9 @@ public final class BatchOCRManager {
 
     private func setJobState(_ newState: BatchJobState) {
         jobState = newState
+        if case .failed(let msg) = newState {
+            DiagnosticSessionStore.shared.record(level: .error, domain: .translationAndComic, source: "BatchOCRManager", message: msg)
+        }
         onProgressChanged?(newState)
     }
 }

@@ -69,6 +69,9 @@ enum SettingsSearch {
         .init(.advanced, "运行时硬件诊断", "Runtime diagnostics", ["高级", "诊断", "diagnostics", "MLX", "GPU", "内存", "memory", "wired", "加速器", "neural"]),
         .init(.advanced, "框架底层参数", "Framework parameters", ["高级", "MLX", "wired", "cache", "缓存", "CoreML", "ONNX", "Vision", "识别级别", "VAD", "语音", "说话人", "恢复默认", "撤销"]),
         .init(.advanced, "单模型微调参数", "Per-model parameters", ["高级", "VLM", "max_tokens", "batch", "temperature", "温度", "top_p", "repetition", "重复惩罚", "prefix", "投机解码", "score_thresh", "阈值", "dilate", "外扩"]),
+        .init(.diagnostics, "AI 排障提示词", "AI troubleshooting prompts", ["排障", "诊断", "Prompt", "提示词", "ChatGPT", "Gemini", "Claude", "Agent", "修复建议", "picktype-fix"]),
+        .init(.diagnostics, "诊断日志与导出", "Diagnostic logs & export", ["日志", "log", "zip", "导出", "清理", "脱敏", "server.log", "app.jsonl"]),
+        .init(.diagnostics, "本机只读调试接口", "Local read-only debug interfaces", ["MCP", "CLI", "命令行", "调试", "Token", "127.0.0.1", "47832"]),
     ]
 
     /// Entries whose title, tab name or keywords contain every word of the query, best matches first.

@@ -124,6 +124,10 @@ public final class AppSettings {
         static let translationSpeculativeDraftTokens = "localocr.translationSpeculativeDraftTokens"
         static let textRegionScoreThreshold = "localocr.textRegionScoreThreshold"
         static let inpaintMaskDilatePixels = "localocr.inpaintMaskDilatePixels"
+        // Diagnostics & local read-only MCP
+        static let enableLocalMCPServer = "localocr.enableLocalMCPServer"
+        static let diagnosticLogMaxAgeDays = "localocr.diagnosticLogMaxAgeDays"
+        static let diagnosticLogMaxSizeMB = "localocr.diagnosticLogMaxSizeMB"
     }
 
     nonisolated public static let defaultVLMModel = "mlx-community/PaddleOCR-VL-1.6-5bit"
@@ -833,6 +837,31 @@ public final class AppSettings {
         }
     }
 
+    // MARK: - Diagnostics & Local Read-Only MCP
+
+    /// Default off; binds strictly to 127.0.0.1 with Bearer auth when enabled.
+    public var enableLocalMCPServer: Bool {
+        didSet { defaults.set(enableLocalMCPServer, forKey: Keys.enableLocalMCPServer); notifySettingChanged("enableLocalMCPServer") }
+    }
+
+    public var diagnosticLogMaxAgeDays: Int {
+        didSet {
+            let clamped = min(365, max(1, diagnosticLogMaxAgeDays))
+            if diagnosticLogMaxAgeDays != clamped { diagnosticLogMaxAgeDays = clamped; return }
+            defaults.set(clamped, forKey: Keys.diagnosticLogMaxAgeDays)
+            notifySettingChanged("diagnosticLogMaxAgeDays")
+        }
+    }
+
+    public var diagnosticLogMaxSizeMB: Int {
+        didSet {
+            let clamped = min(50, max(1, diagnosticLogMaxSizeMB))
+            if diagnosticLogMaxSizeMB != clamped { diagnosticLogMaxSizeMB = clamped; return }
+            defaults.set(clamped, forKey: Keys.diagnosticLogMaxSizeMB)
+            notifySettingChanged("diagnosticLogMaxSizeMB")
+        }
+    }
+
     public func advancedRuntimeEnvironmentVariables() -> [String: String] {
         [
             "LOCALOCR_RESIDENT_BUDGET_MB": mlxResidentBudgetMB > 0 ? String(mlxResidentBudgetMB) : "",
@@ -1408,6 +1437,18 @@ public final class AppSettings {
             self.inpaintMaskDilatePixels = min(16, max(0, defaults.integer(forKey: Keys.inpaintMaskDilatePixels)))
         } else {
             self.inpaintMaskDilatePixels = 0
+        }
+
+        self.enableLocalMCPServer = defaults.bool(forKey: Keys.enableLocalMCPServer)
+        if defaults.object(forKey: Keys.diagnosticLogMaxAgeDays) != nil {
+            self.diagnosticLogMaxAgeDays = min(365, max(1, defaults.integer(forKey: Keys.diagnosticLogMaxAgeDays)))
+        } else {
+            self.diagnosticLogMaxAgeDays = 14
+        }
+        if defaults.object(forKey: Keys.diagnosticLogMaxSizeMB) != nil {
+            self.diagnosticLogMaxSizeMB = min(50, max(1, defaults.integer(forKey: Keys.diagnosticLogMaxSizeMB)))
+        } else {
+            self.diagnosticLogMaxSizeMB = 5
         }
     }
 }

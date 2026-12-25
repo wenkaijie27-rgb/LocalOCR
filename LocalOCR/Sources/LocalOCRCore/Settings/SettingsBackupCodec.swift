@@ -130,6 +130,11 @@ public struct AppSettingsSnapshot: Codable, Equatable, Sendable {
     public var textRegionScoreThreshold: Double?
     public var inpaintMaskDilatePixels: Int?
 
+    // Diagnostics & local read-only MCP (optional for backward compatibility)
+    public var enableLocalMCPServer: Bool?
+    public var diagnosticLogMaxAgeDays: Int?
+    public var diagnosticLogMaxSizeMB: Int?
+
     /// Settings this backup carries (a value an older backup does not have is not counted).
     var fieldCount: Int {
         Mirror(reflecting: self).children.reduce(0) { count, child in
@@ -386,7 +391,10 @@ extension AppSettings {
             translationPrefixCacheEnabled: translationPrefixCacheEnabled,
             translationSpeculativeDraftTokens: translationSpeculativeDraftTokens,
             textRegionScoreThreshold: textRegionScoreThreshold,
-            inpaintMaskDilatePixels: inpaintMaskDilatePixels
+            inpaintMaskDilatePixels: inpaintMaskDilatePixels,
+            enableLocalMCPServer: enableLocalMCPServer,
+            diagnosticLogMaxAgeDays: diagnosticLogMaxAgeDays,
+            diagnosticLogMaxSizeMB: diagnosticLogMaxSizeMB
         )
     }
 
@@ -512,7 +520,10 @@ extension AppSettings {
             translationPrefixCacheEnabled: true,
             translationSpeculativeDraftTokens: 3,
             textRegionScoreThreshold: 0.35,
-            inpaintMaskDilatePixels: 0
+            inpaintMaskDilatePixels: 0,
+            enableLocalMCPServer: false,
+            diagnosticLogMaxAgeDays: 14,
+            diagnosticLogMaxSizeMB: 5
         )
     }
 
@@ -668,6 +679,10 @@ extension AppSettings {
             next.textRegionScoreThreshold = def.textRegionScoreThreshold
         case .advancedInpaint:
             next.inpaintMaskDilatePixels = def.inpaintMaskDilatePixels
+        case .diagnostics:
+            next.enableLocalMCPServer = def.enableLocalMCPServer
+            next.diagnosticLogMaxAgeDays = def.diagnosticLogMaxAgeDays
+            next.diagnosticLogMaxSizeMB = def.diagnosticLogMaxSizeMB
         }
         return next
     }
@@ -812,6 +827,9 @@ extension AppSettings {
             if let v = s.translationSpeculativeDraftTokens { translationSpeculativeDraftTokens = v }
             if let v = s.textRegionScoreThreshold { textRegionScoreThreshold = v }
             if let v = s.inpaintMaskDilatePixels { inpaintMaskDilatePixels = v }
+            if let v = s.enableLocalMCPServer { enableLocalMCPServer = v }
+            if let v = s.diagnosticLogMaxAgeDays { diagnosticLogMaxAgeDays = v }
+            if let v = s.diagnosticLogMaxSizeMB { diagnosticLogMaxSizeMB = v }
 
             var skippedPaths: [String] = []
             let pathAssignments: [(String, (String) -> Void)] = [

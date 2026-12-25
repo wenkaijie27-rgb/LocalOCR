@@ -287,6 +287,14 @@ public final class MLXServerManager {
     private func updateStatus(_ newStatus: MLXServerStatus) {
         if status != newStatus {
             status = newStatus
+            switch newStatus {
+            case .warm:
+                DiagnosticSessionStore.shared.record(level: .info, domain: .ocrAndModels, source: "MLXServerManager", message: "Backend server ready")
+            case .error(let msg):
+                DiagnosticSessionStore.shared.record(level: .error, domain: .ocrAndModels, source: "MLXServerManager", message: msg)
+            default:
+                break
+            }
             onStatusChanged?(newStatus)
         }
     }

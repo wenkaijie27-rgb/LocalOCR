@@ -141,6 +141,18 @@ public final class LiteInteractionState {
     /// Undo toast & reset sheet state for Lite settings.
     let settingsActions = DestructiveActionCenter()
     var showingResetChoiceSheet: Bool = false
+    // Phase 4 Diagnostics, AI Prompts, Safe Patch & Local MCP UI state
+    var selectedDiagnosticDomain: PicktypeFailureDomain = .captureAndPermissions
+    var selectedPromptTemplate: AIDiagnosticPromptTemplate = .conversationalGuide
+    var diagnosticUserDescription: String = ""
+    var diagnosticStorageStats: DiagnosticStorageStats = DiagnosticSessionStore.shared.storageStats()
+    var diagnosticStatusMessage: String? = nil
+    var showingFixImportSheet: Bool = false
+    var fixImportDraftText: String = ""
+    var fixImportError: String? = nil
+    var pendingFixPatchPreview: PicktypeFixPatchPreview? = nil
+    var localMCPStatus: LocalMCPStatus = LocalMCPStatus()
+    var showingMCPTokenPlaintext: Bool = false
     var draftLiteWidgets: [PopoverWidgetID] = []
     var popoverSaveNotice: String? = nil
     var translationTestInput: String = "君の名は。Quick Vision OCR & Live Translation test."
@@ -482,7 +494,8 @@ public final class LiteOCRCoordinator {
 
     private func setStatus(_ newStatus: LiteOCRStatus) {
         status = newStatus
-        if case .error = newStatus {
+        if case .error(let msg) = newStatus {
+            DiagnosticSessionStore.shared.record(level: .error, domain: .captureAndPermissions, source: "LiteOCRCoordinator", message: msg)
             SoundFeedbackService.shared.play(.error, enabled: settings.playSound)
         }
         onStatusChanged?(newStatus)

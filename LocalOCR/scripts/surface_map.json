@@ -424,6 +424,7 @@
      "LocalOCR/Sources/LocalOCR/UI/Settings/ModelSelectionSettingsPage.swift",
      "LocalOCR/Sources/LocalOCR/UI/Settings/ModelLibrarySettingsPage.swift",
      "LocalOCR/Sources/LocalOCR/UI/Settings/AdvancedSettingsPage.swift",
+     "LocalOCR/Sources/LocalOCR/UI/Settings/DiagnosticsSettingsPage.swift",
      "LocalOCR/Sources/LocalOCR/UI/Settings/Lexicon*.swift"
     ],
     "pattern": "(?:settingsCard|SettingsCard|[^\\w.]card)\\(\\s*(?:title:\\s*)?t\\(\"([^\"]+)\""
@@ -451,6 +452,7 @@
      "LocalOCR/Sources/LocalOCR/UI/Settings/ModelSelectionSettingsPage.swift",
      "LocalOCR/Sources/LocalOCR/UI/Settings/ModelLibrarySettingsPage.swift",
      "LocalOCR/Sources/LocalOCR/UI/Settings/AdvancedSettingsPage.swift",
+     "LocalOCR/Sources/LocalOCR/UI/Settings/DiagnosticsSettingsPage.swift",
      "LocalOCR/Sources/LocalOCR/UI/Settings/Lexicon*.swift"
     ]
    },

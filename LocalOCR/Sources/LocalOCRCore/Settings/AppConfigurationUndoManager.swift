@@ -18,6 +18,7 @@ public enum ConfigUndoScope: String, Codable, Sendable, Equatable, CaseIterable 
     case advancedTranslationModel
     case advancedTextRegions
     case advancedInpaint
+    case diagnostics
     case allSettings
 }
 
@@ -338,6 +339,9 @@ public final class AppConfigurationUndoManager {
 
         case "textRegionScoreThreshold": (.advancedTextRegions, zh: "调整文字区域检测阈值", en: "Change text region threshold")
         case "inpaintMaskDilatePixels": (.advancedInpaint, zh: "调整擦字遮罩外扩像素", en: "Change mask dilation pixels")
+        case "enableLocalMCPServer": (.diagnostics, zh: "切换本地只读 MCP 服务", en: "Toggle local MCP server")
+        case "diagnosticLogMaxAgeDays": (.diagnostics, zh: "修改日志过期天数", en: "Change log retention days")
+        case "diagnosticLogMaxSizeMB": (.diagnostics, zh: "修改单日志大小上限", en: "Change max log file size")
 
         case "useHFMirror": (.models, zh: "切换模型镜像源", en: "Toggle model mirror")
         default: (.allSettings, zh: "修改设置", en: "Change setting")

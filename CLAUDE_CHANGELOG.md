@@ -6,6 +6,35 @@
 
 ---
 
+## 2026-12-25 · 阶段 4：深度排障与日志中心、双模式 AI 提示词、安全补丁导入、本机只读 MCP 与 `--cli`（Full & Lite）（`main`）
+
+**动机**：暴露脱敏日志、结构化配置快照、只读命令行与默认关闭的本机只读 MCP 调试服务，并区分「对话式引导」与「任务式 Agent」两种 AI 排障 Prompt，支持粘贴/导入白名单 `picktype-fix.json` 并在应用前展示 Diff 预览（可 `⌘Z` 撤回）。
+
+### 改动
+- **核心诊断与脱敏基础设施（`LocalOCRCore/Diagnostics/`）**：
+  - 新增 `DiagnosticSessionStore.swift`（`SensitiveDataRedactor` 脱敏 `Bearer` / `sk-*` / `api_key` / `lanAccessCode` / 敏感 env；6 大故障领域映射真实源码路径；环形缓冲 + `~/Library/Logs/LocalOCR/app.jsonl` 持久化、过期与超限裁剪、`.zip` 脱敏诊断包导出）。
+  - 新增 `PicktypeFixPatchCodec.swift`（白名单 `schemaVersion: 1` `picktype-fix.json` 解析、Markdown 代码块提取、禁用字段拦截、Lite/Full 字段隔离、`before → after` Diff 预览与事务性可撤销应用）。
+  - 新增 `AIDiagnosticPromptBuilder.swift`（3 套模板：**对话式引导** / **任务式 Agent** / **GitHub 问题报告**，含日志去重截断与脱敏、本地仓库探测、commit 固定源码直链、只读 `--cli` 与 MCP 入口，绝不泄露原始 Bearer Token）。
+  - 新增 `PicktypeLocalMCPServer.swift`（默认关闭、仅绑定 `127.0.0.1`、Host 防重绑定校验、常时间 Bearer 鉴权、`get_diagnostics` / `inspect_settings` / `inspect_models` / `get_patch_schema` / `propose_fix_patch` 5 个工具；`propose_fix_patch` 仅推送 UI Diff 预览，绝不静默改设置）。
+  - 新增 `PicktypeCLIRunner.swift`（只读 `--cli help / diagnose / inspect-settings / inspect-models / schema / validate-patch`）。
+- **设置持久化、错误钩子与共享 UI**：
+  - 扩展 `AppSettings.swift`、`SettingsBackupCodec.swift`、`AppConfigurationUndoManager.swift`（新增 `enableLocalMCPServer` 默认 `false`、`diagnosticLogMaxAgeDays`、`diagnosticLogMaxSizeMB` 及 `.diagnostics` 作用域）。
+  - 在 `MLXServerManager`、`OCRCoordinator`、`BatchOCRManager`、`SubtitleManager`、`MeetingRecorderService`、`AppUpdateManager`、`LiteState` 状态切换处接入脱敏错误日志记录。
+  - 新增共享 `PicktypeFixPatchSheet.swift`（导入框与 Diff 预览弹窗）。
+- **Full & Lite 集成**：
+  - Full：新增 `SettingsTab.diagnostics` 与 `DiagnosticsSettingsPage.swift`（AI 排障提示词、诊断日志与导出、本机只读调试接口三卡）；`LocalOCRApp.swift` 改为 `PicktypeEntryPoint` 拦截 `--cli`；`AppLifecycle.swift` 集成 MCP 启停、提案回调与启动日志清理；同步更新 `SettingsSearch.swift`、`surface_map.json` 与 `tests/test_settings_search.py`。
+  - Lite：`LocalOCRLiteApp.swift` 改为 `PicktypeLiteEntryPoint` 拦截 `--cli`；`LiteSettingsAndOnboardingView.swift` 新增紧凑「排障与 AI 辅助诊断」卡片（零 Python/MLX 控件）。
+- **测试与清单**：新增 `DiagnosticsAndMCPTests.swift`（6 组测试）；更新 `QA_COMPUTER_USE_PROMPT.md`（场景 15）。
+
+### 验证
+- 静检：`@State`/`@StateObject` 代码调用 0 处；`/Users/wenkaijie` 硬编码 0 处。
+- 检查脚本：`update_benchmarks.py --check` 通过；`ui_lint.py --check` 通过；`surface_check.py --check` 通过（合计 0 个缺口，新增 0 个）。
+- 测试：`swift test` **270 项 / 52 组全过**（含新增 6 组 `DiagnosticsAndMCPTests`，6.194s）；Python unittest **118 项通过（1 项按环境变量跳过，5.029s）**。
+- Release 编译验证与冒烟：`LocalOCR` (`arm64`, 121.01s) 与 `LocalOCRLite` (`x86_64`, 74.45s) 均零错误通过；`LocalOCR --cli help` 与 `LocalOCR --cli schema` 无头运行正常。
+- **待真机人工核验**：打开「设置 › 排障与日志」验证三种 AI 提示词模式、导入含禁用字段的 `picktype-fix.json` 并预览/撤销、导出 `.zip` 诊断包核查无密钥、临时开启并验证本机只读 MCP (`127.0.0.1`)（`QA_COMPUTER_USE_PROMPT.md` 场景 15）。
+
+---
+
 ## 2026-12-25 · 阶段 3：高级设置（框架层 + 模型层 + 运行时诊断）+ 全 App 事务性 Undo/Redo 与可撤销恢复默认（Full & Lite）（`main`）
 
 **动机**：开放 MLX / CoreML / Apple Vision / 语音音频与单模型底层参数调节；配套全 App 50 步可合并撤销/重做（`⌘Z` / `⇧⌘Z`）与区分「当前页 / 全部」的缓冲恢复默认弹窗，同时保持 Picktype Lite 精简纯原生体验。

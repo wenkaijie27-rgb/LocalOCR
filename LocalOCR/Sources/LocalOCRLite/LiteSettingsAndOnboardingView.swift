@@ -9,6 +9,7 @@ struct LiteSettingsView: View {
     let setupManager: EnvironmentSetupManager
     let appUpdater: AppUpdateManager
     let configUndoManager: AppConfigurationUndoManager
+    let localMCPServer: PicktypeLocalMCPServer
     let colorPickerService: ScreenColorPickerService
     @Bindable var uiState: LiteInteractionState
     let openOnboarding: () -> Void
@@ -18,6 +19,8 @@ struct LiteSettingsView: View {
     let onAppearanceChanged: () -> Void
     let onUndoConfig: () -> Void
     let onRedoConfig: () -> Void
+    let onSyncMCPServer: () -> Void
+    let onApplyFixPatch: (PicktypeFixPatchPreview) -> Void
     let onSettingsImported: () -> Void
 
     private let translationService = TranslationService()
@@ -814,6 +817,8 @@ struct LiteSettingsView: View {
                         }
                     }
                 }
+
+                liteDiagnosticsCard
             }
         }
         .pageScrollGutter(bottom: 20)
@@ -823,6 +828,35 @@ struct LiteSettingsView: View {
             if uiState.draftLiteWidgets.isEmpty {
                 uiState.draftLiteWidgets = settings.litePopoverWidgets
             }
+            uiState.diagnosticStorageStats = DiagnosticSessionStore.shared.storageStats()
+            uiState.localMCPStatus = localMCPServer.status
+        }
+        .sheet(isPresented: $uiState.showingFixImportSheet) {
+            PicktypeFixPatchImportSheet(
+                draftText: $uiState.fixImportDraftText,
+                errorMessage: uiState.fixImportError,
+                lang: lang,
+                onParse: parseLiteFixDraft,
+                onCancel: {
+                    uiState.showingFixImportSheet = false
+                    uiState.fixImportError = nil
+                }
+            )
+            .preferredColorScheme(settings.appAppearanceMode.colorScheme)
+        }
+        .sheet(item: $uiState.pendingFixPatchPreview) { preview in
+            PicktypeFixPatchPreviewSheet(
+                preview: preview,
+                lang: lang,
+                onApply: {
+                    uiState.pendingFixPatchPreview = nil
+                    onApplyFixPatch(preview)
+                },
+                onCancel: {
+                    uiState.pendingFixPatchPreview = nil
+                }
+            )
+            .preferredColorScheme(settings.appAppearanceMode.colorScheme)
         }
         .sheet(isPresented: $uiState.showingResetChoiceSheet) {
             SettingsResetChoiceSheet(
@@ -858,6 +892,176 @@ struct LiteSettingsView: View {
             .preferredColorScheme(settings.appAppearanceMode.colorScheme)
         }
         .destructiveActionHost(uiState.settingsActions, lang: lang)
+    }
+
+    private var liteDiagnosticsCard: some View {
+        let context = AIDiagnosticContext(
+            edition: "Picktype Lite",
+            isLite: true,
+            appVersion: appUpdater.currentVersion.formatted,
+            logsRootPath: DiagnosticSessionStore.shared.rootURL.path,
+            ocrBasePath: settings.ocrBasePath,
+            transcribeBasePath: settings.transcribeBasePath,
+            settingsSnapshot: settings.makeSnapshot(),
+            mcpStatus: uiState.localMCPStatus,
+            domain: uiState.selectedDiagnosticDomain,
+            userDescription: uiState.diagnosticUserDescription,
+            rawLogText: DiagnosticSessionStore.shared.readCombinedLogText(maxBytes: 64_000, includeServerLog: false),
+            recentErrors: DiagnosticSessionStore.shared.recentErrorLines(limit: 30),
+            language: lang
+        )
+        let promptResult = AIDiagnosticPromptBuilder.build(template: uiState.selectedPromptTemplate, context: context)
+        let cliBin = Bundle.main.executablePath ?? "Picktype Lite"
+        let cliSnippet = "\"\(cliBin)\" --cli diagnose --json"
+
+        return card(
+            title: t("排障与 AI 辅助诊断", "Diagnostics & AI help"),
+            subtitle: t("复制脱敏提示词、导出日志或启用本机只读接口", "Copy redacted prompts, export logs, or enable local read-only MCP"),
+            accessory: {
+                Button(t("导入修复建议…", "Import Fix…")) {
+                    uiState.fixImportError = nil
+                    uiState.showingFixImportSheet = true
+                }
+                .controlSize(.small)
+            }
+        ) {
+            VStack(alignment: .leading, spacing: DS.Space.m) {
+                SettingsRow(t("问题领域", "Issue area")) {
+                    Picker("", selection: $uiState.selectedDiagnosticDomain) {
+                        ForEach([PicktypeFailureDomain.captureAndPermissions, .ocrAndModels, .translationAndComic, .meetingAndTools, .uiUpdatesAndLAN]) { domain in
+                            Text(domain.shortTitle(lang)).tag(domain)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 180)
+                }
+
+                SettingsRow(t("提示词模式", "Prompt mode")) {
+                    OptionButtons(
+                        t("提示词模式", "Prompt mode"),
+                        options: AIDiagnosticPromptTemplate.allCases.map { .init($0, $0.shortTitle(lang)) },
+                        selection: $uiState.selectedPromptTemplate
+                    )
+                }
+
+                TextField(
+                    t("简要描述遇到的问题（可选）", "Briefly describe the issue (optional)"),
+                    text: $uiState.diagnosticUserDescription
+                )
+                .textFieldStyle(.roundedBorder)
+
+                HStack(spacing: DS.Space.s) {
+                    Button {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(promptResult.prompt, forType: .string)
+                        uiState.diagnosticStatusMessage = t("已复制排障提示词", "Copied diagnostic prompt")
+                        uiState.flashCopied("lite-diag-prompt")
+                    } label: {
+                        Label(
+                            uiState.copiedID == "lite-diag-prompt" ? t("已复制", "Copied") : t("复制提示词", "Copy Prompt"),
+                            systemImage: uiState.copiedID == "lite-diag-prompt" ? "checkmark" : "doc.on.doc"
+                        )
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+
+                    Button(t("打开日志目录", "Open Logs")) {
+                        let dir = DiagnosticSessionStore.shared.rootURL
+                        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                        NSWorkspace.shared.open(dir)
+                    }
+                    .controlSize(.small)
+
+                    Button(t("导出诊断包 (.zip)…", "Export Bundle…")) {
+                        exportLiteDiagnosticZip()
+                    }
+                    .controlSize(.small)
+                }
+
+                GroupDivider()
+
+                Toggle(
+                    t("启用本机只读 MCP 调试服务（默认关闭）", "Enable local read-only MCP server (opt-in)"),
+                    isOn: Binding(
+                        get: { settings.enableLocalMCPServer },
+                        set: { newVal in
+                            settings.enableLocalMCPServer = newVal
+                            onSyncMCPServer()
+                        }
+                    )
+                )
+
+                if uiState.localMCPStatus.isRunning, let endpoint = uiState.localMCPStatus.endpointURL {
+                    HStack(spacing: DS.Space.s) {
+                        Text(endpoint).font(.caption.monospaced()).foregroundStyle(.green).textSelection(.enabled)
+                        Spacer()
+                        Button(t("复制配置", "Copy Config")) {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(localMCPServer.clientConfigSnippet(), forType: .string)
+                            uiState.diagnosticStatusMessage = t("已复制 MCP 配置 JSON", "Copied MCP JSON config")
+                        }
+                        .controlSize(.mini)
+                    }
+                }
+
+                HStack(spacing: DS.Space.s) {
+                    Text(cliSnippet)
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer()
+                    Button(t("复制诊断命令", "Copy CLI")) {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(cliSnippet, forType: .string)
+                        uiState.diagnosticStatusMessage = t("已复制诊断命令", "Copied CLI command")
+                    }
+                    .controlSize(.mini)
+                }
+
+                if let msg = uiState.diagnosticStatusMessage {
+                    StatusLine(msg, kind: .success)
+                }
+            }
+        }
+    }
+
+    private func parseLiteFixDraft() {
+        uiState.fixImportError = nil
+        do {
+            let preview = try PicktypeFixPatchCodec.parseAndPreview(
+                rawInput: uiState.fixImportDraftText,
+                currentSnapshot: settings.makeSnapshot(),
+                isLite: true,
+                sourceLabel: t("手动导入", "Manual Import")
+            )
+            uiState.showingFixImportSheet = false
+            uiState.pendingFixPatchPreview = preview
+        } catch {
+            uiState.fixImportError = error.localizedDescription
+        }
+    }
+
+    private func exportLiteDiagnosticZip() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.zip]
+        panel.nameFieldStringValue = "PicktypeLite-Diagnostics.zip"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try DiagnosticSessionStore.shared.exportDiagnosticBundle(
+                to: url,
+                settingsSnapshot: settings.makeSnapshot(),
+                runtimeEnv: [:],
+                edition: "Picktype Lite",
+                appVersion: appUpdater.currentVersion.formatted,
+                installedModelsSummary: [["role": "ocr", "id": "apple-vision", "runtime": "system"]],
+                runtimeDiagnostics: nil,
+                includeServerLog: false
+            )
+            uiState.diagnosticStatusMessage = t("诊断包已导出到 \(url.lastPathComponent)", "Exported bundle to \(url.lastPathComponent)")
+        } catch {
+            uiState.diagnosticStatusMessage = error.localizedDescription
+        }
     }
 
     private func exportLiteBackup() {

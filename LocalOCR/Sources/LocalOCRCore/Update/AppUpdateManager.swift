@@ -150,7 +150,13 @@ public final class AppUpdateManager {
     nonisolated public static let readmeURL = URL(string: "https://github.com/wenkaijie27-rgb/LocalOCR#readme")!
 
     public let edition: AppEdition
-    public private(set) var state: AppUpdateState = .idle
+    public private(set) var state: AppUpdateState = .idle {
+        didSet {
+            if case .failed(let msg) = state {
+                DiagnosticSessionStore.shared.record(level: .error, domain: .uiUpdatesAndLAN, source: "AppUpdateManager", message: msg)
+            }
+        }
+    }
     public private(set) var lastCheckedDate: Date? = nil
     public private(set) var currentVersion: SemanticVersion
 

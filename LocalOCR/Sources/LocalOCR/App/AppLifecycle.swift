@@ -19,6 +19,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     let termPackManager = TermPackManager()
     let hotKeyManager = HotKeyManager()
     let configUndoManager = AppConfigurationUndoManager()
+    let localMCPServer: PicktypeLocalMCPServer
     let colorPickerService = ScreenColorPickerService()
     let scrollCaptureController: ScrollCaptureController
     let meetingRecorder = MeetingRecorderService()
@@ -102,9 +103,70 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         )
         state.byokAPIKeyDraft = KeychainStore.loadAPIKey() ?? ""
         self.uiState = state
+        let versionStr = appUpdater.currentVersion.formatted
+        self.localMCPServer = PicktypeLocalMCPServer(
+            appVersion: versionStr,
+            isLite: false,
+            diagnosticsStore: .shared,
+            settingsSnapshotProvider: {
+                MainActor.assumeIsolated { settings.makeSnapshot() }
+            },
+            modelsSummaryProvider: {
+                MainActor.assumeIsolated {
+                    state.installedModels.all.map {
+                        ["role": $0.role.rawValue, "id": $0.id, "runtime": $0.runtime.rawValue, "path": $0.path]
+                    }
+                }
+            },
+            runtimeDiagnosticsProvider: {
+                MainActor.assumeIsolated { state.runtimeDiagnostics }
+            }
+        )
         super.init()
         configUndoManager.attach(to: settings) { [weak self] scope in
             self?.handleConfigurationRestored(scope: scope)
+        }
+        localMCPServer.setCallbacks(
+            onProposalReceived: { [weak self] preview in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.uiState.pendingFixPatchPreview = preview
+                    self.uiState.diagnosticStatusMessage = L10n.t("收到待审 AI 修复提案，请核对差异后确认。", "Received an AI fix proposal; review diff to apply.", self.settings.appLanguage)
+                }
+            },
+            onStatusChanged: { [weak self] status in
+                Task { @MainActor in
+                    self?.uiState.localMCPStatus = status
+                }
+            }
+        )
+    }
+
+    func syncLocalMCPServerState() {
+        if settings.enableLocalMCPServer {
+            localMCPServer.start()
+        } else {
+            localMCPServer.stop()
+        }
+        uiState.localMCPStatus = localMCPServer.status
+    }
+
+    func applyFixPatch(_ preview: PicktypeFixPatchPreview) {
+        if PicktypeFixPatchCodec.apply(preview, to: settings, undoManager: configUndoManager) {
+            uiState.draftPopoverWidgets = settings.popoverWidgets
+            applyAppearanceAndHoverStyle()
+            registerAllGlobalHotKeys()
+            syncPopoverSizeFromSettings()
+            Task {
+                await mlxManager.syncComputeDevice(settings.computeDeviceMode)
+                await mlxManager.syncAdvancedRuntimeConfig()
+            }
+            uiState.lexiconActions.offerActionUndo(
+                message: L10n.t("已应用 AI 修复建议", "Applied AI fix proposal", settings.appLanguage)
+            ) { [weak self] in
+                guard let self else { return false }
+                return self.configUndoManager.undo() != nil
+            }
         }
     }
 
@@ -275,6 +337,12 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
             await lanProxy.applySettings()
         }
 
+        DiagnosticSessionStore.shared.pruneLogs(
+            maxAgeDays: settings.diagnosticLogMaxAgeDays,
+            maxSizeMB: settings.diagnosticLogMaxSizeMB
+        )
+        syncLocalMCPServerState()
+
         if !settings.hasCompletedOnboarding {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
                 self?.showOnboardingWindow()
@@ -318,6 +386,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        localMCPServer.stop()
         hotKeyManager.unregister()
         subtitleManager.cancel()
         lanProxy.stop()
