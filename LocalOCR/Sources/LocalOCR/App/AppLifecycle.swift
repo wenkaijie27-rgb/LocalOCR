@@ -67,7 +67,15 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
                 lexiconStore.reloadLibraryIfChanged()
             }
         }
-        let coordinator = OCRCoordinator(settings: settings, mlxManager: mlxManager, lexiconStore: lexiconStore)
+        let captureProvider = SmartScreenCaptureProvider(
+            isFreezeEnabled: { settings.freezeScreenOnCapture }
+        )
+        let coordinator = OCRCoordinator(
+            settings: settings,
+            mlxManager: mlxManager,
+            lexiconStore: lexiconStore,
+            captureProvider: captureProvider
+        )
         let batchManager = BatchOCRManager(settings: settings, mlxManager: mlxManager, lexiconStore: lexiconStore)
         let subtitleManager = SubtitleManager(
             settings: settings,

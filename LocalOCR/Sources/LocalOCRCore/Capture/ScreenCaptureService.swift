@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import ImageIO
 
@@ -5,16 +6,32 @@ public struct CapturedImage: Sendable, Equatable {
     public let fileURL: URL
     public let pixelWidth: Int
     public let pixelHeight: Int
+    /// Optional in-memory crop captured directly from ScreenCaptureKit to skip PNG disk decode.
+    public let cgImage: CGImage?
 
-    public init(fileURL: URL, pixelWidth: Int, pixelHeight: Int) {
+    public init(fileURL: URL, pixelWidth: Int, pixelHeight: Int, cgImage: CGImage? = nil) {
         self.fileURL = fileURL
         self.pixelWidth = pixelWidth
         self.pixelHeight = pixelHeight
+        self.cgImage = cgImage
+    }
+
+    public static func == (lhs: CapturedImage, rhs: CapturedImage) -> Bool {
+        lhs.fileURL == rhs.fileURL
+            && lhs.pixelWidth == rhs.pixelWidth
+            && lhs.pixelHeight == rhs.pixelHeight
     }
 }
 
 public protocol ScreenCaptureProviding: Sendable {
     func captureInteractive() async throws -> CapturedImage?
+    func captureInteractive(excludeOwnApp: Bool) async throws -> CapturedImage?
+}
+
+public extension ScreenCaptureProviding {
+    func captureInteractive(excludeOwnApp: Bool) async throws -> CapturedImage? {
+        try await captureInteractive()
+    }
 }
 
 public enum ScreenCaptureError: LocalizedError, Sendable {

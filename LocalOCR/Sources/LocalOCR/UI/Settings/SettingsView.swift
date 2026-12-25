@@ -1279,6 +1279,13 @@ struct SettingsView: View {
                     }
 
                     HelpText(settings.batchEngineMode.localizedHint(lang))
+
+                    Divider()
+
+                    HStack(spacing: DS.Space.xs) {
+                        Toggle(t("截屏时冻结屏幕画面", "Freeze screen while capturing"), isOn: $settings.freezeScreenOnCapture)
+                        InfoButton(t("按快捷键或点弹窗截屏的瞬间定格画面，方便截取下拉菜单和悬停提示；需要屏幕录制权限，未授权时自动改用系统截屏。", "Freezes the screen the instant capture starts so dropdown menus and tooltips stay visible. Uses system capture automatically if Screen Recording is not granted."))
+                    }
                 }
             }
 

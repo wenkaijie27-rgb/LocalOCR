@@ -211,6 +211,7 @@ final class LiteStatusBarController: NSObject {
                 }].compactMap { $0 }
             },
             closePopover: { [weak self] in self?.hidePopup() },
+            closePopoverImmediately: { [weak self] in self?.hidePopupImmediately() },
             openMainWindow: { [weak self] in
                 self?.hidePopup()
                 self?.openMainWindow()
@@ -339,8 +340,8 @@ final class LiteStatusBarController: NSObject {
 
         panel.setFrame(NSRect(x: x, y: targetY + 8, width: size.width, height: clampedH), display: true)
         panel.alphaValue = 0
-        panel.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        panel.orderFrontRegardless()
+        panel.makeKey()
         isPopupVisible = true
         installDismissMonitors()
 

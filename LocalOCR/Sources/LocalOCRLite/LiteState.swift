@@ -190,7 +190,7 @@ public final class LiteOCRCoordinator {
     /// The last run started from a screenshot (not a dropped file), so capturing again makes sense.
     public private(set) var lastInputWasCapture = false
 
-    private let captureProvider: any ScreenCaptureProviding = SystemScreenCaptureProvider()
+    private let captureProvider: any ScreenCaptureProviding
     private let visionEngine = VisionOCREngine()
     private let translationService = TranslationService()
     private let clipboard = ClipboardService()
@@ -209,8 +209,9 @@ public final class LiteOCRCoordinator {
     /// The original of a failed run. `owned` files are our own captures and are deleted when no longer needed.
     private var retrySource: (url: URL, owned: Bool)?
 
-    public init(settings: AppSettings) {
+    public init(settings: AppSettings, captureProvider: any ScreenCaptureProviding = SystemScreenCaptureProvider()) {
         self.settings = settings
+        self.captureProvider = captureProvider
         if settings.translationEngine == .localMLX {
             settings.translationEngine = .google
         }
@@ -264,7 +265,7 @@ public final class LiteOCRCoordinator {
             guard let self else { return }
             self.setStatus(.capturing)
             do {
-                guard let captured = try await self.captureProvider.captureInteractive() else {
+                guard let captured = try await self.captureProvider.captureInteractive(excludeOwnApp: false) else {
                     self.setStatus(.idle)
                     return
                 }
@@ -273,7 +274,7 @@ public final class LiteOCRCoordinator {
                     try? FileManager.default.removeItem(at: captured.fileURL)
                     return
                 }
-                await self.recognize(captured.fileURL, owned: true)
+                await self.recognize(captured.fileURL, owned: true, cgImage: captured.cgImage)
             } catch is CancellationError {
                 self.setStatus(.idle)
             } catch {
@@ -294,13 +295,21 @@ public final class LiteOCRCoordinator {
         }
     }
 
-    private func recognize(_ url: URL, owned: Bool) async {
+    private func recognize(_ url: URL, owned: Bool, cgImage: CGImage? = nil) async {
         setStatus(.analyzing)
         do {
-            let res = try await visionEngine.recognize(
-                imageURL: url,
-                cpuOnly: settings.computeDeviceMode == .cpuOnly
-            )
+            let res: VisionAnalysisResult
+            if let cgImage {
+                res = try await visionEngine.recognize(
+                    cgImage: cgImage,
+                    cpuOnly: settings.computeDeviceMode == .cpuOnly
+                )
+            } else {
+                res = try await visionEngine.recognize(
+                    imageURL: url,
+                    cpuOnly: settings.computeDeviceMode == .cpuOnly
+                )
+            }
             if owned { try? FileManager.default.removeItem(at: url) }
             guard !Task.isCancelled else { return }
 

@@ -369,7 +369,6 @@ public final class ScreenColorPickerService {
         let loupe = ColorLoupePanel(lang: lang)
         self.loupePanel = loupe
 
-        NSApp.activate(ignoringOtherApps: true)
         for screen in NSScreen.screens {
             let win = ColorPickerOverlayWindow(
                 screen: screen,
@@ -392,7 +391,7 @@ public final class ScreenColorPickerService {
 
         let startLoc = NSEvent.mouseLocation
         if let activeWin = overlayWindows.first(where: { NSMouseInRect(startLoc, $0.frame, false) }) ?? overlayWindows.first {
-            activeWin.makeKeyAndOrderFront(nil)
+            activeWin.makeKey()
         }
 
         localEventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .mouseMoved]) { [weak self] event in
@@ -523,7 +522,7 @@ public final class ScreenColorPickerService {
 // MARK: - Transparent Event-Capture Overlay Window
 
 @MainActor
-private final class ColorPickerOverlayWindow: NSWindow {
+private final class ColorPickerOverlayWindow: NSPanel {
     init(
         screen: NSScreen,
         onMouseMoved: @escaping (NSPoint) -> Void,
@@ -533,11 +532,12 @@ private final class ColorPickerOverlayWindow: NSWindow {
     ) {
         super.init(
             contentRect: screen.frame,
-            styleMask: [.borderless],
+            styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
         self.isReleasedWhenClosed = false
+        self.hidesOnDeactivate = false
         self.level = .screenSaver
         self.isOpaque = false
         self.backgroundColor = NSColor.black.withAlphaComponent(0.001)
@@ -557,7 +557,7 @@ private final class ColorPickerOverlayWindow: NSWindow {
     }
 
     override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { true }
+    override var canBecomeMain: Bool { false }
 }
 
 @MainActor

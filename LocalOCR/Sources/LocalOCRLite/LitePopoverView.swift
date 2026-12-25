@@ -11,6 +11,7 @@ struct LitePopoverView: View {
     let studioState: PopoverStudioState?
     let notices: () -> [PopoverNotice]
     let closePopover: () -> Void
+    let closePopoverImmediately: () -> Void
     let openMainWindow: () -> Void
     let openMeetingTab: () -> Void
     let openSettings: () -> Void
@@ -29,6 +30,7 @@ struct LitePopoverView: View {
         studioState: PopoverStudioState? = nil,
         notices: @escaping () -> [PopoverNotice] = { [] },
         closePopover: @escaping () -> Void,
+        closePopoverImmediately: (() -> Void)? = nil,
         openMainWindow: @escaping () -> Void = {},
         openMeetingTab: @escaping () -> Void = {},
         openSettings: @escaping () -> Void,
@@ -46,6 +48,7 @@ struct LitePopoverView: View {
         self.studioState = studioState
         self.notices = notices
         self.closePopover = closePopover
+        self.closePopoverImmediately = closePopoverImmediately ?? closePopover
         self.openMainWindow = openMainWindow
         self.openMeetingTab = openMeetingTab
         self.openSettings = openSettings
@@ -341,7 +344,7 @@ struct LitePopoverView: View {
     @ViewBuilder
     private func captureButton(span: PopoverWidgetSpan) -> some View {
         let triggerCapture: () -> Void = {
-            closePopover()
+            closePopoverImmediately()
             coordinator.startScreenshotOCR()
         }
 

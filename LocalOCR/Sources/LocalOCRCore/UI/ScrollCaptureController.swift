@@ -101,6 +101,7 @@ public final class ScrollCaptureController {
     private let pipeline = ScrollCapturePipeline()
 
     private var selectionWindows: [ScrollSelectionOverlayWindow] = []
+    private var selectionKeyMonitor: Any?
     private var frameBorderWindow: NSWindow?
     private var printerPreviewWindow: NSWindow?
     private var reviewWindow: NSWindow?
@@ -287,7 +288,6 @@ public final class ScrollCaptureController {
 
     private func presentSelectionOverlays() {
         closeSelectionOverlays()
-        NSApp.activate(ignoringOtherApps: true)
 
         for screen in NSScreen.screens {
             let win = ScrollSelectionOverlayWindow(
@@ -302,11 +302,19 @@ public final class ScrollCaptureController {
                 }
             )
             selectionWindows.append(win)
-            win.makeKeyAndOrderFront(nil)
+            win.orderFrontRegardless()
         }
         if let firstMouseScreen = NSScreen.screens.first(where: { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) }),
            let target = selectionWindows.first(where: { $0.screen == firstMouseScreen }) {
-            target.makeKeyAndOrderFront(nil)
+            target.makeKey()
+        }
+        selectionKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, !self.selectionWindows.isEmpty else { return event }
+            if event.keyCode == 53 {
+                self.cancelSession()
+                return nil
+            }
+            return event
         }
     }
 
@@ -318,6 +326,10 @@ public final class ScrollCaptureController {
     }
 
     private func closeSelectionOverlays() {
+        if let selectionKeyMonitor {
+            NSEvent.removeMonitor(selectionKeyMonitor)
+            self.selectionKeyMonitor = nil
+        }
         let windowsToClose = selectionWindows
         selectionWindows.removeAll()
         for win in windowsToClose {
@@ -696,7 +708,7 @@ private final class ScrollStreamOutput: NSObject, SCStreamOutput, @unchecked Sen
 // MARK: - Phase A Selection Overlay Window
 
 @MainActor
-private final class ScrollSelectionOverlayWindow: NSWindow {
+private final class ScrollSelectionOverlayWindow: NSPanel {
     private let targetScreen: NSScreen
 
     init(
@@ -708,11 +720,12 @@ private final class ScrollSelectionOverlayWindow: NSWindow {
         self.targetScreen = screen
         super.init(
             contentRect: screen.frame,
-            styleMask: [.borderless],
+            styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
         self.isReleasedWhenClosed = false
+        self.hidesOnDeactivate = false
         self.level = .screenSaver
         self.isOpaque = false
         self.backgroundColor = .clear
@@ -740,7 +753,7 @@ private final class ScrollSelectionOverlayWindow: NSWindow {
     }
 
     override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { true }
+    override var canBecomeMain: Bool { false }
 }
 
 @MainActor

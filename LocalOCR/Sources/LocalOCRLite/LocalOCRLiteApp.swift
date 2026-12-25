@@ -32,7 +32,10 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
     override init() {
         let settings = AppSettings()
         settings.activateForApp()
-        let coordinator = LiteOCRCoordinator(settings: settings)
+        let captureProvider = SmartScreenCaptureProvider(
+            isFreezeEnabled: { settings.freezeScreenOnCapture }
+        )
+        let coordinator = LiteOCRCoordinator(settings: settings, captureProvider: captureProvider)
         self.settings = settings
         self.coordinator = coordinator
         self.scrollCaptureController = ScrollCaptureController(settings: settings, streamingOCRHandler: nil)

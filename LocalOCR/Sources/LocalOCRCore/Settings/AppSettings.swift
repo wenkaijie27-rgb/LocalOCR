@@ -7,6 +7,7 @@ public final class AppSettings {
     private enum Keys {
         static let ocrBasePath = "localocr.ocrBasePath"
         static let routingMode = "localocr.routingMode"
+        static let freezeScreenOnCapture = "localocr.freezeScreenOnCapture"
         static let mlxIdleTimeoutMinutes = "localocr.mlxIdleTimeoutMinutes"
         static let hotKeyPreset = "localocr.hotKeyPreset"
         static let playSound = "localocr.playSound"
@@ -116,6 +117,11 @@ public final class AppSettings {
 
     public var routingMode: RoutingMode {
         didSet { defaults.set(routingMode.rawValue, forKey: Keys.routingMode) }
+    }
+
+    /// Freeze all displays with ScreenCaptureKit at T=0 so dropdown menus and tooltips stay visible.
+    public var freezeScreenOnCapture: Bool {
+        didSet { defaults.set(freezeScreenOnCapture, forKey: Keys.freezeScreenOnCapture) }
     }
 
     /// 0 means never auto-unload
@@ -682,6 +688,11 @@ public final class AppSettings {
             self.routingMode = mode
         } else {
             self.routingMode = .auto
+        }
+        if defaults.object(forKey: Keys.freezeScreenOnCapture) != nil {
+            self.freezeScreenOnCapture = defaults.bool(forKey: Keys.freezeScreenOnCapture)
+        } else {
+            self.freezeScreenOnCapture = true
         }
         if defaults.object(forKey: Keys.mlxIdleTimeoutMinutes) != nil {
             self.mlxIdleTimeoutMinutes = defaults.integer(forKey: Keys.mlxIdleTimeoutMinutes)

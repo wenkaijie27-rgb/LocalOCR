@@ -16,6 +16,7 @@ struct StatusPopoverView: View {
     let studioState: PopoverStudioState?
     let notices: () -> [PopoverNotice]
     let closePopover: () -> Void
+    let closePopoverImmediately: () -> Void
     let openUploadBatch: () -> Void
     let openUploadSubtitle: () -> Void
     let openBatchWindow: () -> Void
@@ -42,6 +43,7 @@ struct StatusPopoverView: View {
         studioState: PopoverStudioState? = nil,
         notices: @escaping () -> [PopoverNotice] = { [] },
         closePopover: @escaping () -> Void,
+        closePopoverImmediately: (() -> Void)? = nil,
         openUploadBatch: @escaping () -> Void,
         openUploadSubtitle: @escaping () -> Void,
         openBatchWindow: @escaping () -> Void,
@@ -67,6 +69,7 @@ struct StatusPopoverView: View {
         self.studioState = studioState
         self.notices = notices
         self.closePopover = closePopover
+        self.closePopoverImmediately = closePopoverImmediately ?? closePopover
         self.openUploadBatch = openUploadBatch
         self.openUploadSubtitle = openUploadSubtitle
         self.openBatchWindow = openBatchWindow
@@ -399,7 +402,7 @@ struct StatusPopoverView: View {
     @ViewBuilder
     private func captureHeroWidget(span: PopoverWidgetSpan) -> some View {
         let triggerCapture: () -> Void = {
-            closePopover()
+            closePopoverImmediately()
             coordinator.startScreenshotOCR(hideMainWindowIfNeeded: false)
         }
 

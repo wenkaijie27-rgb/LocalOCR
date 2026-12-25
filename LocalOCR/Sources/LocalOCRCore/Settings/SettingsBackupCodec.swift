@@ -6,6 +6,7 @@ public struct AppSettingsSnapshot: Codable, Equatable, Sendable {
     public var buttonHoverStyle: ButtonHoverStyle
 
     public var routingMode: RoutingMode
+    public var freezeScreenOnCapture: Bool?
     public var computeDeviceMode: ComputeDeviceMode
     public var mlxIdleTimeoutMinutes: Int
     public var prewarmMLXOnLaunch: Bool
@@ -251,6 +252,7 @@ extension AppSettings {
             appAppearanceMode: appAppearanceMode,
             buttonHoverStyle: buttonHoverStyle,
             routingMode: routingMode,
+            freezeScreenOnCapture: freezeScreenOnCapture,
             computeDeviceMode: computeDeviceMode,
             mlxIdleTimeoutMinutes: mlxIdleTimeoutMinutes,
             prewarmMLXOnLaunch: prewarmMLXOnLaunch,
@@ -371,6 +373,7 @@ extension AppSettings {
         buttonHoverStyle = s.buttonHoverStyle
 
         routingMode = s.routingMode
+        freezeScreenOnCapture = s.freezeScreenOnCapture ?? true
         computeDeviceMode = s.computeDeviceMode
         mlxIdleTimeoutMinutes = s.mlxIdleTimeoutMinutes
         prewarmMLXOnLaunch = s.prewarmMLXOnLaunch

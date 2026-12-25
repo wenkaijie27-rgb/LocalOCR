@@ -32,7 +32,7 @@ enum SettingsSearch {
         .init(.general, "备份与迁移", "Backup & migration", ["导出", "导入", "export", "import", "备份", "backup", "换 Mac"]),
         .init(.appearance, "外观", "Appearance", ["深色", "浅色", "dark", "light", "主题", "theme", "动效", "hover", "悬停"]),
         .init(.appearance, "控制中心布局", "Control Center layout", ["菜单栏", "menu bar", "弹窗", "popover", "组件", "tile", "尺寸", "size"]),
-        .init(.ocr, "识别方式", "Recognition", ["OCR", "截屏识别", "批量识别", "engine", "引擎", "Vision", "精识别"]),
+        .init(.ocr, "识别方式", "Recognition", ["OCR", "截屏识别", "批量识别", "engine", "引擎", "Vision", "精识别", "冻屏", "冻结", "freeze", "下拉菜单", "菜单"]),
         .init(.ocr, "计算设备", "Compute", ["CPU", "GPU", "硬件加速", "accelerat"]),
         .init(.ocr, "模型内存", "Model memory", ["释放", "unload", "内存", "memory", "预加载", "preload", "闲置"]),
         .init(.ocr, "PDF、漫画和整本书", "PDFs, manga and whole books", ["批量", "batch", "PDF", "cbz", "竖排"]),

@@ -272,6 +272,7 @@ final class StatusBarController: NSObject {
                 }
             },
             closePopover: { [weak self] in self?.hidePopup() },
+            closePopoverImmediately: { [weak self] in self?.hidePopupImmediately() },
             openUploadBatch: { [weak self] in
                 self?.hidePopup()
                 self?.pickFilesForBatch()
@@ -459,8 +460,8 @@ final class StatusBarController: NSObject {
 
         panel.setFrame(startFrame, display: true)
         panel.alphaValue = 0
-        panel.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        panel.orderFrontRegardless()
+        panel.makeKey()
         isPopupVisible = true
         installDismissMonitors()
 

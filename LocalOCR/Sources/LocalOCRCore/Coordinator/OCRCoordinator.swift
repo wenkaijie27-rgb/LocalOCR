@@ -116,7 +116,7 @@ public final class OCRCoordinator {
 
             self.setStatus(.capturing)
             do {
-                guard let captured = try await self.captureProvider.captureInteractive() else {
+                guard let captured = try await self.captureProvider.captureInteractive(excludeOwnApp: hideMainWindowIfNeeded) else {
                     self.setStatus(.idle)
                     return
                 }
@@ -125,7 +125,8 @@ public final class OCRCoordinator {
                 await self.runImagePipeline(
                     fileURL: captured.fileURL,
                     pixelWidth: captured.pixelWidth,
-                    pixelHeight: captured.pixelHeight
+                    pixelHeight: captured.pixelHeight,
+                    cgImage: captured.cgImage
                 )
             } catch is CancellationError {
                 self.setStatus(.idle)
@@ -365,13 +366,17 @@ public final class OCRCoordinator {
     /// Stage A for Apple Vision. When more OCR terms are selected than `customWords` holds, a `.fast`
     /// pass (tens of ms) first finds which subtree the capture belongs to, so the accurate pass gets
     /// the terms of that domain instead of a static top-N.
-    private func domainCustomWords(for fileURL: URL) async -> [String] {
+    private func domainCustomWords(for fileURL: URL, cgImage: CGImage? = nil) async -> [String] {
         guard let lexiconStore else { return [] }
         let selectedCount = lexiconStore.selectedEntries(scope: .ocr).count
         guard selectedCount > 0 else { return [] }
         var context: String?
         if selectedCount > TermInjectionSpec.appleVision.capacity, settings.computeDeviceMode != .cpuOnly {
-            context = try? await visionEngine.recognizeFast(imageURL: fileURL)
+            if let cgImage {
+                context = try? await visionEngine.recognizeFast(cgImage: cgImage)
+            } else {
+                context = try? await visionEngine.recognizeFast(imageURL: fileURL)
+            }
         }
         return lexiconStore.visionCustomWords(contextText: context)
     }
@@ -403,17 +408,25 @@ public final class OCRCoordinator {
         return copy
     }
 
-    private func runImagePipeline(fileURL: URL, pixelWidth: Int, pixelHeight: Int) async {
+    private func runImagePipeline(fileURL: URL, pixelWidth: Int, pixelHeight: Int, cgImage: CGImage? = nil) async {
         setStatus(.analyzingVision)
 
         let visionResult: VisionAnalysisResult
         do {
-            let customWords = await domainCustomWords(for: fileURL)
-            visionResult = try await visionEngine.recognize(
-                imageURL: fileURL,
-                cpuOnly: settings.computeDeviceMode == .cpuOnly,
-                customWords: customWords
-            )
+            let customWords = await domainCustomWords(for: fileURL, cgImage: cgImage)
+            if let cgImage {
+                visionResult = try await visionEngine.recognize(
+                    cgImage: cgImage,
+                    cpuOnly: settings.computeDeviceMode == .cpuOnly,
+                    customWords: customWords
+                )
+            } else {
+                visionResult = try await visionEngine.recognize(
+                    imageURL: fileURL,
+                    cpuOnly: settings.computeDeviceMode == .cpuOnly,
+                    customWords: customWords
+                )
+            }
         } catch {
             guard !Task.isCancelled else { return }
             retrySource = .image(url: fileURL, width: pixelWidth, height: pixelHeight)

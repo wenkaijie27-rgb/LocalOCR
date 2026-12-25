@@ -126,7 +126,10 @@ public struct VisionOCREngine: Sendable {
     /// Fast first pass (`.fast`, no language correction): tens of milliseconds. Used to detect the
     /// domain of a capture so the accurate pass can get domain-adaptive `customWords`.
     public func recognizeFast(imageURL: URL) async throws -> String {
-        let cgImage = try Self.loadImage(imageURL)
+        try await recognizeFast(cgImage: Self.loadImage(imageURL))
+    }
+
+    public func recognizeFast(cgImage: CGImage) async throws -> String {
         var request = RecognizeTextRequest()
         request.recognitionLevel = .fast
         request.usesLanguageCorrection = false

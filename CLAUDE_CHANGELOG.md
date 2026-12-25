@@ -6,6 +6,32 @@
 
 ---
 
+## 2026-12-25 · 阶段 1：零抢焦弹窗与工具浮层 + T=0 瞬时冻屏截屏 + 内存直传 Vision（Full & Lite）
+
+**动机**：解决用户痛点——点弹窗「截屏识别」会把主窗口/设置窗口顶到前台，且按快捷键或点按钮截取下拉菜单/右键菜单时菜单会收回；同时消除截屏后 PNG 落盘再解码的冗余耗时。
+
+### 改动
+- **零抢焦弹窗与选区浮层（Full & Lite）**：
+  - `StatusBarController.swift` / `LiteStatusBarController.swift`：`showPopup()` 移除 `NSApp.activate(ignoringOtherApps: true)`，改为 `orderFrontRegardless()` + `makeKey()`；弹窗点「截屏识别」改用 `closePopoverImmediately()` 0ms 即时隐藏，不再走淡出动画。
+  - `ScrollCaptureController.swift` / `ScreenColorPickerService.swift`：选区窗口与取色遮罩由 `NSWindow` 升级为 `NSPanel`（`.nonactivatingPanel`、`hidesOnDeactivate = false`、`canBecomeMain = false`），移除 `NSApp.activate` 并补齐 `Esc` 本地键监听。
+- **T=0 瞬时冻屏截屏引擎**：
+  - 新增 `FrozenScreenCaptureProvider.swift`：`FrozenCaptureGeometry`（纯几何换算，支持空格平移选区、Retina 坐标翻转与边界裁剪）；`FrozenScreenCaptureProvider` 通过 `ScreenCaptureKit` 在 T=0 并发抓取全显示器静态帧，铺设 `.screenSaver` 级非激活层叠画布（`CALayer` 零拷贝展示 + 选区尺寸 HUD + 空格移框 + 右键/`Esc` 取消）；`SmartScreenCaptureProvider` 按开关与录屏权限智能路由，失败自动无感回退 `screencapture -i -x`。
+  - `ScreenCaptureService.swift`：`CapturedImage` 增加可选 `cgImage` 字段，`ScreenCaptureProviding` 增加 `captureInteractive(excludeOwnApp:)`（默认转发，兼容既有测试桩）。
+- **内存直传 Vision 快速路径**：
+  - `VisionOCREngine.swift` 新增 `recognizeFast(cgImage:)`；`OCRCoordinator.swift` 与 `LiteOCRCoordinator` 在收到 `cgImage` 时直接内存识别（含 `customWords` 领域侦测），跳过 PNG 解码。
+- **设置、备份、搜索与 QA**：
+  - `AppSettings.swift` / `SettingsBackupCodec.swift` 新增 `freezeScreenOnCapture`（默认 `true`），Full（识别方式卡片）与 Lite（语言与快捷键卡片）同步提供开关与说明，`SettingsSearch.swift` 补齐关键词，`QA_COMPUTER_USE_PROMPT.md` 补充场景 3 零抢焦与下拉菜单冻屏核验。
+- **测试**：新增 `FrozenCaptureTests.swift`（6 项测试覆盖几何换算、智能路由/回退、备份往返与内存快速识别）。
+
+### 验证
+- 静检：`@State`/`@StateObject` 代码调用 0 处；`/Users/wenkaijie` 硬编码 0 处。
+- 检查脚本：`ui_lint.py --check` 通过；`surface_check.py --check` 通过（合计 0 个缺口，新增 0 个）。
+- 测试：`swift test` **255 项 / 49 组全过**（含新增 6 项 `FrozenCaptureTests`）；Python unittest **114 项通过（1 项按环境变量跳过）**。
+- Release 编译验证：`LocalOCR` (`arm64`) 与 `LocalOCRLite` (`x86_64`) 均零错误通过。
+- **待真机人工核验**：打开其他 App 的下拉菜单/右键菜单后点击菜单栏图标 → 截屏识别，确认主窗/设置窗不被顶出且菜单画面定格可框选（`QA_COMPUTER_USE_PROMPT.md` 场景 3）；Lite 无 Intel 真机可测。
+
+---
+
 ## 2026-12-25 · 阶段 0：仓库清理、Picktype 品牌重塑（选项 A）与 Picktype-Final 图标接入（`main`）
 
 **动机**：进入 Picktype v2.0.0 开发周期，用户确认选项 A（可见品牌、`.app` 包名、图标、发布文件名改为 `Picktype` / `Picktype Lite`，保留 `local.wenkaijie.localocr*` Bundle ID、本机签名证书及数据目录以零痛点保留系统权限与已有数据），并清理全部历史残留 worktree 与分支。
