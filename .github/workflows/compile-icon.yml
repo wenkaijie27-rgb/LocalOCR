@@ -1,0 +1,44 @@
+name: Compile macOS 26 Liquid Glass Icon
+
+on:
+  workflow_dispatch:
+
+jobs:
+  compile-icon:
+    runs-on: macos-26
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Inspect Xcode and actool
+        run: |
+          xcodebuild -version
+          xcrun --find actool
+
+      - name: Compile Picktype.icon into Assets.car
+        run: |
+          mkdir -p build/icons
+          xcrun actool LocalOCR/Resources/Picktype.icon \
+            --compile build/icons \
+            --output-format human-readable-text \
+            --notices --warnings --errors \
+            --output-partial-info-plist build/icons/partial.plist \
+            --app-icon Picktype \
+            --include-all-app-icons \
+            --enable-on-demand-resources NO \
+            --development-region zh-Hans \
+            --target-device mac \
+            --minimum-deployment-target 26.0 \
+            --platform macosx
+          test -s build/icons/Assets.car
+          ls -lh build/icons
+          /usr/bin/assetutil --info build/icons/Assets.car | head -n 60
+
+      - name: Upload compiled Assets.car
+        uses: actions/upload-artifact@v4
+        with:
+          name: picktype-assets-car
+          path: |
+            build/icons/Assets.car
+            build/icons/partial.plist
+          if-no-files-found: error
