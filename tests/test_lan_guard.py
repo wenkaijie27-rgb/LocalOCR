@@ -36,6 +36,8 @@ class LanGuardTests(unittest.TestCase):
             ("POST", "/ocr_local?file_path=/etc/hosts", {}),
             ("POST", "/api/batch_local", {"json": {"inputs": ["/Users"]}}),
             ("POST", "/api/translate_srt", {"json": {"srt_path": "/etc/hosts"}}),
+            ("GET", "/api/doc/frameworks", {}),
+            ("POST", "/api/doc/parse_local?file_path=/etc/hosts&framework=markitdown", {}),
             ("POST", "/unload", {}),
             ("GET", "/docs", {}),
             ("GET", "/openapi.json", {}),

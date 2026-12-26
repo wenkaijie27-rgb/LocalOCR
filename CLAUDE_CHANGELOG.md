@@ -6,6 +6,26 @@
 
 ---
 
+## 2026-12-26 · `v2.1.0` 阶段 3：文档格式转换 Layer 3（模型/框架解析 + AI 排版精修 + 转换并双语翻译）（`main`）
+
+**动机**：在阶段 2 共享文档转换核心之上补齐 Layer 3 能力：支持 PDF 文本抽取与扫描件视觉版面解析、按需安装 `MarkItDown` / `Docling`（仅 Full）、分块 AI 排版精修（Full 支持本地模型 + BYOK，Lite 仅 BYOK 云端）与转换并翻译生成单语/双语对照文档（`EPUB / DOCX / PDF / MD / HTML`）。
+
+### 改动
+- **Python 端可选框架辅助与接口**：
+  - 新增 `doc_parser.py`（`probe_doc_frameworks`、`parse_document_to_markdown` 与 `--probe` / `--framework` CLI），按需延迟导入避免影响默认启动与显存。
+  - `ocr_server.py` 新增仅本机受信任访问的 `GET /api/doc/frameworks` 与 `POST /api/doc/parse_local`。
+  - 同步将 `doc_parser.py` 加入 `build.sh` 与 `EnvironmentSetupManager.swift` 运行时打包清单。
+- **Swift 核心管线与客户端**：
+  - 新增 `DocumentMarkdownPipeline.swift`（`DocumentParseFramework`、`DocumentTranslateMode`、代码块保护分块与双语对照拼装、`PDFKit` 抽取与扫描件阈值判断、OpenAI 兼容 BYOK 请求）。
+  - `MLXOCRClient.swift` 新增 `skipHeadersFooters` 参数透传 `skip_headers_footers`。
+  - `DocumentConverterService.swift` 扩展支持 `.pdf` / `.pptx` / `.xlsx`、向后兼容 `Codable` 反序列化、新增 `PDF 转 Markdown` 与 `双语对照 EPUB` 预设、四阶段转换管线（抽取 → AI 排版精修 → 分块翻译 → Layer 1/2 导出）以及可选框架探测与 `.venv/bin/pip` 安装（遵循中国大陆镜像开关）。
+  - 全局文件拖入（`AppLifecycle.handleDroppedURLs`）显式传入 `includePDF: false`，确保拖入 PDF 仍保持原有批量 OCR 路由。
+- **UI 与双端接线**：
+  - `DocumentConverterWorkbenchView.swift` 新增「文档解析、排版精修与翻译」卡片，`FormatConverterWorkbenchView.swift` 透传 `isLite` / `mlxManager` / `lexiconStore` / 翻译设置跳转回调至 Full 与 Lite。
+- **测试与文档**：新增 `tests/test_doc_parser.py`，扩充 `DocumentConverterTests.swift` 覆盖代码块保护、分块、双语组装、扫描件判定、旧版 JSON 兼容及 PDF 往返抽取；同步更新 `README.md` 与 `QA_COMPUTER_USE_PROMPT.md`（场景 18）。
+
+---
+
 ## 2026-12-26 · `v2.1.0` 阶段 2：文档格式转换 Layer 1 & 2（共享核心，Full & Lite 双端可用）（`main`）
 
 **动机**：实现 `v2.1.0` 阶段 2 的零本地模型文档格式转换中心，与阶段 1 的 FFmpeg 音视频格式转换整合进统一的「格式转换」工作台（顶部「音视频 / 文档」分段切换 + 跨标签拖放自动分流），同时在 Apple Silicon 完整版与 Intel Lite 版生效。

@@ -127,8 +127,76 @@ public struct DocumentConversionOptions: Codable, Equatable, Sendable {
     public var epubAuthor: String = ""
     public var epubCoverPath: String = ""
     public var outputDirectory: String = ""
+    // Layer 3 Document Intelligence options
+    public var parseFramework: DocumentParseFramework = .auto
+    public var skipHeadersFooters: Bool = true
+    public var aiPolishLayout: Bool = false
+    public var translateMode: DocumentTranslateMode = .off
+    public var useCustomTargetLanguage: Bool = false
+    public var targetLanguage: TranslationLanguage = .zhHans
 
     public init() {}
+
+    public var usesStagedLayer3Pipeline: Bool {
+        aiPolishLayout
+            || translateMode != .off
+            || parseFramework == .markitdown
+            || parseFramework == .docling
+            || parseFramework == .picktypeVLM
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case outputFormat, pdfEngine, stylePreset, paperSize, fontSizePt, marginMillimeters
+        case includeTOC, tocDepth, extractMedia, useGFM, epubTitle, epubAuthor, epubCoverPath, outputDirectory
+        case parseFramework, skipHeadersFooters, aiPolishLayout, translateMode, useCustomTargetLanguage, targetLanguage
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        outputFormat = try c.decodeIfPresent(DocumentOutputFormat.self, forKey: .outputFormat) ?? .pdf
+        pdfEngine = try c.decodeIfPresent(DocumentPDFEngine.self, forKey: .pdfEngine) ?? .nativeWebKit
+        stylePreset = try c.decodeIfPresent(DocumentStylePreset.self, forKey: .stylePreset) ?? .print
+        paperSize = try c.decodeIfPresent(DocumentPaperSize.self, forKey: .paperSize) ?? .a4
+        fontSizePt = try c.decodeIfPresent(Int.self, forKey: .fontSizePt) ?? 11
+        marginMillimeters = try c.decodeIfPresent(Int.self, forKey: .marginMillimeters) ?? 20
+        includeTOC = try c.decodeIfPresent(Bool.self, forKey: .includeTOC) ?? false
+        tocDepth = try c.decodeIfPresent(Int.self, forKey: .tocDepth) ?? 3
+        extractMedia = try c.decodeIfPresent(Bool.self, forKey: .extractMedia) ?? true
+        useGFM = try c.decodeIfPresent(Bool.self, forKey: .useGFM) ?? true
+        epubTitle = try c.decodeIfPresent(String.self, forKey: .epubTitle) ?? ""
+        epubAuthor = try c.decodeIfPresent(String.self, forKey: .epubAuthor) ?? ""
+        epubCoverPath = try c.decodeIfPresent(String.self, forKey: .epubCoverPath) ?? ""
+        outputDirectory = try c.decodeIfPresent(String.self, forKey: .outputDirectory) ?? ""
+        parseFramework = try c.decodeIfPresent(DocumentParseFramework.self, forKey: .parseFramework) ?? .auto
+        skipHeadersFooters = try c.decodeIfPresent(Bool.self, forKey: .skipHeadersFooters) ?? true
+        aiPolishLayout = try c.decodeIfPresent(Bool.self, forKey: .aiPolishLayout) ?? false
+        translateMode = try c.decodeIfPresent(DocumentTranslateMode.self, forKey: .translateMode) ?? .off
+        useCustomTargetLanguage = try c.decodeIfPresent(Bool.self, forKey: .useCustomTargetLanguage) ?? false
+        targetLanguage = try c.decodeIfPresent(TranslationLanguage.self, forKey: .targetLanguage) ?? .zhHans
+    }
+}
+
+@MainActor
+public struct DocumentConversionRuntimeContext {
+    public let settings: AppSettings
+    public let isLite: Bool
+    public let mlxManager: MLXServerManager?
+    public let lexiconStore: LexiconStore?
+    public let translationService: TranslationService
+
+    public init(
+        settings: AppSettings,
+        isLite: Bool,
+        mlxManager: MLXServerManager? = nil,
+        lexiconStore: LexiconStore? = nil,
+        translationService: TranslationService = TranslationService()
+    ) {
+        self.settings = settings
+        self.isLite = isLite
+        self.mlxManager = mlxManager
+        self.lexiconStore = lexiconStore
+        self.translationService = translationService
+    }
 }
 
 public struct DocumentConversionPreset: Identifiable, Codable, Equatable, Sendable {
@@ -187,6 +255,18 @@ public struct DocumentConversionPreset: Identifiable, Codable, Equatable, Sendab
                 $0.outputFormat = .html
                 $0.stylePreset = .print
             },
+            make("pdf-to-md", zh: "PDF 转 Markdown", en: "PDF to Markdown", "doc.viewfinder") {
+                $0.outputFormat = .md
+                $0.parseFramework = .auto
+                $0.skipHeadersFooters = true
+                $0.useGFM = true
+            },
+            make("to-bilingual-epub", zh: "双语对照 EPUB", en: "Bilingual EPUB", "character.book.closed") {
+                $0.outputFormat = .epub
+                $0.translateMode = .bilingual
+                $0.includeTOC = true
+                $0.stylePreset = .print
+            },
         ]
     }()
 }
@@ -201,6 +281,11 @@ public enum DocumentRouteKind: String, Equatable, Sendable {
     case nativeMarkdownThenTextutil
     case webKitPDF
     case typstPDF
+    case pdfKitText
+    case picktypeVLM
+    case markitdown
+    case docling
+    case aiPipeline
 
     public func badgeLabel(_ lang: AppLanguage) -> String {
         switch self {
@@ -211,6 +296,11 @@ public enum DocumentRouteKind: String, Equatable, Sendable {
         case .nativeMarkdownThenTextutil: L10n.t("内置 → textutil", "Built-in → textutil", lang)
         case .webKitPDF: "WebKit PDF"
         case .typstPDF: "Typst PDF"
+        case .pdfKitText: "PDFKit"
+        case .picktypeVLM: L10n.t("视觉版面", "Vision Layout", lang)
+        case .markitdown: "MarkItDown"
+        case .docling: "Docling"
+        case .aiPipeline: L10n.t("AI 转换管线", "AI Pipeline", lang)
         }
     }
 }
@@ -581,8 +671,12 @@ final class WebKitPDFRenderer: NSObject, WKNavigationDelegate {
 @Observable
 public final class DocumentConverterService {
     public nonisolated static let supportedInputExtensions: Set<String> = [
-        "md", "markdown", "txt", "docx", "doc", "rtf", "rtfd", "html", "htm", "epub", "tex"
+        "md", "markdown", "txt", "docx", "doc", "rtf", "rtfd", "html", "htm", "epub", "tex",
+        "pdf", "pptx", "xlsx"
     ]
+
+    public nonisolated static let globalAutoRouteExtensions: Set<String> =
+        supportedInputExtensions.subtracting(["pdf"])
 
     public nonisolated static let textutilSupportedInputExtensions: Set<String> = [
         "txt", "rtf", "rtfd", "html", "htm", "doc", "docx"
@@ -600,6 +694,11 @@ public final class DocumentConverterService {
     public private(set) var pandocPath: String?
     public private(set) var typstPath: String?
     public private(set) var textutilPath: String?
+    public private(set) var isPythonVenvAvailable = false
+    public private(set) var isMarkItDownAvailable = false
+    public private(set) var isDoclingAvailable = false
+    public private(set) var installingFramework: DocumentParseFramework? = nil
+    public private(set) var frameworkInstallMessage: String? = nil
     public private(set) var customPresets: [DocumentConversionPreset] = []
 
     private var runTask: Task<Void, Never>?
@@ -617,24 +716,144 @@ public final class DocumentConverterService {
     public var isTypstAvailable: Bool { typstPath != nil }
     public var isTextutilAvailable: Bool { textutilPath != nil }
 
-    public func refreshToolAvailability() {
+    public func refreshToolAvailability(ocrBasePath: String? = nil) {
         pandocPath = LocalModelScanner.findExecutable("pandoc")
         typstPath = LocalModelScanner.findExecutable("typst")
         textutilPath = FileManager.default.isExecutableFile(atPath: Self.textutilExecutablePath)
             ? Self.textutilExecutablePath
             : nil
+
+        guard let ocrBasePath, !ocrBasePath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return
+        }
+        let expanded = (ocrBasePath as NSString).expandingTildeInPath
+        let pyURL = URL(fileURLWithPath: expanded, isDirectory: true).appendingPathComponent(".venv/bin/python")
+        let scriptURL = URL(fileURLWithPath: expanded, isDirectory: true).appendingPathComponent("doc_parser.py")
+        guard FileManager.default.isExecutableFile(atPath: pyURL.path),
+              FileManager.default.fileExists(atPath: scriptURL.path) else {
+            isPythonVenvAvailable = false
+            isMarkItDownAvailable = false
+            isDoclingAvailable = false
+            return
+        }
+        isPythonVenvAvailable = true
+
+        Task.detached(priority: .utility) {
+            let flags = Self.probePythonFrameworks(pythonPath: pyURL.path, scriptPath: scriptURL.path)
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.isMarkItDownAvailable = flags.markitdown
+                self.isDoclingAvailable = flags.docling
+            }
+        }
+    }
+
+    public func installOptionalFramework(
+        _ framework: DocumentParseFramework,
+        ocrBasePath: String,
+        useChinaMirror: Bool,
+        lang: AppLanguage
+    ) {
+        guard framework == .markitdown || framework == .docling else { return }
+        guard installingFramework == nil else { return }
+
+        let expanded = (ocrBasePath as NSString).expandingTildeInPath
+        let pipURL = URL(fileURLWithPath: expanded, isDirectory: true).appendingPathComponent(".venv/bin/pip")
+        guard FileManager.default.isExecutableFile(atPath: pipURL.path) else {
+            frameworkInstallMessage = L10n.t("未找到运行环境 pip，请先完成基础环境配置", "Python pip not found; run environment setup first", lang)
+            return
+        }
+
+        let packageName = framework.rawValue
+        installingFramework = framework
+        frameworkInstallMessage = L10n.t("正在安装 \(framework.localizedLabel(lang))…", "Installing \(framework.localizedLabel(lang))…", lang)
+
+        var args = ["install", "--upgrade", packageName]
+        if useChinaMirror {
+            args.append(contentsOf: ["-i", "https://pypi.tuna.tsinghua.edu.cn/simple"])
+        }
+        let pipArgs = args
+
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let result = await Task.detached(priority: .userInitiated) { () -> (Int32, String) in
+                let proc = Process()
+                proc.executableURL = pipURL
+                proc.arguments = pipArgs
+                let errPipe = Pipe()
+                proc.standardError = errPipe
+                proc.standardOutput = Pipe()
+                do {
+                    try proc.run()
+                    proc.waitUntilExit()
+                    let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+                    return (proc.terminationStatus, String(data: errData, encoding: .utf8) ?? "")
+                } catch {
+                    return (-1, error.localizedDescription)
+                }
+            }.value
+
+            self.installingFramework = nil
+            if result.0 == 0 {
+                self.frameworkInstallMessage = L10n.t("\(framework.localizedLabel(lang)) 已安装", "\(framework.localizedLabel(lang)) installed", lang)
+                self.refreshToolAvailability(ocrBasePath: ocrBasePath)
+                DiagnosticSessionStore.shared.record(
+                    level: .info,
+                    domain: .uiUpdatesAndLAN,
+                    source: "DocumentConverterService",
+                    message: "Installed optional document parser package: \(packageName)"
+                )
+            } else {
+                let shortErr = String(result.1.trimmingCharacters(in: .whitespacesAndNewlines).prefix(180))
+                self.frameworkInstallMessage = L10n.t("安装失败：\(shortErr)", "Install failed: \(shortErr)", lang)
+                DiagnosticSessionStore.shared.record(
+                    level: .error,
+                    domain: .uiUpdatesAndLAN,
+                    source: "DocumentConverterService",
+                    message: "Failed to install \(packageName) (exit \(result.0)): \(shortErr)"
+                )
+            }
+        }
+    }
+
+    private nonisolated static func probePythonFrameworks(
+        pythonPath: String,
+        scriptPath: String
+    ) -> (markitdown: Bool, docling: Bool) {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: pythonPath)
+        proc.arguments = [scriptPath, "--probe"]
+        let outPipe = Pipe()
+        proc.standardOutput = outPipe
+        proc.standardError = Pipe()
+        do {
+            try proc.run()
+            proc.waitUntilExit()
+            guard proc.terminationStatus == 0 else { return (false, false) }
+            let data = outPipe.fileHandleForReading.readDataToEndOfFile()
+            guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                return (false, false)
+            }
+            return (
+                markitdown: (obj["markitdown"] as? Bool) ?? false,
+                docling: (obj["docling"] as? Bool) ?? false
+            )
+        } catch {
+            return (false, false)
+        }
     }
 
     // MARK: - Pure / Unit-Testable Helpers
 
-    public nonisolated static func collectSupportedInputs(from urls: [URL]) -> [URL] {
+    public nonisolated static func collectSupportedInputs(from urls: [URL], includePDF: Bool = true) -> [URL] {
         let fm = FileManager.default
         var found: [URL] = []
         var seen: Set<String> = []
+        let allowed = includePDF ? supportedInputExtensions : globalAutoRouteExtensions
 
         func appendIfValid(_ fileURL: URL) {
             let ext = fileURL.pathExtension.lowercased()
-            guard supportedInputExtensions.contains(ext) else { return }
+            guard allowed.contains(ext) else { return }
             let std = fileURL.standardizedFileURL.path
             guard !seen.contains(std) else { return }
             seen.insert(std)
@@ -677,7 +896,8 @@ public final class DocumentConverterService {
 
     public nonisolated static func resolveOutputURL(
         for inputURL: URL,
-        options: DocumentConversionOptions
+        options: DocumentConversionOptions,
+        suffixOverride: String? = nil
     ) -> URL {
         let fm = FileManager.default
         let targetDir: URL
@@ -689,11 +909,19 @@ public final class DocumentConverterService {
         }
         let stem = inputURL.deletingPathExtension().lastPathComponent
         let ext = options.outputFormat.fileExtension
-        var candidate = targetDir.appendingPathComponent("\(stem).\(ext)")
+        let tag = suffixOverride ?? {
+            switch options.translateMode {
+            case .off: return ""
+            case .translatedOnly: return "_\(options.targetLanguage.rawValue)"
+            case .bilingual: return "_bilingual"
+            }
+        }()
+        let baseStem = "\(stem)\(tag)"
+        var candidate = targetDir.appendingPathComponent("\(baseStem).\(ext)")
         var suffix = 1
         while candidate.standardizedFileURL.path == inputURL.standardizedFileURL.path
             || fm.fileExists(atPath: candidate.path) {
-            candidate = targetDir.appendingPathComponent("\(stem)_\(suffix).\(ext)")
+            candidate = targetDir.appendingPathComponent("\(baseStem)_\(suffix).\(ext)")
             suffix += 1
         }
         return candidate
@@ -703,11 +931,57 @@ public final class DocumentConverterService {
         inputExtension rawExt: String,
         options: DocumentConversionOptions,
         hasPandoc: Bool,
-        hasTypst: Bool
+        hasTypst: Bool,
+        isLite: Bool = false,
+        hasMarkItDown: Bool = false,
+        hasDocling: Bool = false
     ) -> Result<DocumentConversionPlan, DocumentConverterError> {
         let ext = rawExt.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
         guard supportedInputExtensions.contains(ext) else {
             return .failure(.unsupportedInput(ext))
+        }
+
+        // Presentation & spreadsheet inputs require optional Layer 3 frameworks (Full only).
+        if ext == "pptx" || ext == "xlsx" {
+            guard !isLite else {
+                return .failure(.unsupportedInput(ext))
+            }
+            if options.parseFramework == .docling && hasDocling {
+                return .success(DocumentConversionPlan(route: .docling, requiresPandoc: false, requiresTypst: false))
+            }
+            if options.parseFramework == .markitdown && hasMarkItDown {
+                return .success(DocumentConversionPlan(route: .markitdown, requiresPandoc: false, requiresTypst: false))
+            }
+            if hasMarkItDown {
+                return .success(DocumentConversionPlan(route: .markitdown, requiresPandoc: false, requiresTypst: false))
+            }
+            if hasDocling {
+                return .success(DocumentConversionPlan(route: .docling, requiresPandoc: false, requiresTypst: false))
+            }
+            return .failure(.toolMissing("MarkItDown / Docling"))
+        }
+
+        // Explicit optional framework selection on Full.
+        if !isLite && options.parseFramework == .markitdown {
+            guard hasMarkItDown else { return .failure(.toolMissing("MarkItDown")) }
+            return .success(DocumentConversionPlan(route: .markitdown, requiresPandoc: false, requiresTypst: false))
+        }
+        if !isLite && options.parseFramework == .docling {
+            guard hasDocling else { return .failure(.toolMissing("Docling")) }
+            return .success(DocumentConversionPlan(route: .docling, requiresPandoc: false, requiresTypst: false))
+        }
+
+        // PDF inputs always flow through the staged Markdown pipeline.
+        if ext == "pdf" {
+            if !isLite && options.parseFramework == .picktypeVLM {
+                return .success(DocumentConversionPlan(route: .picktypeVLM, requiresPandoc: false, requiresTypst: false))
+            }
+            return .success(DocumentConversionPlan(route: .pdfKitText, requiresPandoc: false, requiresTypst: false))
+        }
+
+        // AI layout polish or translate-while-converting uses the staged Markdown pipeline.
+        if options.aiPolishLayout || options.translateMode != .off {
+            return .success(DocumentConversionPlan(route: .aiPipeline, requiresPandoc: false, requiresTypst: false))
         }
 
         let target = options.outputFormat
@@ -1289,9 +1563,17 @@ public final class DocumentConverterService {
 
     // MARK: - Batch Conversion Execution
 
-    public func startConversion(options: DocumentConversionOptions, lang: AppLanguage = .zhHans, playSound: Bool = true) {
+    public func startConversion(
+        options: DocumentConversionOptions,
+        context: DocumentConversionRuntimeContext? = nil,
+        lang: AppLanguage = .zhHans,
+        playSound: Bool = true
+    ) {
         guard !isRunning else { return }
-        refreshToolAvailability()
+        let isLite = context?.isLite ?? false
+        let ocrBasePath = isLite ? nil : context?.settings.ocrBasePath
+        refreshToolAvailability(ocrBasePath: ocrBasePath)
+
         let pendingIDs = items.compactMap { item -> UUID? in
             switch item.status {
             case .queued, .failed, .cancelled: item.id
@@ -1306,6 +1588,8 @@ public final class DocumentConverterService {
         let pandocBin = pandocPath
         let typstBin = typstPath
         let textutilBin = textutilPath
+        let hasMarkItDown = isMarkItDownAvailable
+        let hasDocling = isDoclingAvailable
 
         runTask = Task { @MainActor [weak self] in
             guard let self else { return }
@@ -1325,16 +1609,22 @@ public final class DocumentConverterService {
                         inputExtension: inputURL.pathExtension,
                         options: optsSnapshot,
                         hasPandoc: pandocBin != nil,
-                        hasTypst: typstBin != nil
+                        hasTypst: typstBin != nil,
+                        isLite: isLite,
+                        hasMarkItDown: hasMarkItDown,
+                        hasDocling: hasDocling
                     )
                     let plan = try planResult.get()
                     self.markItemStatus(id, .converting(stage: plan.route.badgeLabel(lang)))
 
-                    try await self.executePlan(
+                    let effectiveRoute = try await self.executePlan(
+                        itemID: id,
                         plan: plan,
                         inputURL: inputURL,
                         outputURL: outputURL,
                         options: optsSnapshot,
+                        context: context,
+                        lang: lang,
                         pandocPath: pandocBin,
                         typstPath: typstBin,
                         textutilPath: textutilBin
@@ -1342,13 +1632,13 @@ public final class DocumentConverterService {
 
                     let elapsedMs = max(1, Int(Date().timeIntervalSince(start) * 1000))
                     let size = Self.fileSize(at: outputURL)
-                    self.markItemCompleted(id, outputURL: outputURL, outputSizeBytes: size, elapsedMs: elapsedMs, route: plan.route)
+                    self.markItemCompleted(id, outputURL: outputURL, outputSizeBytes: size, elapsedMs: elapsedMs, route: effectiveRoute)
                     successCount += 1
                     DiagnosticSessionStore.shared.record(
                         level: .info,
                         domain: .uiUpdatesAndLAN,
                         source: "DocumentConverterService",
-                        message: "Converted \(inputURL.lastPathComponent) -> \(outputURL.lastPathComponent) via \(plan.route.rawValue) (\(elapsedMs) ms, \(size) B)"
+                        message: "Converted \(inputURL.lastPathComponent) -> \(outputURL.lastPathComponent) via \(effectiveRoute.rawValue) (\(elapsedMs) ms, \(size) B)"
                     )
                 } catch is CancellationError {
                     self.markItemStatus(id, .cancelled)
@@ -1385,14 +1675,17 @@ public final class DocumentConverterService {
     }
 
     private func executePlan(
+        itemID: UUID,
         plan: DocumentConversionPlan,
         inputURL: URL,
         outputURL: URL,
         options: DocumentConversionOptions,
+        context: DocumentConversionRuntimeContext?,
+        lang: AppLanguage,
         pandocPath: String?,
         typstPath: String?,
         textutilPath: String?
-    ) async throws {
+    ) async throws -> DocumentRouteKind {
         let fm = FileManager.default
         let tempDir = fm.temporaryDirectory.appendingPathComponent("picktype_doc_\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
@@ -1400,6 +1693,389 @@ public final class DocumentConverterService {
 
         try fm.createDirectory(at: outputURL.deletingLastPathComponent(), withIntermediateDirectories: true)
 
+        switch plan.route {
+        case .pdfKitText, .picktypeVLM, .markitdown, .docling, .aiPipeline:
+            return try await executeStagedLayer3Pipeline(
+                itemID: itemID,
+                initialRoute: plan.route,
+                inputURL: inputURL,
+                outputURL: outputURL,
+                options: options,
+                context: context,
+                lang: lang,
+                tempDir: tempDir,
+                pandocPath: pandocPath,
+                typstPath: typstPath,
+                textutilPath: textutilPath
+            )
+        default:
+            try await executeDirectLayer12(
+                route: plan.route,
+                inputURL: inputURL,
+                outputURL: outputURL,
+                options: options,
+                tempDir: tempDir,
+                pandocPath: pandocPath,
+                typstPath: typstPath,
+                textutilPath: textutilPath
+            )
+            return plan.route
+        }
+    }
+
+    private func executeStagedLayer3Pipeline(
+        itemID: UUID,
+        initialRoute: DocumentRouteKind,
+        inputURL: URL,
+        outputURL: URL,
+        options: DocumentConversionOptions,
+        context: DocumentConversionRuntimeContext?,
+        lang: AppLanguage,
+        tempDir: URL,
+        pandocPath: String?,
+        typstPath: String?,
+        textutilPath: String?
+    ) async throws -> DocumentRouteKind {
+        let ext = inputURL.pathExtension.lowercased()
+        let isLite = context?.isLite ?? true
+        var effectiveRoute = initialRoute
+
+        // Stage 1: Extract Markdown
+        var markdown = ""
+        switch initialRoute {
+        case .markitdown, .docling:
+            guard let ocrBasePath = context?.settings.ocrBasePath, !isLite else {
+                throw DocumentConverterError.toolMissing(initialRoute.rawValue)
+            }
+            let expanded = (ocrBasePath as NSString).expandingTildeInPath
+            let pyPath = URL(fileURLWithPath: expanded, isDirectory: true).appendingPathComponent(".venv/bin/python").path
+            let scriptPath = URL(fileURLWithPath: expanded, isDirectory: true).appendingPathComponent("doc_parser.py").path
+            let outMD = tempDir.appendingPathComponent("extracted.md")
+            markItemStatus(itemID, .converting(stage: L10n.t("解析文档 (\(initialRoute.badgeLabel(lang)))…", "Parsing (\(initialRoute.badgeLabel(lang)))…", lang)))
+            try await runProcess(
+                executable: pyPath,
+                arguments: [scriptPath, "--framework", initialRoute.rawValue, "--file", inputURL.path, "--out", outMD.path],
+                toolName: initialRoute.rawValue
+            )
+            markdown = (try? String(contentsOf: outMD, encoding: .utf8)) ?? ""
+
+        case .picktypeVLM:
+            markdown = try await extractWithPicktypeVLM(
+                itemID: itemID,
+                inputURL: inputURL,
+                options: options,
+                context: context,
+                lang: lang
+            )
+
+        case .pdfKitText:
+            markItemStatus(itemID, .converting(stage: L10n.t("提取 PDF 文本…", "Extracting PDF text…", lang)))
+            let extracted = DocumentMarkdownPipeline.extractPDFTextWithPDFKit(at: inputURL)
+            if DocumentMarkdownPipeline.shouldUseVisualOCRForPDF(
+                avgCharsPerPage: extracted.avgCharsPerPage,
+                framework: options.parseFramework,
+                isLite: isLite
+            ), context?.mlxManager != nil {
+                effectiveRoute = .picktypeVLM
+                markdown = try await extractWithPicktypeVLM(
+                    itemID: itemID,
+                    inputURL: inputURL,
+                    options: options,
+                    context: context,
+                    lang: lang
+                )
+            } else {
+                markdown = extracted.markdown
+            }
+
+        default:
+            markdown = try await extractToMarkdownForPipeline(
+                inputURL: inputURL,
+                ext: ext,
+                tempDir: tempDir,
+                pandocPath: pandocPath,
+                textutilPath: textutilPath
+            )
+        }
+
+        if Task.isCancelled || cancelledItemIDs.contains(itemID) {
+            throw DocumentConverterError.cancelled
+        }
+
+        guard !markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw DocumentConverterError.pdfRenderFailed(L10n.t(
+                "未提取到可用文本，完整版可切换为「内置视觉版面」识别扫描件",
+                "No selectable text found. Switch to Built-in Layout Vision for scanned PDFs.",
+                lang
+            ))
+        }
+
+        // Stage 2: Optional AI Layout Polishing
+        if options.aiPolishLayout, let context {
+            markdown = try await polishMarkdownWithAI(
+                itemID: itemID,
+                markdown: markdown,
+                context: context,
+                lang: lang
+            )
+            if options.aiPolishLayout && effectiveRoute == .aiPipeline {
+                effectiveRoute = .aiPipeline
+            }
+        }
+
+        if Task.isCancelled || cancelledItemIDs.contains(itemID) {
+            throw DocumentConverterError.cancelled
+        }
+
+        // Stage 3: Optional Convert + Translate (single / bilingual)
+        if options.translateMode != .off, let context {
+            markdown = try await translateMarkdownBlocks(
+                itemID: itemID,
+                markdown: markdown,
+                options: options,
+                context: context,
+                lang: lang
+            )
+        }
+
+        if Task.isCancelled || cancelledItemIDs.contains(itemID) {
+            throw DocumentConverterError.cancelled
+        }
+
+        // Stage 4: Export processed Markdown to target Layer 1/2 format
+        let processedMD = tempDir.appendingPathComponent("processed.md")
+        try markdown.write(to: processedMD, atomically: true, encoding: .utf8)
+
+        if options.outputFormat == .md {
+            try FileManager.default.copyItem(at: processedMD, to: outputURL)
+            return effectiveRoute
+        }
+
+        let exportPlan = try Self.resolvePlan(
+            inputExtension: "md",
+            options: {
+                var exportOpts = options
+                exportOpts.aiPolishLayout = false
+                exportOpts.translateMode = .off
+                exportOpts.parseFramework = .nativeFast
+                return exportOpts
+            }(),
+            hasPandoc: pandocPath != nil,
+            hasTypst: typstPath != nil,
+            isLite: isLite
+        ).get()
+
+        try await executeDirectLayer12(
+            route: exportPlan.route,
+            inputURL: processedMD,
+            outputURL: outputURL,
+            options: options,
+            tempDir: tempDir,
+            pandocPath: pandocPath,
+            typstPath: typstPath,
+            textutilPath: textutilPath
+        )
+        return effectiveRoute
+    }
+
+    private func extractWithPicktypeVLM(
+        itemID: UUID,
+        inputURL: URL,
+        options: DocumentConversionOptions,
+        context: DocumentConversionRuntimeContext?,
+        lang: AppLanguage
+    ) async throws -> String {
+        guard let context, let mlxManager = context.mlxManager, !context.isLite else {
+            throw DocumentConverterError.toolMissing("Picktype Layout Vision")
+        }
+        markItemStatus(itemID, .converting(stage: L10n.t("视觉版面解析中…", "Layout vision parsing…", lang)))
+        let baseURL = try await mlxManager.ensureRunning()
+        let vlmModel = context.settings.selectedVLMModel
+        let layoutModel = context.settings.selectedLayoutModel
+        let hints = context.lexiconStore?.vlmPromptHints(modelID: vlmModel) ?? []
+        let result = try await MLXOCRClient().recognize(
+            fileURL: inputURL,
+            serverBaseURL: baseURL,
+            vlmModel: vlmModel,
+            layoutModel: layoutModel,
+            termHints: hints,
+            skipHeadersFooters: options.skipHeadersFooters
+        )
+        return result.markdown
+    }
+
+    private func extractToMarkdownForPipeline(
+        inputURL: URL,
+        ext: String,
+        tempDir: URL,
+        pandocPath: String?,
+        textutilPath: String?
+    ) async throws -> String {
+        if ext == "md" || ext == "markdown" || ext == "txt" {
+            return try String(contentsOf: inputURL, encoding: .utf8)
+        }
+        let interimMD = tempDir.appendingPathComponent("interim.md")
+        var mdOpts = DocumentConversionOptions()
+        mdOpts.outputFormat = .md
+        mdOpts.useGFM = true
+        mdOpts.extractMedia = false
+
+        if (ext == "doc" || ext == "rtfd"), let textutilPath, let pandocPath {
+            let interimHTML = tempDir.appendingPathComponent("interim.html")
+            try await runProcess(
+                executable: textutilPath,
+                arguments: ["-convert", "html", "-output", interimHTML.path, inputURL.path],
+                toolName: "textutil"
+            )
+            let args = Self.buildPandocArguments(inputURL: interimHTML, outputURL: interimMD, inputFormatOverride: "html", options: mdOpts)
+            try await runProcess(executable: pandocPath, arguments: args, toolName: "pandoc")
+            return try String(contentsOf: interimMD, encoding: .utf8)
+        }
+        if let pandocPath {
+            let args = Self.buildPandocArguments(inputURL: inputURL, outputURL: interimMD, options: mdOpts)
+            try await runProcess(executable: pandocPath, arguments: args, toolName: "pandoc")
+            return try String(contentsOf: interimMD, encoding: .utf8)
+        }
+        if Self.textutilSupportedInputExtensions.contains(ext), let textutilPath {
+            let interimTXT = tempDir.appendingPathComponent("interim.txt")
+            try await runProcess(
+                executable: textutilPath,
+                arguments: ["-convert", "txt", "-output", interimTXT.path, inputURL.path],
+                toolName: "textutil"
+            )
+            return try String(contentsOf: interimTXT, encoding: .utf8)
+        }
+        throw DocumentConverterError.pandocRequired(sourceExt: ext, targetFormat: .md)
+    }
+
+    private func polishMarkdownWithAI(
+        itemID: UUID,
+        markdown: String,
+        context: DocumentConversionRuntimeContext,
+        lang: AppLanguage
+    ) async throws -> String {
+        let chunks = DocumentMarkdownPipeline.chunkMarkdownForPolish(markdown, maxChars: 3400)
+        guard !chunks.isEmpty else { return markdown }
+        let sysPrompt = DocumentMarkdownPipeline.polishSystemPrompt(lang)
+        let apiKey = (KeychainStore.loadAPIKey() ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let useBYOK = context.isLite || context.settings.translationEngine == .customAPI || (!apiKey.isEmpty && context.mlxManager == nil)
+
+        var polished: [String] = []
+        polished.reserveCapacity(chunks.count)
+        for (idx, chunk) in chunks.enumerated() {
+            if Task.isCancelled || cancelledItemIDs.contains(itemID) {
+                throw DocumentConverterError.cancelled
+            }
+            markItemStatus(itemID, .converting(stage: L10n.t("排版精修 \(idx + 1)/\(chunks.count)…", "Polishing \(idx + 1)/\(chunks.count)…", lang)))
+            if useBYOK {
+                guard !apiKey.isEmpty else {
+                    throw DocumentConverterError.pdfRenderFailed(L10n.t(
+                        "请先在设置中填写自定义接口密钥以启用排版精修",
+                        "Configure an API key in Translation Settings to enable AI layout polish",
+                        lang
+                    ))
+                }
+                let cleaned = try await DocumentMarkdownPipeline.callBYOKChatCompletion(
+                    baseURL: context.settings.customAPIBaseURL,
+                    model: context.settings.customAPIModel,
+                    apiKey: apiKey,
+                    systemPrompt: sysPrompt,
+                    userContent: chunk
+                )
+                polished.append(cleaned.isEmpty ? chunk : cleaned)
+            } else if let mlxManager = context.mlxManager {
+                let opts = TranslationRequestOptions(
+                    persona: .custom,
+                    customPersonaPrompt: sysPrompt,
+                    glossary: nil,
+                    mlxModel: ModelResolver.modelArgument(.translateLocal, settings: context.settings),
+                    apiBaseURL: context.settings.customAPIBaseURL,
+                    apiKey: apiKey,
+                    apiModel: context.settings.customAPIModel,
+                    usePersistentCache: false
+                )
+                let res = try await context.translationService.translate(
+                    text: chunk,
+                    targetLang: lang == .en ? .en : .zhHans,
+                    engine: .localMLX,
+                    mlxManager: mlxManager,
+                    options: opts
+                )
+                let cleaned = res.translatedText.trimmingCharacters(in: .whitespacesAndNewlines)
+                polished.append(cleaned.isEmpty ? chunk : cleaned)
+            } else {
+                polished.append(chunk)
+            }
+        }
+        return polished.joined(separator: "\n\n")
+    }
+
+    private func translateMarkdownBlocks(
+        itemID: UUID,
+        markdown: String,
+        options: DocumentConversionOptions,
+        context: DocumentConversionRuntimeContext,
+        lang: AppLanguage
+    ) async throws -> String {
+        let blocks = DocumentMarkdownPipeline.splitTranslatableBlocks(markdown)
+        let targetIndices = blocks.enumerated().compactMap { $0.element.isTranslatable ? $0.offset : nil }
+        guard !targetIndices.isEmpty else { return markdown }
+
+        let targetLang = options.useCustomTargetLanguage ? options.targetLanguage : context.settings.translationTargetLang
+        let engine: TranslationEngine = context.isLite && context.settings.translationEngine == .localMLX
+            ? .google
+            : context.settings.translationEngine
+        let apiKey = (KeychainStore.loadAPIKey() ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let glossaryPayload = context.isLite ? nil : context.lexiconStore?.translationGlossaryPayload()
+
+        let reqOptions = TranslationRequestOptions(
+            persona: context.settings.translationPersona,
+            customPersonaPrompt: context.settings.customPersonaPrompt,
+            glossary: (glossaryPayload?.isEmpty == false) ? glossaryPayload : nil,
+            mlxModel: context.isLite ? nil : ModelResolver.modelArgument(.translateLocal, settings: context.settings),
+            apiBaseURL: context.settings.customAPIBaseURL,
+            apiKey: apiKey,
+            apiModel: context.settings.customAPIModel,
+            usePersistentCache: context.settings.translationMemoryEnabled
+        )
+
+        var translations: [Int: String] = [:]
+        for (step, blockIndex) in targetIndices.enumerated() {
+            if Task.isCancelled || cancelledItemIDs.contains(itemID) {
+                throw DocumentConverterError.cancelled
+            }
+            markItemStatus(
+                itemID,
+                .converting(stage: L10n.t("正在翻译 \(step + 1)/\(targetIndices.count)…", "Translating \(step + 1)/\(targetIndices.count)…", lang))
+            )
+            let sourceText = blocks[blockIndex].text
+            let res = try await context.translationService.translate(
+                text: sourceText,
+                targetLang: targetLang,
+                engine: engine,
+                mlxManager: context.isLite ? nil : context.mlxManager,
+                options: reqOptions
+            )
+            translations[blockIndex] = res.translatedText
+        }
+
+        return DocumentMarkdownPipeline.assembleTranslated(
+            blocks: blocks,
+            translations: translations,
+            mode: options.translateMode
+        )
+    }
+
+    private func executeDirectLayer12(
+        route: DocumentRouteKind,
+        inputURL: URL,
+        outputURL: URL,
+        options: DocumentConversionOptions,
+        tempDir: URL,
+        pandocPath: String?,
+        typstPath: String?,
+        textutilPath: String?
+    ) async throws {
         let ext = inputURL.pathExtension.lowercased()
         let stem = inputURL.deletingPathExtension().lastPathComponent
         let cssURL = tempDir.appendingPathComponent("style.css")
@@ -1413,7 +2089,7 @@ public final class DocumentConverterService {
             return outputURL.deletingLastPathComponent().appendingPathComponent("\(stem)_media", isDirectory: true)
         }()
 
-        switch plan.route {
+        switch route {
         case .pandoc:
             guard let pandocPath else { throw DocumentConverterError.toolMissing("pandoc") }
             let args = Self.buildPandocArguments(
@@ -1560,6 +2236,9 @@ public final class DocumentConverterService {
             } else {
                 throw DocumentConverterError.toolMissing("pandoc / textutil")
             }
+
+        case .pdfKitText, .picktypeVLM, .markitdown, .docling, .aiPipeline:
+            throw DocumentConverterError.unsupportedInput(ext)
         }
     }
 

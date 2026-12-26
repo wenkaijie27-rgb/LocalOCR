@@ -33,6 +33,10 @@ public struct DocumentConverterWorkbenchView: View {
     @Bindable public var uiState: DocumentConverterUIState
     public let settings: AppSettings
     public let showHeader: Bool
+    public let isLite: Bool
+    public let mlxManager: MLXServerManager?
+    public let lexiconStore: LexiconStore?
+    public let onOpenTranslationSettings: (() -> Void)?
     public let onRoutedMediaURLs: (([URL]) -> Void)?
 
     public init(
@@ -40,12 +44,20 @@ public struct DocumentConverterWorkbenchView: View {
         uiState: DocumentConverterUIState,
         settings: AppSettings,
         showHeader: Bool = true,
+        isLite: Bool = false,
+        mlxManager: MLXServerManager? = nil,
+        lexiconStore: LexiconStore? = nil,
+        onOpenTranslationSettings: (() -> Void)? = nil,
         onRoutedMediaURLs: (([URL]) -> Void)? = nil
     ) {
         self.service = service
         self.uiState = uiState
         self.settings = settings
         self.showHeader = showHeader
+        self.isLite = isLite
+        self.mlxManager = mlxManager
+        self.lexiconStore = lexiconStore
+        self.onOpenTranslationSettings = onOpenTranslationSettings
         self.onRoutedMediaURLs = onRoutedMediaURLs
     }
 
@@ -69,6 +81,7 @@ public struct DocumentConverterWorkbenchView: View {
                     presetStrip
                     dropZoneCard
                     outputFormatCard
+                    aiEnhanceCard
                     structureAndOutputCard
                     queueCard
                 }
@@ -82,7 +95,10 @@ public struct DocumentConverterWorkbenchView: View {
             bottomActionBar
         }
         .onAppear {
-            service.refreshToolAvailability()
+            if !uiState.options.useCustomTargetLanguage {
+                uiState.options.targetLanguage = settings.translationTargetLang
+            }
+            service.refreshToolAvailability(ocrBasePath: isLite ? nil : settings.ocrBasePath)
         }
     }
 
@@ -209,7 +225,11 @@ public struct DocumentConverterWorkbenchView: View {
             VStack(alignment: .leading, spacing: DS.Space.xs) {
                 Text(t("拖入单个或多个文档、或整个文件夹", "Drop document files or a folder here"))
                     .font(.callout.weight(.semibold))
-                Text(t("MD、TXT、DOCX、DOC、RTF、HTML、EPUB、TEX", "MD, TXT, DOCX, DOC, RTF, HTML, EPUB, TEX"))
+                Text(
+                    isLite
+                        ? t("MD、TXT、DOCX、DOC、RTF、HTML、EPUB、PDF", "MD, TXT, DOCX, DOC, RTF, HTML, EPUB, PDF")
+                        : t("MD、TXT、DOCX、DOC、HTML、EPUB、PDF、PPTX、XLSX", "MD, TXT, DOCX, DOC, HTML, EPUB, PDF, PPTX, XLSX")
+                )
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -359,6 +379,137 @@ public struct DocumentConverterWorkbenchView: View {
                     )
                     .toggleStyle(.checkbox)
                 }
+            }
+        }
+    }
+
+    // MARK: - Layer 3: Parsing, AI Polish & Convert+Translate
+
+    private var aiEnhanceCard: some View {
+        SettingsCard(t("文档解析、排版精修与翻译", "Parsing, AI polish & translation")) {
+            VStack(alignment: .leading, spacing: DS.Space.m) {
+                if !isLite {
+                    SettingsRow(t("解析框架", "Parse engine")) {
+                        Picker("", selection: $uiState.options.parseFramework) {
+                            ForEach(DocumentParseFramework.allCases) { fw in
+                                Text(fw.localizedLabel(lang)).tag(fw)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(width: 210)
+                    }
+
+                    if uiState.options.parseFramework == .auto || uiState.options.parseFramework == .picktypeVLM {
+                        Toggle(
+                            t("跳过 PDF 页眉页脚", "Skip PDF headers and footers"),
+                            isOn: $uiState.options.skipHeadersFooters
+                        )
+                        .toggleStyle(.checkbox)
+                    }
+
+                    if uiState.options.parseFramework == .markitdown || uiState.options.parseFramework == .docling {
+                        optionalFrameworkRow(uiState.options.parseFramework)
+                    }
+                }
+
+                HStack(spacing: DS.Space.s) {
+                    Toggle(
+                        t("AI 排版精修", "AI layout polish"),
+                        isOn: $uiState.options.aiPolishLayout
+                    )
+                    .toggleStyle(.checkbox)
+                    Spacer(minLength: DS.Space.xs)
+                    if isLite {
+                        let hasKey = !(KeychainStore.loadAPIKey() ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        if !hasKey {
+                            Button(t("前往翻译设置…", "Translation Settings…")) {
+                                onOpenTranslationSettings?()
+                            }
+                            .controlSize(.mini)
+                        }
+                    }
+                }
+                Text(
+                    isLite
+                        ? t("使用已配置的云端接口修复断行与标题", "Fix wraps and headings via configured cloud API")
+                        : t("修复断行、标题层级与表格结构", "Fix line wraps, headings, and table structure")
+                )
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+
+                Divider()
+
+                SettingsRow(t("转换并翻译", "Translate output")) {
+                    Picker("", selection: $uiState.options.translateMode) {
+                        ForEach(DocumentTranslateMode.allCases) { mode in
+                            Text(mode.localizedLabel(lang)).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 220)
+                }
+
+                if uiState.options.translateMode != .off {
+                    HStack(spacing: DS.Space.m) {
+                        Picker(t("目标语言", "Target"), selection: Binding(
+                            get: { uiState.options.useCustomTargetLanguage ? uiState.options.targetLanguage : settings.translationTargetLang },
+                            set: { next in
+                                uiState.options.useCustomTargetLanguage = true
+                                uiState.options.targetLanguage = next
+                            }
+                        )) {
+                            ForEach(TranslationLanguage.allCases) { language in
+                                Text(language.displayName).tag(language)
+                            }
+                        }
+                        .frame(width: 180)
+
+                        Spacer(minLength: DS.Space.xs)
+
+                        let activeEngine: TranslationEngine = (isLite && settings.translationEngine == .localMLX) ? .google : settings.translationEngine
+                        TagLabel(activeEngine.localizedShortLabel(lang), color: .secondary)
+
+                        if let onOpenTranslationSettings {
+                            Button(t("更改引擎…", "Engine…")) {
+                                onOpenTranslationSettings()
+                            }
+                            .controlSize(.mini)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func optionalFrameworkRow(_ framework: DocumentParseFramework) -> some View {
+        let installed = framework == .markitdown ? service.isMarkItDownAvailable : service.isDoclingAvailable
+        let installing = service.installingFramework == framework
+        HStack(spacing: DS.Space.s) {
+            if installed {
+                TagLabel(t("已安装", "Installed"), color: .green)
+            } else {
+                TagLabel(t("未安装", "Not installed"), color: .orange)
+            }
+            if let msg = service.frameworkInstallMessage {
+                Text(msg)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: DS.Space.xs)
+            if !installed {
+                Button(installing ? t("安装中…", "Installing…") : t("安装 \(framework.localizedLabel(lang))", "Install \(framework.localizedLabel(lang))")) {
+                    service.installOptionalFramework(
+                        framework,
+                        ocrBasePath: settings.ocrBasePath,
+                        useChinaMirror: settings.useHFMirror,
+                        lang: lang
+                    )
+                }
+                .controlSize(.small)
+                .disabled(installing || service.installingFramework != nil)
             }
         }
     }
@@ -614,7 +765,13 @@ public struct DocumentConverterWorkbenchView: View {
                 .controlSize(.regular)
             } else {
                 Button {
-                    service.startConversion(options: uiState.options, lang: lang, playSound: settings.playSound)
+                    let ctx = DocumentConversionRuntimeContext(
+                        settings: settings,
+                        isLite: isLite,
+                        mlxManager: mlxManager,
+                        lexiconStore: lexiconStore
+                    )
+                    service.startConversion(options: uiState.options, context: ctx, lang: lang, playSound: settings.playSound)
                 } label: {
                     Label(t("开始转换", "Start Conversion"), systemImage: "play.fill")
                 }
@@ -636,8 +793,10 @@ public struct DocumentConverterWorkbenchView: View {
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
-        let exts = Array(DocumentConverterService.supportedInputExtensions).sorted()
-        panel.allowedContentTypes = exts.compactMap { UTType(filenameExtension: $0) }
+        let baseExts = isLite
+            ? DocumentConverterService.supportedInputExtensions.subtracting(["pptx", "xlsx"])
+            : DocumentConverterService.supportedInputExtensions
+        panel.allowedContentTypes = Array(baseExts).sorted().compactMap { UTType(filenameExtension: $0) }
         if panel.runModal() == .OK {
             service.addInputs(panel.urls)
         }

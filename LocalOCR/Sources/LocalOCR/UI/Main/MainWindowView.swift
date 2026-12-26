@@ -209,6 +209,13 @@ struct MainWindowView: View {
                 documentService: documentConverter,
                 uiState: formatConverterUI,
                 settings: settings,
+                isLite: false,
+                mlxManager: mlxManager,
+                lexiconStore: lexiconStore,
+                onOpenTranslationSettings: {
+                    uiState.selectedSettingsTab = .translation
+                    openSettings()
+                },
                 onSendToSubtitles: { url in
                     subtitleManager.addInputs([url], autoStart: true)
                     uiState.selectedMainTab = .subtitle

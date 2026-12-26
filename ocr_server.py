@@ -33,6 +33,10 @@ from mlx_memory import warm_imports_async, weight_bytes
 BASE_DIR = Path(__file__).resolve().parent
 os.environ.setdefault("HF_HOME", str(BASE_DIR / "models"))
 
+from doc_parser import (
+    parse_document_to_markdown,
+    probe_doc_frameworks,
+)
 from ocr_mlx import (
     DEFAULT_LAYOUT_MODEL,
     DEFAULT_VLM_MODEL,
@@ -2089,3 +2093,28 @@ def download_subtitle_result(job_id: str, file: Optional[str] = Query(None)):
         raise HTTPException(status_code=404, detail="打包文件尚未就绪")
     zip_path = Path(zip_path_str)
     return FileResponse(path=str(zip_path), filename=zip_path.name, media_type="application/zip")
+
+
+# ---------------------------------------------------------------------------
+# Layer 3 Document Parsing Frameworks (app-only, not exposed on LAN)
+# ---------------------------------------------------------------------------
+
+
+@app.get("/api/doc/frameworks")
+def get_doc_frameworks() -> dict:
+    return probe_doc_frameworks()
+
+
+@app.post("/api/doc/parse_local")
+async def parse_doc_local(
+    file_path: str = Query(...),
+    framework: str = Query("markitdown", pattern="^(markitdown|docling)$"),
+) -> dict:
+    try:
+        return await anyio.to_thread.run_sync(parse_document_to_markdown, file_path, framework)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ImportError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))

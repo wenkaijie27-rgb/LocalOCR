@@ -152,6 +152,13 @@ struct LiteMainWindowView: View {
                 documentService: documentConverter,
                 uiState: formatConverterUI,
                 settings: settings,
+                isLite: true,
+                mlxManager: nil,
+                lexiconStore: nil,
+                onOpenTranslationSettings: {
+                    uiState.selectedSettingsTab = .translation
+                    openSettings()
+                },
                 onSendToSubtitles: nil
             )
         case .meeting:

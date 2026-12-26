@@ -124,6 +124,7 @@ public final class EnvironmentSetupManager {
             let rootFiles = [
                 "ocr_server.py",
                 "ocr_mlx.py",
+                "doc_parser.py",
                 "translator.py",
                 "lexicon.py",
                 "mlx_memory.py",

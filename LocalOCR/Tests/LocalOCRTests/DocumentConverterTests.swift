@@ -266,6 +266,72 @@ struct DocumentConverterTests {
             #expect(abs(box.width - 595) < 2)
             #expect(abs(box.height - 842) < 2)
         }
+
+        // 4. Round-trip PDFKit extraction from generated multi-page PDF
+        let extracted = DocumentMarkdownPipeline.extractPDFTextWithPDFKit(at: pdfURL)
+        #expect(extracted.pageCount >= 2)
+        #expect(extracted.markdown.contains("Picktype"))
+        #expect(extracted.avgCharsPerPage > DocumentMarkdownPipeline.scannedPDFThresholdCharsPerPage)
+    }
+
+    @Test("DocumentMarkdownPipeline preserves code blocks, chunks cleanly, and assembles translated/bilingual Markdown")
+    func markdownPipelineLayer3() {
+        let md = """
+        # Hello World
+
+        First paragraph line one.
+        Line two.
+
+        ```swift
+        # not a heading
+        let x = 1
+        ```
+
+        ---
+
+        Second paragraph.
+        """
+        let blocks = DocumentMarkdownPipeline.splitTranslatableBlocks(md)
+        let codeBlocks = blocks.filter { $0.kind == .fencedCode }
+        #expect(codeBlocks.count == 1)
+        #expect(codeBlocks[0].isTranslatable == false)
+        #expect(blocks.contains { $0.kind == .horizontalRule })
+
+        var translations: [Int: String] = [:]
+        for (i, b) in blocks.enumerated() where b.isTranslatable {
+            translations[i] = "译文\(i)\n第二行"
+        }
+
+        let single = DocumentMarkdownPipeline.assembleTranslated(blocks: blocks, translations: translations, mode: .translatedOnly)
+        #expect(single.contains("# 译文0"))
+        #expect(single.contains("# not a heading"))
+
+        let bilingual = DocumentMarkdownPipeline.assembleTranslated(blocks: blocks, translations: translations, mode: .bilingual)
+        #expect(bilingual.contains("# Hello World / 译文0"))
+        #expect(bilingual.contains("> 第二行"))
+        #expect(bilingual.contains("let x = 1"))
+
+        let chunks = DocumentMarkdownPipeline.chunkMarkdownForPolish(md, maxChars: 200)
+        #expect(!chunks.isEmpty)
+        #expect(chunks.joined(separator: "\n").contains("let x = 1"))
+    }
+
+    @Test("shouldUseVisualOCRForPDF & backward-compatible DocumentConversionOptions decoding")
+    func scannedPDFAndCodableCompat() throws {
+        #expect(DocumentMarkdownPipeline.shouldUseVisualOCRForPDF(avgCharsPerPage: 10, framework: .auto, isLite: false) == true)
+        #expect(DocumentMarkdownPipeline.shouldUseVisualOCRForPDF(avgCharsPerPage: 120, framework: .auto, isLite: false) == false)
+        #expect(DocumentMarkdownPipeline.shouldUseVisualOCRForPDF(avgCharsPerPage: 5, framework: .auto, isLite: true) == false)
+        #expect(DocumentMarkdownPipeline.shouldUseVisualOCRForPDF(avgCharsPerPage: 5, framework: .nativeFast, isLite: false) == false)
+        #expect(DocumentMarkdownPipeline.shouldUseVisualOCRForPDF(avgCharsPerPage: 500, framework: .picktypeVLM, isLite: false) == true)
+
+        // Phase 2 JSON payload missing Layer 3 fields must still decode cleanly
+        let legacyJSON = #"{"outputFormat":"epub","pdfEngine":"nativeWebKit","stylePreset":"print","paperSize":"a4","fontSizePt":11,"marginMillimeters":20,"includeTOC":true,"tocDepth":3,"extractMedia":true,"useGFM":true,"epubTitle":"Old","epubAuthor":"","epubCoverPath":"","outputDirectory":""}"#
+        let decoded = try JSONDecoder().decode(DocumentConversionOptions.self, from: Data(legacyJSON.utf8))
+        #expect(decoded.outputFormat == .epub)
+        #expect(decoded.epubTitle == "Old")
+        #expect(decoded.parseFramework == .auto)
+        #expect(decoded.aiPolishLayout == false)
+        #expect(decoded.translateMode == .off)
     }
 
     @Test("computePageSlices snaps page breaks before straddling blocks without creating tiny trailing slices")

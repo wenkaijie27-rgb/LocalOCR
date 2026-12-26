@@ -60,7 +60,8 @@ public struct MLXOCRClient: Sendable {
         serverBaseURL: URL,
         vlmModel: String = AppSettings.defaultVLMModel,
         layoutModel: String? = AppSettings.defaultLayoutModel,
-        termHints: [String] = []
+        termHints: [String] = [],
+        skipHeadersFooters: Bool = false
     ) async throws -> MLXOCRResult {
         let hintsParam = termHints.prefix(40).joined(separator: "\n")
         let effectiveLayout = layoutModel?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -79,6 +80,9 @@ public struct MLXOCRClient: Sendable {
                 URLQueryItem(name: "model", value: vlmModel),
                 URLQueryItem(name: "layout_model", value: effectiveLayout),
             ]
+            if skipHeadersFooters {
+                components.queryItems?.append(URLQueryItem(name: "skip_headers_footers", value: "true"))
+            }
             if !hintsParam.isEmpty {
                 components.queryItems?.append(URLQueryItem(name: "hints", value: hintsParam))
             }
@@ -100,6 +104,9 @@ public struct MLXOCRClient: Sendable {
                 URLQueryItem(name: "model", value: vlmModel),
                 URLQueryItem(name: "layout_model", value: effectiveLayout),
             ]
+            if skipHeadersFooters {
+                components.queryItems?.append(URLQueryItem(name: "skip_headers_footers", value: "true"))
+            }
             if !hintsParam.isEmpty {
                 components.queryItems?.append(URLQueryItem(name: "hints", value: hintsParam))
             }

@@ -547,7 +547,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     func handleDroppedURLs(_ urls: [URL]) {
         let subtitleInputs = SubtitleManager.collectSupportedInputs(from: urls)
         let ocrFiles = BatchOCRManager.collectSupportedFiles(from: urls)
-        let docFiles = DocumentConverterService.collectSupportedInputs(from: urls)
+        let docFiles = DocumentConverterService.collectSupportedInputs(from: urls, includePDF: false)
 
         if !subtitleInputs.isEmpty {
             subtitleManager.addInputs(subtitleInputs, autoStart: settings.subtitleAutoStartOnDrop)

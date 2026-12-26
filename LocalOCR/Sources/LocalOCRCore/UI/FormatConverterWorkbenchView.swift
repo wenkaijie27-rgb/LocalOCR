@@ -31,6 +31,10 @@ public struct FormatConverterWorkbenchView: View {
     @Bindable public var documentService: DocumentConverterService
     @Bindable public var uiState: FormatConverterUIState
     public let settings: AppSettings
+    public let isLite: Bool
+    public let mlxManager: MLXServerManager?
+    public let lexiconStore: LexiconStore?
+    public let onOpenTranslationSettings: (() -> Void)?
     public let onSendToSubtitles: ((URL) -> Void)?
 
     public init(
@@ -38,12 +42,20 @@ public struct FormatConverterWorkbenchView: View {
         documentService: DocumentConverterService,
         uiState: FormatConverterUIState,
         settings: AppSettings,
+        isLite: Bool = false,
+        mlxManager: MLXServerManager? = nil,
+        lexiconStore: LexiconStore? = nil,
+        onOpenTranslationSettings: (() -> Void)? = nil,
         onSendToSubtitles: ((URL) -> Void)? = nil
     ) {
         self.mediaService = mediaService
         self.documentService = documentService
         self.uiState = uiState
         self.settings = settings
+        self.isLite = isLite
+        self.mlxManager = mlxManager
+        self.lexiconStore = lexiconStore
+        self.onOpenTranslationSettings = onOpenTranslationSettings
         self.onSendToSubtitles = onSendToSubtitles
     }
 
@@ -78,6 +90,10 @@ public struct FormatConverterWorkbenchView: View {
                     uiState: uiState.documentUI,
                     settings: settings,
                     showHeader: false,
+                    isLite: isLite,
+                    mlxManager: mlxManager,
+                    lexiconStore: lexiconStore,
+                    onOpenTranslationSettings: onOpenTranslationSettings,
                     onRoutedMediaURLs: { urls in
                         mediaService.addInputs(urls)
                         uiState.activeMode = .media
