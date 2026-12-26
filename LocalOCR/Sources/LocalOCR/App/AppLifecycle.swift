@@ -300,6 +300,11 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
                 MainActor.assumeIsolated { self?.markShownJobsSeen() }
             }
         }
+        for name in [NSMenu.didBeginTrackingNotification, NSApplication.didBecomeActiveNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.localizeStandardMainMenu() }
+            }
+        }
         coordinator.onRequestHideMainWindow = { [weak self] in
             self?.hideMainWindowForCapture() ?? false
         }
@@ -445,6 +450,12 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
             Task { @MainActor in
                 guard let self else { return }
                 self.localizeStandardMainMenu()
+                DispatchQueue.main.async { [weak self] in
+                    self?.localizeStandardMainMenu()
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                    self?.localizeStandardMainMenu()
+                }
                 self.statusBarController?.update(for: self.coordinator.status)
                 self.followLanguage()
             }
@@ -462,6 +473,8 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
             (zh: "窗口", en: "Window"),
             (zh: "帮助", en: "Help"),
             (zh: "操作", en: "Actions"),
+            (zh: "格式", en: "Format"),
+            (zh: "服务", en: "Services"),
             // App menu
             (zh: "关于 Picktype", en: "About Picktype"),
             (zh: "隐藏 Picktype", en: "Hide Picktype"),
@@ -533,37 +546,61 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
                     item.title = newTitle
                 }
                 if let sub = item.submenu {
+                    if let newSubTitle = translateTitle(sub.title) {
+                        sub.title = newSubTitle
+                    }
                     walk(sub)
                 }
             }
         }
         walk(mainMenu)
+        mainMenu.update()
     }
 
     func bindWindowLifecycleIfNeeded() {
         // Window actions are registered by MainSceneHost.onAppear
     }
 
-    func handleDroppedURLs(_ urls: [URL]) {
+    func handleDroppedURLs(_ urls: [URL], preferMainWindowTab: Bool = false) {
+        if urls.count == 1, OCRCoordinator.isSingleImageFile(urls[0]) {
+            coordinator.processDroppedFile(urls[0])
+            if preferMainWindowTab {
+                uiState.selectedMainTab = .capture
+            }
+            return
+        }
+
         let subtitleInputs = SubtitleManager.collectSupportedInputs(from: urls)
         let ocrFiles = BatchOCRManager.collectSupportedFiles(from: urls)
         let docFiles = DocumentConverterService.collectSupportedInputs(from: urls, includePDF: false)
 
         if !subtitleInputs.isEmpty {
             subtitleManager.addInputs(subtitleInputs, autoStart: settings.subtitleAutoStartOnDrop)
-            showSubtitleWindow()
+            if preferMainWindowTab {
+                uiState.selectedMainTab = .subtitle
+            } else {
+                showSubtitleWindow()
+            }
         }
         if !ocrFiles.isEmpty {
             batchManager.addInputs(ocrFiles)
             if subtitleInputs.isEmpty {
-                showBatchWindow()
+                if preferMainWindowTab {
+                    uiState.selectedMainTab = .batch
+                } else {
+                    showBatchWindow()
+                }
             }
         }
         if !docFiles.isEmpty {
             documentConverter.addInputs(docFiles)
             formatConverterUI.activeMode = .document
             if subtitleInputs.isEmpty && ocrFiles.isEmpty {
-                showMainWindow(tab: .convert)
+                if preferMainWindowTab {
+                    uiState.selectedMainTab = .convert
+                } else {
+                    showMainWindow(tab: .convert)
+                }
             }
         }
     }

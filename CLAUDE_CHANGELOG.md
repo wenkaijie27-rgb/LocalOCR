@@ -6,6 +6,22 @@
 
 ---
 
+## 2026-12-26 · `v2.1.0` 实测 QA 修复（P1-1~3 & P2-1~4）（`main`）
+
+**动机**：针对 `v2.1.0` 桌面实测报告提出的全部 7 项问题（3 个 P1、4 个 P2）进行集中修复并补齐回归测试。
+
+### 改动
+- **P1-1 批量 OCR 单文件状态卡在「等待中」**：`BatchOCRManager.swift` 新增 `matchingItemIndex(forSourcePath:in:)`，兼容 `/tmp` 与 `/private/tmp` 软链接解析差异与唯一文件名兜底匹配，实时同步每行任务状态。
+- **P1-2 字幕/批量 `0/N` 全部失败仍显示绿色完成**：`SubtitleWindowView.swift` 与 `BatchOCRWindowView.swift` 底部汇总栏拆分为三态（`0/N` 红色失败且隐藏「保存至」 / 部分完成橙色提示 / 全部完成绿色）；`SubtitleManager.swift` 仅在 `doneCount > 0` 时播放完成提示音。
+- **P1-3 主窗选择单张图片弹重复批量窗**：`OCRCoordinator.swift` 新增 `isSingleImageFile(_:)`；`AppLifecycle.handleDroppedURLs(_:preferMainWindowTab:)` 在主窗拖入/选入单图时直接在本页运行识别并展示结果，批量/字幕/文档则优先切至主窗口对应侧栏页。
+- **P2-1 FFmpeg 原始内存地址报错**：`subtitle_worker.py` 新增 `format_ffmpeg_error`、`SubtitleManager.swift` 新增 `friendlyFFmpegError(_:lang:)`，剥离 `[... @ 0x...]` 指针并映射常见媒体/音轨/权限错误为双语可读文案，原始报错保留在 `.help(msg)` 悬停提示中。
+- **P2-2 在线切换语言系统标准菜单栏同步**：`AppLifecycle.swift` 同步更新 `item.submenu?.title` 与 `mainMenu.update()`，并在 `followLanguage()` 增加主线程延迟复写以及 `NSMenu.didBeginTrackingNotification` / `didBecomeActiveNotification` 监听。
+- **P2-3 `.rtfd` 文件包体积显示为 `0 KB`**：`DocumentConverterService.fileSize(at:)` 改为公开静态方法并对目录包递归累加内部文件大小；`DocumentProbeInfo.formattedSize` 对 `< 1 KB` 文件精确显示字节数。
+- **P2-4 会议录制时状态栏残留 `✓ 2/2` 完成徽标**：`RecordingDotView.swift` 的 `RecordingMark` 增加状态变化回调；`StatusBarController.swift` 让会议录制优先级高于历史完成态，且完成态徽标 6 秒后自动回落为品牌图标（`0/N` 失败显示警示图标）。
+- **回归测试**：新增 `QAFixV210Tests.swift` 与 `tests/test_subtitle_error_format.py`。
+
+---
+
 ## 2026-12-26 · `v2.1.0`（build 23）：统一格式转换中心（音视频 + 文档 Layer 1–3）、冻屏/状态栏修复与 Lite 设置满血重构正式发布（`main`）
 
 **动机**：汇总 `v2.1.0` 阶段 1–3 全部成果，完成版本号升至 `2.1.0`（build `23`）、全量验证、双架构打包与 GitHub Release 发布。

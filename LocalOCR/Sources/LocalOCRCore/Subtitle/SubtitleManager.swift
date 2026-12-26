@@ -587,7 +587,9 @@ public final class SubtitleManager {
             elapsedSec: totalElapsed,
             outputSummary: lastOutputDirSummary
         ))
-        onCompletedSound?()
+        if doneCount > 0 {
+            onCompletedSound?()
+        }
     }
 
     private func updateRunningProgress(
@@ -1030,6 +1032,49 @@ public final class SubtitleManager {
         }
         let internalSRT = (wantSRT || wantASS || forceInternalSRT) && FileManager.default.fileExists(atPath: srtURL.path) ? srtURL : nil
         return (written, internalSRT, speakerOutcome)
+    }
+
+    public nonisolated static func friendlyFFmpegError(_ raw: String, lang: AppLanguage) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            return L10n.t("无法提取音轨，请检查文件是否有效", "Could not extract audio; check if the file is valid", lang)
+        }
+        let cleaned = trimmed
+            .replacingOccurrences(of: #"\[[^\]]*@\s*0x[0-9a-fA-F]+\]\s*"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = cleaned.lowercased()
+        if lower.contains("moov atom not found")
+            || lower.contains("invalid data found when processing input")
+            || lower.contains("error opening input") {
+            return L10n.t(
+                "无法读取音视频轨：文件可能已损坏或并非有效媒体文件",
+                "Could not read media track: file may be corrupted or invalid",
+                lang
+            )
+        }
+        if lower.contains("does not contain any stream") || lower.contains("matches no streams") {
+            return L10n.t(
+                "该文件不包含音频轨，无法生成字幕",
+                "This file contains no audio track for transcription",
+                lang
+            )
+        }
+        if lower.contains("no such file or directory") {
+            return L10n.t(
+                "找不到原文件，可能已被移动或删除",
+                "Original file not found; it may have been moved or deleted",
+                lang
+            )
+        }
+        if lower.contains("permission denied") {
+            return L10n.t(
+                "没有读取该文件的权限",
+                "Permission denied when reading this file",
+                lang
+            )
+        }
+        let firstLine = cleaned.split(whereSeparator: \.isNewline).first.map(String.init) ?? cleaned
+        return String(firstLine.prefix(180))
     }
 
     private nonisolated static func runFFmpeg(

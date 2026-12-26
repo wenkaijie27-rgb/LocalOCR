@@ -194,6 +194,24 @@ public final class BatchOCRManager {
         }
     }
 
+    public nonisolated static func matchingItemIndex(
+        forSourcePath rawPath: String,
+        in items: [BatchQueueItem]
+    ) -> Int? {
+        if let exact = items.firstIndex(where: { $0.sourceURL.path == rawPath }) {
+            return exact
+        }
+        let targetResolved = URL(fileURLWithPath: rawPath).resolvingSymlinksInPath().standardizedFileURL.path
+        if let resolved = items.firstIndex(where: {
+            $0.sourceURL.resolvingSymlinksInPath().standardizedFileURL.path == targetResolved
+        }) {
+            return resolved
+        }
+        let targetName = URL(fileURLWithPath: rawPath).lastPathComponent
+        let matchesByName = items.indices.filter { items[$0].fileName == targetName }
+        return matchesByName.count == 1 ? matchesByName[0] : nil
+    }
+
     private func runBatchFlow() async {
         do {
             let baseURL = try await mlxManager.ensureRunning()
@@ -280,7 +298,7 @@ public final class BatchOCRManager {
                 let status = try JSONDecoder().decode(BatchPollResponse.self, from: pollData)
 
                 for meta in status.items {
-                    guard let idx = items.firstIndex(where: { $0.sourceURL.path == meta.source_path }) else { continue }
+                    guard let idx = Self.matchingItemIndex(forSourcePath: meta.source_path, in: items) else { continue }
                     switch meta.status {
                     case "running":
                         items[idx].status = .running(

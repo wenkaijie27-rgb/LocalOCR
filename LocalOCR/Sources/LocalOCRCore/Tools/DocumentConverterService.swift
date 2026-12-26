@@ -365,7 +365,10 @@ public struct DocumentProbeInfo: Equatable, Sendable {
     public var isPackageBundle: Bool
 
     public var formattedSize: String {
-        MediaProbeInfo.formatBytes(fileSizeBytes)
+        if fileSizeBytes > 0 && fileSizeBytes < 1024 {
+            return "\(fileSizeBytes) B"
+        }
+        return MediaProbeInfo.formatBytes(fileSizeBytes)
     }
 
     public var formattedSummary: String {
@@ -2310,8 +2313,27 @@ public final class DocumentConverterService {
         )
     }
 
-    private nonisolated static func fileSize(at url: URL) -> Int64 {
-        if let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+    public nonisolated static func fileSize(at url: URL) -> Int64 {
+        let fm = FileManager.default
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else { return 0 }
+        if isDir.boolValue {
+            guard let enumerator = fm.enumerator(
+                at: url,
+                includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+                options: [.skipsHiddenFiles]
+            ) else { return 0 }
+            var total: Int64 = 0
+            for case let child as URL in enumerator {
+                if let vals = try? child.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                   vals.isRegularFile == true,
+                   let sz = vals.fileSize {
+                    total += Int64(sz)
+                }
+            }
+            return total
+        }
+        if let attrs = try? fm.attributesOfItem(atPath: url.path),
            let size = attrs[.size] as? Int64 {
             return size
         }

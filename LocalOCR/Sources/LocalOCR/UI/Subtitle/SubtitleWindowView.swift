@@ -531,10 +531,13 @@ struct SubtitleWindowView: View {
                 }
             }
         case .error(let msg):
-            Text(msg)
+            let friendly = SubtitleManager.friendlyFFmpegError(msg, lang: lang)
+            Text(friendly)
                 .font(.caption2)
                 .foregroundStyle(.red)
-                .lineLimit(1)
+                .lineLimit(2)
+                .multilineTextAlignment(.trailing)
+                .help(msg)
         }
     }
 
@@ -555,11 +558,25 @@ struct SubtitleWindowView: View {
                     }
                 }
             case .completed(let completed, let total, let elapsed, let summary):
-                Text(L10n.isEnglish(lang)
-                    ? String(format: "✓ Subtitles done (%d/%d) in %.1fs · Saved to: %@", completed, total, elapsed, summary)
-                    : String(format: "✓ 字幕生成完成 (%d/%d) · 总耗时 %.1fs · 保存至: %@", completed, total, elapsed, summary))
-                    .font(.caption)
-                    .foregroundStyle(.green)
+                if completed == 0 && total > 0 {
+                    Text(L10n.isEnglish(lang)
+                        ? String(format: "✕ Subtitles failed (0/%d) · Elapsed %.1fs", total, elapsed)
+                        : String(format: "✕ 字幕生成失败 (0/%d) · 耗时 %.1fs", total, elapsed))
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                } else if completed < total {
+                    Text(L10n.isEnglish(lang)
+                        ? String(format: "⚠ Partially completed (%d/%d) in %.1fs · Saved to: %@", completed, total, elapsed, summary)
+                        : String(format: "⚠ 部分完成 (%d/%d) · 耗时 %.1fs · 保存至: %@", completed, total, elapsed, summary))
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                } else {
+                    Text(L10n.isEnglish(lang)
+                        ? String(format: "✓ Subtitles done (%d/%d) in %.1fs · Saved to: %@", completed, total, elapsed, summary)
+                        : String(format: "✓ 字幕生成完成 (%d/%d) · 总耗时 %.1fs · 保存至: %@", completed, total, elapsed, summary))
+                        .font(.caption)
+                        .foregroundStyle(.green)
+                }
             case .cancelled:
                 Text(t("已停止字幕生成", "Subtitle generation cancelled"))
                     .font(.caption)

@@ -9,6 +9,8 @@ public final class RecordingMark {
     private let settings: AppSettings
     /// What the icon says apart from the recording.
     public var label = "" { didSet { if label != oldValue { apply() } } }
+    public var onRecordingStateChanged: ((Bool) -> Void)?
+    private var lastRecordingState: Bool?
 
     public init(button: NSStatusBarButton?, recorder: MeetingRecorderService, settings: AppSettings) {
         self.button = button
@@ -32,6 +34,13 @@ public final class RecordingMark {
         guard let button else { return }
         RecordingDotView.set(recording && showDot, on: button)
         button.setAccessibilityLabel(words)
+        if lastRecordingState != recording {
+            let hadPrevious = (lastRecordingState != nil)
+            lastRecordingState = recording
+            if hadPrevious {
+                onRecordingStateChanged?(recording)
+            }
+        }
     }
 
     static func spoken(_ label: String, recording: Bool, lang: AppLanguage) -> String {

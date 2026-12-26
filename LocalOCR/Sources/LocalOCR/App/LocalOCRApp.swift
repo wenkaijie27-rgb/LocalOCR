@@ -256,7 +256,7 @@ private struct MainSceneHost: View {
                 lifecycle.startColorPicker()
             },
             onDroppedURLs: { urls in
-                lifecycle.handleDroppedURLs(urls)
+                lifecycle.handleDroppedURLs(urls, preferMainWindowTab: true)
             }
         )
         .onChange(of: lifecycle.uiState.selectedMainTab) { _, _ in

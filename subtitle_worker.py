@@ -204,6 +204,24 @@ def sanitize_subtitle_formats(formats: List[str]) -> List[str]:
     return valid or ["srt"]
 
 
+def format_ffmpeg_error(stderr: str, returncode: int) -> str:
+    """Strip noisy memory addresses and map common FFmpeg failures to clear Chinese copy."""
+    cleaned = re.sub(r"\[[^\]]*@\s*0x[0-9a-fA-F]+\]\s*", "", (stderr or "")).strip()
+    lower = cleaned.lower()
+    if any(k in lower for k in ("moov atom not found", "invalid data found when processing input", "error opening input")):
+        return "无法读取音视频轨：文件可能已损坏或并非有效媒体文件"
+    if "does not contain any stream" in lower or "matches no streams" in lower:
+        return "该文件不包含音频轨，无法生成字幕"
+    if "no such file or directory" in lower:
+        return "找不到原文件，可能已被移动或删除"
+    if "permission denied" in lower:
+        return "没有读取该文件的权限"
+    if cleaned:
+        first_line = next((ln.strip() for ln in cleaned.splitlines() if ln.strip()), cleaned)
+        return first_line[:220]
+    return f"ffmpeg 提取音轨失败 (code {returncode})"
+
+
 def run_subtitle_single_file(
     media_path: Path,
     out_dir: Path,
@@ -282,7 +300,7 @@ def run_subtitle_single_file(
                 ff_rc = ff_proc.returncode
                 if ff_rc != 0:
                     err_txt = (ff_proc.stderr.read() if ff_proc.stderr else "").strip()
-                    raise RuntimeError(err_txt or f"ffmpeg 提取音轨失败 (code {ff_rc})")
+                    raise RuntimeError(format_ffmpeg_error(err_txt, ff_rc))
             finally:
                 if ff_proc.poll() is None:
                     ff_proc.terminate()

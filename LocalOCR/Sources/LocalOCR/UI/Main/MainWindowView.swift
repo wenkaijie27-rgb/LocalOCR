@@ -1071,16 +1071,6 @@ struct MainWindowView: View {
 
     private func routeFilesAndSwitchTabIfNeeded(_ urls: [URL]) {
         onDroppedURLs(urls)
-        let hasSubtitle = urls.contains { SubtitleManager.supportedAllInputExtensions.contains($0.pathExtension.lowercased()) }
-        let hasBatchDoc = urls.count > 1 || urls.contains {
-            let ext = $0.pathExtension.lowercased()
-            return ext == "pdf" || ext == "cbz" || ext == "zip"
-        }
-        if hasSubtitle {
-            uiState.selectedMainTab = .subtitle
-        } else if hasBatchDoc {
-            uiState.selectedMainTab = .batch
-        }
     }
 
     private func handleFileDrop(providers: [NSItemProvider]) -> Bool {

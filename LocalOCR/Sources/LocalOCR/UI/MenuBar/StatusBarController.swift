@@ -49,6 +49,9 @@ final class StatusBarController: NSObject {
     private var dragHintMode: DragHintMode = .none
     private var isPopupVisible = false
     private var lastHiddenAt: CFAbsoluteTime = 0
+    private var suppressCompletedBadges = false
+    private var lastCompletionSignature: String?
+    private var completionResetTask: Task<Void, Never>?
 
     private enum DragHintMode {
         case none
@@ -122,6 +125,10 @@ final class StatusBarController: NSObject {
         self.recordingMark = RecordingMark(button: statusItem.button, recorder: meetingRecorder, settings: settings)
         super.init()
 
+        self.recordingMark.onRecordingStateChanged = { [weak self] _ in
+            guard let self else { return }
+            self.update(for: self.coordinator.status)
+        }
         configureStatusButton()
         configurePopupPanel()
     }
@@ -145,6 +152,7 @@ final class StatusBarController: NSObject {
         }
 
         if case .running(let sub) = subtitleManager.jobState {
+            clearTransientCompletionSuppression()
             let badge = sub.totalFiles > 1
                 ? "\(sub.completedFiles + 1)/\(sub.totalFiles) \(sub.overallPercent)%"
                 : "\(sub.overallPercent)%"
@@ -152,6 +160,19 @@ final class StatusBarController: NSObject {
                 StatusBarProgressRenderer.renderProgressPie(progress: Double(sub.overallPercent) / 100.0),
                 title: badge,
                 tooltip: "\(sub.stage) · \(sub.currentFile) (\(sub.overallPercent)%)",
+                to: button
+            )
+            return
+        }
+
+        if batchManager.jobState.isRunning {
+            clearTransientCompletionSuppression()
+        }
+
+        if meetingRecorder.state.isRecording, case .idle = status, !batchManager.jobState.isRunning {
+            applyBrandIcon(
+                title: "",
+                tooltip: t("正在录制会议 (\(meetingRecorder.formattedElapsed))", "Recording meeting (\(meetingRecorder.formattedElapsed))"),
                 to: button
             )
             return
@@ -177,18 +198,42 @@ final class StatusBarController: NSObject {
                 to: button
             )
             return
-        case .completed(let completed, let total, _, _, _, _):
+        case .completed(let completed, let total, let elapsed, _, _, _):
             if case .idle = status {
-                applySymbol("checkmark.circle.fill", title: "\(completed)/\(total)", tooltip: t("批量 OCR 已完成 (\(completed)/\(total))", "Batch OCR completed (\(completed)/\(total))"), to: button)
-                return
+                let sig = "batch-\(completed)-\(total)-\(Int(elapsed * 10))"
+                if sig != lastCompletionSignature {
+                    lastCompletionSignature = sig
+                    suppressCompletedBadges = false
+                    scheduleCompletionBadgeReset()
+                }
+                if !suppressCompletedBadges {
+                    if completed == 0 && total > 0 {
+                        applySymbol("exclamationmark.triangle.fill", title: t("失败", "Failed"), tooltip: t("批量 OCR 失败 (0/\(total))", "Batch OCR failed (0/\(total))"), to: button)
+                    } else {
+                        applySymbol("checkmark.circle.fill", title: "\(completed)/\(total)", tooltip: t("批量 OCR 已完成 (\(completed)/\(total))", "Batch OCR completed (\(completed)/\(total))"), to: button)
+                    }
+                    return
+                }
             }
         default:
             break
         }
 
-        if case .completed(let completed, let total, _, _) = subtitleManager.jobState, case .idle = status {
-            applySymbol("checkmark.circle.fill", title: "SRT", tooltip: t("视频字幕已完成 (\(completed)/\(total))", "Subtitles completed (\(completed)/\(total))"), to: button)
-            return
+        if case .completed(let completed, let total, let elapsed, _) = subtitleManager.jobState, case .idle = status {
+            let sig = "sub-\(completed)-\(total)-\(Int(elapsed * 10))"
+            if sig != lastCompletionSignature {
+                lastCompletionSignature = sig
+                suppressCompletedBadges = false
+                scheduleCompletionBadgeReset()
+            }
+            if !suppressCompletedBadges {
+                if completed == 0 && total > 0 {
+                    applySymbol("exclamationmark.triangle.fill", title: t("失败", "Failed"), tooltip: t("视频字幕失败 (0/\(total))", "Subtitles failed (0/\(total))"), to: button)
+                } else {
+                    applySymbol("checkmark.circle.fill", title: "SRT", tooltip: t("视频字幕已完成 (\(completed)/\(total))", "Subtitles completed (\(completed)/\(total))"), to: button)
+                }
+                return
+            }
         }
 
         switch status {
@@ -806,6 +851,23 @@ final class StatusBarController: NSObject {
     private func stopPulseTimer() {
         refiningPulseTimer?.invalidate()
         refiningPulseTimer = nil
+    }
+
+    private func clearTransientCompletionSuppression() {
+        completionResetTask?.cancel()
+        completionResetTask = nil
+        suppressCompletedBadges = false
+        lastCompletionSignature = nil
+    }
+
+    private func scheduleCompletionBadgeReset() {
+        completionResetTask?.cancel()
+        completionResetTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(6))
+            guard let self, !Task.isCancelled else { return }
+            self.suppressCompletedBadges = true
+            self.update(for: self.coordinator.status)
+        }
     }
 
     private func applyBrandIcon(title: String, tooltip: String, to button: NSStatusBarButton) {

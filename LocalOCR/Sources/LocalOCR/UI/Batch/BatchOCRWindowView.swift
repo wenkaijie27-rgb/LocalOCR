@@ -440,11 +440,25 @@ struct BatchOCRWindowView: View {
                     }
                 }
             case .completed(let completed, let total, let elapsed, let vPages, let mPages, let summary):
-                Text(L10n.isEnglish(lang)
-                    ? String(format: "✓ Completed (%d/%d) in %.1fs (Vision %d pg / MLX %d pg) · Saved to: %@", completed, total, elapsed, vPages, mPages, summary)
-                    : String(format: "✓ 完成 (%d/%d) · 耗时 %.1fs（Vision %d 页 / MLX %d 页）· 保存至: %@", completed, total, elapsed, vPages, mPages, summary))
-                    .font(.caption)
-                    .foregroundStyle(.green)
+                if completed == 0 && total > 0 {
+                    Text(L10n.isEnglish(lang)
+                        ? String(format: "✕ Batch OCR failed (0/%d) · Elapsed %.1fs", total, elapsed)
+                        : String(format: "✕ 批量识别失败 (0/%d) · 耗时 %.1fs", total, elapsed))
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                } else if completed < total {
+                    Text(L10n.isEnglish(lang)
+                        ? String(format: "⚠ Partially completed (%d/%d) in %.1fs (Vision %d pg / MLX %d pg) · Saved to: %@", completed, total, elapsed, vPages, mPages, summary)
+                        : String(format: "⚠ 部分完成 (%d/%d) · 耗时 %.1fs（Vision %d 页 / MLX %d 页）· 保存至: %@", completed, total, elapsed, vPages, mPages, summary))
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                } else {
+                    Text(L10n.isEnglish(lang)
+                        ? String(format: "✓ Completed (%d/%d) in %.1fs (Vision %d pg / MLX %d pg) · Saved to: %@", completed, total, elapsed, vPages, mPages, summary)
+                        : String(format: "✓ 完成 (%d/%d) · 耗时 %.1fs（Vision %d 页 / MLX %d 页）· 保存至: %@", completed, total, elapsed, vPages, mPages, summary))
+                        .font(.caption)
+                        .foregroundStyle(.green)
+                }
             case .failed(let msg):
                 Text("\(t("失败", "Failed")): \(msg)")
                     .font(.caption)
