@@ -273,7 +273,7 @@ public struct DiscoveryRules: Codable, Sendable, Equatable {
 
 /// The curated document in use: the bundled copy, or a newer one fetched from the repository.
 public enum CuratedModelCatalog {
-    public static let remoteURL = URL(string: "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR/main/LocalOCR/Resources/models/catalog.json")!
+    public static let remoteURL = URL(string: "https://raw.githubusercontent.com/wenkaijie27-rgb/Picktype/main/LocalOCR/Resources/models/catalog.json")!
 
     private static let state = Mutex<(doc: CuratedCatalogDocument, entries: [ModelEntry])?>(nil)
 

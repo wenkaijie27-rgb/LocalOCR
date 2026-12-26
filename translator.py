@@ -17,6 +17,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
+import importlib.util
+import urllib.request
 from urllib.parse import urlparse
 
 import httpx
@@ -97,11 +99,66 @@ _runtime_compute_device = "cpu" if os.environ.get("LOCALOCR_COMPUTE_DEVICE", "au
 _ms_token_lock = threading.Lock()
 _ms_token_cache: tuple[Optional[str], float] = (None, 0.0)
 
-_http_client = httpx.Client(
-    timeout=25.0,
-    follow_redirects=True,
-    limits=httpx.Limits(max_connections=16, max_keepalive_connections=10),
+_BROWSER_UA = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
+
+
+def _detect_system_proxy() -> Optional[str]:
+    """Return an explicit env proxy or macOS system proxy (normalizing socks:// to socks5://)."""
+    for env_key in ("HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy", "HTTP_PROXY", "http_proxy"):
+        raw = os.environ.get(env_key, "").strip()
+        if raw:
+            return raw.replace("socks://", "socks5://", 1) if raw.startswith("socks://") else raw
+    try:
+        proxies = urllib.request.getproxies()
+    except Exception:
+        proxies = {}
+    candidate = (proxies.get("https") or proxies.get("all") or proxies.get("http") or "").strip()
+    if not candidate:
+        return None
+    if candidate.startswith("socks://"):
+        candidate = "socks5://" + candidate[len("socks://"):]
+    if candidate.startswith("socks") and importlib.util.find_spec("socksio") is None:
+        return None
+    return candidate
+
+
+def _build_http_client(proxy: Optional[str]) -> httpx.Client:
+    kwargs: Dict[str, Any] = {
+        "timeout": 25.0,
+        "follow_redirects": True,
+        "limits": httpx.Limits(max_connections=16, max_keepalive_connections=10),
+        "headers": {
+            "User-Agent": _BROWSER_UA,
+            "Accept": "application/json, text/plain, */*",
+        },
+        "trust_env": False,
+    }
+    if proxy:
+        kwargs["proxy"] = proxy
+    return httpx.Client(**kwargs)
+
+
+_http_client_lock = threading.Lock()
+_http_client_proxy: Optional[str] = _detect_system_proxy()
+_http_client = _build_http_client(_http_client_proxy)
+
+
+def _get_http_client(force_refresh: bool = False) -> httpx.Client:
+    global _http_client, _http_client_proxy
+    detected = _detect_system_proxy()
+    with _http_client_lock:
+        if force_refresh or detected != _http_client_proxy:
+            old = _http_client
+            _http_client_proxy = detected
+            _http_client = _build_http_client(detected)
+            try:
+                old.close()
+            except Exception:
+                pass
+        return _http_client
 
 _MAX_CACHE_ENTRIES = 4096
 _tr_cache_lock = threading.Lock()
@@ -340,38 +397,75 @@ def _chunk_text(text: str, max_chars: int = 3500) -> List[str]:
     return chunks or [text]
 
 
+def _parse_google_single_payload(payload: Any) -> Optional[str]:
+    if not isinstance(payload, list) or not payload or not isinstance(payload[0], list):
+        return None
+    parts = [seg[0] for seg in payload[0] if isinstance(seg, list) and seg and isinstance(seg[0], str)]
+    joined = "".join(parts)
+    return joined if joined else None
+
+
+def _parse_google_clients5_payload(payload: Any) -> Optional[str]:
+    if isinstance(payload, str) and payload:
+        return payload
+    if isinstance(payload, list) and payload:
+        first = payload[0]
+        if isinstance(first, list) and first and isinstance(first[0], str) and first[0]:
+            return first[0]
+        if isinstance(first, str) and first:
+            return first
+    return None
+
+
 def _translate_google_chunk(text: str, target_lang: str, source_lang: str) -> str:
     tl = _google_code(target_lang)
     sl = "auto" if not source_lang or source_lang == "auto" else _google_code(source_lang)
-    url = "https://translate.googleapis.com/translate_a/single"
-    params = {"client": "gtx", "sl": sl, "tl": tl, "dt": "t", "q": text}
-    last_exc: Optional[Exception] = None
-    for attempt in range(3):
+    endpoints = [
+        ("googleapis-gtx", "https://translate.googleapis.com/translate_a/single", {"client": "gtx", "sl": sl, "tl": tl, "dt": "t"}, False),
+        ("clients5-chrome-ex", "https://clients5.google.com/translate_a/t", {"client": "dict-chrome-ex", "sl": sl, "tl": tl}, True),
+        ("googleapis-gtx-retry", "https://translate.googleapis.com/translate_a/single", {"client": "gtx", "sl": sl, "tl": tl, "dt": "t"}, False),
+    ]
+    headers = {
+        "User-Agent": _BROWSER_UA,
+        "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+        "Accept": "application/json, text/plain, */*",
+    }
+    last_detail = "unknown error"
+    refreshed_on_transport = False
+    for attempt, (label, url, params, is_clients5) in enumerate(endpoints):
+        if attempt == 1:
+            time.sleep(0.35)
+        elif attempt >= 2:
+            time.sleep(0.80)
         try:
-            resp = _http_client.get(url, params=params)
-            if resp.status_code == 429 or resp.status_code >= 500:
-                raise RuntimeError(f"HTTP {resp.status_code}")
-            resp.raise_for_status()
+            client = _get_http_client()
+            resp = client.post(url, params=params, data={"q": text}, headers=headers)
+            if resp.status_code < 200 or resp.status_code >= 300:
+                last_detail = f"{label}: HTTP {resp.status_code}"
+                continue
             payload = resp.json()
-            if not isinstance(payload, list) or not payload or not isinstance(payload[0], list):
-                return text
-            parts = [seg[0] for seg in payload[0] if isinstance(seg, list) and seg and isinstance(seg[0], str)]
-            return "".join(parts)
+            parsed = _parse_google_clients5_payload(payload) if is_clients5 else _parse_google_single_payload(payload)
+            if parsed is not None:
+                return parsed
+            last_detail = f"{label}: empty or unparseable response"
+        except httpx.TransportError as exc:
+            last_detail = f"{label}: {exc}"
+            if not refreshed_on_transport:
+                refreshed_on_transport = True
+                _get_http_client(force_refresh=True)
         except Exception as exc:
-            last_exc = exc
-            if attempt < 2:
-                time.sleep(0.35 * (2 ** attempt))
-    raise RuntimeError(f"Google 翻译失败: {last_exc}")
+            last_detail = f"{label}: {exc}"
+    raise RuntimeError(f"Google 翻译失败（{last_detail}）")
 
 
 def translate_google(text: str, target_lang: str = "zh-Hans", source_lang: str = "auto") -> str:
     if not text.strip():
         return text
-    chunks = _chunk_text(text)
+    chunks = _chunk_text(text, max_chars=2400)
     if len(chunks) == 1:
         return _translate_google_chunk(chunks[0], target_lang, source_lang)
     results = [""] * len(chunks)
-    with ThreadPoolExecutor(max_workers=min(4, len(chunks))) as pool:
+    with ThreadPoolExecutor(max_workers=min(2, len(chunks))) as pool:
         future_map = {
             pool.submit(_translate_google_chunk, chunk, target_lang, source_lang): idx
             for idx, chunk in enumerate(chunks)
@@ -387,9 +481,9 @@ def _get_edge_ms_token(force_refresh: bool = False) -> str:
         token, expires_at = _ms_token_cache
         if not force_refresh and token and time.time() < expires_at:
             return token
-        resp = _http_client.get(
+        resp = _get_http_client().get(
             "https://edge.microsoft.com/translate/auth",
-            headers={"User-Agent": "Mozilla/5.0"},
+            headers={"User-Agent": _BROWSER_UA},
         )
         resp.raise_for_status()
         tok = resp.text.strip()
@@ -416,7 +510,7 @@ def _translate_microsoft_slice(
             "Content-Type": "application/json",
             "User-Agent": "Mozilla/5.0",
         }
-        resp = _http_client.post(
+        resp = _get_http_client().post(
             "https://api-edge.cognitive.microsofttranslator.com/translate",
             params=params,
             headers=headers,
@@ -944,7 +1038,7 @@ def _call_openai_compat(
     last_err: Optional[Exception] = None
     for attempt in range(3):
         try:
-            resp = _http_client.post(endpoint, headers=headers, json=payload)
+            resp = _get_http_client().post(endpoint, headers=headers, json=payload)
             if resp.status_code in (401, 403):
                 raise RuntimeError("云端 AI 鉴权失败 (401/403)，请检查 API Key 是否有效。")
             if resp.status_code == 404:

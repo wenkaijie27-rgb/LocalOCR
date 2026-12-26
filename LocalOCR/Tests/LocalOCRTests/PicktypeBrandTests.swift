@@ -45,7 +45,7 @@ struct PicktypeBrandTests {
         #expect(AppUpdateManager.selectAsset(from: picktypeAssets, edition: .lite)?.name == "Picktype-Lite-v2.0.0-Intel-macOS26.zip")
     }
 
-    @Test("Info.plist and Info-Lite.plist rebrand visible names to Picktype 2.0.1 while keeping Option-A Bundle IDs")
+    @Test("Info.plist and Info-Lite.plist rebrand visible names to Picktype 2.0.2 while keeping Option-A Bundle IDs")
     func infoPlistIdentity() throws {
         let packageRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -56,16 +56,45 @@ struct PicktypeBrandTests {
         #expect(fullPlist["CFBundleDisplayName"] as? String == "Picktype")
         #expect(fullPlist["CFBundleName"] as? String == "Picktype")
         #expect(fullPlist["CFBundleIdentifier"] as? String == "local.wenkaijie.localocr")
-        #expect(fullPlist["CFBundleShortVersionString"] as? String == "2.0.1")
-        #expect(fullPlist["CFBundleVersion"] as? String == "21")
+        #expect(fullPlist["CFBundleShortVersionString"] as? String == "2.0.2")
+        #expect(fullPlist["CFBundleVersion"] as? String == "22")
         #expect((fullPlist["NSMicrophoneUsageDescription"] as? String)?.contains("Picktype") == true)
 
         let litePlist = try #require(NSDictionary(contentsOf: packageRoot.appendingPathComponent("Resources/Info-Lite.plist")) as? [String: Any])
         #expect(litePlist["CFBundleDisplayName"] as? String == "Picktype Lite")
         #expect(litePlist["CFBundleName"] as? String == "Picktype Lite")
         #expect(litePlist["CFBundleIdentifier"] as? String == "local.wenkaijie.localocr.lite")
-        #expect(litePlist["CFBundleShortVersionString"] as? String == "2.0.1")
-        #expect(litePlist["CFBundleVersion"] as? String == "21")
+        #expect(litePlist["CFBundleShortVersionString"] as? String == "2.0.2")
+        #expect(litePlist["CFBundleVersion"] as? String == "22")
         #expect((litePlist["NSMicrophoneUsageDescription"] as? String)?.contains("Picktype Lite") == true)
+
+        // Repo URL renamed to Picktype and prebuilt macOS 26 Assets.car bundled.
+        #expect(PicktypeBrand.gitRepoURL == "https://github.com/wenkaijie27-rgb/Picktype")
+        let assetsCar = packageRoot.appendingPathComponent("Resources/Assets.car")
+        let attrs = try FileManager.default.attributesOfItem(atPath: assetsCar.path)
+        let size = (attrs[.size] as? NSNumber)?.intValue ?? 0
+        #expect(size > 100_000)
+    }
+
+    @Test("TranslationService Google POST encoding and multi-endpoint response parsers")
+    func googleTranslateHelpers() {
+        let encoded = TranslationService.formURLEncode("a+b&c=d\n你好%")
+        #expect(!encoded.contains("+"))
+        #expect(!encoded.contains("&"))
+        #expect(encoded.contains("%2B"))
+        #expect(encoded.contains("%26"))
+        #expect(encoded.contains("%0A"))
+
+        let singleJSON = #"[[["你好，","Hello, ",null,null,10],["世界！","world!",null,null,10]],null,"en"]"#
+        #expect(TranslationService.parseGoogleSingleResponse(Data(singleJSON.utf8)) == "你好，世界！")
+
+        let clients5Pair = #"[[["你好+世界","en"]]]"#.replacingOccurrences(of: "[[[", with: "[[").replacingOccurrences(of: "]]]", with: "]]")
+        #expect(TranslationService.parseGoogleClients5Response(Data(clients5Pair.utf8)) == "你好+世界")
+
+        let clients5List = #"["你好"]"#
+        #expect(TranslationService.parseGoogleClients5Response(Data(clients5List.utf8)) == "你好")
+
+        let clients5Str = #""直接文本""#
+        #expect(TranslationService.parseGoogleClients5Response(Data(clients5Str.utf8)) == "直接文本")
     }
 }

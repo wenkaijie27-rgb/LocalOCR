@@ -13,8 +13,9 @@ public enum AppearanceManager {
     }
 
     public static func syncDockIcon(for mode: AppAppearanceMode) {
-        // When compiled with full Xcode's actool (Assets.car), macOS Tahoe manages layered appearances natively.
+        // When Assets.car is bundled, macOS 26 manages all 6 Liquid Glass appearances natively.
         if Bundle.main.url(forResource: "Assets", withExtension: "car") != nil {
+            NSApp.applicationIconImage = nil
             return
         }
         let isDark: Bool

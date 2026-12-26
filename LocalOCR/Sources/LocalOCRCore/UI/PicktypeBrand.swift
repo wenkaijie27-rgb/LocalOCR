@@ -15,7 +15,7 @@ public enum PicktypeBrand {
     public static var gitRepoURL: String {
         let raw = (Bundle.main.infoDictionary?["PicktypeGitRepoURL"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? "https://github.com/wenkaijie27-rgb/LocalOCR" : raw
+        return raw.isEmpty ? "https://github.com/wenkaijie27-rgb/Picktype" : raw
     }
 
     public static func loadBrandIcon(dark: Bool) -> NSImage? {

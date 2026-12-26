@@ -7,13 +7,14 @@ RESOURCES="$APP_DIR/Resources"
 ICNS="$RESOURCES/AppIcon.icns"
 ICNS_DARK="$RESOURCES/AppIconDark.icns"
 ICON_COMPOSER_SRC="$RESOURCES/Picktype.icon"
+PREBUILT_ASSETS_CAR="$RESOURCES/Assets.car"
 SIGN_CN="LocalOCR Local Dev"
 
 RUN_AFTER_BUILD=false
 ADHOC_ONLY=false
 LITE_INTEL=false
 RELEASE_DIR=""
-RELEASE_VERSION="v2.0.1"
+RELEASE_VERSION="v2.0.2"
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -35,7 +36,7 @@ while [ $# -gt 0 ]; do
             shift 2
             ;;
         --version)
-            RELEASE_VERSION="${2:-v2.0.1}"
+            RELEASE_VERSION="${2:-v2.0.2}"
             shift 2
             ;;
         *)
@@ -236,7 +237,7 @@ GIT_COMMIT="$(git -C "$ROOT_DIR" rev-parse --short=12 HEAD 2>/dev/null || echo "
 /usr/libexec/PlistBuddy -c "Delete :PicktypeGitCommit" "$APP_BUNDLE/Contents/Info.plist" >/dev/null 2>&1 || true
 /usr/libexec/PlistBuddy -c "Add :PicktypeGitCommit string $GIT_COMMIT" "$APP_BUNDLE/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Delete :PicktypeGitRepoURL" "$APP_BUNDLE/Contents/Info.plist" >/dev/null 2>&1 || true
-/usr/libexec/PlistBuddy -c "Add :PicktypeGitRepoURL string https://github.com/wenkaijie27-rgb/LocalOCR" "$APP_BUNDLE/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :PicktypeGitRepoURL string https://github.com/wenkaijie27-rgb/Picktype" "$APP_BUNDLE/Contents/Info.plist"
 cp -X "$BIN_PATH" "$APP_BUNDLE/Contents/MacOS/$PRODUCT_NAME"
 cp -X "$ICNS" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
 if [ -f "$ICNS_DARK" ]; then
@@ -247,7 +248,7 @@ if [ -d "$RESOURCES/brand" ]; then
     cp -X "$RESOURCES/brand/Picktype-Light.png" "$APP_BUNDLE/Contents/Resources/brand/Picktype-Light.png"
     cp -X "$RESOURCES/brand/Picktype-Dark.png" "$APP_BUNDLE/Contents/Resources/brand/Picktype-Dark.png"
 fi
-# Full Xcode can compile Icon Composer layered assets into Assets.car for native macOS 26 appearances.
+# Prefer compiling Picktype.icon with full Xcode's actool when available; otherwise embed the CI-compiled Assets.car.
 if [ -d "$ICON_COMPOSER_SRC" ] && xcrun --find actool >/dev/null 2>&1; then
     MIN_OS="$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$INFO_PLIST_SRC")"
     ICON_CATALOG="$(mktemp -d "$STAGING/icons.XXXXXX")"
@@ -257,9 +258,14 @@ if [ -d "$ICON_COMPOSER_SRC" ] && xcrun --find actool >/dev/null 2>&1; then
         cp -X "$ICON_CATALOG/Assets.car" "$APP_BUNDLE/Contents/Resources/Assets.car"
         /usr/libexec/PlistBuddy -c "Delete :CFBundleIconName" "$APP_BUNDLE/Contents/Info.plist" >/dev/null 2>&1 || true
         /usr/libexec/PlistBuddy -c "Add :CFBundleIconName string Picktype" "$APP_BUNDLE/Contents/Info.plist"
-        echo "Embedded Icon Composer Assets.car for Picktype."
+        echo "Embedded Icon Composer Assets.car for Picktype (compiled locally)."
     fi
     rm -rf "$ICON_CATALOG"
+elif [ -s "$PREBUILT_ASSETS_CAR" ]; then
+    cp -X "$PREBUILT_ASSETS_CAR" "$APP_BUNDLE/Contents/Resources/Assets.car"
+    /usr/libexec/PlistBuddy -c "Delete :CFBundleIconName" "$APP_BUNDLE/Contents/Info.plist" >/dev/null 2>&1 || true
+    /usr/libexec/PlistBuddy -c "Add :CFBundleIconName string Picktype" "$APP_BUNDLE/Contents/Info.plist"
+    echo "Embedded prebuilt macOS 26 Assets.car for Picktype."
 fi
 # Permission texts in both languages; the .lproj folders also tell macOS which languages the app speaks.
 LOCALIZED="$RESOURCES/localized"

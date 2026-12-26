@@ -97,7 +97,7 @@ public struct ResolvedModelBenchmark: Sendable, Equatable {
 /// Authoritative third-party benchmark metadata, bundled in `Resources/models/benchmarks.json`
 /// and refreshed from the repository alongside `catalog.json`.
 public enum ModelBenchmarkCatalog {
-    public static let remoteURL = URL(string: "https://raw.githubusercontent.com/wenkaijie27-rgb/LocalOCR/main/LocalOCR/Resources/models/benchmarks.json")!
+    public static let remoteURL = URL(string: "https://raw.githubusercontent.com/wenkaijie27-rgb/Picktype/main/LocalOCR/Resources/models/benchmarks.json")!
 
     private static let quantTokens = ["4bit", "4-bit", "5bit", "5-bit", "6bit", "6-bit", "8bit", "8-bit", "q4", "q5", "q8", "int4", "int8", "fp8"]
     private static let state = Mutex<BenchmarkDocument?>(nil)

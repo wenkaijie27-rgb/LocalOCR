@@ -2,7 +2,24 @@
 
 > 本文件记录 Claude 对 LocalOCR 仓库做出的**每一处改动**，每次会话结束后实时更新，用于与 Antigravity 交接。
 > 约定：倒序记录（最新在上）；每条包含日期、动机、改动文件、具体改动、验证方式、遗留事项。
-> 仓库位置：`~/OCR`（GitHub `wenkaijie27-rgb/LocalOCR`，分支 `main`）。
+> 仓库位置：`~/OCR`（GitHub `wenkaijie27-rgb/Picktype`，原 `LocalOCR`，分支 `main`）。
+
+---
+
+## 2026-12-25 · `v2.0.2`（build 22）：仓库更名 Picktype、macOS 26 Liquid Glass `Assets.car` 与 Google 翻译全面修复（`main`）
+
+**动机**：完成 `v2.1.0` 前的阶段 0 基线修复：GitHub 仓库更名为 `Picktype`；补齐由 Xcode 26 `actool` 编译的 `Assets.car` 以激活 macOS 26 全部 6 种原生图标外观（Default / Dark / Clear Light / Clear Dark / Tinted Light / Tinted Dark）；彻底修复 Swift 与 Python 双端 Google 翻译频繁失败的问题。
+
+### 改动
+- **GitHub 仓库更名**：`wenkaijie27-rgb/LocalOCR` → `wenkaijie27-rgb/Picktype`（保留独立的 `LocalOCR-Lexicons`），同步更新 `origin`、`PicktypeBrand.swift`、`AppUpdateManager.swift`、`CuratedModelCatalog.swift`、`ModelBenchmarkCatalog.swift`、`build.sh` 与 `README.md`。
+- **macOS 26 Liquid Glass 原生图标**：
+  - 新增 `.github/workflows/compile-icon.yml` 在 `macos-26` runner 上使用 `xcrun actool` 编译 `Picktype.icon` 生成 `LocalOCR/Resources/Assets.car`。
+  - `build.sh` 在本机无完整 Xcode 时自动嵌入预编译 `Assets.car` 并写入 `CFBundleIconName = Picktype`（Full 与 Lite 同步生效）。
+  - `AppearanceManager.swift` 在检测到 `Assets.car` 时将 `NSApp.applicationIconImage` 置 `nil`，交由 macOS 26 原生接管 6 种外观。
+- **Google 翻译双端彻底修复**：
+  - Swift `TranslationService.swift` 改为 `POST` 表单 + 浏览器 `User-Agent`、`translate.googleapis.com`（`gtx`）↔ `clients5.google.com`（`dict-chrome-ex`）双节点容灾、指数退避重试、最大并发收敛至 2，并透出真实 HTTP 状态码与写入诊断日志。
+  - Python `translator.py` 安装并声明 `httpx[socks]`（`socksio`），新增 `_detect_system_proxy()` 自动读取 macOS 系统代理（含 `socks://` → `socks5://`）与线程安全 `_get_http_client()`；同样升级为 `POST` + 浏览器 `User-Agent` + 双节点容灾 + 重试 + 并发收敛至 2。
+- **测试与版本**：版本号升至 `2.0.2`（build `22`）；补齐 Swift `TranslationService` 解析/编码测试、`Assets.car` 存在性校验及 Python Google 翻译容灾与代理探测测试。
 
 ---
 

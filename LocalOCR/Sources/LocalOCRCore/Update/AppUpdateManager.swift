@@ -143,11 +143,11 @@ public enum AppUpdateState: Equatable, Sendable {
 @MainActor
 @Observable
 public final class AppUpdateManager {
-    nonisolated public static let releasesLatestAPI = URL(string: "https://api.github.com/repos/wenkaijie27-rgb/LocalOCR/releases/latest")!
-    nonisolated public static let releasesWebURL = URL(string: "https://github.com/wenkaijie27-rgb/LocalOCR/releases")!
+    nonisolated public static let releasesLatestAPI = URL(string: "https://api.github.com/repos/wenkaijie27-rgb/Picktype/releases/latest")!
+    nonisolated public static let releasesWebURL = URL(string: "https://github.com/wenkaijie27-rgb/Picktype/releases")!
 
     /// 帮助 › 使用说明
-    nonisolated public static let readmeURL = URL(string: "https://github.com/wenkaijie27-rgb/LocalOCR#readme")!
+    nonisolated public static let readmeURL = URL(string: "https://github.com/wenkaijie27-rgb/Picktype#readme")!
 
     public let edition: AppEdition
     public private(set) var state: AppUpdateState = .idle {
@@ -498,8 +498,8 @@ public final class AppUpdateManager {
         )
     }
 
-    nonisolated public static let releasesLatestWebURL = URL(string: "https://github.com/wenkaijie27-rgb/LocalOCR/releases/latest")!
-    nonisolated public static let releaseDownloadPrefix = "https://github.com/wenkaijie27-rgb/LocalOCR/releases/download"
+    nonisolated public static let releasesLatestWebURL = URL(string: "https://github.com/wenkaijie27-rgb/Picktype/releases/latest")!
+    nonisolated public static let releaseDownloadPrefix = "https://github.com/wenkaijie27-rgb/Picktype/releases/download"
 
     nonisolated public static func extractTagFromRedirectURL(_ url: URL) -> String? {
         let components = url.pathComponents

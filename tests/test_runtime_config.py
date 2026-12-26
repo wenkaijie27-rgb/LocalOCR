@@ -122,6 +122,53 @@ class RuntimeConfigTests(unittest.TestCase):
         empty_resp = asyncio.run(ocr_server.api_translate(empty_req, fake_request))
         self.assertEqual(empty_resp["translated_text"], "")
 
+    def test_google_translate_post_fallback_and_proxy_detection(self):
+        self.assertEqual(
+            translator._parse_google_single_payload([[["你好，", "Hello, "], ["世界！", "world!"]]]),
+            "你好，世界！",
+        )
+        self.assertEqual(
+            translator._parse_google_clients5_payload([["你好世界", "en"]]),
+            "你好世界",
+        )
+        self.assertEqual(
+            translator._parse_google_clients5_payload(["单一字符串"]),
+            "单一字符串",
+        )
+
+        # Fallback from 429 on googleapis-gtx to 200 on clients5 via POST
+        calls = []
+
+        class _FakeResp:
+            def __init__(self, status_code, payload):
+                self.status_code = status_code
+                self._payload = payload
+
+            def json(self):
+                return self._payload
+
+        class _FakeClient:
+            def post(self, url, params=None, data=None, headers=None):
+                calls.append((url, data, headers))
+                if "translate.googleapis.com" in url:
+                    return _FakeResp(429, {})
+                return _FakeResp(200, [["翻译成功", "en"]])
+
+        with mock.patch.object(translator, "_get_http_client", return_value=_FakeClient()), \
+             mock.patch("translator.time.sleep"):
+            out = translator._translate_google_chunk("Hello world", "zh-Hans", "auto")
+        self.assertEqual(out, "翻译成功")
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0][1], {"q": "Hello world"})
+        self.assertIn("Chrome/", calls[0][2]["User-Agent"])
+
+        # System proxy detection normalizes socks:// to socks5://
+        clean_env = {k: v for k, v in os.environ.items() if "proxy" not in k.lower()}
+        with mock.patch.dict(os.environ, clean_env, clear=True), \
+             mock.patch("translator.urllib.request.getproxies", return_value={"https": "socks://127.0.0.1:7890"}):
+            detected = translator._detect_system_proxy()
+        self.assertEqual(detected, "socks5://127.0.0.1:7890")
+
 
 if __name__ == "__main__":
     unittest.main()

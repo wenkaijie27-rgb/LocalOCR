@@ -819,14 +819,55 @@ public final class TranslationService: Sendable {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private static let browserUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+    public static func formURLEncode(_ value: String) -> String {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
+    }
+
+    public static func parseGoogleSingleResponse(_ data: Data) -> String? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [Any],
+              let sentences = json.first as? [Any] else {
+            return nil
+        }
+        let joined = sentences.compactMap { seg -> String? in
+            guard let arr = seg as? [Any], let first = arr.first as? String else { return nil }
+            return first
+        }.joined()
+        return joined.isEmpty ? nil : joined
+    }
+
+    public static func parseGoogleClients5Response(_ data: Data) -> String? {
+        guard let obj = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else { return nil }
+        if let str = obj as? String, !str.isEmpty {
+            return str
+        }
+        if let arr = obj as? [Any], let first = arr.first {
+            if let pair = first as? [Any], let txt = pair.first as? String, !txt.isEmpty {
+                return txt
+            }
+            if let txt = first as? String, !txt.isEmpty {
+                return txt
+            }
+        }
+        return nil
+    }
+
     private func translateGoogle(text: String, targetLang: TranslationLanguage) async throws -> String {
-        let chunks = Self.chunkText(text, maxChars: 3400)
+        let chunks = Self.chunkText(text, maxChars: 2400)
         if chunks.count == 1 {
             return try await translateGoogleSingleChunk(chunks[0], targetLang: targetLang)
         }
         var outputs = [String](repeating: "", count: chunks.count)
         try await withThrowingTaskGroup(of: (Int, String).self) { group in
-            for (idx, chunk) in chunks.enumerated() {
+            var nextIdx = 0
+            let maxConcurrency = min(2, chunks.count)
+            for _ in 0..<maxConcurrency {
+                let idx = nextIdx
+                let chunk = chunks[idx]
+                nextIdx += 1
                 group.addTask {
                     let tr = try await self.translateGoogleSingleChunk(chunk, targetLang: targetLang)
                     return (idx, tr)
@@ -834,35 +875,75 @@ public final class TranslationService: Sendable {
             }
             for try await (idx, tr) in group {
                 outputs[idx] = tr
+                if nextIdx < chunks.count {
+                    let nIdx = nextIdx
+                    let nChunk = chunks[nIdx]
+                    nextIdx += 1
+                    group.addTask {
+                        let nTr = try await self.translateGoogleSingleChunk(nChunk, targetLang: targetLang)
+                        return (nIdx, nTr)
+                    }
+                }
             }
         }
         return outputs.joined()
     }
 
     private func translateGoogleSingleChunk(_ chunk: String, targetLang: TranslationLanguage) async throws -> String {
-        var comps = URLComponents(string: "https://translate.googleapis.com/translate_a/single")
-        comps?.queryItems = [
-            URLQueryItem(name: "client", value: "gtx"),
-            URLQueryItem(name: "sl", value: "auto"),
-            URLQueryItem(name: "tl", value: targetLang.googleCode),
-            URLQueryItem(name: "dt", value: "t"),
-            URLQueryItem(name: "q", value: chunk),
+        let bodyData = Data("q=\(Self.formURLEncode(chunk))".utf8)
+        let endpoints: [(label: String, url: String, isClients5: Bool)] = [
+            ("googleapis-gtx", "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=\(targetLang.googleCode)&dt=t", false),
+            ("clients5-chrome-ex", "https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl=\(targetLang.googleCode)", true),
+            ("googleapis-gtx-retry", "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=\(targetLang.googleCode)&dt=t", false),
         ]
-        guard let url = comps?.url else { throw TranslationError.invalidURL }
-        var req = URLRequest(url: url)
-        req.timeoutInterval = 15
-        let (data, resp) = try await URLSession.shared.data(for: req)
-        guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-            throw TranslationError.badResponse(L10n.now("Google 翻译请求失败", "The Google translation request failed"))
+        var lastDetail = "unknown error"
+        for (attempt, endpoint) in endpoints.enumerated() {
+            if attempt == 1 {
+                try? await Task.sleep(for: .milliseconds(350))
+            } else if attempt >= 2 {
+                try? await Task.sleep(for: .milliseconds(800))
+            }
+            guard let url = URL(string: endpoint.url) else { throw TranslationError.invalidURL }
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.timeoutInterval = 15
+            req.setValue("application/x-www-form-urlencoded;charset=UTF-8", forHTTPHeaderField: "Content-Type")
+            req.setValue(Self.browserUserAgent, forHTTPHeaderField: "User-Agent")
+            req.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
+            req.httpBody = bodyData
+
+            do {
+                let (data, resp) = try await URLSession.shared.data(for: req)
+                guard let http = resp as? HTTPURLResponse else {
+                    lastDetail = "\(endpoint.label): non-HTTP response"
+                    continue
+                }
+                guard (200...299).contains(http.statusCode) else {
+                    lastDetail = "\(endpoint.label): HTTP \(http.statusCode)"
+                    continue
+                }
+                if endpoint.isClients5, let parsed = Self.parseGoogleClients5Response(data) {
+                    return parsed
+                }
+                if !endpoint.isClients5, let parsed = Self.parseGoogleSingleResponse(data) {
+                    return parsed
+                }
+                lastDetail = "\(endpoint.label): empty or unparseable response"
+            } catch {
+                lastDetail = "\(endpoint.label): \(error.localizedDescription)"
+            }
         }
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [Any],
-              let sentences = json.first as? [Any] else {
-            return chunk
-        }
-        return sentences.compactMap { seg -> String? in
-            guard let arr = seg as? [Any], let first = arr.first as? String else { return nil }
-            return first
-        }.joined()
+        DiagnosticSessionStore.shared.record(
+            level: .warning,
+            domain: .translationAndComic,
+            source: "GoogleTranslate",
+            message: "Google translation failed across all endpoints",
+            detail: lastDetail
+        )
+        throw TranslationError.badResponse(L10n.now(
+            "Google 翻译请求失败（\(lastDetail)）",
+            "Google translation failed (\(lastDetail))"
+        ))
     }
 
     private func fetchMicrosoftToken(forceRefresh: Bool = false) async throws -> String {
