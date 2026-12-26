@@ -6,6 +6,27 @@
 
 ---
 
+## 2026-12-26 · `v2.2.0`（build 25）：可交互实时流水线、SSE 实时进度流、统一物理动效与全链路性能优化（`main`）
+
+**动机**：围绕「让用户看懂每个工作台背后的多模块协作、提升动画流畅度与运行期性能」完成 4 阶段重构并发布双架构 `v2.2.0`。
+
+### 发布内容
+- **阶段 1 · 统一动效与性能优化（`52de225`）**：
+  - `DesignSystem.swift` 新增 `DS.Motion` 物理动效标尺与 `.numericMetricText()` 滚轮数字过渡；`OptionButtons` 增加按压弹性反馈并尊重系统减弱动态效果。
+  - `ParallaxSurface.swift` 改为追踪单一 `activeView` 并接入 120Hz 节流，消除鼠标移动全量视图遍历。
+  - `AppSettings.swift` 对高频连续滑块/尺寸写入引入 150ms 防抖写盘（退出与备份导出前强制 `flushPendingWrites()`）。
+  - 四大队列（批量 OCR、字幕、音视频转换、文档转换）新增 `addInputsAsync` 后台目录扫描（含 `.rtfd` 文件包后台 `probeFile`）。
+  - 主窗与设置侧栏引入 `matchedGeometryEffect` 滑动选中药丸并拆出隔离徽标子视图，减少高频重绘。
+- **阶段 2 · 共享交互式流水线核心组件（`03aaeb9`）**：
+  - 新增 `PipelineModels.swift`、`PipelineTelemetry.swift`、`PipelineBlueprintFactory.swift` 与 `InteractivePipelineView.swift`（Full & Lite 共享）。
+  - 120Hz `Canvas` + `TimelineView`（空闲自动暂停，0% CPU/GPU），渲染直线传送带与连续旁路弧线；支持折叠/展开、输入端拖放直跑、悬停科普卡、点击就地配置、向下拖出跳过、必选锁抖动提示与虚线 `+` 恢复。
+- **阶段 3 · SSE 实时事件流 & 全 6 工作台接入（`6078497`）**：
+  - `ocr_server.py` 新增 `infer_batch_stage_id`、`seq`/`stage_id` 与 `GET /api/batch/{job_id}/events`（SSE）；`BatchOCRManager` 优先消费 `URLSession.bytes` SSE 流并无缝回退 400ms 轮询。
+  - 全链路接入 `PipelineTelemetryStore` 与 `InteractivePipelineView`：视频字幕（8 工位）、批量 OCR & 漫画（8 工位）、音视频转换（4 工位，Full & Lite）、文档转换（4 工位，Full & Lite）、截屏识别（Full 4 工位 / Lite 3 工位）、领域词库六层管道（6 工位）。
+- **阶段 4 · 升版与双架构制品**：`Info.plist`、`Info-Lite.plist`、`build.sh`、`README.md` 与 `PicktypeBrandTests.swift` 统一更新至 `2.2.0`（build `25`），发布 `arm64` 完整版与 `x86_64` Lite 版 `.dmg` / `.zip` / `.sha256`。
+
+---
+
 ## 2026-12-26 · `v2.1.1`（build 24）：QA 实测 7 项修复正式发版（`main`）
 
 **动机**：将 `v2.1.0` 实测 QA 修复（`33a0299`）统一升版为 `2.1.1`（build `24`），完成全量验证与双架构 `.dmg` / `.zip` / `.sha256` 发布。

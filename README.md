@@ -8,14 +8,14 @@
 
 ---
 
-## 下载安装（`v2.1.1`）
+## 下载安装（`v2.2.0`）
 
 在 [**GitHub Releases**](https://github.com/wenkaijie27-rgb/Picktype/releases) 下载适合这台 Mac 的安装包，打开 `.dmg`，把 App 拖进「应用程序」（同时提供 `.zip` 与 `.sha256` 校验文件）。
 
 | 版本 | 适用的 Mac | 安装包 | 包含什么 |
 | --- | --- | --- | --- |
-| **Picktype `v2.1.1`** | Apple Silicon（M 系列），macOS 26 以上 | `Picktype-AppleSilicon-v2.1.1-arm64.dmg` | 全部功能，模型按需下载 |
-| **Picktype Lite `v2.1.1`** | Intel，macOS 26 | `Picktype-Lite-v2.1.1-Intel-macOS26.dmg` | 截屏识别、翻译、长截屏、取色、会议录制、音视频与文档格式转换；不需要 Python 和模型 |
+| **Picktype `v2.2.0`** | Apple Silicon（M 系列），macOS 26 以上 | `Picktype-AppleSilicon-v2.2.0-arm64.dmg` | 全部功能，模型按需下载 |
+| **Picktype Lite `v2.2.0`** | Intel，macOS 26 | `Picktype-Lite-v2.2.0-Intel-macOS26.dmg` | 截屏识别、翻译、长截屏、取色、会议录制、音视频与文档格式转换；不需要 Python 和模型 |
 
 > **从 LocalOCR 平滑升级**：`v2.0.x` 已更名为 **Picktype / Picktype Lite** 并换装全新浅/深色自适应图标，同时保留原有的 Bundle ID、签名证书名称、设置项、模型目录与系统权限，升级后无需重新配置。
 
@@ -26,6 +26,7 @@
 ## 功能亮点
 
 ### 两个版本都有
+- **可交互实时流水线与统一物理动效引擎**：各工作台顶部内置可折叠实时流水线带，采用 120Hz `Canvas` 传送带光点脉冲与旁路弧线（空闲 0% CPU/GPU），悬停显示模块科普与降级说明、点击原地修改设置、支持右上角开关或向下拖出轨道跳过可选模块（必选锁抖动提示，虚线 `+` 占位随时恢复）；全 App 统一 `DS.Motion` 物理弹簧、侧栏滑动药丸、滚轮数字过渡与减弱动态效果降级，并优化 3D 视差热路径、防抖写盘与异步目录扫描（完整版额外包含 8 工位字幕/批量漫画流水线、SSE 实时进度流与领域词库六层管道）。
 - **零抢焦弹窗与 T=0 冻屏截屏**：按下快捷键或点击菜单栏弹窗截屏瞬间定格所有屏幕，下拉菜单与悬停提示不会收回；支持内存直传 Apple Vision 识别。
 - **截屏翻译**：识别后翻译成你选的语言，可用 Google、微软、Apple 离线翻译；完整版还支持本地模型或自定义 API Key。
 - **滚动长截屏 & 屏幕取色**：滚动自动拼接成一张长图，支持裁切、阴影开关与多格式导出；像素放大镜取色并自动复制色号。
@@ -58,6 +59,6 @@ swift test --package-path LocalOCR \
 bash LocalOCR/build.sh --run
 
 # 生成双架构 Release 制品（dmg + zip + sha256）
-bash LocalOCR/build.sh --release-dir /tmp/picktype-release --version v2.1.1
-bash LocalOCR/build.sh --lite-intel --release-dir /tmp/picktype-release --version v2.1.1
+bash LocalOCR/build.sh --release-dir /tmp/picktype-release --version v2.2.0
+bash LocalOCR/build.sh --lite-intel --release-dir /tmp/picktype-release --version v2.2.0
 ```
