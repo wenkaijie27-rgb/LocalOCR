@@ -8,14 +8,14 @@
 
 ---
 
-## 下载安装（`v2.0.2`）
+## 下载安装（`v2.1.0`）
 
 在 [**GitHub Releases**](https://github.com/wenkaijie27-rgb/Picktype/releases) 下载适合这台 Mac 的安装包，打开 `.dmg`，把 App 拖进「应用程序」（同时提供 `.zip` 与 `.sha256` 校验文件）。
 
 | 版本 | 适用的 Mac | 安装包 | 包含什么 |
 | --- | --- | --- | --- |
-| **Picktype `v2.0.2`** | Apple Silicon（M 系列），macOS 26 以上 | `Picktype-AppleSilicon-v2.0.2-arm64.dmg` | 全部功能，模型按需下载 |
-| **Picktype Lite `v2.0.2`** | Intel，macOS 26 | `Picktype-Lite-v2.0.2-Intel-macOS26.dmg` | 截屏识别、翻译、长截屏、取色、会议录制；不需要 Python 和模型 |
+| **Picktype `v2.1.0`** | Apple Silicon（M 系列），macOS 26 以上 | `Picktype-AppleSilicon-v2.1.0-arm64.dmg` | 全部功能，模型按需下载 |
+| **Picktype Lite `v2.1.0`** | Intel，macOS 26 | `Picktype-Lite-v2.1.0-Intel-macOS26.dmg` | 截屏识别、翻译、长截屏、取色、会议录制、音视频与文档格式转换；不需要 Python 和模型 |
 
 > **从 LocalOCR 平滑升级**：`v2.0.x` 已更名为 **Picktype / Picktype Lite** 并换装全新浅/深色自适应图标，同时保留原有的 Bundle ID、签名证书名称、设置项、模型目录与系统权限，升级后无需重新配置。
 
@@ -58,6 +58,6 @@ swift test --package-path LocalOCR \
 bash LocalOCR/build.sh --run
 
 # 生成双架构 Release 制品（dmg + zip + sha256）
-bash LocalOCR/build.sh --release-dir /tmp/picktype-release --version v2.0.0
-bash LocalOCR/build.sh --lite-intel --release-dir /tmp/picktype-release --version v2.0.0
+bash LocalOCR/build.sh --release-dir /tmp/picktype-release --version v2.1.0
+bash LocalOCR/build.sh --lite-intel --release-dir /tmp/picktype-release --version v2.1.0
 ```

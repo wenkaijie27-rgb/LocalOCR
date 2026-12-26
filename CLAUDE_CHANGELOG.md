@@ -6,6 +6,18 @@
 
 ---
 
+## 2026-12-26 · `v2.1.0`（build 23）：统一格式转换中心（音视频 + 文档 Layer 1–3）、冻屏/状态栏修复与 Lite 设置满血重构正式发布（`main`）
+
+**动机**：汇总 `v2.1.0` 阶段 1–3 全部成果，完成版本号升至 `2.1.0`（build `23`）、全量验证、双架构打包与 GitHub Release 发布。
+
+### 发布内容
+- **版本元数据**：`Info.plist`、`Info-Lite.plist`、`build.sh`、`README.md` 与 `PicktypeBrandTests.swift` 统一更新至 `2.1.0`（build `23`），保持既有 Option-A Bundle ID 与平滑升级体验。
+- **双架构制品**：
+  - `Picktype-AppleSilicon-v2.1.0-arm64.{dmg,zip}` + `.sha256`（含 `doc_parser.py` 与完整 Layer 1–3 文档解析）
+  - `Picktype-Lite-v2.1.0-Intel-macOS26.{dmg,zip}` + `.sha256`（零 Python / 零本地模型，保留音视频转码、Layer 1–2 文档互转、原生 PDFKit 抽取、BYOK 云端精修与双语转换）
+
+---
+
 ## 2026-12-26 · `v2.1.0` 阶段 3：文档格式转换 Layer 3（模型/框架解析 + AI 排版精修 + 转换并双语翻译）（`main`）
 
 **动机**：在阶段 2 共享文档转换核心之上补齐 Layer 3 能力：支持 PDF 文本抽取与扫描件视觉版面解析、按需安装 `MarkItDown` / `Docling`（仅 Full）、分块 AI 排版精修（Full 支持本地模型 + BYOK，Lite 仅 BYOK 云端）与转换并翻译生成单语/双语对照文档（`EPUB / DOCX / PDF / MD / HTML`）。
