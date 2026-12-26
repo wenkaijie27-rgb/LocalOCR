@@ -25,6 +25,9 @@ struct MainWindowView: View {
     let onStartColorPicker: () -> Void
     let onDroppedURLs: ([URL]) -> Void
 
+    @Namespace private var sidebarSelectionNS
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     private var lang: AppLanguage { settings.appLanguage }
     private func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
 
@@ -76,23 +79,8 @@ struct MainWindowView: View {
                 .padding(.bottom, 4)
 
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(mlxStatusColor)
-                        .frame(width: 7, height: 7)
-                    Text("\(t("本地模型", "Local models")) · \(mlxManager.status.localizedDisplayText(lang))")
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    Spacer(minLength: 4)
-                    if mlxManager.status.isWarm {
-                        Button(t("释放", "Free")) {
-                            coordinator.unloadMLXMemory()
-                        }
-                        .font(.caption2.weight(.semibold))
-                        .buttonStyle(.bordered)
-                        .controlSize(.mini)
-                    }
+                MainSidebarMLXFooter(mlxManager: mlxManager, lang: lang) {
+                    coordinator.unloadMLXMemory()
                 }
 
                 Button {
@@ -119,17 +107,9 @@ struct MainWindowView: View {
 
     private func sidebarButton(_ tab: MainWindowTab) -> some View {
         let selected = uiState.selectedMainTab == tab
-        let badgeCount: Int = switch tab {
-        case .capture: 0
-        case .batch: batchManager.items.count
-        case .subtitle: subtitleManager.items.count
-        case .convert: mediaConverter.items.count + documentConverter.items.count
-        case .meeting: meetingRecorder.recordings.count
-        }
-        let isRecordingMeeting = tab == .meeting && meetingRecorder.state.isRecording
 
         return Button {
-            withAnimation(.easeInOut(duration: 0.16)) {
+            withAnimation(DS.Motion.resolve(DS.Motion.smooth, reduceMotion: reduceMotion)) {
                 uiState.selectedMainTab = tab
             }
         } label: {
@@ -141,26 +121,31 @@ struct MainWindowView: View {
                     .font(.callout.weight(selected ? .semibold : .medium))
                     .lineLimit(1)
                 Spacer(minLength: 4)
-                if isRecordingMeeting {
-                    Circle()
-                        .fill(.red)
-                        .frame(width: 7, height: 7)
-                } else if badgeCount > 0 {
-                    Text("\(badgeCount)")
-                        .font(.caption2.monospaced().weight(.bold))
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 0)
-                        .background(selected ? Color.black.opacity(0.22) : Color.primary.opacity(0.10), in: Capsule())
-                }
+                MainSidebarTabBadge(
+                    tab: tab,
+                    selected: selected,
+                    batchManager: batchManager,
+                    subtitleManager: subtitleManager,
+                    mediaConverter: mediaConverter,
+                    documentConverter: documentConverter,
+                    meetingRecorder: meetingRecorder
+                )
             }
             .foregroundStyle(selected ? .black : .primary)
             .padding(.horizontal, 12)
             .frame(maxWidth: .infinity)
             .frame(height: 36, alignment: .leading)
-            .background(
-                selected ? Color.accentColor : Color.clear,
-                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-            )
+            .background {
+                if selected {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.accentColor)
+                        .matchedGeometryEffect(
+                            id: "main-sidebar-pill",
+                            in: sidebarSelectionNS,
+                            isSource: !reduceMotion
+                        )
+                }
+            }
             .contentShape(Rectangle())
         }
         .accessibilityAddTraits(selected ? [.isSelected] : [])
@@ -988,15 +973,6 @@ struct MainWindowView: View {
 
     // MARK: - Helpers
 
-    private var mlxStatusColor: Color {
-        switch mlxManager.status {
-        case .stopped: .secondary
-        case .starting, .unloading: .orange
-        case .warm: .green
-        case .error: .red
-        }
-    }
-
     @ViewBuilder
     private var statusIcon: some View {
         switch coordinator.status {
@@ -1121,6 +1097,91 @@ struct MainWindowView: View {
             meetingRecorder.setStatusMessage(t("会议纪要已导出：\(destURL.lastPathComponent)", "Exported meeting minutes: \(destURL.lastPathComponent)"))
         } catch {
             meetingRecorder.setStatusMessage(t("导出纪要失败：\(error.localizedDescription)", "Failed to export minutes: \(error.localizedDescription)"))
+        }
+    }
+}
+
+// MARK: - Isolated Sidebar Subviews (prevents parent MainWindowView re-evaluation on queue/model ticks)
+
+private struct MainSidebarTabBadge: View {
+    let tab: MainWindowTab
+    let selected: Bool
+    let batchManager: BatchOCRManager
+    let subtitleManager: SubtitleManager
+    let mediaConverter: MediaConverterService
+    let documentConverter: DocumentConverterService
+    let meetingRecorder: MeetingRecorderService
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let isRecordingMeeting = tab == .meeting && meetingRecorder.state.isRecording
+        let badgeCount: Int = switch tab {
+        case .capture: 0
+        case .batch: batchManager.items.count
+        case .subtitle: subtitleManager.items.count
+        case .convert: mediaConverter.items.count + documentConverter.items.count
+        case .meeting: meetingRecorder.recordings.count
+        }
+        if isRecordingMeeting {
+            Image(systemName: "circle.fill")
+                .font(.system(size: 7))
+                .foregroundStyle(.red)
+                .symbolEffect(.pulse, isActive: !reduceMotion)
+        } else if badgeCount > 0 {
+            Text("\(badgeCount)")
+                .font(.caption2.monospaced().weight(.bold))
+                .numericMetricText()
+                .padding(.horizontal, 4)
+                .padding(.vertical, 0)
+                .background(selected ? Color.black.opacity(0.22) : Color.primary.opacity(0.10), in: Capsule())
+        }
+    }
+}
+
+private struct MainSidebarMLXFooter: View {
+    let mlxManager: MLXServerManager
+    let lang: AppLanguage
+    let onFree: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
+
+    private var statusColor: Color {
+        switch mlxManager.status {
+        case .stopped: .secondary
+        case .starting, .unloading: .orange
+        case .warm: .green
+        case .error: .red
+        }
+    }
+
+    private var isTransitioning: Bool {
+        switch mlxManager.status {
+        case .starting, .unloading: true
+        default: false
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(statusColor)
+                .frame(width: 7, height: 7)
+                .opacity(isTransitioning && !reduceMotion ? 0.65 : 1.0)
+                .animation(DS.Motion.resolve(DS.Motion.gentle, reduceMotion: reduceMotion), value: statusColor)
+            Text("\(t("本地模型", "Local models")) · \(mlxManager.status.localizedDisplayText(lang))")
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            if mlxManager.status.isWarm {
+                Button(t("释放", "Free")) {
+                    onFree()
+                }
+                .font(.caption2.weight(.semibold))
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+            }
         }
     }
 }

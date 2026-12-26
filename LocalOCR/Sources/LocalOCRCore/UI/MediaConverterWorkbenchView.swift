@@ -58,6 +58,7 @@ public struct MediaConverterWorkbenchView: View {
     public let showHeader: Bool
     public let onSendToSubtitles: ((URL) -> Void)?
     public let onRoutedDocumentURLs: (([URL]) -> Void)?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(
         service: MediaConverterService,
@@ -355,7 +356,7 @@ public struct MediaConverterWorkbenchView: View {
             t("视频参数", "Video parameters"),
             accessory: {
                 Button(uiState.showVideoAdvanced ? t("收起", "Hide") : t("展开调整", "Tune")) {
-                    withAnimation(.easeInOut(duration: 0.16)) { uiState.showVideoAdvanced.toggle() }
+                    withAnimation(DS.Motion.resolve(DS.Motion.snappy, reduceMotion: reduceMotion)) { uiState.showVideoAdvanced.toggle() }
                 }
                 .controlSize(.small)
             }
@@ -445,7 +446,7 @@ public struct MediaConverterWorkbenchView: View {
             t("音频参数", "Audio parameters"),
             accessory: {
                 Button(uiState.showAudioAdvanced ? t("收起", "Hide") : t("展开调整", "Tune")) {
-                    withAnimation(.easeInOut(duration: 0.16)) { uiState.showAudioAdvanced.toggle() }
+                    withAnimation(DS.Motion.resolve(DS.Motion.snappy, reduceMotion: reduceMotion)) { uiState.showAudioAdvanced.toggle() }
                 }
                 .controlSize(.small)
             }
@@ -500,7 +501,7 @@ public struct MediaConverterWorkbenchView: View {
             t("裁切与保存位置", "Trim & output folder"),
             accessory: {
                 Button(uiState.showTrimSection ? t("收起", "Hide") : t("展开调整", "Tune")) {
-                    withAnimation(.easeInOut(duration: 0.16)) { uiState.showTrimSection.toggle() }
+                    withAnimation(DS.Motion.resolve(DS.Motion.snappy, reduceMotion: reduceMotion)) { uiState.showTrimSection.toggle() }
                 }
                 .controlSize(.small)
             }
@@ -619,7 +620,8 @@ public struct MediaConverterWorkbenchView: View {
                     let pct = Int((progress * 100).rounded())
                     let etaText = eta.map { " · ETA \(MediaProbeInfo.formatDuration($0))" } ?? ""
                     Text("\(pct)% · \(speed)\(etaText)")
-                        .font(.caption2.monospacedDigit())
+                        .font(.caption2)
+                        .numericMetricText()
                         .foregroundStyle(.secondary)
                 }
             } else if case .failed(let msg) = item.status {
@@ -745,7 +747,7 @@ public struct MediaConverterWorkbenchView: View {
         panel.allowsMultipleSelection = true
         panel.allowedContentTypes = [.audiovisualContent, .audio, .movie, .mpeg4Movie, .quickTimeMovie, .mp3, .wav, .aiff]
         if panel.runModal() == .OK {
-            service.addInputs(panel.urls)
+            service.addInputsAsync(panel.urls)
         }
     }
 
@@ -771,13 +773,15 @@ public struct MediaConverterWorkbenchView: View {
                     return nil
                 }()
                 if let url {
-                    Task { @MainActor in
+                    Task.detached(priority: .userInitiated) {
                         let mediaURLs = MediaConverterService.collectSupportedInputs(from: [url])
                         let docURLs = mediaURLs.isEmpty ? DocumentConverterService.collectSupportedInputs(from: [url]) : []
-                        if !mediaURLs.isEmpty {
-                            service.addInputs(mediaURLs)
-                        } else if !docURLs.isEmpty, let onRoutedDocumentURLs {
-                            onRoutedDocumentURLs(docURLs)
+                        await MainActor.run {
+                            if !mediaURLs.isEmpty {
+                                service.addInputsAsync(mediaURLs)
+                            } else if !docURLs.isEmpty, let onRoutedDocumentURLs {
+                                onRoutedDocumentURLs(docURLs)
+                            }
                         }
                     }
                 }

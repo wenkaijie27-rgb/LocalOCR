@@ -106,6 +106,7 @@ private final class ParallaxWindowGuard {
     private weak var window: NSWindow?
     private let windowKey: ObjectIdentifier
     private var views = NSHashTable<ParallaxTrackingNSView>.weakObjects()
+    private weak var activeView: ParallaxTrackingNSView?
     private var eventMonitor: Any?
     private var observers: [NSObjectProtocol] = []
 
@@ -160,9 +161,25 @@ private final class ParallaxWindowGuard {
     }
 
     func unregister(_ view: ParallaxTrackingNSView) {
+        if activeView === view {
+            activeView = nil
+        }
         views.remove(view)
         if views.allObjects.isEmpty {
             teardown()
+        }
+    }
+
+    func markActive(_ view: ParallaxTrackingNSView) {
+        if let prev = activeView, prev !== view {
+            prev.forceExitIfNeeded()
+        }
+        activeView = view
+    }
+
+    func clearActive(_ view: ParallaxTrackingNSView) {
+        if activeView === view {
+            activeView = nil
         }
     }
 
@@ -172,14 +189,15 @@ private final class ParallaxWindowGuard {
             return
         }
         guard event.window === window else { return }
-        let winLoc = event.locationInWindow
-        let tracked = views.allObjects
-        for view in tracked {
-            view.verifyPointer(windowLocation: winLoc)
-        }
+        guard let active = activeView else { return }
+        active.verifyPointer(windowLocation: event.locationInWindow)
     }
 
     private func forceExitAllViews() {
+        if let active = activeView {
+            activeView = nil
+            active.forceExitIfNeeded()
+        }
         for view in views.allObjects {
             view.forceExitIfNeeded()
         }
@@ -225,12 +243,15 @@ private struct ParallaxMouseTracker: NSViewRepresentable {
 }
 
 private final class ParallaxTrackingNSView: NSView {
+    private static let minEmitInterval: CFTimeInterval = 1.0 / 120.0
+
     var isTrackingEnabled: Bool = true
     var onMove: ((CGPoint, CGSize) -> Void)?
     var onExit: (() -> Void)?
     private var trackingArea: NSTrackingArea?
     private weak var registeredGuard: ParallaxWindowGuard?
     private var isInside = false
+    private var lastEmitTimestamp: CFTimeInterval = 0
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         nil
@@ -270,13 +291,15 @@ private final class ParallaxTrackingNSView: NSView {
     override func mouseEntered(with event: NSEvent) {
         guard isTrackingEnabled else { return }
         isInside = true
-        emitPoint(for: event)
+        registeredGuard?.markActive(self)
+        emitPoint(for: event, force: true)
     }
 
     override func mouseMoved(with event: NSEvent) {
         guard isTrackingEnabled else { return }
         isInside = true
-        emitPoint(for: event)
+        registeredGuard?.markActive(self)
+        emitPoint(for: event, force: false)
     }
 
     override func mouseExited(with event: NSEvent) {
@@ -296,13 +319,21 @@ private final class ParallaxTrackingNSView: NSView {
     }
 
     func forceExitIfNeeded() {
+        lastEmitTimestamp = 0
         if isInside {
             isInside = false
+            registeredGuard?.clearActive(self)
             onExit?()
         }
     }
 
-    private func emitPoint(for event: NSEvent) {
+    private func emitPoint(for event: NSEvent, force: Bool) {
+        if !force {
+            let now = CACurrentMediaTime()
+            if now - lastEmitTimestamp < Self.minEmitInterval {
+                return
+            }
+        }
         let local = convert(event.locationInWindow, from: nil)
         let sz = bounds.size
         guard sz.width > 1, sz.height > 1 else { return }
@@ -310,6 +341,7 @@ private final class ParallaxTrackingNSView: NSView {
             forceExitIfNeeded()
             return
         }
+        lastEmitTimestamp = CACurrentMediaTime()
         let swiftUIPoint = CGPoint(x: local.x, y: sz.height - local.y)
         onMove?(swiftUIPoint, sz)
     }
@@ -317,6 +349,7 @@ private final class ParallaxTrackingNSView: NSView {
 
 public struct AppleTVParallaxButton<Content: View>: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public let id: String
     public let store: ParallaxHoverStore
@@ -351,11 +384,11 @@ public struct AppleTVParallaxButton<Content: View>: View {
     }
 
     public var body: some View {
-        let style = store.hoverStyle
+        let effectiveStyle: ButtonHoverStyle = (reduceMotion && store.hoverStyle == .appleTVParallax) ? .glassHighlight : store.hoverStyle
         let tile = store.state(for: id)
-        let isHovered = tile.isHovered && isEnabled && style != .none
-        let isParallax = style == .appleTVParallax && isHovered
-        let isGlassHighlight = style == .glassHighlight && isHovered
+        let isHovered = tile.isHovered && isEnabled && effectiveStyle != .none
+        let isParallax = effectiveStyle == .appleTVParallax && isHovered
+        let isGlassHighlight = effectiveStyle == .glassHighlight && isHovered
         let nx = isParallax ? tile.normX : 0
         let ny = isParallax ? tile.normY : 0
 
@@ -439,21 +472,22 @@ public struct AppleTVParallaxButton<Content: View>: View {
         )
         .overlay {
             ParallaxMouseTracker(
-                isEnabled: isEnabled && style != .none,
+                isEnabled: isEnabled && effectiveStyle != .none,
                 onMove: { pt, sz in store.update(id: id, point: pt, size: sz) },
                 onExit: { store.clear(id: id) }
             )
         }
         .zIndex(isHovered ? 50 : 1)
-        .animation(style == .none ? nil : .interactiveSpring(response: 0.20, dampingFraction: 0.76), value: isHovered)
-        .animation(style == .appleTVParallax ? .interactiveSpring(response: 0.10, dampingFraction: 0.82) : nil, value: nx)
-        .animation(style == .appleTVParallax ? .interactiveSpring(response: 0.10, dampingFraction: 0.82) : nil, value: ny)
+        .animation(effectiveStyle == .none ? nil : .interactiveSpring(response: 0.20, dampingFraction: 0.76), value: isHovered)
+        .animation(effectiveStyle == .appleTVParallax ? .interactiveSpring(response: 0.10, dampingFraction: 0.82) : nil, value: nx)
+        .animation(effectiveStyle == .appleTVParallax ? .interactiveSpring(response: 0.10, dampingFraction: 0.82) : nil, value: ny)
     }
 }
 
 /// Non-button 3D parallax & glass highlight container for expanded tiles and hub cards.
 public struct AppleTVParallaxSurface<Content: View>: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public let id: String
     public let store: ParallaxHoverStore
@@ -485,11 +519,11 @@ public struct AppleTVParallaxSurface<Content: View>: View {
     }
 
     public var body: some View {
-        let style = store.hoverStyle
+        let effectiveStyle: ButtonHoverStyle = (reduceMotion && store.hoverStyle == .appleTVParallax) ? .glassHighlight : store.hoverStyle
         let tile = store.state(for: id)
-        let isHovered = tile.isHovered && isEnabled && style != .none
-        let isParallax = style == .appleTVParallax && isHovered
-        let isGlassHighlight = style == .glassHighlight && isHovered
+        let isHovered = tile.isHovered && isEnabled && effectiveStyle != .none
+        let isParallax = effectiveStyle == .appleTVParallax && isHovered
+        let isGlassHighlight = effectiveStyle == .glassHighlight && isHovered
         let nx = isParallax ? tile.normX : 0
         let ny = isParallax ? tile.normY : 0
 
@@ -566,14 +600,14 @@ public struct AppleTVParallaxSurface<Content: View>: View {
             )
             .overlay {
                 ParallaxMouseTracker(
-                    isEnabled: isEnabled && style != .none,
+                    isEnabled: isEnabled && effectiveStyle != .none,
                     onMove: { pt, sz in store.update(id: id, point: pt, size: sz) },
                     onExit: { store.clear(id: id) }
                 )
             }
             .zIndex(isHovered ? 50 : 1)
-            .animation(style == .none ? nil : .interactiveSpring(response: 0.20, dampingFraction: 0.76), value: isHovered)
-            .animation(style == .appleTVParallax ? .interactiveSpring(response: 0.10, dampingFraction: 0.82) : nil, value: nx)
-            .animation(style == .appleTVParallax ? .interactiveSpring(response: 0.10, dampingFraction: 0.82) : nil, value: ny)
+            .animation(effectiveStyle == .none ? nil : .interactiveSpring(response: 0.20, dampingFraction: 0.76), value: isHovered)
+            .animation(effectiveStyle == .appleTVParallax ? .interactiveSpring(response: 0.10, dampingFraction: 0.82) : nil, value: nx)
+            .animation(effectiveStyle == .appleTVParallax ? .interactiveSpring(response: 0.10, dampingFraction: 0.82) : nil, value: ny)
     }
 }

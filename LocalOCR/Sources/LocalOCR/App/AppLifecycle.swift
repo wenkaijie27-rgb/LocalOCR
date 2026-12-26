@@ -412,6 +412,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        settings.flushPendingWrites()
         localMCPServer.stop()
         hotKeyManager.unregister()
         subtitleManager.cancel()

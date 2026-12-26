@@ -221,6 +221,7 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        settings.flushPendingWrites()
         localMCPServer.stop()
         mediaConverter.shutdownSynchronously()
         documentConverter.shutdownSynchronously()

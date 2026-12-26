@@ -16,6 +16,9 @@ struct LiteMainWindowView: View {
     let onStartColorPicker: () -> Void
     let openSettings: () -> Void
 
+    @Namespace private var sidebarSelectionNS
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     private var lang: AppLanguage { settings.appLanguage }
     private func t(_ zh: String, _ en: String) -> String {
         L10n.t(zh, en, lang)
@@ -91,10 +94,9 @@ struct LiteMainWindowView: View {
 
     private func sidebarButton(_ tab: LiteMainWindowTab) -> some View {
         let selected = uiState.selectedMainTab == tab
-        let isRecordingMeeting = tab == .meeting && meetingRecorder.state.isRecording
 
         return Button {
-            withAnimation(.easeInOut(duration: 0.16)) {
+            withAnimation(DS.Motion.resolve(DS.Motion.smooth, reduceMotion: reduceMotion)) {
                 uiState.selectedMainTab = tab
             }
         } label: {
@@ -106,32 +108,29 @@ struct LiteMainWindowView: View {
                     .font(.callout.weight(selected ? .semibold : .medium))
                     .lineLimit(1)
                 Spacer(minLength: 4)
-                if isRecordingMeeting {
-                    Circle()
-                        .fill(.red)
-                        .frame(width: 7, height: 7)
-                } else if tab == .convert && (mediaConverter.items.count + documentConverter.items.count) > 0 {
-                    Text("\(mediaConverter.items.count + documentConverter.items.count)")
-                        .font(.caption2.monospaced().weight(.bold))
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 0)
-                        .background(selected ? Color.black.opacity(0.22) : Color.primary.opacity(0.10), in: Capsule())
-                } else if tab == .meeting && !meetingRecorder.recordings.isEmpty {
-                    Text("\(meetingRecorder.recordings.count)")
-                        .font(.caption2.monospaced().weight(.bold))
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 0)
-                        .background(selected ? Color.black.opacity(0.22) : Color.primary.opacity(0.10), in: Capsule())
-                }
+                LiteSidebarTabBadge(
+                    tab: tab,
+                    selected: selected,
+                    mediaConverter: mediaConverter,
+                    documentConverter: documentConverter,
+                    meetingRecorder: meetingRecorder
+                )
             }
             .foregroundStyle(selected ? .black : .primary)
             .padding(.horizontal, 12)
             .frame(maxWidth: .infinity)
             .frame(height: 36, alignment: .leading)
-            .background(
-                selected ? Color.accentColor : Color.clear,
-                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-            )
+            .background {
+                if selected {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.accentColor)
+                        .matchedGeometryEffect(
+                            id: "lite-sidebar-pill",
+                            in: sidebarSelectionNS,
+                            isSource: !reduceMotion
+                        )
+                }
+            }
             .contentShape(Rectangle())
         }
         .accessibilityAddTraits(selected ? [.isSelected] : [])
@@ -898,5 +897,38 @@ struct LiteMainWindowView: View {
             return true
         }
         return false
+    }
+}
+
+// MARK: - Isolated Sidebar Subview (prevents parent LiteMainWindowView re-evaluation on queue ticks)
+
+private struct LiteSidebarTabBadge: View {
+    let tab: LiteMainWindowTab
+    let selected: Bool
+    let mediaConverter: MediaConverterService
+    let documentConverter: DocumentConverterService
+    let meetingRecorder: MeetingRecorderService
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let isRecordingMeeting = tab == .meeting && meetingRecorder.state.isRecording
+        let badgeCount: Int = switch tab {
+        case .capture: 0
+        case .convert: mediaConverter.items.count + documentConverter.items.count
+        case .meeting: meetingRecorder.recordings.count
+        }
+        if isRecordingMeeting {
+            Image(systemName: "circle.fill")
+                .font(.system(size: 7))
+                .foregroundStyle(.red)
+                .symbolEffect(.pulse, isActive: !reduceMotion)
+        } else if badgeCount > 0 {
+            Text("\(badgeCount)")
+                .font(.caption2.monospaced().weight(.bold))
+                .numericMetricText()
+                .padding(.horizontal, 4)
+                .padding(.vertical, 0)
+                .background(selected ? Color.black.opacity(0.22) : Color.primary.opacity(0.10), in: Capsule())
+        }
     }
 }

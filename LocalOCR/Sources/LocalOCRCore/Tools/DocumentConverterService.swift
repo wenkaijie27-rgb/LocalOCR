@@ -1460,6 +1460,34 @@ public final class DocumentConverterService {
 
     public func addInputs(_ urls: [URL]) {
         let collected = Self.collectSupportedInputs(from: urls)
+        appendCollectedInputs(collected)
+    }
+
+    public func addInputsAsync(_ urls: [URL], onComplete: (@MainActor () -> Void)? = nil) {
+        guard !urls.isEmpty else {
+            onComplete?()
+            return
+        }
+        let hasDirectoryOrBundle = urls.contains { url in
+            if url.pathExtension.lowercased() == "rtfd" { return true }
+            return (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+        }
+        if !hasDirectoryOrBundle {
+            addInputs(urls)
+            onComplete?()
+            return
+        }
+        Task.detached(priority: .userInitiated) {
+            let collected = Self.collectSupportedInputs(from: urls)
+            let probed = collected.map { url in (url, Self.probeFile(at: url)) }
+            await MainActor.run { [weak self] in
+                self?.appendCollectedInputs(probed)
+                onComplete?()
+            }
+        }
+    }
+
+    private func appendCollectedInputs(_ collected: [URL]) {
         guard !collected.isEmpty else { return }
         let existingPaths = Set(items.map { $0.inputURL.standardizedFileURL.path })
         var addedIDs: [(UUID, URL)] = []
@@ -1478,6 +1506,18 @@ public final class DocumentConverterService {
                     self.items[idx].probe = info
                 }
             }
+        }
+    }
+
+    private func appendCollectedInputs(_ probed: [(URL, DocumentProbeInfo?)]) {
+        guard !probed.isEmpty else { return }
+        let existingPaths = Set(items.map { $0.inputURL.standardizedFileURL.path })
+        for (url, info) in probed {
+            let std = url.standardizedFileURL.path
+            guard !existingPaths.contains(std) else { continue }
+            var item = DocumentConversionItem(inputURL: url)
+            item.probe = info
+            items.append(item)
         }
     }
 

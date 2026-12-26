@@ -39,6 +39,52 @@ public enum DS {
     /// A one-line help text holds at most this many characters (Chinese / English); longer goes into an ⓘ.
     public static let helpMaxCharactersZH = 40
     public static let helpMaxCharactersEN = 90
+
+    /// Unified physics-based motion tokens used across Full & Lite.
+    public enum Motion {
+        /// Toggles, pills, option buttons, and hover feedback.
+        public static let snappy: Animation = .spring(response: 0.22, dampingFraction: 0.82)
+        /// Sidebar selection pills, tab switches, and collapsible sections.
+        public static let smooth: Animation = .spring(response: 0.30, dampingFraction: 0.86)
+        /// Badge pops, completion highlights, and module restore.
+        public static let bouncy: Animation = .spring(response: 0.34, dampingFraction: 0.70)
+        /// Opacity and color transitions.
+        public static let gentle: Animation = .easeInOut(duration: 0.18)
+
+        /// Resolves any animation while honoring macOS Reduce Motion.
+        public static func resolve(_ animation: Animation, reduceMotion: Bool) -> Animation? {
+            reduceMotion ? .easeInOut(duration: 0.10) : animation
+        }
+
+        /// Disables movement, scale, and 3D transitions entirely when Reduce Motion is enabled.
+        public static func spatial(_ animation: Animation, reduceMotion: Bool) -> Animation? {
+            reduceMotion ? nil : animation
+        }
+    }
+}
+
+/// Applies monospaced digits and smooth rolling numeric transitions when Reduce Motion is off.
+public struct NumericMetricTextModifier: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    public init() {}
+
+    public func body(content: Content) -> some View {
+        if reduceMotion {
+            content.monospacedDigit()
+        } else {
+            content
+                .monospacedDigit()
+                .contentTransition(.numericText())
+        }
+    }
+}
+
+public extension View {
+    /// Formats live counts, percentages, durations, and sizes with monospaced digits and rolling transitions.
+    func numericMetricText() -> some View {
+        modifier(NumericMetricTextModifier())
+    }
 }
 
 // MARK: - Layout probe
@@ -640,6 +686,7 @@ public struct OptionButtons<Value: Hashable>: View {
     @Binding var selection: Value
     @Environment(\.colorScheme) private var scheme
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// `label` names the choice for VoiceOver (usually the row title).
     public init(_ label: String, options: [Option], selection: Binding<Value>) {
@@ -653,7 +700,9 @@ public struct OptionButtons<Value: Hashable>: View {
             ForEach(Array(options.enumerated()), id: \.offset) { _, option in
                 let selected = option.value == selection
                 Button {
-                    selection = option.value
+                    withAnimation(DS.Motion.resolve(DS.Motion.snappy, reduceMotion: reduceMotion)) {
+                        selection = option.value
+                    }
                 } label: {
                     HStack(spacing: DS.Space.xs) {
                         if selected {
@@ -686,6 +735,7 @@ public struct OptionButtons<Value: Hashable>: View {
 public struct OptionButtonStyle: ButtonStyle {
     let selected: Bool
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(selected: Bool) {
         self.selected = selected
@@ -703,5 +753,7 @@ public struct OptionButtonStyle: ButtonStyle {
             .overlay {
                 shape.strokeBorder(selected ? accent : Color.primary.opacity(0.14), lineWidth: 1)
             }
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1.0)
+            .animation(DS.Motion.resolve(DS.Motion.snappy, reduceMotion: reduceMotion), value: configuration.isPressed)
     }
 }

@@ -435,7 +435,8 @@ struct BatchOCRWindowView: View {
                             .lineLimit(1)
                         Spacer()
                         Text(progressMetricsText(p))
-                            .font(.caption.monospacedDigit())
+                            .font(.caption)
+                            .numericMetricText()
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -517,7 +518,7 @@ struct BatchOCRWindowView: View {
         }
         panel.allowedContentTypes = types
         if panel.runModal() == .OK {
-            batchManager.addInputs(panel.urls)
+            batchManager.addInputsAsync(panel.urls)
         }
     }
 
@@ -541,7 +542,7 @@ struct BatchOCRWindowView: View {
                 guard let data = item as? Data,
                       let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
                 Task { @MainActor in
-                    batchManager.addInputs([url])
+                    batchManager.addInputsAsync([url])
                 }
             }
         }

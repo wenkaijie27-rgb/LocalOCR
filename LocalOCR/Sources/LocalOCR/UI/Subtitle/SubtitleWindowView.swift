@@ -553,7 +553,8 @@ struct SubtitleWindowView: View {
                             .lineLimit(1)
                         Spacer()
                         Text(progressMetricsText(p))
-                            .font(.caption.monospacedDigit())
+                            .font(.caption)
+                            .numericMetricText()
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -637,7 +638,7 @@ struct SubtitleWindowView: View {
         }
         panel.allowedContentTypes = types
         if panel.runModal() == .OK, !panel.urls.isEmpty {
-            subtitleManager.addInputs(panel.urls, autoStart: settings.subtitleAutoStartOnDrop)
+            subtitleManager.addInputsAsync(panel.urls, autoStart: settings.subtitleAutoStartOnDrop)
         }
     }
 
@@ -661,7 +662,7 @@ struct SubtitleWindowView: View {
                 guard let data = item as? Data,
                       let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
                 Task { @MainActor in
-                    subtitleManager.addInputs([url], autoStart: settings.subtitleAutoStartOnDrop)
+                    subtitleManager.addInputsAsync([url], autoStart: settings.subtitleAutoStartOnDrop)
                 }
             }
         }

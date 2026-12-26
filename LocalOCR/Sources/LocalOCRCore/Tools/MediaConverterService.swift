@@ -822,6 +822,32 @@ public final class MediaConverterService {
 
     public func addInputs(_ urls: [URL]) {
         let valid = Self.collectSupportedInputs(from: urls)
+        appendCollectedInputs(valid)
+    }
+
+    public func addInputsAsync(_ urls: [URL], onComplete: (@MainActor () -> Void)? = nil) {
+        guard !urls.isEmpty else {
+            onComplete?()
+            return
+        }
+        let hasDirectory = urls.contains { url in
+            (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+        }
+        if !hasDirectory {
+            addInputs(urls)
+            onComplete?()
+            return
+        }
+        Task.detached(priority: .userInitiated) {
+            let valid = Self.collectSupportedInputs(from: urls)
+            await MainActor.run { [weak self] in
+                self?.appendCollectedInputs(valid)
+                onComplete?()
+            }
+        }
+    }
+
+    private func appendCollectedInputs(_ valid: [URL]) {
         guard !valid.isEmpty else { return }
         let existingPaths = Set(items.map { $0.inputURL.standardizedFileURL.path })
         var addedIDs: [(UUID, URL)] = []

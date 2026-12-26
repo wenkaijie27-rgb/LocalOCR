@@ -91,7 +91,7 @@ public final class BatchOCRManager {
         self.lexiconStore = lexiconStore
     }
 
-    public static func collectSupportedFiles(from urls: [URL]) -> [URL] {
+    public nonisolated static func collectSupportedFiles(from urls: [URL]) -> [URL] {
         let fm = FileManager.default
         var collected: [URL] = []
         var seen = Set<String>()
@@ -132,6 +132,32 @@ public final class BatchOCRManager {
 
     public func addInputs(_ urls: [URL]) {
         let files = Self.collectSupportedFiles(from: urls)
+        appendCollectedFiles(files)
+    }
+
+    public func addInputsAsync(_ urls: [URL], onComplete: (@MainActor () -> Void)? = nil) {
+        guard !urls.isEmpty else {
+            onComplete?()
+            return
+        }
+        let hasDirectory = urls.contains { url in
+            (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+        }
+        if !hasDirectory {
+            addInputs(urls)
+            onComplete?()
+            return
+        }
+        Task.detached(priority: .userInitiated) {
+            let files = Self.collectSupportedFiles(from: urls)
+            await MainActor.run { [weak self] in
+                self?.appendCollectedFiles(files)
+                onComplete?()
+            }
+        }
+    }
+
+    private func appendCollectedFiles(_ files: [URL]) {
         guard !files.isEmpty else { return }
 
         if !jobState.isRunning {

@@ -47,7 +47,7 @@ public final class OCRCoordinator {
     public nonisolated static let supportedImageExtensions: Set<String> = [
         "png", "jpg", "jpeg", "webp", "heic", "heif", "tif", "tiff", "bmp", "gif",
     ]
-    public static let supportedDropExtensions: Set<String> = supportedImageExtensions.union(["pdf", "cbz"])
+    public nonisolated static let supportedDropExtensions: Set<String> = supportedImageExtensions.union(["pdf", "cbz"])
 
     public nonisolated static func isSingleImageFile(_ url: URL) -> Bool {
         var isDir: ObjCBool = false

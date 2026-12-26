@@ -45,16 +45,16 @@ private enum SubtitleRunnerError: LocalizedError {
 @MainActor
 @Observable
 public final class SubtitleManager {
-    public static let supportedVideoExtensions: Set<String> = [
+    public nonisolated static let supportedVideoExtensions: Set<String> = [
         "mp4", "mov", "mkv", "m4v", "avi", "webm", "flv", "ts", "mts", "wmv",
     ]
-    public static let supportedAudioExtensions: Set<String> = [
+    public nonisolated static let supportedAudioExtensions: Set<String> = [
         "mp3", "m4a", "wav", "flac", "aac", "ogg", "opus", "wma", "aiff",
     ]
-    public static let supportedMediaExtensions: Set<String> =
+    public nonisolated static let supportedMediaExtensions: Set<String> =
         supportedVideoExtensions.union(supportedAudioExtensions)
-    public static let supportedSubtitleFileExtensions: Set<String> = ["srt", "ass", "vtt"]
-    public static let supportedAllInputExtensions: Set<String> =
+    public nonisolated static let supportedSubtitleFileExtensions: Set<String> = ["srt", "ass", "vtt"]
+    public nonisolated static let supportedAllInputExtensions: Set<String> =
         supportedMediaExtensions.union(supportedSubtitleFileExtensions)
 
     public private(set) var items: [SubtitleQueueItem] = []
@@ -80,15 +80,15 @@ public final class SubtitleManager {
         self.lexiconStore = lexiconStore
     }
 
-    public static func collectSupportedMedia(from urls: [URL]) -> [URL] {
+    public nonisolated static func collectSupportedMedia(from urls: [URL]) -> [URL] {
         collectFiles(from: urls, matching: supportedMediaExtensions)
     }
 
-    public static func collectSupportedInputs(from urls: [URL]) -> [URL] {
+    public nonisolated static func collectSupportedInputs(from urls: [URL]) -> [URL] {
         collectFiles(from: urls, matching: supportedAllInputExtensions)
     }
 
-    private static func collectFiles(from urls: [URL], matching extensions: Set<String>) -> [URL] {
+    private nonisolated static func collectFiles(from urls: [URL], matching extensions: Set<String>) -> [URL] {
         let fm = FileManager.default
         var collected: [URL] = []
         var seen = Set<String>()
@@ -129,6 +129,32 @@ public final class SubtitleManager {
 
     public func addInputs(_ urls: [URL], autoStart: Bool? = nil) {
         let files = Self.collectSupportedInputs(from: urls)
+        appendCollectedFiles(files, autoStart: autoStart)
+    }
+
+    public func addInputsAsync(_ urls: [URL], autoStart: Bool? = nil, onComplete: (@MainActor () -> Void)? = nil) {
+        guard !urls.isEmpty else {
+            onComplete?()
+            return
+        }
+        let hasDirectory = urls.contains { url in
+            (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+        }
+        if !hasDirectory {
+            addInputs(urls, autoStart: autoStart)
+            onComplete?()
+            return
+        }
+        Task.detached(priority: .userInitiated) {
+            let files = Self.collectSupportedInputs(from: urls)
+            await MainActor.run { [weak self] in
+                self?.appendCollectedFiles(files, autoStart: autoStart)
+                onComplete?()
+            }
+        }
+    }
+
+    private func appendCollectedFiles(_ files: [URL], autoStart: Bool?) {
         guard !files.isEmpty else { return }
 
         for file in files {

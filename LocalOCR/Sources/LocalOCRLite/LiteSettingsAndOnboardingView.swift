@@ -36,6 +36,8 @@ struct LiteSettingsView: View {
     }
 
     @FocusState private var searchFocused: Bool
+    @Namespace private var sidebarSelectionNS
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private struct LiteSearchEntry: Identifiable {
         let tab: LiteSettingsTab
@@ -313,7 +315,9 @@ struct LiteSettingsView: View {
         let hoverID = "lite-settings-tab-\(tab.rawValue)"
         let hovered = uiState.hoveredID == hoverID
         return Button {
-            uiState.selectedSettingsTab = tab
+            withAnimation(DS.Motion.resolve(DS.Motion.smooth, reduceMotion: reduceMotion)) {
+                uiState.selectedSettingsTab = tab
+            }
             if tab == .appearance && uiState.draftLiteWidgets.isEmpty {
                 uiState.draftLiteWidgets = settings.litePopoverWidgets
             }
@@ -336,10 +340,20 @@ struct LiteSettingsView: View {
             .padding(.horizontal, 12)
             .frame(maxWidth: .infinity)
             .frame(height: 36, alignment: .leading)
-            .background(
-                selected ? Color.accentColor : (hovered ? Color.primary.opacity(0.08) : Color.clear),
-                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-            )
+            .background {
+                if selected {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.accentColor)
+                        .matchedGeometryEffect(
+                            id: "lite-settings-sidebar-pill",
+                            in: sidebarSelectionNS,
+                            isSource: !reduceMotion
+                        )
+                } else if hovered {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.primary.opacity(0.08))
+                }
+            }
             .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
         .accessibilityAddTraits(selected ? [.isSelected] : [])

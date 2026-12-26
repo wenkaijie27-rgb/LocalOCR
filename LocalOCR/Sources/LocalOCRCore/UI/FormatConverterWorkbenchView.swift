@@ -80,7 +80,7 @@ public struct FormatConverterWorkbenchView: View {
                     showHeader: false,
                     onSendToSubtitles: onSendToSubtitles,
                     onRoutedDocumentURLs: { urls in
-                        documentService.addInputs(urls)
+                        documentService.addInputsAsync(urls)
                         uiState.activeMode = .document
                     }
                 )
@@ -95,7 +95,7 @@ public struct FormatConverterWorkbenchView: View {
                     lexiconStore: lexiconStore,
                     onOpenTranslationSettings: onOpenTranslationSettings,
                     onRoutedMediaURLs: { urls in
-                        mediaService.addInputs(urls)
+                        mediaService.addInputsAsync(urls)
                         uiState.activeMode = .media
                     }
                 )

@@ -140,9 +140,41 @@ public final class AppSettings {
 
     private let defaults: UserDefaults
 
+    /// Debounce window (ms) for continuous high-frequency settings (sliders, popover resize drags).
+    /// Defaults to 150ms for `UserDefaults.standard` and 0ms for isolated test suites.
+    @ObservationIgnored public var persistenceDebounceMilliseconds: Int
+    @ObservationIgnored private var pendingDebouncedWrites: [String: () -> Void] = [:]
+    @ObservationIgnored private var debounceFlushTask: Task<Void, Never>?
+
     /// Fired when a user-facing setting mutates outside `withoutRecordingUndo`.
     @ObservationIgnored public var onSettingMutated: ((_ key: String) -> Void)?
     @ObservationIgnored private var undoSuppressionDepth = 0
+
+    private func persistDebounced(key: String, write: @escaping () -> Void) {
+        guard persistenceDebounceMilliseconds > 0 else {
+            write()
+            return
+        }
+        pendingDebouncedWrites[key] = write
+        debounceFlushTask?.cancel()
+        let delayMs = persistenceDebounceMilliseconds
+        debounceFlushTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(delayMs))
+            guard !Task.isCancelled else { return }
+            self?.flushPendingWrites()
+        }
+    }
+
+    public func flushPendingWrites() {
+        debounceFlushTask?.cancel()
+        debounceFlushTask = nil
+        guard !pendingDebouncedWrites.isEmpty else { return }
+        let writes = pendingDebouncedWrites
+        pendingDebouncedWrites.removeAll()
+        for write in writes.values {
+            write()
+        }
+    }
 
     public func withoutRecordingUndo<T>(_ body: () throws -> T) rethrows -> T {
         undoSuppressionDepth += 1
@@ -432,19 +464,43 @@ public final class AppSettings {
     }
 
     public var popoverCustomWidth: Double {
-        didSet { defaults.set(popoverCustomWidth, forKey: Keys.popoverCustomWidth); notifySettingChanged("popoverCustomWidth") }
+        didSet {
+            let value = popoverCustomWidth
+            persistDebounced(key: Keys.popoverCustomWidth) { [defaults] in
+                defaults.set(value, forKey: Keys.popoverCustomWidth)
+            }
+            notifySettingChanged("popoverCustomWidth")
+        }
     }
 
     public var popoverCustomHeight: Double {
-        didSet { defaults.set(popoverCustomHeight, forKey: Keys.popoverCustomHeight); notifySettingChanged("popoverCustomHeight") }
+        didSet {
+            let value = popoverCustomHeight
+            persistDebounced(key: Keys.popoverCustomHeight) { [defaults] in
+                defaults.set(value, forKey: Keys.popoverCustomHeight)
+            }
+            notifySettingChanged("popoverCustomHeight")
+        }
     }
 
     public var litePopoverCustomWidth: Double {
-        didSet { defaults.set(litePopoverCustomWidth, forKey: Keys.litePopoverCustomWidth); notifySettingChanged("litePopoverCustomWidth") }
+        didSet {
+            let value = litePopoverCustomWidth
+            persistDebounced(key: Keys.litePopoverCustomWidth) { [defaults] in
+                defaults.set(value, forKey: Keys.litePopoverCustomWidth)
+            }
+            notifySettingChanged("litePopoverCustomWidth")
+        }
     }
 
     public var litePopoverCustomHeight: Double {
-        didSet { defaults.set(litePopoverCustomHeight, forKey: Keys.litePopoverCustomHeight); notifySettingChanged("litePopoverCustomHeight") }
+        didSet {
+            let value = litePopoverCustomHeight
+            persistDebounced(key: Keys.litePopoverCustomHeight) { [defaults] in
+                defaults.set(value, forKey: Keys.litePopoverCustomHeight)
+            }
+            notifySettingChanged("litePopoverCustomHeight")
+        }
     }
 
     public var popoverWidgetSizes: [String: PopoverWidgetSize] {
@@ -465,8 +521,11 @@ public final class AppSettings {
 
     public var popoverWidgetSpans: [String: PopoverWidgetSpan] {
         didSet {
-            if let data = try? JSONEncoder().encode(popoverWidgetSpans) {
-                defaults.set(data, forKey: Keys.popoverWidgetSpans)
+            let spans = popoverWidgetSpans
+            persistDebounced(key: Keys.popoverWidgetSpans) { [defaults] in
+                if let data = try? JSONEncoder().encode(spans) {
+                    defaults.set(data, forKey: Keys.popoverWidgetSpans)
+                }
             }
             notifySettingChanged("popoverWidgetSpans")
         }
@@ -474,8 +533,11 @@ public final class AppSettings {
 
     public var litePopoverWidgetSpans: [String: PopoverWidgetSpan] {
         didSet {
-            if let data = try? JSONEncoder().encode(litePopoverWidgetSpans) {
-                defaults.set(data, forKey: Keys.litePopoverWidgetSpans)
+            let spans = litePopoverWidgetSpans
+            persistDebounced(key: Keys.litePopoverWidgetSpans) { [defaults] in
+                if let data = try? JSONEncoder().encode(spans) {
+                    defaults.set(data, forKey: Keys.litePopoverWidgetSpans)
+                }
             }
             notifySettingChanged("litePopoverWidgetSpans")
         }
@@ -718,7 +780,9 @@ public final class AppSettings {
         didSet {
             let clamped = min(0.15, max(0.0, visionMinimumTextHeight))
             if visionMinimumTextHeight != clamped { visionMinimumTextHeight = clamped; return }
-            defaults.set(clamped, forKey: Keys.visionMinimumTextHeight)
+            persistDebounced(key: Keys.visionMinimumTextHeight) { [defaults] in
+                defaults.set(clamped, forKey: Keys.visionMinimumTextHeight)
+            }
             notifySettingChanged("visionMinimumTextHeight")
         }
     }
@@ -736,7 +800,9 @@ public final class AppSettings {
         didSet {
             let clamped = min(0.90, max(0.10, whisperVADThreshold))
             if whisperVADThreshold != clamped { whisperVADThreshold = clamped; return }
-            defaults.set(clamped, forKey: Keys.whisperVADThreshold)
+            persistDebounced(key: Keys.whisperVADThreshold) { [defaults] in
+                defaults.set(clamped, forKey: Keys.whisperVADThreshold)
+            }
             notifySettingChanged("whisperVADThreshold")
         }
     }
@@ -745,7 +811,9 @@ public final class AppSettings {
         didSet {
             let clamped = min(30.0, max(8.0, speechMaxSegmentSeconds))
             if speechMaxSegmentSeconds != clamped { speechMaxSegmentSeconds = clamped; return }
-            defaults.set(clamped, forKey: Keys.speechMaxSegmentSeconds)
+            persistDebounced(key: Keys.speechMaxSegmentSeconds) { [defaults] in
+                defaults.set(clamped, forKey: Keys.speechMaxSegmentSeconds)
+            }
             notifySettingChanged("speechMaxSegmentSeconds")
         }
     }
@@ -754,7 +822,9 @@ public final class AppSettings {
         didSet {
             let clamped = min(0.85, max(0.40, speakerMergeThreshold))
             if speakerMergeThreshold != clamped { speakerMergeThreshold = clamped; return }
-            defaults.set(clamped, forKey: Keys.speakerMergeThreshold)
+            persistDebounced(key: Keys.speakerMergeThreshold) { [defaults] in
+                defaults.set(clamped, forKey: Keys.speakerMergeThreshold)
+            }
             notifySettingChanged("speakerMergeThreshold")
         }
     }
@@ -783,7 +853,9 @@ public final class AppSettings {
         didSet {
             let clamped = min(1.0, max(0.0, translationTemperature))
             if translationTemperature != clamped { translationTemperature = clamped; return }
-            defaults.set(clamped, forKey: Keys.translationTemperature)
+            persistDebounced(key: Keys.translationTemperature) { [defaults] in
+                defaults.set(clamped, forKey: Keys.translationTemperature)
+            }
             notifySettingChanged("translationTemperature")
         }
     }
@@ -792,7 +864,9 @@ public final class AppSettings {
         didSet {
             let clamped = min(1.0, max(0.5, translationTopP))
             if translationTopP != clamped { translationTopP = clamped; return }
-            defaults.set(clamped, forKey: Keys.translationTopP)
+            persistDebounced(key: Keys.translationTopP) { [defaults] in
+                defaults.set(clamped, forKey: Keys.translationTopP)
+            }
             notifySettingChanged("translationTopP")
         }
     }
@@ -801,7 +875,9 @@ public final class AppSettings {
         didSet {
             let clamped = min(1.5, max(1.0, translationRepetitionPenalty))
             if translationRepetitionPenalty != clamped { translationRepetitionPenalty = clamped; return }
-            defaults.set(clamped, forKey: Keys.translationRepetitionPenalty)
+            persistDebounced(key: Keys.translationRepetitionPenalty) { [defaults] in
+                defaults.set(clamped, forKey: Keys.translationRepetitionPenalty)
+            }
             notifySettingChanged("translationRepetitionPenalty")
         }
     }
@@ -823,7 +899,9 @@ public final class AppSettings {
         didSet {
             let clamped = min(0.75, max(0.15, textRegionScoreThreshold))
             if textRegionScoreThreshold != clamped { textRegionScoreThreshold = clamped; return }
-            defaults.set(clamped, forKey: Keys.textRegionScoreThreshold)
+            persistDebounced(key: Keys.textRegionScoreThreshold) { [defaults] in
+                defaults.set(clamped, forKey: Keys.textRegionScoreThreshold)
+            }
             notifySettingChanged("textRegionScoreThreshold")
         }
     }
@@ -971,6 +1049,7 @@ public final class AppSettings {
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        self.persistenceDebounceMilliseconds = (defaults === UserDefaults.standard) ? 150 : 0
         let fm = FileManager.default
         let homeDir = fm.homeDirectoryForCurrentUser
         let appSupportRoot = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first

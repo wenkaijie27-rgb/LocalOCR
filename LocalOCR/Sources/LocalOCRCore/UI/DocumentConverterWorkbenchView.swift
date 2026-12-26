@@ -798,7 +798,7 @@ public struct DocumentConverterWorkbenchView: View {
             : DocumentConverterService.supportedInputExtensions
         panel.allowedContentTypes = Array(baseExts).sorted().compactMap { UTType(filenameExtension: $0) }
         if panel.runModal() == .OK {
-            service.addInputs(panel.urls)
+            service.addInputsAsync(panel.urls)
         }
     }
 
@@ -835,13 +835,15 @@ public struct DocumentConverterWorkbenchView: View {
                     return nil
                 }()
                 if let url {
-                    Task { @MainActor in
+                    Task.detached(priority: .userInitiated) {
                         let docURLs = DocumentConverterService.collectSupportedInputs(from: [url])
                         let mediaURLs = docURLs.isEmpty ? MediaConverterService.collectSupportedInputs(from: [url]) : []
-                        if !docURLs.isEmpty {
-                            service.addInputs(docURLs)
-                        } else if !mediaURLs.isEmpty, let onRoutedMediaURLs {
-                            onRoutedMediaURLs(mediaURLs)
+                        await MainActor.run {
+                            if !docURLs.isEmpty {
+                                service.addInputsAsync(docURLs)
+                            } else if !mediaURLs.isEmpty, let onRoutedMediaURLs {
+                                onRoutedMediaURLs(mediaURLs)
+                            }
                         }
                     }
                 }

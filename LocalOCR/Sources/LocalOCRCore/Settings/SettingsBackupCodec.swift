@@ -859,6 +859,7 @@ extension AppSettings {
         lexiconStore: LexiconStore? = nil,
         includeGlossariesAndPresets: Bool = true
     ) throws -> Data {
+        flushPendingWrites()
         let envelope = SettingsBackupEnvelope(
             appEdition: edition,
             appVersion: appVersion,
