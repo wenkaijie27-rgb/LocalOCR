@@ -140,6 +140,25 @@
    }
   },
   {
+   "id": "mediaConvert",
+   "name": "格式转换",
+   "claims": [
+    "widget.mediaConverter"
+   ],
+   "on": {
+    "menu": "openConvertTab|\\.convert",
+    "status": "triggerConvertMedia",
+    "popover": "mediaConverter",
+    "hotkey": "不适用：主窗口与弹窗直接进入",
+    "search": "不适用：独立工作台，Settings 仅显示 FFmpeg 就绪状态",
+    "onboarding": "不适用：依赖本机 FFmpeg，缺失时工作台内提示安装",
+    "readme": "格式转换|FFmpeg",
+    "qa": "格式转换|FFmpeg",
+    "lite_menu": "menuConvertMedia",
+    "lite_status": "triggerConvertMedia"
+   }
+  },
+  {
    "id": "meeting",
    "name": "会议录制",
    "claims": [

@@ -6,6 +6,28 @@
 
 ---
 
+## 2026-12-25 · `v2.1.0` 阶段 1：FFmpeg 音视频格式转换中心 + 冻屏选框/状态栏卡住修复 + Lite 设置满血重构（`main`）
+
+**动机**：实现 `v2.1.0` 阶段 1 的 FFmpeg 音视频格式转换中心，并同步修复实测反馈的 3 个关键问题：冻屏截屏无选框、翻译完成后状态栏卡住、Lite 设置界面过于简陋与诊断无日志/术语失真；落实“除本地模型差异外，Full 与 Lite 保持一致体验与功能架构”的方向。
+
+### 改动
+- **修复 1：冻屏截屏选框不可见**（`FrozenScreenCaptureProvider.swift`）：
+  - 根因：AppKit 中 `layer?.addSublayer(imageLayer)` 会盖在视图自身 `draw(_:)` 内容上方，导致暗幕、十字虚线与白色选框被全屏冻屏图遮挡。
+  - 修复：拆分透明子视图 `FrozenCaptureSelectionOverlayView`（`hitTest` 返回 `nil` 透传鼠标事件）置于 `imageLayer` 上方，并在 `viewDidMoveToWindow` 立即初始化 `hoverPoint`；SCK 异常回退至系统截屏时写入诊断警告日志。
+- **修复 2：状态栏卡在转圈 + `译` 与翻译超时兜底**（`TranslationService.swift`、`OCRCoordinator.swift`、`LiteState.swift`）：
+  - 新增专用有界 `networkSession`（请求超时 10s、资源超时 15s）及 `withHardTimeout` 任务组超时保护（在线/离线 22s，自定义 API 45s）。
+  - 双端 `translateItem` / `translateHistoryItem` 在任何完成、报错或取消分支均强制复位 `isTranslating = false` 并通知状态栏刷新。
+- **修复 3：Lite 设置全面重构为完整版 2 栏侧边栏架构 + 诊断日志补全**：
+  - `LiteSettingsAndOnboardingView.swift` 重构为左侧 204pt 5 栏侧边栏（通用与快捷键 / 界面与外观 / OCR 与 Vision / 翻译引擎 / 排障与日志）+ `⌘F` 双语搜索 + 右上角 `↶`/`↷`/`恢复默认…` + 完整 3 卡排障页（滚动提示词实时预览、日志导出/清理、MCP 与 `--cli`）。
+  - `DiagnosticSessionStore.swift` 新增 `isLite` 感知的 `localizedTitle` / `shortTitle`（Lite 不再显示“模型/漫画”文案）。
+  - Full 与 Lite 启动、截屏、Vision 识别与翻译流程均写入结构化诊断事件日志。
+- **`v2.1.0` 阶段 1：FFmpeg 音视频格式转换中心（共享核心，Full & Lite 均可用）**：
+  - 新增 `MediaConverterService.swift`（`ffprobe` 媒体探测、实时 `-progress pipe:1` 进度/速度/ETA 解析、硬件加速 VideoToolbox + CPU 软件编码 x264/x265/SVT-AV1、无损换壳 `-c copy`、音频提取 FLAC/M4A/MP3/Opus/WAV + EBU R128 响度归一化、两遍调色板 GIF/WebP、HDR→SDR、裁切、体积估算与自定义预设持久化）。
+  - 新增 `MediaConverterWorkbenchView.swift`（无 `@State`，顶对齐工作台 + 贴底操作栏），接入主窗口「格式转换」标签页、顶部操作菜单、状态栏右键菜单、控制中心弹窗小组件（`PopoverWidgetID.mediaConverter`）与退出保护 `QuitGuard`；完整版支持勾选「转换完成后自动送入视频生成字幕」。
+- **测试与规范**：新增 `MediaConverterAndCaptureTests.swift`（4 组测试），同步更新 `surface_map.json`、`README.md` 与 `QA_COMPUTER_USE_PROMPT.md`（场景 17）。
+
+---
+
 ## 2026-12-25 · `v2.0.2`（build 22）：仓库更名 Picktype、macOS 26 Liquid Glass `Assets.car` 与 Google 翻译全面修复（`main`）
 
 **动机**：完成 `v2.1.0` 前的阶段 0 基线修复：GitHub 仓库更名为 `Picktype`；补齐由 Xcode 26 `actool` 编译的 `Assets.car` 以激活 macOS 26 全部 6 种原生图标外观（Default / Dark / Clear Light / Clear Dark / Tinted Light / Tinted Dark）；彻底修复 Swift 与 Python 双端 Google 翻译频繁失败的问题。

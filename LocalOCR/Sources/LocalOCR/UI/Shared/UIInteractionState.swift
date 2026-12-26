@@ -115,6 +115,7 @@ public enum MainWindowTab: String, CaseIterable, Identifiable, Sendable {
     case capture
     case batch
     case subtitle
+    case convert
     case meeting
 
     public var id: String { rawValue }
@@ -124,6 +125,7 @@ public enum MainWindowTab: String, CaseIterable, Identifiable, Sendable {
         case .capture: L10n.t("截屏与工具", "Capture & Tools", lang)
         case .batch: L10n.t("批量 OCR / 漫画", "Batch OCR", lang)
         case .subtitle: L10n.t("视频生成字幕", "Subtitles", lang)
+        case .convert: L10n.t("格式转换", "Convert Media", lang)
         case .meeting: L10n.t("会议录制", "Meeting Rec", lang)
         }
     }
@@ -133,6 +135,7 @@ public enum MainWindowTab: String, CaseIterable, Identifiable, Sendable {
         case .capture: L10n.t("截屏 OCR、长截屏、取色与即时翻译", "Screenshot OCR, scroll stitch, color picker & translate", lang)
         case .batch: L10n.t("PDF / 漫画 CBZ / 图片批量识别与原位翻译", "Batch PDF, manga CBZ & image recognition/translation", lang)
         case .subtitle: L10n.t("Whisper 音频/视频转录与双语时间轴", "Whisper transcription & bilingual subtitles", lang)
+        case .convert: L10n.t("FFmpeg 音视频批量转码、无损换壳与响度归一化", "Batch FFmpeg video/audio conversion, remux & loudness normalize", lang)
         case .meeting: L10n.t("底层直录系统声音与麦克风（零注入）", "Stealth ScreenCaptureKit system + mic capture", lang)
         }
     }
@@ -142,6 +145,7 @@ public enum MainWindowTab: String, CaseIterable, Identifiable, Sendable {
         case .capture: "viewfinder"
         case .batch: "doc.on.doc.fill"
         case .subtitle: "captions.bubble.fill"
+        case .convert: "arrow.triangle.2.circlepath"
         case .meeting: "waveform.badge.mic"
         }
     }

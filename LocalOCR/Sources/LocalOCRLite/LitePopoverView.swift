@@ -14,6 +14,7 @@ struct LitePopoverView: View {
     let closePopoverImmediately: () -> Void
     let openMainWindow: () -> Void
     let openMeetingTab: () -> Void
+    let openConvertTab: () -> Void
     let openSettings: () -> Void
     let openOnboarding: () -> Void
     let onStartColorPicker: () -> Void
@@ -33,6 +34,7 @@ struct LitePopoverView: View {
         closePopoverImmediately: (() -> Void)? = nil,
         openMainWindow: @escaping () -> Void = {},
         openMeetingTab: @escaping () -> Void = {},
+        openConvertTab: @escaping () -> Void = {},
         openSettings: @escaping () -> Void,
         openOnboarding: @escaping () -> Void,
         onStartColorPicker: @escaping () -> Void,
@@ -51,6 +53,7 @@ struct LitePopoverView: View {
         self.closePopoverImmediately = closePopoverImmediately ?? closePopover
         self.openMainWindow = openMainWindow
         self.openMeetingTab = openMeetingTab
+        self.openConvertTab = openConvertTab
         self.openSettings = openSettings
         self.openOnboarding = openOnboarding
         self.onStartColorPicker = onStartColorPicker
@@ -320,6 +323,56 @@ struct LitePopoverView: View {
                     openMeetingTab()
                 }
             )
+        case .mediaConverter:
+            AppleTVParallaxButton(
+                id: "lite-tile-media-convert",
+                store: uiState.parallaxStore,
+                cornerRadius: 14,
+                accentGlow: .accentColor,
+                isEnabled: !isEditMode,
+                action: {
+                    closePopover()
+                    openConvertTab()
+                }
+            ) { parallax, hovered in
+                Group {
+                    if span.cols == 1 && span.rows == 1 {
+                        VStack(spacing: 4) {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(.tint)
+                                .offset(x: parallax.width * 0.6, y: parallax.height * 0.6)
+                            Text(t("转换", "Convert"))
+                                .font(.caption2.weight(.semibold))
+                                .lineLimit(1)
+                        }
+                    } else {
+                        HStack(spacing: 8) {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(.tint)
+                                .offset(x: parallax.width * 0.6, y: parallax.height * 0.6)
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(t("格式转换", "Convert"))
+                                    .font(.caption.weight(.semibold))
+                                    .lineLimit(1)
+                                Text("MP4 / FLAC / GIF")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, DS.Space.m)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.primary.opacity(hovered ? 0.11 : 0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(hovered ? 0.22 : 0.10), lineWidth: 1)
+                }
+            }
         case .translationControls:
             translationControlBar(span: span, isSlender: isSlender)
         case .statusBanner:

@@ -8,6 +8,8 @@ struct MainWindowView: View {
     let coordinator: OCRCoordinator
     let batchManager: BatchOCRManager
     let subtitleManager: SubtitleManager
+    let mediaConverter: MediaConverterService
+    let mediaConverterUI: MediaConverterUIState
     let colorPickerService: ScreenColorPickerService
     let meetingRecorder: MeetingRecorderService
     let lexiconStore: LexiconStore
@@ -120,6 +122,7 @@ struct MainWindowView: View {
         case .capture: 0
         case .batch: batchManager.items.count
         case .subtitle: subtitleManager.items.count
+        case .convert: mediaConverter.items.count
         case .meeting: meetingRecorder.recordings.count
         }
         let isRecordingMeeting = tab == .meeting && meetingRecorder.state.isRecording
@@ -197,6 +200,16 @@ struct MainWindowView: View {
                 openModels: {
                     uiState.openModelLibrary(role: .speakers)
                     openSettings()
+                }
+            )
+        case .convert:
+            MediaConverterWorkbenchView(
+                service: mediaConverter,
+                uiState: mediaConverterUI,
+                settings: settings,
+                onSendToSubtitles: { url in
+                    subtitleManager.addInputs([url], autoStart: true)
+                    uiState.selectedMainTab = .subtitle
                 }
             )
         case .meeting:

@@ -111,6 +111,38 @@ private actor TranslationRuntimeCache {
 }
 
 public final class TranslationService: Sendable {
+    private static let networkSession: URLSession = {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 10
+        cfg.timeoutIntervalForResource = 15
+        cfg.waitsForConnectivity = false
+        return URLSession(configuration: cfg)
+    }()
+
+    public static func withHardTimeout<T: Sendable>(
+        seconds: Double,
+        operation: @escaping @Sendable () async throws -> T
+    ) async throws -> T {
+        try await withThrowingTaskGroup(of: T.self) { group in
+            group.addTask {
+                try await operation()
+            }
+            group.addTask {
+                try await Task.sleep(for: .milliseconds(max(50, Int(seconds * 1000))))
+                throw TranslationError.badResponse(L10n.now(
+                    "翻译超时，请检查网络或切换翻译引擎",
+                    "Translation timed out; check your network or switch engines"
+                ))
+            }
+            guard let first = try await group.next() else {
+                group.cancelAll()
+                throw CancellationError()
+            }
+            group.cancelAll()
+            return first
+        }
+    }
+
     private let cache = TranslationRuntimeCache()
     private let persistentStore: TranslationMemoryStore
 
@@ -185,30 +217,43 @@ public final class TranslationService: Sendable {
         let outEngine: String
         switch engine {
         case .google:
-            outText = try await translateGoogle(text: trimmed, targetLang: targetLang)
+            outText = try await Self.withHardTimeout(seconds: 22) {
+                try await self.translateGoogle(text: trimmed, targetLang: targetLang)
+            }
             outEngine = "Google"
         case .microsoft:
             do {
-                outText = try await translateMicrosoft(texts: [trimmed], targetLang: targetLang).first ?? trimmed
+                outText = try await Self.withHardTimeout(seconds: 22) {
+                    try await self.translateMicrosoft(texts: [trimmed], targetLang: targetLang).first ?? trimmed
+                }
                 outEngine = "Microsoft"
             } catch {
-                outText = try await translateGoogle(text: trimmed, targetLang: targetLang)
+                outText = try await Self.withHardTimeout(seconds: 22) {
+                    try await self.translateGoogle(text: trimmed, targetLang: targetLang)
+                }
                 outEngine = L10n.now("Google (兜底)", "Google (Fallback)")
             }
         case .appleOffline:
             do {
-                outText = try await translateAppleOffline(text: trimmed, targetLang: targetLang)
+                outText = try await Self.withHardTimeout(seconds: 22) {
+                    try await self.translateAppleOffline(text: trimmed, targetLang: targetLang)
+                }
                 outEngine = L10n.now("Apple 离线", "Apple Offline")
             } catch {
                 if effOpts.fallbackToOnlineOnAppleUnavailable {
-                    outText = try await translateGoogle(text: trimmed, targetLang: targetLang)
+                    outText = try await Self.withHardTimeout(seconds: 22) {
+                        try await self.translateGoogle(text: trimmed, targetLang: targetLang)
+                    }
                     outEngine = "Google (Fallback)"
                 } else {
                     throw error
                 }
             }
         case .customAPI:
-            outText = try await translateOpenAICompat(text: trimmed, targetLang: targetLang, options: effOpts, batchMode: false, hasContext: false)
+            let optionsSnapshot = effOpts
+            outText = try await Self.withHardTimeout(seconds: 45) {
+                try await self.translateOpenAICompat(text: trimmed, targetLang: targetLang, options: optionsSnapshot, batchMode: false, hasContext: false)
+            }
             let shortModel = effOpts.apiModel.isEmpty ? "AI" : effOpts.apiModel
             outEngine = L10n.now("云端 AI (\(shortModel))", "Online AI (\(shortModel))")
         case .localMLX:
@@ -584,7 +629,7 @@ public final class TranslationService: Sendable {
             }
             req.httpBody = bodyData
 
-            let (data, resp) = try await URLSession.shared.data(for: req)
+            let (data, resp) = try await Self.networkSession.data(for: req)
             guard let http = resp as? HTTPURLResponse else {
                 throw TranslationError.badResponse(L10n.now("云端 AI 无效响应", "The online service gave an invalid response"))
             }
@@ -913,7 +958,7 @@ public final class TranslationService: Sendable {
             req.httpBody = bodyData
 
             do {
-                let (data, resp) = try await URLSession.shared.data(for: req)
+                let (data, resp) = try await Self.networkSession.data(for: req)
                 guard let http = resp as? HTTPURLResponse else {
                     lastDetail = "\(endpoint.label): non-HTTP response"
                     continue
@@ -956,7 +1001,7 @@ public final class TranslationService: Sendable {
         var authReq = URLRequest(url: authURL)
         authReq.timeoutInterval = 12
         authReq.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
-        let (tokData, tokResp) = try await URLSession.shared.data(for: authReq)
+        let (tokData, tokResp) = try await Self.networkSession.data(for: authReq)
         guard let tokHTTP = tokResp as? HTTPURLResponse,
               (200...299).contains(tokHTTP.statusCode),
               let token = String(data: tokData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -993,7 +1038,7 @@ public final class TranslationService: Sendable {
                 req.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
                 req.httpBody = bodyData
 
-                let (data, resp) = try await URLSession.shared.data(for: req)
+                let (data, resp) = try await Self.networkSession.data(for: req)
                 if let http = resp as? HTTPURLResponse, http.statusCode == 401, !didRetry {
                     didRetry = true
                     await cache.invalidateMicrosoftToken()

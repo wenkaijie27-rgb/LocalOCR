@@ -280,8 +280,12 @@ public final class OCRCoordinator {
                     mlxManager: mlxManager,
                     options: options
                 )
-                guard !Task.isCancelled, self.translateRun == run else { return }
+                guard self.translateRun == run else { return }
                 self.hudTranslationID = nil
+                if Task.isCancelled {
+                    self.updateHistoryItem(id: id) { $0.isTranslating = false }
+                    return
+                }
                 self.updateHistoryItem(id: id) { entry in
                     entry.translatedText = res.translatedText
                     entry.translationEngineLabel = res.engineLabel
@@ -305,8 +309,17 @@ public final class OCRCoordinator {
                     entry.isTranslating = false
                     entry.translationError = cancelled ? nil : error.localizedDescription
                 }
-                if !cancelled, origin != .window {
-                    self.onTranslationAnnounced?(id, .failed(message: error.localizedDescription))
+                if !cancelled {
+                    DiagnosticSessionStore.shared.record(
+                        level: .error,
+                        domain: .translationAndComic,
+                        source: "OCRCoordinator",
+                        message: "Translation failed (\(engine.rawValue))",
+                        detail: error.localizedDescription
+                    )
+                    if origin != .window {
+                        self.onTranslationAnnounced?(id, .failed(message: error.localizedDescription))
+                    }
                 }
             }
         }

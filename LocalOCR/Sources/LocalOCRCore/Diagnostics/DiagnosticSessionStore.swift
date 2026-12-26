@@ -62,26 +62,54 @@ public enum PicktypeFailureDomain: String, CaseIterable, Identifiable, Codable, 
 
     public var id: String { rawValue }
 
-    public func localizedTitle(_ lang: AppLanguage) -> String {
+    public func localizedTitle(_ lang: AppLanguage, isLite: Bool) -> String {
+        if isLite {
+            return switch self {
+            case .captureAndPermissions: L10n.t("截屏 / 冻屏 / 权限", "Capture / Freeze / Permissions", lang)
+            case .ocrAndModels: L10n.t("识别 / Apple Vision", "OCR / Vision", lang)
+            case .translationAndComic: L10n.t("翻译 / 语言设置", "Translation", lang)
+            case .subtitlesAndAudio: L10n.t("音频与工具", "Audio & Tools", lang)
+            case .meetingAndTools: L10n.t("会议 / 转换 / 工具", "Meeting / Convert / Tools", lang)
+            case .uiUpdatesAndLAN: L10n.t("界面 / 布局 / 更新", "UI / Layout / Updates", lang)
+            }
+        }
         switch self {
-        case .captureAndPermissions: L10n.t("截屏 / 冻屏 / 权限", "Capture / Freeze / Permissions", lang)
-        case .ocrAndModels: L10n.t("识别 / 模型 / 显存", "OCR / Models / Memory", lang)
-        case .translationAndComic: L10n.t("翻译 / 漫画 / 擦字", "Translate / Manga / Inpaint", lang)
-        case .subtitlesAndAudio: L10n.t("字幕 / 说话人 / 词库", "Subtitles / Speakers / Lexicon", lang)
-        case .meetingAndTools: L10n.t("会议 / 长截屏 / 取色", "Meeting / Scroll / Color", lang)
-        case .uiUpdatesAndLAN: L10n.t("界面 / 局域网 / 更新", "UI / LAN / Updates", lang)
+        case .captureAndPermissions: return L10n.t("截屏 / 冻屏 / 权限", "Capture / Freeze / Permissions", lang)
+        case .ocrAndModels: return L10n.t("识别 / 模型 / 显存", "OCR / Models / Memory", lang)
+        case .translationAndComic: return L10n.t("翻译 / 漫画 / 擦字", "Translate / Manga / Inpaint", lang)
+        case .subtitlesAndAudio: return L10n.t("字幕 / 说话人 / 词库", "Subtitles / Speakers / Lexicon", lang)
+        case .meetingAndTools: return L10n.t("会议 / 转换 / 长截屏 / 取色", "Meeting / Convert / Scroll / Color", lang)
+        case .uiUpdatesAndLAN: return L10n.t("界面 / 局域网 / 更新", "UI / LAN / Updates", lang)
+        }
+    }
+
+    public func localizedTitle(_ lang: AppLanguage) -> String {
+        localizedTitle(lang, isLite: false)
+    }
+
+    public func shortTitle(_ lang: AppLanguage, isLite: Bool) -> String {
+        if isLite {
+            return switch self {
+            case .captureAndPermissions: L10n.t("截屏与权限", "Capture", lang)
+            case .ocrAndModels: L10n.t("识别与 Vision", "OCR & Vision", lang)
+            case .translationAndComic: L10n.t("翻译", "Translate", lang)
+            case .subtitlesAndAudio: L10n.t("音频", "Audio", lang)
+            case .meetingAndTools: L10n.t("会议与工具", "Tools", lang)
+            case .uiUpdatesAndLAN: L10n.t("界面与更新", "UI & Updates", lang)
+            }
+        }
+        switch self {
+        case .captureAndPermissions: return L10n.t("截屏与权限", "Capture", lang)
+        case .ocrAndModels: return L10n.t("识别与模型", "OCR & Models", lang)
+        case .translationAndComic: return L10n.t("翻译与漫画", "Translate", lang)
+        case .subtitlesAndAudio: return L10n.t("字幕与词库", "Subtitles", lang)
+        case .meetingAndTools: return L10n.t("会议与工具", "Tools", lang)
+        case .uiUpdatesAndLAN: return L10n.t("界面与更新", "UI & Updates", lang)
         }
     }
 
     public func shortTitle(_ lang: AppLanguage) -> String {
-        switch self {
-        case .captureAndPermissions: L10n.t("截屏与权限", "Capture", lang)
-        case .ocrAndModels: L10n.t("识别与模型", "OCR & Models", lang)
-        case .translationAndComic: L10n.t("翻译与漫画", "Translate", lang)
-        case .subtitlesAndAudio: L10n.t("字幕与词库", "Subtitles", lang)
-        case .meetingAndTools: L10n.t("会议与工具", "Tools", lang)
-        case .uiUpdatesAndLAN: L10n.t("界面与更新", "UI & Updates", lang)
-        }
+        shortTitle(lang, isLite: false)
     }
 
     public var systemImage: String {

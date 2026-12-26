@@ -230,6 +230,8 @@ private struct MainSceneHost: View {
             coordinator: lifecycle.coordinator,
             batchManager: lifecycle.batchManager,
             subtitleManager: lifecycle.subtitleManager,
+            mediaConverter: lifecycle.mediaConverter,
+            mediaConverterUI: lifecycle.mediaConverterUI,
             colorPickerService: lifecycle.colorPickerService,
             meetingRecorder: lifecycle.meetingRecorder,
             lexiconStore: lifecycle.lexiconStore,
@@ -408,6 +410,10 @@ private struct LocalOCRMenuCommands: Commands {
                 lifecycle.showMainWindow()
             }
             .keyboardShortcut("1", modifiers: .command)
+
+            Button(t("格式转换…", "Convert Media…")) {
+                lifecycle.showMainWindow(tab: .convert)
+            }
 
             Divider()
 

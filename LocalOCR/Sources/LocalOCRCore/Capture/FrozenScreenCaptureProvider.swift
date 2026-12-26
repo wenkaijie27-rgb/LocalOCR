@@ -306,175 +306,72 @@ public struct FrozenScreenCaptureProvider: ScreenCaptureProviding {
     }
 
     @MainActor
-    private final class FrozenCaptureCanvasView: NSView {
-        private let frozenImage: CGImage
-        private let lang: AppLanguage
-        private let onCommit: (CGImage) -> Void
-        private let onCancel: () -> Void
+    private final class FrozenCaptureSelectionOverlayView: NSView {
+        var hoverPoint: CGPoint?
+        var selectionRect: CGRect = .zero
+        var isDragging = false
+        var frozenImageSize: CGSize = .zero
+        var lang: AppLanguage = .zhHans
 
-        private let imageLayer = CALayer()
-        private var trackingAreaRef: NSTrackingArea?
-        private var hoverPoint: CGPoint?
-        private var dragStart: CGPoint?
-        private var selectionRect: CGRect = .zero
-        private var isDragging = false
-        private var isSpaceHeld = false
-        private var lastDragPoint: CGPoint = .zero
-        private var finished = false
-
-        init(
-            frame: NSRect,
-            frozenImage: CGImage,
-            lang: AppLanguage,
-            onCommit: @escaping (CGImage) -> Void,
-            onCancel: @escaping () -> Void
-        ) {
-            self.frozenImage = frozenImage
-            self.lang = lang
-            self.onCommit = onCommit
-            self.onCancel = onCancel
-            super.init(frame: frame)
-
+        override init(frame frameRect: NSRect) {
+            super.init(frame: frameRect)
             wantsLayer = true
-            imageLayer.frame = bounds
-            imageLayer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
-            imageLayer.contents = frozenImage
-            imageLayer.contentsGravity = .resize
-            layer?.addSublayer(imageLayer)
+            layer?.backgroundColor = NSColor.clear.cgColor
         }
 
         @available(*, unavailable)
         required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-        override var acceptsFirstResponder: Bool { true }
-        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-        override func updateTrackingAreas() {
-            super.updateTrackingAreas()
-            if let existing = trackingAreaRef {
-                removeTrackingArea(existing)
-            }
-            let area = NSTrackingArea(
-                rect: bounds,
-                options: [.activeAlways, .mouseMoved, .mouseEnteredAndExited, .inVisibleRect],
-                owner: self,
-                userInfo: nil
-            )
-            addTrackingArea(area)
-            trackingAreaRef = area
-        }
-
-        func setSpaceHeld(_ held: Bool) {
-            isSpaceHeld = held
-        }
-
-        override func resetCursorRects() {
-            addCursorRect(bounds, cursor: .crosshair)
-        }
-
-        override func mouseMoved(with event: NSEvent) {
-            hoverPoint = convert(event.locationInWindow, from: nil)
-            needsDisplay = true
-        }
-
-        override func mouseDown(with event: NSEvent) {
-            guard !finished else { return }
-            let pt = convert(event.locationInWindow, from: nil)
-            isDragging = true
-            dragStart = pt
-            lastDragPoint = pt
-            hoverPoint = pt
-            selectionRect = CGRect(origin: pt, size: .zero)
-            needsDisplay = true
-        }
-
-        override func mouseDragged(with event: NSEvent) {
-            guard !finished, isDragging, let start = dragStart else { return }
-            let pt = convert(event.locationInWindow, from: nil)
-            if isSpaceHeld {
-                let delta = CGSize(width: pt.x - lastDragPoint.x, height: pt.y - lastDragPoint.y)
-                selectionRect = FrozenCaptureGeometry.translatedRect(selectionRect, by: delta, clampedTo: bounds)
-                dragStart = CGPoint(x: start.x + delta.width, y: start.y + delta.height)
-            } else {
-                selectionRect = FrozenCaptureGeometry.normalizedRect(from: start, to: pt, clampedTo: bounds)
-            }
-            lastDragPoint = pt
-            hoverPoint = pt
-            needsDisplay = true
-        }
-
-        override func mouseUp(with event: NSEvent) {
-            guard !finished, isDragging else { return }
-            isDragging = false
-            finished = true
-
-            let pixelRect = FrozenCaptureGeometry.cropRectInPixels(
-                localSelection: selectionRect,
-                viewBounds: bounds,
-                imageWidth: frozenImage.width,
-                imageHeight: frozenImage.height
-            )
-            guard selectionRect.width >= 4, selectionRect.height >= 4,
-                  pixelRect.width >= 4, pixelRect.height >= 4,
-                  let cropped = frozenImage.cropping(to: pixelRect) else {
-                onCancel()
-                return
-            }
-            onCommit(cropped)
-        }
-
-        override func rightMouseDown(with event: NSEvent) {
-            guard !finished else { return }
-            finished = true
-            onCancel()
-        }
-
-        override func keyDown(with event: NSEvent) {
-            if event.keyCode == 53, !finished {
-                finished = true
-                onCancel()
-            } else {
-                super.keyDown(with: event)
-            }
-        }
+        override var isOpaque: Bool { false }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
         override func draw(_ dirtyRect: NSRect) {
             guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+            ctx.clear(dirtyRect)
 
             if isDragging, selectionRect.width > 1, selectionRect.height > 1 {
                 // Darken outside the selected region using even-odd fill so the inside remains razor-sharp.
                 let scrim = CGMutablePath()
                 scrim.addRect(bounds)
                 scrim.addRect(selectionRect)
-                ctx.setFillColor(NSColor.black.withAlphaComponent(0.34).cgColor)
+                ctx.setFillColor(NSColor.black.withAlphaComponent(0.36).cgColor)
                 ctx.addPath(scrim)
                 ctx.fillPath(using: .evenOdd)
 
                 // Selection border with soft outer dark outline for bright backgrounds
-                ctx.setStrokeColor(NSColor.black.withAlphaComponent(0.45).cgColor)
-                ctx.setLineWidth(2.0)
+                ctx.setStrokeColor(NSColor.black.withAlphaComponent(0.50).cgColor)
+                ctx.setLineWidth(2.4)
                 ctx.stroke(selectionRect.insetBy(dx: -0.5, dy: -0.5))
 
                 ctx.setStrokeColor(NSColor.white.cgColor)
-                ctx.setLineWidth(1.2)
+                ctx.setLineWidth(1.4)
                 ctx.stroke(selectionRect)
 
                 let pxRect = FrozenCaptureGeometry.cropRectInPixels(
                     localSelection: selectionRect,
                     viewBounds: bounds,
-                    imageWidth: frozenImage.width,
-                    imageHeight: frozenImage.height
+                    imageWidth: Int(frozenImageSize.width),
+                    imageHeight: Int(frozenImageSize.height)
                 )
                 let label = "\(Int(pxRect.width)) × \(Int(pxRect.height)) px"
                 drawBadge(label, near: CGPoint(x: selectionRect.maxX, y: selectionRect.minY), preferBelow: true)
             } else {
                 // Subtle dim so the user sees the screen is frozen and ready.
-                ctx.setFillColor(NSColor.black.withAlphaComponent(0.10).cgColor)
+                ctx.setFillColor(NSColor.black.withAlphaComponent(0.12).cgColor)
                 ctx.fill(bounds)
 
                 if let pt = hoverPoint {
-                    ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.45).cgColor)
-                    ctx.setLineWidth(0.75)
+                    ctx.setStrokeColor(NSColor.black.withAlphaComponent(0.35).cgColor)
+                    ctx.setLineWidth(1.5)
+                    ctx.setLineDash(phase: 0, lengths: [4, 4])
+                    ctx.move(to: CGPoint(x: pt.x, y: bounds.minY))
+                    ctx.addLine(to: CGPoint(x: pt.x, y: bounds.maxY))
+                    ctx.move(to: CGPoint(x: bounds.minX, y: pt.y))
+                    ctx.addLine(to: CGPoint(x: bounds.maxX, y: pt.y))
+                    ctx.strokePath()
+
+                    ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.82).cgColor)
+                    ctx.setLineWidth(0.9)
                     ctx.setLineDash(phase: 0, lengths: [4, 4])
                     ctx.move(to: CGPoint(x: pt.x, y: bounds.minY))
                     ctx.addLine(to: CGPoint(x: pt.x, y: bounds.maxY))
@@ -510,10 +407,172 @@ public struct FrozenScreenCaptureProvider: ScreenCaptureProviding {
             let path = NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6)
             NSColor.black.withAlphaComponent(0.76).setFill()
             path.fill()
-            NSColor.white.withAlphaComponent(0.18).setStroke()
+            NSColor.white.withAlphaComponent(0.22).setStroke()
             path.lineWidth = 0.75
             path.stroke()
             attrStr.draw(at: CGPoint(x: rect.minX + padX, y: rect.minY + padY))
+        }
+    }
+
+    @MainActor
+    private final class FrozenCaptureCanvasView: NSView {
+        private let frozenImage: CGImage
+        private let lang: AppLanguage
+        private let onCommit: (CGImage) -> Void
+        private let onCancel: () -> Void
+
+        private let imageLayer = CALayer()
+        private let selectionOverlayView: FrozenCaptureSelectionOverlayView
+        private var trackingAreaRef: NSTrackingArea?
+        private var hoverPoint: CGPoint?
+        private var dragStart: CGPoint?
+        private var selectionRect: CGRect = .zero
+        private var isDragging = false
+        private var isSpaceHeld = false
+        private var lastDragPoint: CGPoint = .zero
+        private var finished = false
+
+        init(
+            frame: NSRect,
+            frozenImage: CGImage,
+            lang: AppLanguage,
+            onCommit: @escaping (CGImage) -> Void,
+            onCancel: @escaping () -> Void
+        ) {
+            self.frozenImage = frozenImage
+            self.lang = lang
+            self.onCommit = onCommit
+            self.onCancel = onCancel
+            self.selectionOverlayView = FrozenCaptureSelectionOverlayView(frame: NSRect(origin: .zero, size: frame.size))
+            super.init(frame: frame)
+
+            wantsLayer = true
+            imageLayer.frame = bounds
+            imageLayer.zPosition = -1
+            imageLayer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+            imageLayer.contents = frozenImage
+            imageLayer.contentsGravity = .resize
+            layer?.addSublayer(imageLayer)
+
+            selectionOverlayView.autoresizingMask = [.width, .height]
+            selectionOverlayView.frozenImageSize = CGSize(width: frozenImage.width, height: frozenImage.height)
+            selectionOverlayView.lang = lang
+            addSubview(selectionOverlayView)
+        }
+
+        private func refreshOverlay() {
+            selectionOverlayView.hoverPoint = hoverPoint
+            selectionOverlayView.selectionRect = selectionRect
+            selectionOverlayView.isDragging = isDragging
+            selectionOverlayView.needsDisplay = true
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+        override var acceptsFirstResponder: Bool { true }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let win = window {
+                let winPt = win.convertPoint(fromScreen: NSEvent.mouseLocation)
+                let localPt = convert(winPt, from: nil)
+                if bounds.contains(localPt) {
+                    hoverPoint = localPt
+                }
+            }
+            refreshOverlay()
+        }
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            if let existing = trackingAreaRef {
+                removeTrackingArea(existing)
+            }
+            let area = NSTrackingArea(
+                rect: bounds,
+                options: [.activeAlways, .mouseMoved, .mouseEnteredAndExited, .inVisibleRect],
+                owner: self,
+                userInfo: nil
+            )
+            addTrackingArea(area)
+            trackingAreaRef = area
+        }
+
+        func setSpaceHeld(_ held: Bool) {
+            isSpaceHeld = held
+        }
+
+        override func resetCursorRects() {
+            addCursorRect(bounds, cursor: .crosshair)
+        }
+
+        override func mouseMoved(with event: NSEvent) {
+            hoverPoint = convert(event.locationInWindow, from: nil)
+            refreshOverlay()
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            guard !finished else { return }
+            let pt = convert(event.locationInWindow, from: nil)
+            isDragging = true
+            dragStart = pt
+            lastDragPoint = pt
+            hoverPoint = pt
+            selectionRect = CGRect(origin: pt, size: .zero)
+            refreshOverlay()
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            guard !finished, isDragging, let start = dragStart else { return }
+            let pt = convert(event.locationInWindow, from: nil)
+            if isSpaceHeld {
+                let delta = CGSize(width: pt.x - lastDragPoint.x, height: pt.y - lastDragPoint.y)
+                selectionRect = FrozenCaptureGeometry.translatedRect(selectionRect, by: delta, clampedTo: bounds)
+                dragStart = CGPoint(x: start.x + delta.width, y: start.y + delta.height)
+            } else {
+                selectionRect = FrozenCaptureGeometry.normalizedRect(from: start, to: pt, clampedTo: bounds)
+            }
+            lastDragPoint = pt
+            hoverPoint = pt
+            refreshOverlay()
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            guard !finished, isDragging else { return }
+            isDragging = false
+            finished = true
+            refreshOverlay()
+
+            let pixelRect = FrozenCaptureGeometry.cropRectInPixels(
+                localSelection: selectionRect,
+                viewBounds: bounds,
+                imageWidth: frozenImage.width,
+                imageHeight: frozenImage.height
+            )
+            guard selectionRect.width >= 4, selectionRect.height >= 4,
+                  pixelRect.width >= 4, pixelRect.height >= 4,
+                  let cropped = frozenImage.cropping(to: pixelRect) else {
+                onCancel()
+                return
+            }
+            onCommit(cropped)
+        }
+
+        override func rightMouseDown(with event: NSEvent) {
+            guard !finished else { return }
+            finished = true
+            onCancel()
+        }
+
+        override func keyDown(with event: NSEvent) {
+            if event.keyCode == 53, !finished {
+                finished = true
+                onCancel()
+            } else {
+                super.keyDown(with: event)
+            }
         }
     }
 }
@@ -548,6 +607,13 @@ public struct SmartScreenCaptureProvider: ScreenCaptureProviding {
             do {
                 return try await frozenProvider.captureInteractive(excludeOwnApp: excludeOwnApp)
             } catch {
+                DiagnosticSessionStore.shared.record(
+                    level: .warning,
+                    domain: .captureAndPermissions,
+                    source: "SmartScreenCaptureProvider",
+                    message: "Frozen capture failed; falling back to system screencapture",
+                    detail: error.localizedDescription
+                )
                 // Fall back silently to native screencapture if SCK is temporarily unavailable.
                 return try await fallbackProvider.captureInteractive(excludeOwnApp: excludeOwnApp)
             }

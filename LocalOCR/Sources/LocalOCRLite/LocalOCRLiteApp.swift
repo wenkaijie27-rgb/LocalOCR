@@ -12,13 +12,18 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
     let setupManager = EnvironmentSetupManager()
     let appUpdater = AppUpdateManager(edition: .lite)
     let colorPickerService = ScreenColorPickerService()
+    let mediaConverter = MediaConverterService()
+    let mediaConverterUI = MediaConverterUIState()
     let scrollCaptureController: ScrollCaptureController
     let meetingRecorder = MeetingRecorderService()
     let uiState = LiteInteractionState()
 
     private lazy var quitGuard = QuitGuard(
-        blockers: { [meetingRecorder] in
-            meetingRecorder.state.isBusy ? [.recording(elapsed: meetingRecorder.formattedElapsed)] : []
+        blockers: { [meetingRecorder, mediaConverter, settings] in
+            var found: [QuitBlocker] = []
+            if meetingRecorder.state.isBusy { found.append(.recording(elapsed: meetingRecorder.formattedElapsed)) }
+            if mediaConverter.isRunning { found.append(.task(L10n.t("格式转换", "Media conversion", settings.appLanguage))) }
+            return found
         },
         language: { [settings] in settings.appLanguage },
         finishRecording: { [meetingRecorder, settings] in await meetingRecorder.stopForQuit(settings: settings) }
@@ -144,6 +149,7 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
             checkForAppUpdates: { [weak self] in self?.menuCheckForUpdates() },
             openMainWindow: { [weak self] in self?.showMainWindow() },
             openMeetingTab: { [weak self] in self?.showMainWindow(tab: .meeting) },
+            openConvertTab: { [weak self] in self?.showMainWindow(tab: .convert) },
             openSettings: { [weak self] in self?.showSettingsWindow() },
             openOnboarding: { [weak self] in self?.showOnboardingWindow() },
             onStartColorPicker: { [weak self] in self?.startColorPicker() },
@@ -176,6 +182,12 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
 
         coordinator.warmupVision()
         meetingRecorder.refreshRecordings(settings: settings)
+        DiagnosticSessionStore.shared.record(
+            level: .info,
+            domain: .uiUpdatesAndLAN,
+            source: "LiteAppLifecycle",
+            message: "Launched Picktype Lite v\(appUpdater.currentVersion.formatted) (\(uiState.hardwareProfile.chipFamily.rawValue), \(uiState.hardwareProfile.memoryGB) GB, screenRec=\(EnvironmentSetupManager.isScreenRecordingGranted()), ffmpeg=\(uiState.envStatusFFmpegOK))"
+        )
         DiagnosticSessionStore.shared.pruneLogs(
             maxAgeDays: settings.diagnosticLogMaxAgeDays,
             maxSizeMB: settings.diagnosticLogMaxSizeMB
@@ -208,6 +220,7 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
 
     func applicationWillTerminate(_ notification: Notification) {
         localMCPServer.stop()
+        mediaConverter.shutdownSynchronously()
         hotKeyManager.unregister()
     }
 
@@ -348,6 +361,9 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
         let mainWindowMenuItem = NSMenuItem(title: t("打开工作台主窗", "Open Main Window"), action: #selector(menuShowMainWindow), keyEquivalent: "1")
         mainWindowMenuItem.target = self
         windowMenu.addItem(mainWindowMenuItem)
+        let convertMenuItem = NSMenuItem(title: t("格式转换…", "Convert Media…"), action: #selector(menuConvertMedia), keyEquivalent: "")
+        convertMenuItem.target = self
+        actionsMenu.addItem(convertMenuItem)
         windowMenu.addItem(.separator())
         windowMenu.addItem(withTitle: t("关闭窗口", "Close Window"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         windowMenu.addItem(withTitle: t("最小化", "Minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
@@ -359,6 +375,7 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
     }
 
     @objc private func menuShowMainWindow() { showMainWindow() }
+    @objc private func menuConvertMedia() { showMainWindow(tab: .convert) }
     @objc private func menuShowSettings() { showSettingsWindow() }
     @objc private func menuCheckForUpdates() {
         showSettingsWindow()
@@ -512,6 +529,8 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
         if mainWindow == nil {
             let view = LiteMainWindowView(
                 coordinator: coordinator,
+                mediaConverter: mediaConverter,
+                mediaConverterUI: mediaConverterUI,
                 colorPickerService: colorPickerService,
                 meetingRecorder: meetingRecorder,
                 settings: settings,
@@ -540,7 +559,10 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    func showSettingsWindow() {
+    func showSettingsWindow(tab: LiteSettingsTab? = nil) {
+        if let tab {
+            uiState.selectedSettingsTab = tab
+        }
         setupMainMenu()
         if uiState.draftLiteWidgets.isEmpty {
             uiState.draftLiteWidgets = settings.litePopoverWidgets
@@ -573,13 +595,13 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
                 }
             )
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 760, height: 740),
+                contentRect: NSRect(x: 0, y: 0, width: 860, height: 640),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable],
                 backing: .buffered,
                 defer: false
             )
             window.identifier = NSUserInterfaceItemIdentifier("lite-settings")
-            window.contentMinSize = NSSize(width: 640, height: 640)
+            window.contentMinSize = NSSize(width: 780, height: 580)
             window.isReleasedWhenClosed = false
             window.delegate = self
             window.contentViewController = NSHostingController(rootView: view)

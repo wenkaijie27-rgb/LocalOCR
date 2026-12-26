@@ -19,6 +19,7 @@ final class LiteStatusBarController: NSObject {
     private let checkForAppUpdates: () -> Void
     private let openMainWindow: () -> Void
     private let openMeetingTab: () -> Void
+    private let openConvertTab: () -> Void
     private let openSettings: () -> Void
     private let openOnboarding: () -> Void
     private let onStartColorPicker: () -> Void
@@ -47,6 +48,7 @@ final class LiteStatusBarController: NSObject {
         checkForAppUpdates: @escaping () -> Void,
         openMainWindow: @escaping () -> Void,
         openMeetingTab: @escaping () -> Void,
+        openConvertTab: @escaping () -> Void = {},
         openSettings: @escaping () -> Void,
         openOnboarding: @escaping () -> Void,
         onStartColorPicker: @escaping () -> Void,
@@ -62,6 +64,7 @@ final class LiteStatusBarController: NSObject {
         self.checkForAppUpdates = checkForAppUpdates
         self.openMainWindow = openMainWindow
         self.openMeetingTab = openMeetingTab
+        self.openConvertTab = openConvertTab
         self.openSettings = openSettings
         self.openOnboarding = openOnboarding
         self.onStartColorPicker = onStartColorPicker
@@ -219,6 +222,10 @@ final class LiteStatusBarController: NSObject {
             openMeetingTab: { [weak self] in
                 self?.hidePopup()
                 self?.openMeetingTab()
+            },
+            openConvertTab: { [weak self] in
+                self?.hidePopup()
+                self?.openConvertTab()
             },
             openSettings: { [weak self] in
                 self?.hidePopup()
@@ -435,6 +442,10 @@ final class LiteStatusBarController: NSObject {
         settingsItem.target = self
         menu.addItem(settingsItem)
 
+        let convertItem = NSMenuItem(title: t("格式转换…", "Convert Media…"), action: #selector(triggerConvertMedia), keyEquivalent: "")
+        convertItem.target = self
+        menu.addItem(convertItem)
+
         let permsItem = NSMenuItem(title: t("权限与持久化签名…", "Permissions & Signing…"), action: #selector(triggerOnboarding), keyEquivalent: "")
         permsItem.target = self
         menu.addItem(permsItem)
@@ -467,6 +478,7 @@ final class LiteStatusBarController: NSObject {
         if let id = coordinator.latestItem?.id { coordinator.copyTranslation(id: id) }
     }
     @objc private func triggerSettings() { openSettings() }
+    @objc private func triggerConvertMedia() { openConvertTab() }
     @objc private func triggerOnboarding() { openOnboarding() }
     @objc private func triggerQuit() { NSApp.terminate(nil) }
 

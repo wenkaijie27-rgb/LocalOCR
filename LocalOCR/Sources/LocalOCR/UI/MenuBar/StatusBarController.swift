@@ -31,6 +31,7 @@ final class StatusBarController: NSObject {
     private let openBatchWindow: () -> Void
     private let openSubtitleWindow: () -> Void
     private let openMeetingTab: () -> Void
+    private let openConvertTab: () -> Void
     private let openSettings: () -> Void
     private let openPopoverCustomizer: () -> Void
     private let openOnboarding: () -> Void
@@ -81,6 +82,7 @@ final class StatusBarController: NSObject {
         openBatchWindow: @escaping () -> Void,
         openSubtitleWindow: @escaping () -> Void,
         openMeetingTab: @escaping () -> Void,
+        openConvertTab: @escaping () -> Void = {},
         openSettings: @escaping () -> Void,
         openPopoverCustomizer: @escaping () -> Void,
         openOnboarding: @escaping () -> Void,
@@ -109,6 +111,7 @@ final class StatusBarController: NSObject {
         self.openBatchWindow = openBatchWindow
         self.openSubtitleWindow = openSubtitleWindow
         self.openMeetingTab = openMeetingTab
+        self.openConvertTab = openConvertTab
         self.openSettings = openSettings
         self.openPopoverCustomizer = openPopoverCustomizer
         self.openOnboarding = openOnboarding
@@ -292,6 +295,10 @@ final class StatusBarController: NSObject {
             openMeetingTab: { [weak self] in
                 self?.hidePopup()
                 self?.openMeetingTab()
+            },
+            openConvertTab: { [weak self] in
+                self?.hidePopup()
+                self?.openConvertTab()
             },
             openMainWindow: { [weak self] in
                 self?.hidePopup()
@@ -642,6 +649,10 @@ final class StatusBarController: NSObject {
         openItem.target = self
         menu.addItem(openItem)
 
+        let convertItem = NSMenuItem(title: t("格式转换…", "Convert Media…"), action: #selector(triggerConvertMedia), keyEquivalent: "")
+        convertItem.target = self
+        menu.addItem(convertItem)
+
         if mlxManager.status.isWarm {
             let unloadItem = NSMenuItem(title: t("释放模型内存", "Unload models"), action: #selector(triggerUnloadMLX), keyEquivalent: "")
             unloadItem.target = self
@@ -738,6 +749,10 @@ final class StatusBarController: NSObject {
 
     @objc private func triggerOpenMain() {
         openMainWindow()
+    }
+
+    @objc private func triggerConvertMedia() {
+        openConvertTab()
     }
 
     @objc private func triggerUnloadMLX() {

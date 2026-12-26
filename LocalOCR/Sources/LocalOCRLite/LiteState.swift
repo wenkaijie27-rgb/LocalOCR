@@ -91,6 +91,7 @@ public struct LiteOCRItem: Identifiable, Equatable, Sendable {
 
 public enum LiteMainWindowTab: String, CaseIterable, Identifiable, Sendable {
     case capture
+    case convert
     case meeting
 
     public var id: String { rawValue }
@@ -98,6 +99,7 @@ public enum LiteMainWindowTab: String, CaseIterable, Identifiable, Sendable {
     public func localizedTitle(_ lang: AppLanguage) -> String {
         switch self {
         case .capture: L10n.t("截屏与工具", "Capture & Tools", lang)
+        case .convert: L10n.t("格式转换", "Convert Media", lang)
         case .meeting: L10n.t("会议录制", "Meeting Rec", lang)
         }
     }
@@ -105,6 +107,7 @@ public enum LiteMainWindowTab: String, CaseIterable, Identifiable, Sendable {
     public func localizedSubtitle(_ lang: AppLanguage) -> String {
         switch self {
         case .capture: L10n.t("Vision 截屏识别、即时翻译、长截屏与像素取色", "Vision OCR, live translate, scroll stitch & color loupe", lang)
+        case .convert: L10n.t("FFmpeg 音视频批量转码、无损换壳与响度归一化", "Batch FFmpeg video/audio conversion, remux & loudness normalize", lang)
         case .meeting: L10n.t("底层直录系统声音与麦克风（零注入）", "Stealth ScreenCaptureKit system + mic capture", lang)
         }
     }
@@ -112,7 +115,48 @@ public enum LiteMainWindowTab: String, CaseIterable, Identifiable, Sendable {
     public var systemImage: String {
         switch self {
         case .capture: "viewfinder"
+        case .convert: "arrow.triangle.2.circlepath"
         case .meeting: "waveform.badge.mic"
+        }
+    }
+}
+
+public enum LiteSettingsTab: String, CaseIterable, Identifiable, Sendable {
+    case general
+    case appearance
+    case ocr
+    case translation
+    case diagnostics
+
+    public var id: String { rawValue }
+
+    public func localizedTitle(_ lang: AppLanguage) -> String {
+        switch self {
+        case .general: L10n.t("通用与快捷键", "General & Keys", lang)
+        case .appearance: L10n.t("界面与外观", "Appearance & Layout", lang)
+        case .ocr: L10n.t("OCR 与 Vision", "OCR & Vision", lang)
+        case .translation: L10n.t("翻译引擎", "Translation", lang)
+        case .diagnostics: L10n.t("排障与日志", "Diagnostics & Logs", lang)
+        }
+    }
+
+    public func localizedSubtitle(_ lang: AppLanguage) -> String {
+        switch self {
+        case .general: L10n.t("语言、快捷键、取色长截屏、更新和备份", "Language, shortcuts, capture tools, updates and backup", lang)
+        case .appearance: L10n.t("主题、按钮动效和菜单栏弹窗布局", "Theme, hover effects and menu bar layout", lang)
+        case .ocr: L10n.t("冻屏截屏、计算设备与系统识别参数", "Freeze capture, compute and Vision parameters", lang)
+        case .translation: L10n.t("在线、离线与自定义接口翻译", "Online, offline and custom API translation", lang)
+        case .diagnostics: L10n.t("AI 排障提示词、诊断日志、修复提案与只读调试接口", "AI prompts, diagnostic logs, fix patches and local debug interfaces", lang)
+        }
+    }
+
+    public var systemImage: String {
+        switch self {
+        case .general: "gearshape.fill"
+        case .appearance: "paintbrush.pointed.fill"
+        case .ocr: "text.viewfinder"
+        case .translation: "character.bubble.fill"
+        case .diagnostics: "stethoscope"
         }
     }
 }
@@ -124,6 +168,12 @@ public final class LiteInteractionState {
     var copiedID: String?
     var mainDropTargeted: Bool = false
     var selectedMainTab: LiteMainWindowTab = .capture
+    var selectedSettingsTab: LiteSettingsTab = .general
+    var settingsSearchQuery: String = ""
+    var settingsSearchSelection: Int = 0
+    var settingsScrollTarget: String? = nil
+    var settingsHighlight: String? = nil
+    var envStatusFFmpegOK: Bool = LocalModelScanner.findExecutable("ffmpeg") != nil
     var onboardingStepRaw: Int = 0
     var byokAPIKeyDraft: String = ""
     var byokKeySavedHint: String?
@@ -279,6 +329,12 @@ public final class LiteOCRCoordinator {
         activeTask = Task { [weak self] in
             guard let self else { return }
             self.setStatus(.capturing)
+            DiagnosticSessionStore.shared.record(
+                level: .info,
+                domain: .captureAndPermissions,
+                source: "LiteOCRCoordinator",
+                message: "Started interactive screenshot capture (freeze=\(self.settings.freezeScreenOnCapture))"
+            )
             do {
                 guard let captured = try await self.captureProvider.captureInteractive(excludeOwnApp: false) else {
                     self.setStatus(.idle)
@@ -350,6 +406,12 @@ public final class LiteOCRCoordinator {
             }
 
             let chars = cleaned.unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) }.count
+            DiagnosticSessionStore.shared.record(
+                level: .info,
+                domain: .ocrAndModels,
+                source: "LiteOCRCoordinator",
+                message: "Vision OCR completed in \(res.elapsedMs) ms (\(chars) chars, verticalJP=\(res.isVerticalJapanese))"
+            )
             setStatus(.completed(elapsedMs: res.elapsedMs, charCount: chars, isVerticalJP: res.isVerticalJapanese))
 
             if settings.autoTranslateScreenshot {
@@ -417,8 +479,13 @@ public final class LiteOCRCoordinator {
                     mlxManager: nil,
                     options: options
                 )
-                guard !Task.isCancelled, self.translateRun == run else { return }
+                guard self.translateRun == run else { return }
                 self.hudTranslationID = nil
+                if Task.isCancelled {
+                    self.mutateItem(id: id) { $0.isTranslating = false }
+                    self.onTranslatingChanged?()
+                    return
+                }
                 self.mutateItem(id: id) { entry in
                     entry.translatedText = res.translatedText
                     entry.translationEngineLabel = res.engineLabel
@@ -426,6 +493,12 @@ public final class LiteOCRCoordinator {
                     entry.isTranslating = false
                 }
                 self.onTranslatingChanged?()
+                DiagnosticSessionStore.shared.record(
+                    level: .info,
+                    domain: .translationAndComic,
+                    source: "LiteOCRCoordinator",
+                    message: "Translated via \(res.engineLabel) in \(res.elapsedMs) ms"
+                )
 
                 let copied = overwriteClipboardIfConfigured && self.settings.copyTranslationToClipboard && !res.translatedText.isEmpty
                 if copied {
@@ -445,8 +518,17 @@ public final class LiteOCRCoordinator {
                     entry.translationError = cancelled ? nil : error.localizedDescription
                 }
                 self.onTranslatingChanged?()
-                if !cancelled, origin != .window {
-                    self.onTranslationAnnounced?(id, .failed(message: error.localizedDescription))
+                if !cancelled {
+                    DiagnosticSessionStore.shared.record(
+                        level: .error,
+                        domain: .translationAndComic,
+                        source: "LiteOCRCoordinator",
+                        message: "Translation failed (\(liteEngine.rawValue))",
+                        detail: error.localizedDescription
+                    )
+                    if origin != .window {
+                        self.onTranslationAnnounced?(id, .failed(message: error.localizedDescription))
+                    }
                 }
             }
         }

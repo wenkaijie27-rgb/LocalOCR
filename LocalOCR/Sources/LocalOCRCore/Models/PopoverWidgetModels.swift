@@ -69,6 +69,7 @@ public enum PopoverWidgetID: String, CaseIterable, Codable, Identifiable, Hashab
     case scrollCapture
     case colorPicker
     case meetingRecorder
+    case mediaConverter
     case batchEntry
     case subtitleEntry
     case translationControls
@@ -86,6 +87,7 @@ public enum PopoverWidgetID: String, CaseIterable, Codable, Identifiable, Hashab
         case .scrollCapture: "rectangle.expand.vertical"
         case .colorPicker: "eyedropper.halffull"
         case .meetingRecorder: "waveform.badge.mic"
+        case .mediaConverter: "arrow.triangle.2.circlepath"
         case .batchEntry: "doc.badge.plus"
         case .subtitleEntry: "captions.bubble.fill"
         case .translationControls: "character.bubble"
@@ -99,7 +101,7 @@ public enum PopoverWidgetID: String, CaseIterable, Codable, Identifiable, Hashab
 
     public var isLiteSupported: Bool {
         switch self {
-        case .captureHero, .scrollCapture, .colorPicker, .meetingRecorder, .translationControls, .statusBanner, .latestResult, .recentHistory:
+        case .captureHero, .scrollCapture, .colorPicker, .meetingRecorder, .mediaConverter, .translationControls, .statusBanner, .latestResult, .recentHistory:
             return true
         case .batchEntry, .subtitleEntry, .dropZone, .mlxStatusBar:
             return false
@@ -110,7 +112,7 @@ public enum PopoverWidgetID: String, CaseIterable, Codable, Identifiable, Hashab
         switch self {
         case .captureHero, .scrollCapture, .colorPicker, .meetingRecorder:
             return [.compact, .medium, .large]
-        case .batchEntry, .subtitleEntry:
+        case .batchEntry, .subtitleEntry, .mediaConverter:
             return [.compact, .medium]
         case .translationControls, .latestResult, .recentHistory, .dropZone:
             return [.medium, .large]
@@ -123,14 +125,14 @@ public enum PopoverWidgetID: String, CaseIterable, Codable, Identifiable, Hashab
         switch self {
         case .scrollCapture, .colorPicker, .meetingRecorder:
             return .compact
-        case .captureHero, .batchEntry, .subtitleEntry, .translationControls, .statusBanner, .latestResult, .dropZone, .recentHistory, .mlxStatusBar:
+        case .captureHero, .batchEntry, .subtitleEntry, .mediaConverter, .translationControls, .statusBanner, .latestResult, .dropZone, .recentHistory, .mlxStatusBar:
             return .medium
         }
     }
 
     public var isActionTile: Bool {
         switch self {
-        case .captureHero, .scrollCapture, .colorPicker, .meetingRecorder, .batchEntry, .subtitleEntry:
+        case .captureHero, .scrollCapture, .colorPicker, .meetingRecorder, .mediaConverter, .batchEntry, .subtitleEntry:
             return true
         case .translationControls, .statusBanner, .latestResult, .dropZone, .recentHistory, .mlxStatusBar:
             return false
@@ -143,7 +145,7 @@ public enum PopoverWidgetID: String, CaseIterable, Codable, Identifiable, Hashab
 
     public var minSpan: PopoverWidgetSpan {
         switch self {
-        case .captureHero, .scrollCapture, .colorPicker, .meetingRecorder, .batchEntry, .subtitleEntry:
+        case .captureHero, .scrollCapture, .colorPicker, .meetingRecorder, .mediaConverter, .batchEntry, .subtitleEntry:
             return PopoverWidgetSpan(cols: 1, rows: 1)
         case .mlxStatusBar:
             return PopoverWidgetSpan(cols: 2, rows: 1)
@@ -156,7 +158,7 @@ public enum PopoverWidgetID: String, CaseIterable, Codable, Identifiable, Hashab
 
     public var maxSpan: PopoverWidgetSpan {
         switch self {
-        case .captureHero, .scrollCapture, .colorPicker, .meetingRecorder, .batchEntry, .subtitleEntry:
+        case .captureHero, .scrollCapture, .colorPicker, .meetingRecorder, .mediaConverter, .batchEntry, .subtitleEntry:
             return PopoverWidgetSpan(cols: 3, rows: 2)
         case .translationControls:
             return PopoverWidgetSpan(cols: 6, rows: 2)
@@ -177,7 +179,7 @@ public enum PopoverWidgetID: String, CaseIterable, Codable, Identifiable, Hashab
             return PopoverWidgetSpan(cols: 2, rows: 1)
         case .scrollCapture, .colorPicker, .meetingRecorder:
             return PopoverWidgetSpan(cols: 1, rows: 1)
-        case .batchEntry, .subtitleEntry:
+        case .batchEntry, .subtitleEntry, .mediaConverter:
             return PopoverWidgetSpan(cols: 2, rows: 1)
         case .translationControls, .statusBanner, .mlxStatusBar:
             return PopoverWidgetSpan(cols: 6, rows: 1)
@@ -202,6 +204,7 @@ public enum PopoverWidgetID: String, CaseIterable, Codable, Identifiable, Hashab
         case .scrollCapture: L10n.t("长截屏", "Scroll", lang)
         case .colorPicker: L10n.t("取色", "Color", lang)
         case .meetingRecorder: L10n.t("会议", "Meet", lang)
+        case .mediaConverter: L10n.t("转换", "Convert", lang)
         case .batchEntry: L10n.t("批量", "Batch", lang)
         case .subtitleEntry: L10n.t("字幕", "Sub", lang)
         case .translationControls: L10n.t("翻译", "Translate", lang)
@@ -219,6 +222,7 @@ public enum PopoverWidgetID: String, CaseIterable, Codable, Identifiable, Hashab
         case .scrollCapture: L10n.t("长截屏拼接", "Scroll Capture", lang)
         case .colorPicker: L10n.t("屏幕取色器", "Color Picker", lang)
         case .meetingRecorder: L10n.t("会议录音/录屏", "Meeting Recorder", lang)
+        case .mediaConverter: L10n.t("音视频格式转换", "Convert Media", lang)
         case .batchEntry: L10n.t("批量 OCR / 漫画翻译", "Batch OCR & Manga PDF", lang)
         case .subtitleEntry: L10n.t("视频生成字幕", "Video Subtitles", lang)
         case .translationControls: L10n.t("快捷翻译控制栏", "Translation Controls", lang)
@@ -236,6 +240,7 @@ public enum PopoverWidgetID: String, CaseIterable, Codable, Identifiable, Hashab
         case .scrollCapture: L10n.t("边滚动边拼接，可裁剪、导出和识别", "Stitch while scrolling; crop, export and recognise", lang)
         case .colorPicker: L10n.t("放大镜取色，自动复制，保留最近的颜色", "Loupe picker; copies the value and keeps recent colors", lang)
         case .meetingRecorder: L10n.t("录下会议声音和画面，不给会议软件装插件", "Records meeting audio and screen; no plug-ins in meeting apps", lang)
+        case .mediaConverter: L10n.t("批量转码音视频、无损换壳与响度归一化", "Batch transcode video/audio, remux and normalize loudness", lang)
         case .batchEntry: L10n.t("选择 PDF、漫画或文件夹", "Pick PDFs, manga or folders", lang)
         case .subtitleEntry: L10n.t("打开音视频或 .srt / .ass 字幕", "Open video/audio or .srt/.ass files", lang)
         case .translationControls: L10n.t("翻译开关、目标语言、复制译文", "Translation on/off, language, copy translation", lang)

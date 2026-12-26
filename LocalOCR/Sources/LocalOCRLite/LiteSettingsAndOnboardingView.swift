@@ -35,44 +35,396 @@ struct LiteSettingsView: View {
         )
     }
 
+    @FocusState private var searchFocused: Bool
+
+    private struct LiteSearchEntry: Identifiable {
+        let tab: LiteSettingsTab
+        let zh: String
+        let en: String
+        let keywordPairs: [(zh: String, en: String)]
+        var id: String { "\(tab.rawValue)/\(zh)" }
+        func title(_ lang: AppLanguage) -> String { L10n.t(zh, en, lang) }
+        var allKeywords: [String] { keywordPairs.flatMap { [$0.zh, $0.en] } }
+    }
+
+    private static let searchIndex: [LiteSearchEntry] = [
+        LiteSearchEntry(tab: .general, zh: "语言与快捷键", en: "Language & shortcuts", keywordPairs: [(zh: "语言", en: "language"), (zh: "快捷键", en: "shortcut hotkey"), (zh: "截屏", en: "capture"), (zh: "取色", en: "color"), (zh: "长截屏", en: "scroll"), (zh: "会议", en: "meeting"), (zh: "麦克风", en: "microphone mic"), (zh: "声音", en: "sound audio")]),
+        LiteSearchEntry(tab: .general, zh: "取色与长截屏", en: "Color picker & scrolling capture", keywordPairs: [(zh: "色号", en: "color hex rgb"), (zh: "阴影", en: "shadow"), (zh: "长截屏", en: "scroll")]),
+        LiteSearchEntry(tab: .general, zh: "这台 Mac", en: "This Mac", keywordPairs: [(zh: "硬件", en: "hardware chip memory"), (zh: "转换", en: "ffmpeg"), (zh: "签名", en: "certificate"), (zh: "权限", en: "permission")]),
+        LiteSearchEntry(tab: .general, zh: "更新", en: "Updates", keywordPairs: [(zh: "版本", en: "version"), (zh: "升级", en: "update")]),
+        LiteSearchEntry(tab: .general, zh: "备份与迁移", en: "Backup & migration", keywordPairs: [(zh: "导出", en: "export"), (zh: "导入", en: "import"), (zh: "备份", en: "backup")]),
+        LiteSearchEntry(tab: .appearance, zh: "外观与菜单栏弹窗", en: "Appearance & menu bar popover", keywordPairs: [(zh: "浅色", en: "light"), (zh: "深色", en: "dark theme"), (zh: "动效", en: "hover"), (zh: "弹窗", en: "popover"), (zh: "布局", en: "layout")]),
+        LiteSearchEntry(tab: .ocr, zh: "Apple Vision 高级参数", en: "Apple Vision advanced", keywordPairs: [(zh: "识别", en: "vision ocr"), (zh: "冻屏", en: "freeze"), (zh: "计算", en: "cpu"), (zh: "语言纠错", en: "correction")]),
+        LiteSearchEntry(tab: .ocr, zh: "使用的模型", en: "Models in use", keywordPairs: [(zh: "系统", en: "system model")]),
+        LiteSearchEntry(tab: .translation, zh: "翻译", en: "Translation", keywordPairs: [(zh: "在线", en: "google microsoft"), (zh: "离线", en: "apple"), (zh: "接口", en: "api key byok deepseek openai"), (zh: "测试", en: "test")]),
+        LiteSearchEntry(tab: .diagnostics, zh: "AI 排障提示词", en: "AI troubleshooting prompts", keywordPairs: [(zh: "提示词", en: "prompt ai agent"), (zh: "修复", en: "fix patch")]),
+        LiteSearchEntry(tab: .diagnostics, zh: "诊断日志与导出", en: "Diagnostic logs & export", keywordPairs: [(zh: "日志", en: "log zip"), (zh: "导出", en: "export"), (zh: "清理", en: "prune clear")]),
+        LiteSearchEntry(tab: .diagnostics, zh: "本机只读调试接口", en: "Local read-only debug interfaces", keywordPairs: [(zh: "调试", en: "mcp cli token 127.0.0.1 47832")]),
+    ]
+
+    private var searchResults: [LiteSearchEntry] {
+        let q = uiState.settingsSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return [] }
+        let words = q.split(separator: " ").map(String.init)
+        return Self.searchIndex.filter { e in
+            let hay = ([e.zh, e.en, e.tab.localizedTitle(.zhHans), e.tab.localizedTitle(.en)] + e.allKeywords).joined(separator: " ").lowercased()
+            return words.allSatisfy { hay.contains($0) }
+        }
+    }
+
     var body: some View {
-        ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 12) {
-                    PicktypeAppIconView(size: 36)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Picktype Lite")
-                            .font(.title3.weight(.semibold))
-                        Text(t("Intel macOS 26 专用极简截图 OCR + 侧栏翻译版", "Lightweight Screenshot OCR & Live Translation for Intel macOS 26"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+        HStack(spacing: 0) {
+            liteSidebar
+                .frame(width: 204)
+                .background(.ultraThinMaterial)
+
+            Divider().opacity(0.35)
+
+            liteDetailPane
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .background(Color(nsColor: .windowBackgroundColor))
+        .preferredColorScheme(settings.appAppearanceMode.colorScheme)
+        .onAppear {
+            if uiState.draftLiteWidgets.isEmpty {
+                uiState.draftLiteWidgets = settings.litePopoverWidgets
+            }
+            uiState.envStatusFFmpegOK = LocalModelScanner.findExecutable("ffmpeg") != nil
+            uiState.diagnosticStorageStats = DiagnosticSessionStore.shared.storageStats()
+            uiState.localMCPStatus = localMCPServer.status
+        }
+        .sheet(isPresented: $uiState.showingFixImportSheet) {
+            PicktypeFixPatchImportSheet(
+                draftText: $uiState.fixImportDraftText,
+                errorMessage: uiState.fixImportError,
+                lang: lang,
+                onParse: parseLiteFixDraft,
+                onCancel: {
+                    uiState.showingFixImportSheet = false
+                    uiState.fixImportDraftText = ""
+                    uiState.fixImportError = nil
+                }
+            )
+            .preferredColorScheme(settings.appAppearanceMode.colorScheme)
+        }
+        .sheet(item: $uiState.pendingFixPatchPreview) { preview in
+            PicktypeFixPatchPreviewSheet(
+                preview: preview,
+                lang: lang,
+                onApply: {
+                    uiState.pendingFixPatchPreview = nil
+                    onApplyFixPatch(preview)
+                },
+                onCancel: {
+                    uiState.pendingFixPatchPreview = nil
+                }
+            )
+            .preferredColorScheme(settings.appAppearanceMode.colorScheme)
+        }
+        .sheet(isPresented: $uiState.showingResetChoiceSheet) {
+            let scoped = liteResetScope(for: uiState.selectedSettingsTab)
+            SettingsResetChoiceSheet(
+                currentScopeTitle: uiState.selectedSettingsTab.localizedTitle(lang),
+                currentScopeDetail: scoped != nil ? t("仅将「\(uiState.selectedSettingsTab.localizedTitle(lang))」页内的参数恢复为默认值。", "Resets only settings in “\(uiState.selectedSettingsTab.localizedTitle(lang))”.") : nil,
+                showCurrentScopeOption: scoped != nil,
+                lang: lang,
+                onResetCurrentScope: {
+                    uiState.showingResetChoiceSheet = false
+                    guard let scoped else { return }
+                    let tabTitleZh = uiState.selectedSettingsTab.localizedTitle(.zhHans)
+                    let tabTitleEn = uiState.selectedSettingsTab.localizedTitle(.en)
+                    if configUndoManager.resetScope(scoped, titleZh: "恢复「\(tabTitleZh)」默认", titleEn: "Reset “\(tabTitleEn)” defaults") {
+                        uiState.draftLiteWidgets = settings.litePopoverWidgets
+                        onPopoverLayoutChanged()
+                        onAppearanceChanged()
+                        uiState.settingsActions.offerActionUndo(message: L10n.t("已恢复「\(tabTitleZh)」默认", "Reset “\(tabTitleEn)” defaults", lang)) {
+                            configUndoManager.undo() != nil
+                        }
                     }
-                    Spacer()
-                    HStack(spacing: DS.Space.xs) {
-                        Button(action: onUndoConfig) {
-                            Image(systemName: "arrow.uturn.backward")
+                },
+                onResetAll: {
+                    uiState.showingResetChoiceSheet = false
+                    if configUndoManager.resetScope(.allSettings, titleZh: "恢复全部 Lite 默认设置", titleEn: "Reset all Lite defaults") {
+                        uiState.draftLiteWidgets = settings.litePopoverWidgets
+                        onSettingsImported()
+                        uiState.settingsActions.offerActionUndo(message: t("已恢复全部默认设置", "Reset all settings to defaults")) {
+                            configUndoManager.undo() != nil
                         }
-                        .controlSize(.small)
-                        .disabled(!configUndoManager.canUndo)
-                        .help(configUndoManager.nextUndoTitle(lang).map { t("撤回：\($0) (⌘Z)", "Undo: \($0) (⌘Z)") } ?? t("暂无可撤回操作 (⌘Z)", "Nothing to undo (⌘Z)"))
+                    }
+                },
+                onCancel: {
+                    uiState.showingResetChoiceSheet = false
+                }
+            )
+            .preferredColorScheme(settings.appAppearanceMode.colorScheme)
+        }
+        .destructiveActionHost(uiState.settingsActions, lang: lang)
+    }
 
-                        Button(action: onRedoConfig) {
-                            Image(systemName: "arrow.uturn.forward")
-                        }
-                        .controlSize(.small)
-                        .disabled(!configUndoManager.canRedo)
-                        .help(configUndoManager.nextRedoTitle(lang).map { t("重做：\($0) (⇧⌘Z)", "Redo: \($0) (⇧⌘Z)") } ?? t("暂无可重做操作 (⇧⌘Z)", "Nothing to redo (⇧⌘Z)"))
+    private func liteResetScope(for tab: LiteSettingsTab) -> ConfigUndoScope? {
+        switch tab {
+        case .general: .general
+        case .appearance: .appearance
+        case .ocr: .advancedVision
+        case .translation: .translation
+        case .diagnostics: nil
+        }
+    }
 
+    private var liteSidebar: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                PicktypeAppIconView(size: 26)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Picktype Lite")
+                        .font(.headline.weight(.semibold))
+                    Text(uiState.hardwareProfile.chipFamily.displayName(lang: lang))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 16)
+            .padding(.bottom, 12)
+
+            liteSearchField
+
+            if uiState.settingsSearchQuery.trimmingCharacters(in: .whitespaces).isEmpty {
+                ForEach(LiteSettingsTab.allCases) { tab in
+                    liteSidebarRow(tab)
+                }
+            } else {
+                liteSearchResultsList
+            }
+
+            Spacer()
+
+            VStack(alignment: .leading, spacing: 4) {
+                Divider()
+                Text(settings.computeDeviceMode == .cpuOnly
+                    ? t("计算：只用 CPU", "Compute: CPU only")
+                    : t("计算：硬件加速", "Compute: accelerated"))
+                    .font(.caption)
+                    .foregroundStyle(settings.computeDeviceMode == .cpuOnly ? Color.orange : Color.secondary)
+                Text(uiState.envStatusFFmpegOK
+                    ? t("转换工具：FFmpeg 就绪", "Converter: FFmpeg ready")
+                    : t("转换工具：未安装 FFmpeg", "Converter: FFmpeg missing"))
+                    .font(.caption)
+                    .foregroundStyle(uiState.envStatusFFmpegOK ? Color.green : Color.secondary)
+                Text(uiState.localMCPStatus.isRunning
+                    ? t("调试接口：运行中", "Debug MCP: On")
+                    : t("调试接口：未开启", "Debug MCP: Off"))
+                    .font(.caption)
+                    .foregroundStyle(uiState.localMCPStatus.isRunning ? Color.green : Color.secondary)
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 12)
+        }
+        .padding(.horizontal, 12)
+    }
+
+    private var liteSearchField: some View {
+        HStack(spacing: DS.Space.xs) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField(t("搜索设置", "Search settings"), text: $uiState.settingsSearchQuery)
+                .textFieldStyle(.plain)
+                .focused($searchFocused)
+                .onSubmit { openLiteSearchResult(at: uiState.settingsSearchSelection) }
+                .onKeyPress(.escape) {
+                    uiState.settingsSearchQuery = ""
+                    searchFocused = false
+                    return .handled
+                }
+            if !uiState.settingsSearchQuery.isEmpty {
+                Button { uiState.settingsSearchQuery = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+            } else {
+                Text("⌘F").font(.caption).foregroundStyle(.tertiary)
+            }
+        }
+        .padding(.horizontal, DS.Space.s)
+        .padding(.vertical, 6) // ui-lint: allow matches 36pt sidebar rows
+        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: DS.Radius.medium, style: .continuous))
+        .padding(.bottom, DS.Space.xs)
+        .background {
+            Button("") { searchFocused = true }
+                .keyboardShortcut("f", modifiers: .command)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder
+    private var liteSearchResultsList: some View {
+        let results = searchResults
+        if results.isEmpty {
+            HelpText(t("没有找到，换个说法试试", "Nothing found; try other words"))
+                .padding(.horizontal, DS.Space.s)
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: DS.Space.xs) {
+                    ForEach(Array(results.enumerated()), id: \.element.id) { idx, entry in
                         Button {
-                            uiState.showingResetChoiceSheet = true
+                            openLiteSearchResult(at: idx)
                         } label: {
-                            Label(t("恢复默认…", "Reset…"), systemImage: "arrow.counterclockwise")
+                            HStack(spacing: DS.Space.s) {
+                                Image(systemName: entry.tab.systemImage).frame(width: 18).foregroundStyle(.tint)
+                                VStack(alignment: .leading, spacing: 0) {
+                                    Text(entry.title(lang)).lineLimit(1)
+                                    Text(entry.tab.localizedTitle(lang)).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, DS.Space.s)
+                            .padding(.vertical, DS.Space.xs)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
-                        .controlSize(.small)
-                        .help(t("恢复外观或全部默认设置（可 ⌘Z 撤回）", "Reset appearance or all defaults (undoable with ⌘Z)"))
+                        .buttonStyle(.plain)
                     }
                 }
+            }
+            .macOSScrollGutter(leading: 0, trailing: 8) // ui-lint: allow sidebar rows inset
+        }
+    }
 
+    private func openLiteSearchResult(at index: Int) {
+        let results = searchResults
+        guard results.indices.contains(index) else { return }
+        let entry = results[index]
+        uiState.selectedSettingsTab = entry.tab
+        let title = entry.title(lang)
+        uiState.settingsSearchQuery = ""
+        searchFocused = false
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(80))
+            uiState.settingsScrollTarget = title
+            uiState.settingsHighlight = title
+            try? await Task.sleep(for: .seconds(1.6))
+            if uiState.settingsHighlight == title { uiState.settingsHighlight = nil }
+        }
+    }
+
+    private func liteSidebarRow(_ tab: LiteSettingsTab) -> some View {
+        let selected = uiState.selectedSettingsTab == tab
+        let hoverID = "lite-settings-tab-\(tab.rawValue)"
+        let hovered = uiState.hoveredID == hoverID
+        return Button {
+            uiState.selectedSettingsTab = tab
+            if tab == .appearance && uiState.draftLiteWidgets.isEmpty {
+                uiState.draftLiteWidgets = settings.litePopoverWidgets
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: tab.systemImage)
+                    .font(.system(size: 13.5, weight: .medium))
+                    .frame(width: 18)
+                    .foregroundStyle(selected ? .white : .accentColor)
+                Text(tab.localizedTitle(lang))
+                    .font(.body.weight(selected ? .semibold : .medium))
+                    .foregroundStyle(selected ? .white : .primary)
+                Spacer(minLength: 4)
+                if tab == .general && appUpdater.state.hasActionableUpdate {
+                    Circle().fill(selected ? .white : .red).frame(width: 8, height: 8)
+                } else if tab == .diagnostics && uiState.localMCPStatus.isRunning {
+                    Circle().fill(selected ? .white : .green).frame(width: 7, height: 7)
+                }
+            }
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity)
+            .frame(height: 36, alignment: .leading)
+            .background(
+                selected ? Color.accentColor : (hovered ? Color.primary.opacity(0.08) : Color.clear),
+                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            if hovering {
+                uiState.hoveredID = hoverID
+                NSCursor.pointingHand.push()
+            } else {
+                if uiState.hoveredID == hoverID { uiState.hoveredID = nil }
+                NSCursor.pop()
+            }
+        }
+    }
+
+    private var liteDetailPane: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .center, spacing: DS.Space.m) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(uiState.selectedSettingsTab.localizedTitle(lang))
+                        .font(.title2.weight(.semibold))
+                    Text(uiState.selectedSettingsTab.localizedSubtitle(lang))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: DS.Space.s)
+                HStack(spacing: DS.Space.xs) {
+                    Button(action: onUndoConfig) {
+                        Image(systemName: "arrow.uturn.backward")
+                    }
+                    .controlSize(.small)
+                    .disabled(!configUndoManager.canUndo)
+                    .help(configUndoManager.nextUndoTitle(lang).map { t("撤回：\($0) (⌘Z)", "Undo: \($0) (⌘Z)") } ?? t("暂无可撤回操作 (⌘Z)", "Nothing to undo (⌘Z)"))
+
+                    Button(action: onRedoConfig) {
+                        Image(systemName: "arrow.uturn.forward")
+                    }
+                    .controlSize(.small)
+                    .disabled(!configUndoManager.canRedo)
+                    .help(configUndoManager.nextRedoTitle(lang).map { t("重做：\($0) (⇧⌘Z)", "Redo: \($0) (⇧⌘Z)") } ?? t("暂无可重做操作 (⇧⌘Z)", "Nothing to redo (⇧⌘Z)"))
+
+                    Button {
+                        uiState.showingResetChoiceSheet = true
+                    } label: {
+                        Label(t("恢复默认…", "Reset…"), systemImage: "arrow.counterclockwise")
+                    }
+                    .controlSize(.small)
+                    .help(t("恢复当前页或全部默认设置（可 ⌘Z 撤回）", "Reset current tab or all settings (undoable with ⌘Z)"))
+                }
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 24)
+
+            ScrollViewReader { proxy in
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        switch uiState.selectedSettingsTab {
+                        case .general:
+                            generalTabContent
+                        case .appearance:
+                            appearanceTabContent
+                        case .ocr:
+                            ocrTabContent
+                        case .translation:
+                            translationTabContent
+                        case .diagnostics:
+                            diagnosticsTabContent
+                        }
+                    }
+                    .padding(.bottom, DS.Space.l)
+                }
+                .pageScrollGutter(bottom: 24)
+                .scrollIndicators(.automatic)
+                .environment(\.highlightedCard, uiState.settingsHighlight)
+                .onChange(of: uiState.settingsScrollTarget) { _, target in
+                    guard let target else { return }
+                    withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(target, anchor: .top) }
+                    uiState.settingsScrollTarget = nil
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var generalTabContent: some View {
                 card(title: t("语言与快捷键", "Language & shortcuts")) {
                     VStack(alignment: .leading, spacing: 12) {
                         SettingsRow(t("界面语言", "Interface Language")) {
@@ -245,7 +597,13 @@ struct LiteSettingsView: View {
                         }
                     }
                 }
+                .searchTarget(t("语言与快捷键", "Language & shortcuts"))
+                colorAndScrollCard
+                thisMacAndUpdateCards
+    }
 
+    @ViewBuilder
+    private var ocrTabContent: some View {
                 card(
                     title: t("Apple Vision 高级参数", "Apple Vision advanced"),
                     subtitle: t("调节系统 OCR 的识别级别与噪点过滤", "Tune recognition level and noise filtering"),
@@ -285,7 +643,14 @@ struct LiteSettingsView: View {
                         }
                     }
                 }
+                .searchTarget(t("Apple Vision 高级参数", "Apple Vision advanced"))
+                card(title: t("使用的模型", "Models in use")) {
+                    liteModelsInUse
+                }
+                .searchTarget(t("使用的模型", "Models in use"))
+    }
 
+    private var colorAndScrollCard: some View {
                 card(title: t("取色与长截屏", "Color picker & scrolling capture")) {
                     VStack(alignment: .leading, spacing: 12) {
                         SettingsRow(t("复制的色号格式", "Copied color format")) {
@@ -332,7 +697,11 @@ struct LiteSettingsView: View {
                         }
                     }
                 }
+                .searchTarget(t("取色与长截屏", "Color picker & scrolling capture"))
+    }
 
+    @ViewBuilder
+    private var appearanceTabContent: some View {
                 card(title: t("外观与菜单栏弹窗", "Appearance & menu bar popover")) {
                     VStack(alignment: .leading, spacing: 12) {
                         SettingsRow(t("外观模式", "Appearance Mode")) {
@@ -583,7 +952,11 @@ struct LiteSettingsView: View {
                         }
                     }
                 }
+                .searchTarget(t("外观与菜单栏弹窗", "Appearance & menu bar popover"))
+    }
 
+    @ViewBuilder
+    private var translationTabContent: some View {
                 card(title: t("翻译", "Translation"), subtitle: t("截屏识别后的译文用哪个服务", "Which service translates captured text")) {
                     VStack(alignment: .leading, spacing: 12) {
                         SettingsRow(t("默认翻译引擎", "Translation Engine")) {
@@ -671,20 +1044,21 @@ struct LiteSettingsView: View {
                         }
                     }
                 }
+                .searchTarget(t("翻译", "Translation"))
+    }
 
-                card(title: t("使用的模型", "Models in use")) {
-                    liteModelsInUse
-                }
-
+    private var thisMacAndUpdateCards: some View {
+                VStack(alignment: .leading, spacing: 16) {
                 card(
                     title: t("这台 Mac", "This Mac"),
-                    subtitle: t("Lite 只做截图识字和翻译", "Lite does capture and translation only"),
-                    info: t("Lite 版只做截图识字和翻译，不含本地模型、批量、字幕和漫画。", "Lite does capture and translation only: no local models, batch, subtitles or manga.")
+                    subtitle: t("Intel macOS 26 轻量化版本（不含本地大模型与批量文档）", "Lightweight Intel macOS 26 edition (no local LLMs)"),
+                    info: t("Lite 版使用系统识别、在线/离线翻译、长截屏、取色、会议录制与 FFmpeg 格式转换。", "Lite uses Vision OCR, online/offline translation, scroll capture, color picker, meeting recording and FFmpeg conversion.")
                 ) {
                     VStack(alignment: .leading, spacing: 12) {
                         ReadoutPanel {
                             ReadoutRow(t("芯片与内存", "Chip & memory"), value: uiState.hardwareProfile.summaryBadge(lang: lang))
                             ReadoutRow(t("计算方式", "Compute"), value: settings.computeDeviceMode.displayName(lang: lang))
+                            ReadoutRow(t("音视频转换（FFmpeg）", "Media converter (FFmpeg)"), status: uiState.envStatusFFmpegOK ? t("已就绪", "Ready") : t("缺失", "Missing"), ok: uiState.envStatusFFmpegOK)
                         }
                         HStack(spacing: 12) {
                             Button(t("打开权限与签名向导", "Open permissions & signing guide")) {
@@ -817,86 +1191,16 @@ struct LiteSettingsView: View {
                         }
                     }
                 }
-
-                liteDiagnosticsCard
-            }
-            .padding(.bottom, 16)
-        }
-        .pageScrollGutter(bottom: 24)
-        .background(Color(nsColor: .windowBackgroundColor))
-        .preferredColorScheme(settings.appAppearanceMode.colorScheme)
-        .onAppear {
-            if uiState.draftLiteWidgets.isEmpty {
-                uiState.draftLiteWidgets = settings.litePopoverWidgets
-            }
-            uiState.diagnosticStorageStats = DiagnosticSessionStore.shared.storageStats()
-            uiState.localMCPStatus = localMCPServer.status
-        }
-        .sheet(isPresented: $uiState.showingFixImportSheet) {
-            PicktypeFixPatchImportSheet(
-                draftText: $uiState.fixImportDraftText,
-                errorMessage: uiState.fixImportError,
-                lang: lang,
-                onParse: parseLiteFixDraft,
-                onCancel: {
-                    uiState.showingFixImportSheet = false
-                    uiState.fixImportDraftText = ""
-                    uiState.fixImportError = nil
+                .searchTarget(t("备份与迁移", "Backup & migration"))
                 }
-            )
-            .preferredColorScheme(settings.appAppearanceMode.colorScheme)
-        }
-        .sheet(item: $uiState.pendingFixPatchPreview) { preview in
-            PicktypeFixPatchPreviewSheet(
-                preview: preview,
-                lang: lang,
-                onApply: {
-                    uiState.pendingFixPatchPreview = nil
-                    onApplyFixPatch(preview)
-                },
-                onCancel: {
-                    uiState.pendingFixPatchPreview = nil
-                }
-            )
-            .preferredColorScheme(settings.appAppearanceMode.colorScheme)
-        }
-        .sheet(isPresented: $uiState.showingResetChoiceSheet) {
-            SettingsResetChoiceSheet(
-                currentScopeTitle: t("外观与弹窗", "Appearance & Popover"),
-                currentScopeDetail: t("仅重置浅/深色主题、按钮悬停动效与菜单栏弹窗布局。", "Resets only appearance mode, hover style, and menu bar popover layout."),
-                showCurrentScopeOption: true,
-                lang: lang,
-                onResetCurrentScope: {
-                    uiState.showingResetChoiceSheet = false
-                    if configUndoManager.resetScope(.appearance, titleZh: "恢复外观与弹窗默认", titleEn: "Reset appearance & popover defaults") {
-                        uiState.draftLiteWidgets = settings.litePopoverWidgets
-                        onPopoverLayoutChanged()
-                        onAppearanceChanged()
-                        uiState.settingsActions.offerActionUndo(message: t("已恢复外观与弹窗默认设置", "Reset appearance & popover defaults")) {
-                            configUndoManager.undo() != nil
-                        }
-                    }
-                },
-                onResetAll: {
-                    uiState.showingResetChoiceSheet = false
-                    if configUndoManager.resetScope(.allSettings, titleZh: "恢复全部 Lite 默认设置", titleEn: "Reset all Lite defaults") {
-                        uiState.draftLiteWidgets = settings.litePopoverWidgets
-                        onSettingsImported()
-                        uiState.settingsActions.offerActionUndo(message: t("已恢复全部默认设置", "Reset all settings to defaults")) {
-                            configUndoManager.undo() != nil
-                        }
-                    }
-                },
-                onCancel: {
-                    uiState.showingResetChoiceSheet = false
-                }
-            )
-            .preferredColorScheme(settings.appAppearanceMode.colorScheme)
-        }
-        .destructiveActionHost(uiState.settingsActions, lang: lang)
     }
 
-    private var liteDiagnosticsCard: some View {
+    @ViewBuilder
+    private var diagnosticsTabContent: some View {
+        liteDiagnosticsCards
+    }
+
+    private var liteDiagnosticsCards: some View {
         let context = AIDiagnosticContext(
             edition: "Picktype Lite",
             isLite: true,
@@ -908,124 +1212,300 @@ struct LiteSettingsView: View {
             mcpStatus: uiState.localMCPStatus,
             domain: uiState.selectedDiagnosticDomain,
             userDescription: uiState.diagnosticUserDescription,
-            rawLogText: DiagnosticSessionStore.shared.readCombinedLogText(maxBytes: 64_000, includeServerLog: false),
-            recentErrors: DiagnosticSessionStore.shared.recentErrorLines(limit: 30),
+            rawLogText: DiagnosticSessionStore.shared.readCombinedLogText(maxBytes: 96_000, includeServerLog: false),
+            recentErrors: DiagnosticSessionStore.shared.recentErrorLines(limit: 40),
             language: lang
         )
         let promptResult = AIDiagnosticPromptBuilder.build(template: uiState.selectedPromptTemplate, context: context)
         let cliBin = Bundle.main.executablePath ?? "Picktype Lite"
-        let cliSnippet = "\"\(cliBin)\" --cli diagnose --json"
+        let cliCommandsText = """
+        "\(cliBin)" --cli diagnose --json
+        "\(cliBin)" --cli inspect-settings --json
+        "\(cliBin)" --cli inspect-models --json
+        "\(cliBin)" --cli schema
+        "\(cliBin)" --cli validate-patch /path/to/picktype-fix.json
+        """
+        let stats = uiState.diagnosticStorageStats
+        let isRunning = uiState.localMCPStatus.isRunning
 
-        return card(
-            title: t("排障与 AI 辅助诊断", "Diagnostics & AI help"),
-            subtitle: t("复制脱敏提示词、导出日志或启用本机只读接口", "Copy redacted prompts, export logs, or enable local read-only MCP"),
-            accessory: {
-                Button(t("导入修复建议…", "Import Fix…")) {
-                    uiState.fixImportDraftText = ""
-                    uiState.fixImportError = nil
-                    uiState.showingFixImportSheet = true
+        return VStack(alignment: .leading, spacing: DS.Space.l) {
+            card(
+                title: t("AI 排障提示词", "AI troubleshooting prompts"),
+                subtitle: t("复制后粘贴到网页大模型或本机编程 Agent", "Copy to a web LLM or local coding agent"),
+                accessory: {
+                    Button(t("导入修复建议…", "Import Fix…")) {
+                        uiState.fixImportDraftText = ""
+                        uiState.fixImportError = nil
+                        uiState.showingFixImportSheet = true
+                    }
+                    .controlSize(.small)
                 }
-                .controlSize(.small)
-            }
-        ) {
-            VStack(alignment: .leading, spacing: DS.Space.m) {
-                SettingsRow(t("问题领域", "Issue area")) {
-                    Picker("", selection: $uiState.selectedDiagnosticDomain) {
-                        ForEach([PicktypeFailureDomain.captureAndPermissions, .ocrAndModels, .translationAndComic, .meetingAndTools, .uiUpdatesAndLAN]) { domain in
-                            Text(domain.shortTitle(lang)).tag(domain)
+            ) {
+                VStack(alignment: .leading, spacing: DS.Space.m) {
+                    ScrollView(.horizontal, showsIndicators: false) { // ui-lint: allow horizontal pill strip hides scrollbar
+                        HStack(spacing: DS.Space.s) {
+                            ForEach([PicktypeFailureDomain.captureAndPermissions, .ocrAndModels, .translationAndComic, .meetingAndTools, .uiUpdatesAndLAN]) { domain in
+                                let selected = uiState.selectedDiagnosticDomain == domain
+                                Button {
+                                    uiState.selectedDiagnosticDomain = domain
+                                } label: {
+                                    Label(domain.shortTitle(lang, isLite: true), systemImage: domain.systemImage)
+                                        .font(.caption.weight(selected ? .semibold : .medium))
+                                        .padding(.horizontal, DS.Space.m)
+                                        .padding(.vertical, DS.Space.xs)
+                                        .foregroundStyle(selected ? .white : .primary)
+                                        .background(
+                                            selected ? Color.accentColor : Color.primary.opacity(DS.Surface.fill),
+                                            in: Capsule()
+                                        )
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
                     }
-                    .labelsHidden()
-                    .frame(width: 180)
-                }
 
-                SettingsRow(t("提示词模式", "Prompt mode")) {
-                    OptionButtons(
-                        t("提示词模式", "Prompt mode"),
-                        options: AIDiagnosticPromptTemplate.allCases.map { .init($0, $0.shortTitle(lang)) },
-                        selection: $uiState.selectedPromptTemplate
+                    TextField(
+                        t("简要描述遇到的问题（可选）", "Briefly describe the issue (optional)"),
+                        text: $uiState.diagnosticUserDescription
                     )
-                }
+                    .textFieldStyle(.roundedBorder)
 
-                TextField(
-                    t("简要描述遇到的问题（可选）", "Briefly describe the issue (optional)"),
-                    text: $uiState.diagnosticUserDescription
-                )
-                .textFieldStyle(.roundedBorder)
-
-                HStack(spacing: DS.Space.s) {
-                    Button {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(promptResult.prompt, forType: .string)
-                        uiState.diagnosticStatusMessage = t("已复制排障提示词", "Copied diagnostic prompt")
-                        uiState.flashCopied("lite-diag-prompt")
-                    } label: {
-                        Label(
-                            uiState.copiedID == "lite-diag-prompt" ? t("已复制", "Copied") : t("复制提示词", "Copy Prompt"),
-                            systemImage: uiState.copiedID == "lite-diag-prompt" ? "checkmark" : "doc.on.doc"
+                    SettingsRow(t("提示词模式", "Prompt mode")) {
+                        OptionButtons(
+                            t("提示词模式", "Prompt mode"),
+                            options: AIDiagnosticPromptTemplate.allCases.map { .init($0, $0.shortTitle(lang)) },
+                            selection: $uiState.selectedPromptTemplate
                         )
                     }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
 
+                    HelpText(uiState.selectedPromptTemplate.localizedSubtitle(lang))
+
+                    ScrollView(.vertical) {
+                        Text(promptResult.prompt)
+                            .font(.caption2.monospaced())
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, DS.Space.s)
+                    }
+                    .macOSScrollGutter(leading: DS.Space.s, trailing: DS.Space.m)
+                    .frame(height: 180)
+                    .background(
+                        Color.primary.opacity(DS.Surface.fill),
+                        in: RoundedRectangle(cornerRadius: DS.Radius.medium, style: .continuous)
+                    )
+                    .overlay {
+                        RoundedRectangle(cornerRadius: DS.Radius.medium, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(DS.Surface.stroke), lineWidth: 1)
+                    }
+
+                    HStack(spacing: DS.Space.s) {
+                        Text(t(
+                            "已自动脱敏 · \(promptResult.charCount) 字 · 含 \(promptResult.includedLogLineCount) 行日志",
+                            "Redacted · \(promptResult.charCount) chars · \(promptResult.includedLogLineCount) log lines"
+                        ))
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        Spacer()
+                        Button {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(promptResult.prompt, forType: .string)
+                            uiState.diagnosticStatusMessage = t("已复制排障提示词", "Copied diagnostic prompt")
+                            uiState.flashCopied("lite-diag-prompt")
+                        } label: {
+                            Label(
+                                uiState.copiedID == "lite-diag-prompt" ? t("已复制", "Copied") : t("复制提示词", "Copy Prompt"),
+                                systemImage: uiState.copiedID == "lite-diag-prompt" ? "checkmark" : "doc.on.doc"
+                            )
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    }
+
+                    if let msg = uiState.diagnosticStatusMessage {
+                        StatusLine(msg, kind: .success)
+                    }
+                }
+            }
+            .searchTarget(t("AI 排障提示词", "AI troubleshooting prompts"))
+
+            card(
+                title: t("诊断日志与导出", "Diagnostic logs & export"),
+                subtitle: t("记录已脱敏事件并支持导出压缩诊断包", "Stores redacted events and exports zip bundles"),
+                accessory: {
                     Button(t("打开日志目录", "Open Logs")) {
                         let dir = DiagnosticSessionStore.shared.rootURL
                         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
                         NSWorkspace.shared.open(dir)
                     }
                     .controlSize(.small)
-
-                    Button(t("导出诊断包 (.zip)…", "Export Bundle…")) {
-                        exportLiteDiagnosticZip()
-                    }
-                    .controlSize(.small)
                 }
+            ) {
+                VStack(alignment: .leading, spacing: DS.Space.m) {
+                    Text(t(
+                        "共 \(stats.eventCount) 条事件 · 占用 \(DiagnosticStorageStats.formatBytes(stats.totalBytes))",
+                        "\(stats.eventCount) events · \(DiagnosticStorageStats.formatBytes(stats.totalBytes))"
+                    ))
+                    .font(.callout.weight(.medium))
 
-                GroupDivider()
-
-                Toggle(
-                    t("启用本机只读 MCP 调试服务（默认关闭）", "Enable local read-only MCP server (opt-in)"),
-                    isOn: Binding(
-                        get: { settings.enableLocalMCPServer },
-                        set: { newVal in
-                            settings.enableLocalMCPServer = newVal
-                            onSyncMCPServer()
-                        }
-                    )
-                )
-
-                if uiState.localMCPStatus.isRunning, let endpoint = uiState.localMCPStatus.endpointURL {
-                    HStack(spacing: DS.Space.s) {
-                        Text(endpoint).font(.caption.monospaced()).foregroundStyle(.green).textSelection(.enabled)
-                        Spacer()
-                        Button(t("复制配置", "Copy Config")) {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(localMCPServer.clientConfigSnippet(), forType: .string)
-                            uiState.diagnosticStatusMessage = t("已复制 MCP 配置 JSON", "Copied MCP JSON config")
-                        }
-                        .controlSize(.mini)
-                    }
-                }
-
-                HStack(spacing: DS.Space.s) {
-                    Text(cliSnippet)
+                    Text(DiagnosticSessionStore.shared.rootURL.path)
                         .font(.caption2.monospaced())
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    Spacer()
-                    Button(t("复制诊断命令", "Copy CLI")) {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(cliSnippet, forType: .string)
-                        uiState.diagnosticStatusMessage = t("已复制诊断命令", "Copied CLI command")
-                    }
-                    .controlSize(.mini)
-                }
 
-                if let msg = uiState.diagnosticStatusMessage {
-                    StatusLine(msg, kind: .success)
+                    SettingsRow(t("自动过期天数", "Auto-expire after")) {
+                        Picker("", selection: $settings.diagnosticLogMaxAgeDays) {
+                            ForEach([7, 14, 30, 90], id: \.self) { days in
+                                Text(t("\(days) 天", "\(days) days")).tag(days)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(width: 140)
+                    }
+
+                    SettingsRow(t("单日志体积上限", "Max log file size")) {
+                        Picker("", selection: $settings.diagnosticLogMaxSizeMB) {
+                            ForEach([2, 5, 10, 20], id: \.self) { mb in
+                                Text("\(mb) MB").tag(mb)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(width: 140)
+                    }
+
+                    HStack(spacing: DS.Space.s) {
+                        Button(t("导出诊断包 (.zip)…", "Export Bundle (.zip)…")) {
+                            exportLiteDiagnosticZip()
+                        }
+                        .controlSize(.small)
+
+                        Button(t("立即清理过期日志", "Prune Logs")) {
+                            DiagnosticSessionStore.shared.pruneLogs(
+                                maxAgeDays: settings.diagnosticLogMaxAgeDays,
+                                maxSizeMB: settings.diagnosticLogMaxSizeMB
+                            )
+                            uiState.diagnosticStorageStats = DiagnosticSessionStore.shared.storageStats()
+                            uiState.diagnosticStatusMessage = t("已完成日志清理", "Pruned expired logs")
+                        }
+                        .controlSize(.small)
+
+                        Spacer()
+
+                        Button(t("清空日志…", "Clear Logs…"), role: .destructive) {
+                            uiState.settingsActions.confirm(
+                                title: t("清空全部诊断日志？", "Clear all diagnostic logs?"),
+                                message: t("将清空应用事件日志，不影响设置与授权。", "Clears event logs without touching settings or permissions."),
+                                confirmTitle: t("清空", "Clear")
+                            ) {
+                                try? DiagnosticSessionStore.shared.clearAllLogs()
+                                uiState.diagnosticStorageStats = DiagnosticSessionStore.shared.storageStats()
+                            }
+                        }
+                        .controlSize(.small)
+                    }
                 }
             }
+            .searchTarget(t("诊断日志与导出", "Diagnostic logs & export"))
+
+            card(
+                title: t("本机只读调试接口", "Local read-only debug interfaces"),
+                subtitle: t("默认关闭；仅监听本机回环地址并校验令牌", "Off by default; binds to 127.0.0.1 with Bearer auth"),
+                accessory: {
+                    TagLabel(
+                        isRunning ? t("运行中", "Running") : t("已关闭", "Off"),
+                        color: isRunning ? .green : .secondary
+                    )
+                }
+            ) {
+                VStack(alignment: .leading, spacing: DS.Space.m) {
+                    Toggle(
+                        t("启用本机只读 MCP 调试服务", "Enable local read-only MCP server"),
+                        isOn: Binding(
+                            get: { settings.enableLocalMCPServer },
+                            set: { newValue in
+                                settings.enableLocalMCPServer = newValue
+                                onSyncMCPServer()
+                            }
+                        )
+                    )
+
+                    if let err = uiState.localMCPStatus.lastError, !err.isEmpty {
+                        StatusLine(err, kind: .warning)
+                    }
+
+                    if isRunning, let endpoint = uiState.localMCPStatus.endpointURL {
+                        VStack(alignment: .leading, spacing: DS.Space.s) {
+                            HStack(spacing: DS.Space.s) {
+                                Text(endpoint)
+                                    .font(.caption.monospaced().weight(.semibold))
+                                    .foregroundStyle(.green)
+                                    .textSelection(.enabled)
+                                Spacer()
+                                Button(uiState.showingMCPTokenPlaintext ? t("隐藏令牌", "Hide") : t("显示令牌", "Show")) {
+                                    uiState.showingMCPTokenPlaintext.toggle()
+                                }
+                                .controlSize(.mini)
+                                Button(t("复制令牌", "Copy")) {
+                                    NSPasteboard.general.clearContents()
+                                    NSPasteboard.general.setString(localMCPServer.authToken, forType: .string)
+                                    uiState.diagnosticStatusMessage = t("已复制鉴权令牌", "Copied Bearer token")
+                                }
+                                .controlSize(.mini)
+                                Button(t("重置令牌", "Rotate")) {
+                                    _ = localMCPServer.rotateToken()
+                                }
+                                .controlSize(.mini)
+                                Button(t("复制配置", "Copy Config")) {
+                                    NSPasteboard.general.clearContents()
+                                    NSPasteboard.general.setString(localMCPServer.clientConfigSnippet(), forType: .string)
+                                    uiState.diagnosticStatusMessage = t("已复制 MCP 配置 JSON", "Copied MCP JSON config")
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.mini)
+                            }
+
+                            if uiState.showingMCPTokenPlaintext {
+                                Text("Bearer \(localMCPServer.authToken)")
+                                    .font(.caption2.monospaced())
+                                    .textSelection(.enabled)
+                                    .padding(DS.Space.s)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(
+                                        Color.primary.opacity(DS.Surface.fill),
+                                        in: RoundedRectangle(cornerRadius: DS.Radius.small, style: .continuous)
+                                    )
+                            }
+                        }
+                    }
+
+                    GroupDivider()
+
+                    VStack(alignment: .leading, spacing: DS.Space.s) {
+                        HStack {
+                            Text(t("只读命令行 (--cli)", "Read-only CLI (--cli)"))
+                                .font(.callout.weight(.medium))
+                            Spacer()
+                            Button(t("复制诊断命令", "Copy Commands")) {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(cliCommandsText, forType: .string)
+                                uiState.diagnosticStatusMessage = t("已复制只读诊断命令", "Copied CLI commands")
+                            }
+                            .controlSize(.small)
+                        }
+
+                        Text(cliCommandsText)
+                            .font(.caption2.monospaced())
+                            .textSelection(.enabled)
+                            .padding(DS.Space.s)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(
+                                Color.primary.opacity(DS.Surface.fill),
+                                in: RoundedRectangle(cornerRadius: DS.Radius.small, style: .continuous)
+                            )
+                    }
+                }
+            }
+            .searchTarget(t("本机只读调试接口", "Local read-only debug interfaces"))
         }
     }
 

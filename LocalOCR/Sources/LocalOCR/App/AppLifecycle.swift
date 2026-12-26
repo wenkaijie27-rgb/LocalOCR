@@ -21,6 +21,8 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     let configUndoManager = AppConfigurationUndoManager()
     let localMCPServer: PicktypeLocalMCPServer
     let colorPickerService = ScreenColorPickerService()
+    let mediaConverter = MediaConverterService()
+    let mediaConverterUI = MediaConverterUIState()
     let scrollCaptureController: ScrollCaptureController
     let meetingRecorder = MeetingRecorderService()
     let uiState: UIInteractionState
@@ -242,6 +244,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
             openBatchWindow: { [weak self] in self?.showBatchWindow() },
             openSubtitleWindow: { [weak self] in self?.showSubtitleWindow() },
             openMeetingTab: { [weak self] in self?.showMainWindow(tab: .meeting) },
+            openConvertTab: { [weak self] in self?.showMainWindow(tab: .convert) },
             openSettings: { [weak self] in self?.showSettingsWindow() },
             openPopoverCustomizer: { [weak self] in self?.showSettingsWindow(tab: .appearance) },
             openOnboarding: { [weak self] in self?.showOnboardingWindow() },
@@ -341,6 +344,16 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
             await lanProxy.applySettings()
         }
 
+        mediaConverter.onCompletedItem = { [weak self] url in
+            guard let self else { return }
+            self.subtitleManager.addInputs([url], autoStart: true)
+        }
+        DiagnosticSessionStore.shared.record(
+            level: .info,
+            domain: .uiUpdatesAndLAN,
+            source: "AppLifecycle",
+            message: "Launched Picktype v\(appUpdater.currentVersion.formatted) (\(uiState.hardwareProfile.chipFamily.rawValue), \(uiState.hardwareProfile.memoryGB) GB, screenRec=\(EnvironmentSetupManager.isScreenRecordingGranted()))"
+        )
         DiagnosticSessionStore.shared.pruneLogs(
             maxAgeDays: settings.diagnosticLogMaxAgeDays,
             maxSizeMB: settings.diagnosticLogMaxSizeMB
@@ -360,6 +373,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         func t(_ zh: String, _ en: String) -> String { L10n.t(zh, en, lang) }
         var found: [QuitBlocker] = []
         if meetingRecorder.state.isBusy { found.append(.recording(elapsed: meetingRecorder.formattedElapsed)) }
+        if mediaConverter.isRunning { found.append(.task(t("格式转换", "Media conversion"))) }
         switch batchManager.jobState {
         case .starting: found.append(.task(t("批量识别", "Batch OCR")))
         case .running(let p): found.append(.task(t("批量识别（完成 \(p.completedFiles)/\(p.totalFiles) 个文件）", "Batch OCR (\(p.completedFiles) of \(p.totalFiles) files done)")))
@@ -393,6 +407,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         localMCPServer.stop()
         hotKeyManager.unregister()
         subtitleManager.cancel()
+        mediaConverter.shutdownSynchronously()
         lanProxy.stop()
         modelInstaller.cancel()
         mlxManager.shutdownSynchronously()

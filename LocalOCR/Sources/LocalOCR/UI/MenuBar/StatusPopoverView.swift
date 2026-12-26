@@ -22,6 +22,7 @@ struct StatusPopoverView: View {
     let openBatchWindow: () -> Void
     let openSubtitleWindow: () -> Void
     let openMeetingTab: () -> Void
+    let openConvertTab: () -> Void
     let openMainWindow: () -> Void
     let openSettings: () -> Void
     let onStartColorPicker: () -> Void
@@ -49,6 +50,7 @@ struct StatusPopoverView: View {
         openBatchWindow: @escaping () -> Void,
         openSubtitleWindow: @escaping () -> Void,
         openMeetingTab: @escaping () -> Void = {},
+        openConvertTab: @escaping () -> Void = {},
         openMainWindow: @escaping () -> Void,
         openSettings: @escaping () -> Void,
         onStartColorPicker: @escaping () -> Void,
@@ -75,6 +77,7 @@ struct StatusPopoverView: View {
         self.openBatchWindow = openBatchWindow
         self.openSubtitleWindow = openSubtitleWindow
         self.openMeetingTab = openMeetingTab
+        self.openConvertTab = openConvertTab
         self.openMainWindow = openMainWindow
         self.openSettings = openSettings
         self.onStartColorPicker = onStartColorPicker
@@ -367,6 +370,56 @@ struct StatusPopoverView: View {
                     set: { settings.subtitleSpeakerLabels = $0 }
                 )
             )
+        case .mediaConverter:
+            AppleTVParallaxButton(
+                id: "tile-media-convert",
+                store: uiState.parallaxStore,
+                cornerRadius: 14,
+                accentGlow: .accentColor,
+                isEnabled: !isEditMode,
+                action: {
+                    closePopover()
+                    openConvertTab()
+                }
+            ) { parallax, hovered in
+                Group {
+                    if span.cols == 1 && span.rows == 1 {
+                        VStack(spacing: 4) {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(.tint)
+                                .offset(x: parallax.width * 0.6, y: parallax.height * 0.6)
+                            Text(t("转换", "Convert"))
+                                .font(.caption2.weight(.semibold))
+                                .lineLimit(1)
+                        }
+                    } else {
+                        HStack(spacing: 8) {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(.tint)
+                                .offset(x: parallax.width * 0.6, y: parallax.height * 0.6)
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(t("格式转换", "Convert"))
+                                    .font(.caption.weight(.semibold))
+                                    .lineLimit(1)
+                                Text("MP4 / FLAC / GIF")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, DS.Space.m)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.primary.opacity(hovered ? 0.11 : 0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(hovered ? 0.22 : 0.10), lineWidth: 1)
+                }
+            }
         case .batchEntry, .subtitleEntry:
             entryWidgetView(widget, span: span)
         case .translationControls:

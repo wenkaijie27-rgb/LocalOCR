@@ -350,7 +350,7 @@ public enum AIDiagnosticPromptBuilder {
             ### Context Snapshot
             - Edition: \(context.edition) v\(context.appVersion) (build \(context.appBuild), commit \(context.gitCommit))
             - Hardware: \(context.hardware.chipFamily.displayName(lang: .en)) · \(context.hardware.memoryGB) GB · \(context.hardware.architecture)
-            - Area: \(context.domain.localizedTitle(.en))
+            - Area: \(context.domain.localizedTitle(.en, isLite: context.isLite))
             - Runtime: \(diagLine)
             - Problem description: \(descDisplay)
 
@@ -394,7 +394,7 @@ public enum AIDiagnosticPromptBuilder {
         ### 环境与问题快照
         - 版本：\(context.edition) v\(context.appVersion)（build \(context.appBuild)，commit \(context.gitCommit)）
         - 硬件：\(context.hardware.chipFamily.displayName(lang: .zhHans)) · \(context.hardware.memoryGB) GB · \(context.hardware.architecture)
-        - 问题领域：\(context.domain.localizedTitle(.zhHans))
+        - 问题领域：\(context.domain.localizedTitle(.zhHans, isLite: context.isLite))
         - 运行状态：\(diagLine)
         - 问题描述：\(descDisplay)
 
@@ -482,7 +482,7 @@ public enum AIDiagnosticPromptBuilder {
             ### Problem Context
             - Edition: \(context.edition) v\(context.appVersion) (build \(context.appBuild), commit \(context.gitCommit))
             - Hardware: \(context.hardware.chipFamily.displayName(lang: .en)) · \(context.hardware.memoryGB) GB · \(context.hardware.architecture)
-            - Domain: \(context.domain.localizedTitle(.en))
+            - Domain: \(context.domain.localizedTitle(.en, isLite: context.isLite))
             - Runtime: \(diagLine)
             - Description: \(descDisplay)
 
@@ -535,7 +535,7 @@ public enum AIDiagnosticPromptBuilder {
         ### 问题上下文
         - 版本：\(context.edition) v\(context.appVersion)（build \(context.appBuild)，commit \(context.gitCommit)）
         - 硬件：\(context.hardware.chipFamily.displayName(lang: .zhHans)) · \(context.hardware.memoryGB) GB · \(context.hardware.architecture)
-        - 问题领域：\(context.domain.localizedTitle(.zhHans))
+        - 问题领域：\(context.domain.localizedTitle(.zhHans, isLite: context.isLite))
         - 运行状态：\(diagLine)
         - 问题描述：\(descDisplay)
 
@@ -565,7 +565,7 @@ public enum AIDiagnosticPromptBuilder {
         sourceBlock: String
     ) -> String {
         """
-        ## [Bug Report] \(context.edition) v\(context.appVersion) — \(context.domain.shortTitle(context.language))
+        ## [Bug Report] \(context.edition) v\(context.appVersion) — \(context.domain.shortTitle(context.language, isLite: context.isLite))
 
         ### Environment
         | Field | Value |
