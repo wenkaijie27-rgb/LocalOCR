@@ -6,6 +6,16 @@
 
 ---
 
+## 2026-12-26 · `v2.1.1`（build 24）：QA 实测 7 项修复正式发版（`main`）
+
+**动机**：将 `v2.1.0` 实测 QA 修复（`33a0299`）统一升版为 `2.1.1`（build `24`），完成全量验证与双架构 `.dmg` / `.zip` / `.sha256` 发布。
+
+### 发布内容
+- **版本元数据**：`Info.plist`、`Info-Lite.plist`、`build.sh`、`README.md` 与 `PicktypeBrandTests.swift` 统一更新至 `2.1.1`（build `24`）。
+- **双架构制品**：`Picktype-AppleSilicon-v2.1.1-arm64.{dmg,zip}` + `.sha256` 与 `Picktype-Lite-v2.1.1-Intel-macOS26.{dmg,zip}` + `.sha256`。
+
+---
+
 ## 2026-12-26 · `v2.1.0` 实测 QA 修复（P1-1~3 & P2-1~4）（`main`）
 
 **动机**：针对 `v2.1.0` 桌面实测报告提出的全部 7 项问题（3 个 P1、4 个 P2）进行集中修复并补齐回归测试。
