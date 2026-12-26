@@ -22,7 +22,9 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     let localMCPServer: PicktypeLocalMCPServer
     let colorPickerService = ScreenColorPickerService()
     let mediaConverter = MediaConverterService()
-    let mediaConverterUI = MediaConverterUIState()
+    let documentConverter = DocumentConverterService()
+    let formatConverterUI = FormatConverterUIState()
+    var mediaConverterUI: MediaConverterUIState { formatConverterUI.mediaUI }
     let scrollCaptureController: ScrollCaptureController
     let meetingRecorder = MeetingRecorderService()
     let uiState: UIInteractionState
@@ -374,6 +376,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         var found: [QuitBlocker] = []
         if meetingRecorder.state.isBusy { found.append(.recording(elapsed: meetingRecorder.formattedElapsed)) }
         if mediaConverter.isRunning { found.append(.task(t("格式转换", "Media conversion"))) }
+        if documentConverter.isRunning { found.append(.task(t("文档格式转换", "Document conversion"))) }
         switch batchManager.jobState {
         case .starting: found.append(.task(t("批量识别", "Batch OCR")))
         case .running(let p): found.append(.task(t("批量识别（完成 \(p.completedFiles)/\(p.totalFiles) 个文件）", "Batch OCR (\(p.completedFiles) of \(p.totalFiles) files done)")))
@@ -408,6 +411,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         hotKeyManager.unregister()
         subtitleManager.cancel()
         mediaConverter.shutdownSynchronously()
+        documentConverter.shutdownSynchronously()
         lanProxy.stop()
         modelInstaller.cancel()
         mlxManager.shutdownSynchronously()
@@ -543,6 +547,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     func handleDroppedURLs(_ urls: [URL]) {
         let subtitleInputs = SubtitleManager.collectSupportedInputs(from: urls)
         let ocrFiles = BatchOCRManager.collectSupportedFiles(from: urls)
+        let docFiles = DocumentConverterService.collectSupportedInputs(from: urls)
 
         if !subtitleInputs.isEmpty {
             subtitleManager.addInputs(subtitleInputs, autoStart: settings.subtitleAutoStartOnDrop)
@@ -552,6 +557,13 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
             batchManager.addInputs(ocrFiles)
             if subtitleInputs.isEmpty {
                 showBatchWindow()
+            }
+        }
+        if !docFiles.isEmpty {
+            documentConverter.addInputs(docFiles)
+            formatConverterUI.activeMode = .document
+            if subtitleInputs.isEmpty && ocrFiles.isEmpty {
+                showMainWindow(tab: .convert)
             }
         }
     }

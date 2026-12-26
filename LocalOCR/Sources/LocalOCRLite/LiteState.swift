@@ -107,7 +107,7 @@ public enum LiteMainWindowTab: String, CaseIterable, Identifiable, Sendable {
     public func localizedSubtitle(_ lang: AppLanguage) -> String {
         switch self {
         case .capture: L10n.t("Vision 截屏识别、即时翻译、长截屏与像素取色", "Vision OCR, live translate, scroll stitch & color loupe", lang)
-        case .convert: L10n.t("FFmpeg 音视频批量转码、无损换壳与响度归一化", "Batch FFmpeg video/audio conversion, remux & loudness normalize", lang)
+        case .convert: L10n.t("音视频转码与文档格式互转", "Media transcode & document format conversion", lang)
         case .meeting: L10n.t("底层直录系统声音与麦克风（零注入）", "Stealth ScreenCaptureKit system + mic capture", lang)
         }
     }

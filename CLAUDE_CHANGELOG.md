@@ -6,6 +6,25 @@
 
 ---
 
+## 2026-12-26 · `v2.1.0` 阶段 2：文档格式转换 Layer 1 & 2（共享核心，Full & Lite 双端可用）（`main`）
+
+**动机**：实现 `v2.1.0` 阶段 2 的零本地模型文档格式转换中心，与阶段 1 的 FFmpeg 音视频格式转换整合进统一的「格式转换」工作台（顶部「音视频 / 文档」分段切换 + 跨标签拖放自动分流），同时在 Apple Silicon 完整版与 Intel Lite 版生效。
+
+### 改动
+- **核心引擎 `DocumentConverterService.swift`**（`LocalOCRCore`，链接 `WebKit` & `PDFKit`）：
+  - 支持输入：`.md` / `.markdown` / `.txt` / `.docx` / `.doc` / `.rtf` / `.rtfd`（作为原子包入队，不拆解内部附件）/ `.html` / `.htm` / `.epub` / `.tex`。
+  - 支持输出：`MD`（可选 GFM 与提取内嵌图片）、`DOCX`、`EPUB3`（标题/作者/封面图片）、`PDF`、`HTML`、`TXT`、`RTF`。
+  - 确定性路由：优先 `Pandoc` 无损 AST 互转；遗留 `.doc` / `.rtfd` 经系统 `/usr/bin/textutil` 处理（需要 `.md` / `.epub` 时再接 Pandoc）；无 Pandoc 时提供纯 Swift Markdown 解析 + `textutil` 基础回退。
+  - 原生 PDF 排版引擎：改用无死锁的 `WKWebView.createPDF` + `CGPDFDocument` 矢量多页分页切片（`computePageSlices` 在块边界智能分页，避免 `NSPrintOperation.run()` 死锁），支持印刷风 / 学术风 / 笔记风 CSS、A4 / Letter / 移动端纸张、字号/页边距及可选 `Typst` 引擎。
+- **统一工作台 UI**：
+  - 新增 `DocumentConverterWorkbenchView.swift`、`FormatConverterWorkbenchView.swift`，为 `MediaConverterWorkbenchView.swift` 增加 `showHeader` 与跨页文档拖放回调。
+  - 接入 `AppLifecycle.swift`、`LocalOCRApp.swift`、`MainWindowView.swift`、`LocalOCRLiteApp.swift`、`LiteMainWindowView.swift`、双方 `QuitGuard` 与弹窗小组件文案（`PopoverWidgetID.mediaConverter`）。
+- **测试与文档**：
+  - 新增 `DocumentConverterTests.swift`（覆盖 `.rtfd` 收集、路由矩阵、Pandoc 参数构建、Markdown/CSS 生成、智能分页切片以及 `textutil` / `pandoc` / 多页矢量 PDF 端到端冒烟测试）。
+  - 更新 `README.md` 与 `QA_COMPUTER_USE_PROMPT.md`（新增场景 18）。
+
+---
+
 ## 2026-12-25 · `v2.1.0` 阶段 1：FFmpeg 音视频格式转换中心 + 冻屏选框/状态栏卡住修复 + Lite 设置满血重构（`main`）
 
 **动机**：实现 `v2.1.0` 阶段 1 的 FFmpeg 音视频格式转换中心，并同步修复实测反馈的 3 个关键问题：冻屏截屏无选框、翻译完成后状态栏卡住、Lite 设置界面过于简陋与诊断无日志/术语失真；落实“除本地模型差异外，Full 与 Lite 保持一致体验与功能架构”的方向。

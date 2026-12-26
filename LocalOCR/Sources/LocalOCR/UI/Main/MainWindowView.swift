@@ -9,7 +9,8 @@ struct MainWindowView: View {
     let batchManager: BatchOCRManager
     let subtitleManager: SubtitleManager
     let mediaConverter: MediaConverterService
-    let mediaConverterUI: MediaConverterUIState
+    let documentConverter: DocumentConverterService
+    let formatConverterUI: FormatConverterUIState
     let colorPickerService: ScreenColorPickerService
     let meetingRecorder: MeetingRecorderService
     let lexiconStore: LexiconStore
@@ -122,7 +123,7 @@ struct MainWindowView: View {
         case .capture: 0
         case .batch: batchManager.items.count
         case .subtitle: subtitleManager.items.count
-        case .convert: mediaConverter.items.count
+        case .convert: mediaConverter.items.count + documentConverter.items.count
         case .meeting: meetingRecorder.recordings.count
         }
         let isRecordingMeeting = tab == .meeting && meetingRecorder.state.isRecording
@@ -203,9 +204,10 @@ struct MainWindowView: View {
                 }
             )
         case .convert:
-            MediaConverterWorkbenchView(
-                service: mediaConverter,
-                uiState: mediaConverterUI,
+            FormatConverterWorkbenchView(
+                mediaService: mediaConverter,
+                documentService: documentConverter,
+                uiState: formatConverterUI,
                 settings: settings,
                 onSendToSubtitles: { url in
                     subtitleManager.addInputs([url], autoStart: true)

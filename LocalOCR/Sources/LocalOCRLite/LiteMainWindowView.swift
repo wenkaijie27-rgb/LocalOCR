@@ -6,7 +6,8 @@ import UniformTypeIdentifiers
 struct LiteMainWindowView: View {
     let coordinator: LiteOCRCoordinator
     let mediaConverter: MediaConverterService
-    let mediaConverterUI: MediaConverterUIState
+    let documentConverter: DocumentConverterService
+    let formatConverterUI: FormatConverterUIState
     let colorPickerService: ScreenColorPickerService
     let meetingRecorder: MeetingRecorderService
     @Bindable var settings: AppSettings
@@ -109,8 +110,8 @@ struct LiteMainWindowView: View {
                     Circle()
                         .fill(.red)
                         .frame(width: 7, height: 7)
-                } else if tab == .convert && !mediaConverter.items.isEmpty {
-                    Text("\(mediaConverter.items.count)")
+                } else if tab == .convert && (mediaConverter.items.count + documentConverter.items.count) > 0 {
+                    Text("\(mediaConverter.items.count + documentConverter.items.count)")
                         .font(.caption2.monospaced().weight(.bold))
                         .padding(.horizontal, 4)
                         .padding(.vertical, 0)
@@ -146,9 +147,10 @@ struct LiteMainWindowView: View {
         case .capture:
             captureWorkspace
         case .convert:
-            MediaConverterWorkbenchView(
-                service: mediaConverter,
-                uiState: mediaConverterUI,
+            FormatConverterWorkbenchView(
+                mediaService: mediaConverter,
+                documentService: documentConverter,
+                uiState: formatConverterUI,
                 settings: settings,
                 onSendToSubtitles: nil
             )

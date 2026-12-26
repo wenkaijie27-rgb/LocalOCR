@@ -55,18 +55,24 @@ public struct MediaConverterWorkbenchView: View {
     @Bindable public var service: MediaConverterService
     @Bindable public var uiState: MediaConverterUIState
     public let settings: AppSettings
+    public let showHeader: Bool
     public let onSendToSubtitles: ((URL) -> Void)?
+    public let onRoutedDocumentURLs: (([URL]) -> Void)?
 
     public init(
         service: MediaConverterService,
         uiState: MediaConverterUIState,
         settings: AppSettings,
-        onSendToSubtitles: ((URL) -> Void)? = nil
+        showHeader: Bool = true,
+        onSendToSubtitles: ((URL) -> Void)? = nil,
+        onRoutedDocumentURLs: (([URL]) -> Void)? = nil
     ) {
         self.service = service
         self.uiState = uiState
         self.settings = settings
+        self.showHeader = showHeader
         self.onSendToSubtitles = onSendToSubtitles
+        self.onRoutedDocumentURLs = onRoutedDocumentURLs
     }
 
     private var lang: AppLanguage { settings.appLanguage }
@@ -74,10 +80,12 @@ public struct MediaConverterWorkbenchView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            headerBar
-                .padding(.horizontal, DS.Space.page)
-                .padding(.top, DS.Space.l)
-                .padding(.bottom, DS.Space.m)
+            if showHeader {
+                headerBar
+                    .padding(.horizontal, DS.Space.page)
+                    .padding(.top, DS.Space.l)
+                    .padding(.bottom, DS.Space.m)
+            }
 
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: DS.Space.m) {
@@ -764,7 +772,13 @@ public struct MediaConverterWorkbenchView: View {
                 }()
                 if let url {
                     Task { @MainActor in
-                        service.addInputs([url])
+                        let mediaURLs = MediaConverterService.collectSupportedInputs(from: [url])
+                        let docURLs = mediaURLs.isEmpty ? DocumentConverterService.collectSupportedInputs(from: [url]) : []
+                        if !mediaURLs.isEmpty {
+                            service.addInputs(mediaURLs)
+                        } else if !docURLs.isEmpty, let onRoutedDocumentURLs {
+                            onRoutedDocumentURLs(docURLs)
+                        }
                     }
                 }
             }

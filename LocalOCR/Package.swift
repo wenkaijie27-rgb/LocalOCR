@@ -30,6 +30,8 @@ let package = Package(
                 .linkedFramework("Translation"),
                 .linkedFramework("NaturalLanguage"),
                 .linkedFramework("Security"),
+                .linkedFramework("WebKit"),
+                .linkedFramework("PDFKit"),
                 .linkedLibrary("sqlite3"),
             ]
         ),

@@ -135,7 +135,7 @@ public enum MainWindowTab: String, CaseIterable, Identifiable, Sendable {
         case .capture: L10n.t("截屏 OCR、长截屏、取色与即时翻译", "Screenshot OCR, scroll stitch, color picker & translate", lang)
         case .batch: L10n.t("PDF / 漫画 CBZ / 图片批量识别与原位翻译", "Batch PDF, manga CBZ & image recognition/translation", lang)
         case .subtitle: L10n.t("Whisper 音频/视频转录与双语时间轴", "Whisper transcription & bilingual subtitles", lang)
-        case .convert: L10n.t("FFmpeg 音视频批量转码、无损换壳与响度归一化", "Batch FFmpeg video/audio conversion, remux & loudness normalize", lang)
+        case .convert: L10n.t("音视频转码与文档格式互转", "Media transcode & document format conversion", lang)
         case .meeting: L10n.t("底层直录系统声音与麦克风（零注入）", "Stealth ScreenCaptureKit system + mic capture", lang)
         }
     }

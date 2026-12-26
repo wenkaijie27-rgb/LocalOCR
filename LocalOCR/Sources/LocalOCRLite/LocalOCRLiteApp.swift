@@ -13,16 +13,18 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
     let appUpdater = AppUpdateManager(edition: .lite)
     let colorPickerService = ScreenColorPickerService()
     let mediaConverter = MediaConverterService()
-    let mediaConverterUI = MediaConverterUIState()
+    let documentConverter = DocumentConverterService()
+    let formatConverterUI = FormatConverterUIState()
     let scrollCaptureController: ScrollCaptureController
     let meetingRecorder = MeetingRecorderService()
     let uiState = LiteInteractionState()
 
     private lazy var quitGuard = QuitGuard(
-        blockers: { [meetingRecorder, mediaConverter, settings] in
+        blockers: { [meetingRecorder, mediaConverter, documentConverter, settings] in
             var found: [QuitBlocker] = []
             if meetingRecorder.state.isBusy { found.append(.recording(elapsed: meetingRecorder.formattedElapsed)) }
             if mediaConverter.isRunning { found.append(.task(L10n.t("格式转换", "Media conversion", settings.appLanguage))) }
+            if documentConverter.isRunning { found.append(.task(L10n.t("文档格式转换", "Document conversion", settings.appLanguage))) }
             return found
         },
         language: { [settings] in settings.appLanguage },
@@ -221,6 +223,7 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
     func applicationWillTerminate(_ notification: Notification) {
         localMCPServer.stop()
         mediaConverter.shutdownSynchronously()
+        documentConverter.shutdownSynchronously()
         hotKeyManager.unregister()
     }
 
@@ -361,7 +364,7 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
         let mainWindowMenuItem = NSMenuItem(title: t("打开工作台主窗", "Open Main Window"), action: #selector(menuShowMainWindow), keyEquivalent: "1")
         mainWindowMenuItem.target = self
         windowMenu.addItem(mainWindowMenuItem)
-        let convertMenuItem = NSMenuItem(title: t("格式转换…", "Convert Media…"), action: #selector(menuConvertMedia), keyEquivalent: "")
+        let convertMenuItem = NSMenuItem(title: t("格式转换…", "Format Converter…"), action: #selector(menuConvertMedia), keyEquivalent: "")
         convertMenuItem.target = self
         actionsMenu.addItem(convertMenuItem)
         windowMenu.addItem(.separator())
@@ -530,7 +533,8 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
             let view = LiteMainWindowView(
                 coordinator: coordinator,
                 mediaConverter: mediaConverter,
-                mediaConverterUI: mediaConverterUI,
+                documentConverter: documentConverter,
+                formatConverterUI: formatConverterUI,
                 colorPickerService: colorPickerService,
                 meetingRecorder: meetingRecorder,
                 settings: settings,
