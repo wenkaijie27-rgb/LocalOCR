@@ -154,6 +154,9 @@ struct LiteMainWindowView: View {
                 isLite: true,
                 mlxManager: nil,
                 lexiconStore: nil,
+                pipelineTelemetry: uiState.pipelineTelemetry,
+                mediaPipelineUI: uiState.mediaPipelineUI,
+                documentPipelineUI: uiState.documentPipelineUI,
                 onOpenTranslationSettings: {
                     uiState.selectedSettingsTab = .translation
                     openSettings()
@@ -170,6 +173,65 @@ struct LiteMainWindowView: View {
     }
 
     // MARK: - Capture & Tools Tab
+
+    private var liteCapturePipelineStrip: some View {
+        let bp = PipelineBlueprintFactory.screenshotOCR(
+            settings: settings,
+            isLite: true,
+            mlxReady: false
+        )
+        let snap = uiState.pipelineTelemetry.snapshot(for: .screenshotOCR)
+        return InteractivePipelineView(
+            blueprint: bp,
+            snapshot: snap,
+            uiState: uiState.capturePipelineUI,
+            lang: lang,
+            hoverStyle: settings.buttonHoverStyle,
+            onToggleNode: { stage, enabled in
+                switch stage {
+                case .shotFreeze:
+                    settings.freezeScreenOnCapture = enabled
+                case .shotTranslate:
+                    settings.autoTranslateScreenshot = enabled
+                default:
+                    break
+                }
+            },
+            onDropInputURLs: { urls in
+                if let first = urls.first {
+                    coordinator.recognizeImageFile(first)
+                }
+            },
+            onPickInput: { coordinator.startScreenshotOCR() },
+            onRun: { coordinator.startScreenshotOCR() }
+        ) { node in
+            switch node.id {
+            case .shotFreeze:
+                Toggle(t("截图瞬间定格屏幕", "Freeze screen on capture"), isOn: $settings.freezeScreenOnCapture)
+                    .controlSize(.small)
+            case .shotTranslate:
+                VStack(alignment: .leading, spacing: DS.Space.s) {
+                    Picker(t("翻译引擎", "Engine"), selection: Binding(
+                        get: { LiteTranslationEngine(from: settings.translationEngine) },
+                        set: { settings.translationEngine = $0.coreEngine }
+                    )) {
+                        ForEach(LiteTranslationEngine.allCases) { e in
+                            Text(e.localizedShortLabel(lang)).tag(e)
+                        }
+                    }
+                    Picker(t("目标语言", "Target"), selection: $settings.translationTargetLang) {
+                        ForEach(TranslationLanguage.allCases) { l in
+                            Text(l.displayName).tag(l)
+                        }
+                    }
+                    Toggle(t("译文写入剪贴板", "Copy translation"), isOn: $settings.copyTranslationToClipboard)
+                        .controlSize(.small)
+                }
+            default:
+                EmptyView()
+            }
+        }
+    }
 
     private var captureWorkspace: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -189,6 +251,7 @@ struct LiteMainWindowView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         captureTrioDeck(isWide: isWideTrio)
+                        liteCapturePipelineStrip
                         imageDropZone
                         translationAndColorsStrip
                         statusBanner

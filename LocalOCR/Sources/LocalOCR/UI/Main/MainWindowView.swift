@@ -197,6 +197,9 @@ struct MainWindowView: View {
                 isLite: false,
                 mlxManager: mlxManager,
                 lexiconStore: lexiconStore,
+                pipelineTelemetry: uiState.pipelineTelemetry,
+                mediaPipelineUI: uiState.mediaPipelineUI,
+                documentPipelineUI: uiState.documentPipelineUI,
                 onOpenTranslationSettings: {
                     uiState.selectedSettingsTab = .translation
                     openSettings()
@@ -235,6 +238,72 @@ struct MainWindowView: View {
 
     // MARK: - Capture & Tools Tab
 
+    private var capturePipelineStrip: some View {
+        let bp = PipelineBlueprintFactory.screenshotOCR(
+            settings: settings,
+            isLite: false,
+            mlxReady: uiState.envStatusPythonOK
+        )
+        let snap = uiState.pipelineTelemetry.snapshot(for: .screenshotOCR)
+        return InteractivePipelineView(
+            blueprint: bp,
+            snapshot: snap,
+            uiState: uiState.capturePipelineUI,
+            lang: lang,
+            hoverStyle: settings.buttonHoverStyle,
+            onToggleNode: { stage, enabled in
+                switch stage {
+                case .shotFreeze:
+                    settings.freezeScreenOnCapture = enabled
+                case .shotFineMLX:
+                    settings.routingMode = enabled ? .auto : .visionOnly
+                case .shotTranslate:
+                    settings.autoTranslateScreenshot = enabled
+                default:
+                    break
+                }
+            },
+            onDropInputURLs: { urls in
+                if urls.count == 1, OCRCoordinator.isSingleImageFile(urls[0]) {
+                    coordinator.processDroppedFile(urls[0])
+                } else {
+                    onDroppedURLs(urls)
+                }
+            },
+            onPickInput: { coordinator.startScreenshotOCR(hideMainWindowIfNeeded: true) },
+            onRun: { coordinator.startScreenshotOCR(hideMainWindowIfNeeded: true) }
+        ) { node in
+            switch node.id {
+            case .shotFreeze:
+                Toggle(t("截图瞬间定格屏幕", "Freeze screen on capture"), isOn: $settings.freezeScreenOnCapture)
+                    .controlSize(.small)
+            case .shotFineMLX:
+                Picker(t("识别方式", "Routing"), selection: $settings.routingMode) {
+                    ForEach(RoutingMode.allCases) { r in
+                        Text(r.localizedDisplayName(lang)).tag(r)
+                    }
+                }
+            case .shotTranslate:
+                VStack(alignment: .leading, spacing: DS.Space.s) {
+                    Picker(t("翻译引擎", "Engine"), selection: $settings.translationEngine) {
+                        ForEach(TranslationEngine.allCases) { e in
+                            Text(e.localizedShortLabel(lang)).tag(e)
+                        }
+                    }
+                    Picker(t("目标语言", "Target"), selection: $settings.translationTargetLang) {
+                        ForEach(TranslationLanguage.allCases) { l in
+                            Text(l.displayName).tag(l)
+                        }
+                    }
+                    Toggle(t("译文写入剪贴板", "Copy translation"), isOn: $settings.copyTranslationToClipboard)
+                        .controlSize(.small)
+                }
+            default:
+                EmptyView()
+            }
+        }
+    }
+
     private var captureWorkspace: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
@@ -260,6 +329,7 @@ struct MainWindowView: View {
                         }
 
                         captureTrioDeck(isWide: isWideTrio)
+                        capturePipelineStrip
                         universalDropZone
                         translationAndColorsStrip
                         statusBanner

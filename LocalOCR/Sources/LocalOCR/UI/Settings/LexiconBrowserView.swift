@@ -192,6 +192,7 @@ struct LexiconBrowserView: View {
     let glossaryStore: GlossaryStore
     let state: LexiconBrowserState
     let actions: DestructiveActionCenter
+    var pipelineUI: PipelineStripUIState? = nil
     let onLexiconChanged: () -> Void
 
     static let pageSize = 200
@@ -203,6 +204,9 @@ struct LexiconBrowserView: View {
         let _ = glossaryStore.revision
         VStack(alignment: .leading, spacing: 12) {
             budgetCard
+            if let pipelineUI {
+                lexiconPipelineStrip(ui: pipelineUI)
+            }
             if let notice = lexiconStore.lastNotice {
                 noticeBanner(notice)
             }
@@ -287,6 +291,66 @@ struct LexiconBrowserView: View {
     }
 
     static func tierColor(_ tier: LexiconTier) -> Color { LexiconPalette.tier(tier) }
+
+    private func lexiconPipelineStrip(ui: PipelineStripUIState) -> some View {
+        let current = budgetSpecs.first { $0.id == state.budgetTarget } ?? budgetSpecs[0]
+        let scope = LexiconStore.scope(for: current.spec)
+        let session = SessionTermsCodec.canonicalTerms(settings.subtitleCustomHotwords)
+        let alloc = lexiconStore.previewAllocation(for: current.spec, scope: scope, sessionTerms: session)
+        let learnedCount = lexiconStore.stats.values.reduce(0) { $0 + $1.learnedVariants.count }
+        let pinnedCount = lexiconStore.selection.pinned.count
+        let domainCount = lexiconStore.selectedCount(scope: scope)
+        let bp = PipelineBlueprintFactory.lexiconLayers(
+            sessionTermCount: session.count,
+            learnedCount: learnedCount,
+            pinnedCount: pinnedCount,
+            domainCount: domainCount,
+            budgetUsed: alloc.used,
+            budgetLimit: max(1, current.spec.capacity),
+            postCorrectEnabled: settings.subtitlePhoneticCorrectionEnabled,
+            lang: lang
+        )
+        return InteractivePipelineView(
+            blueprint: bp,
+            snapshot: .idle,
+            uiState: ui,
+            lang: lang,
+            hoverStyle: settings.buttonHoverStyle,
+            onToggleNode: { stage, enabled in
+                if stage == .lexPostCorrect {
+                    settings.subtitlePhoneticCorrectionEnabled = enabled
+                }
+            }
+        ) { node in
+            VStack(alignment: .leading, spacing: DS.Space.s) {
+                if let target = lexiconSection(for: node.id) {
+                    Button(t("切换到此层查看", "Open this layer")) {
+                        if !LexiconSection.simpleLayers.contains(target), target.isLayer {
+                            state.showAllLayers = true
+                        }
+                        state.section = target
+                        ui.closeConfig()
+                    }
+                    .controlSize(.small)
+                }
+                if node.id == .lexPostCorrect {
+                    Toggle(t("启用音近自动纠错", "Enable phonetic correction"), isOn: $settings.subtitlePhoneticCorrectionEnabled)
+                        .controlSize(.small)
+                }
+            }
+        }
+    }
+
+    private func lexiconSection(for stage: PipelineStageID) -> LexiconSection? {
+        switch stage {
+        case .lexSessionTerms: .session
+        case .lexLearned: .learned
+        case .lexPinned: .pinned
+        case .lexDomainPacks: .tree
+        case .lexPostCorrect: .pool
+        default: nil
+        }
+    }
 
     private var budgetCard: some View {
         let current = budgetSpecs.first { $0.id == state.budgetTarget } ?? budgetSpecs[0]

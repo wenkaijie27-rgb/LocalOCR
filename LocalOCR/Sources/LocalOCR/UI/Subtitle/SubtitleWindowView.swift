@@ -60,6 +60,7 @@ struct SubtitleWindowView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    subtitlePipelineStrip
                     dropZone
                     optionsGrid
                     outputLocationSection
@@ -621,6 +622,97 @@ struct SubtitleWindowView: View {
             parts.append(String(format: t("剩余 ~%.0fs", "ETA ~%.0fs"), eta))
         }
         return parts.joined(separator: " · ")
+    }
+
+    private var subtitlePipelineStrip: some View {
+        let lexCount = lexiconStore?.selectedCount(scope: .subtitle) ?? 0
+        let bp = PipelineBlueprintFactory.subtitles(
+            settings: settings,
+            ffmpegReady: uiState.envStatusFFmpegOK,
+            whisperReady: uiState.envStatusWhisperOK || !whisperChoices.isEmpty,
+            lexiconCount: lexCount
+        )
+        let snap = uiState.pipelineTelemetry.snapshot(for: .subtitles)
+        return InteractivePipelineView(
+            blueprint: bp,
+            snapshot: snap,
+            uiState: uiState.subtitlePipelineUI,
+            lang: lang,
+            hoverStyle: settings.buttonHoverStyle,
+            onToggleNode: { stage, enabled in
+                switch stage {
+                case .subVAD:
+                    settings.selectedVADModel = enabled ? ModelCatalog.defaultModelID(for: .voiceActivity) : ""
+                case .subLexiconPrompt:
+                    if !enabled {
+                        settings.subtitleCustomHotwords = ""
+                    } else {
+                        openSubtitleSettings?()
+                    }
+                case .subSpeakers:
+                    settings.subtitleSpeakerLabels = enabled
+                case .subPhoneticFix:
+                    settings.subtitlePhoneticCorrectionEnabled = enabled
+                case .subLLMProofread:
+                    settings.subtitleLLMProofreadMode = enabled ? .onDemand : .off
+                case .subTranslate:
+                    settings.subtitleTranslateMode = enabled ? .bilingual : .none
+                default:
+                    break
+                }
+            },
+            onDropInputURLs: { urls in
+                subtitleManager.addInputsAsync(urls, autoStart: settings.subtitleAutoStartOnDrop)
+            },
+            onPickInput: { pickMediaFiles() },
+            onRun: {
+                if subtitleManager.items.isEmpty { pickMediaFiles() }
+                else { subtitleManager.startQueue() }
+            },
+            onStop: { subtitleManager.cancel() }
+        ) { node in
+            switch node.id {
+            case .subTranscribe:
+                VStack(alignment: .leading, spacing: DS.Space.s) {
+                    Picker(t("转写模型", "Model"), selection: $settings.subtitleModel) {
+                        ForEach(whisperChoices) { m in
+                            Text(m.displayName).tag(m.id)
+                        }
+                    }
+                    if let openModels {
+                        Button(t("前往下载模型…", "Browse models…")) {
+                            uiState.subtitlePipelineUI.closeConfig()
+                            openModels()
+                        }
+                        .controlSize(.small)
+                    }
+                }
+            case .subLLMProofread:
+                Picker(t("精校模式", "Proofread"), selection: $settings.subtitleLLMProofreadMode) {
+                    ForEach(SubtitleLLMProofreadMode.allCases) { m in
+                        Text(m.localizedTitle(lang)).tag(m)
+                    }
+                }
+            case .subTranslate:
+                VStack(alignment: .leading, spacing: DS.Space.s) {
+                    Picker(t("字幕译法", "Mode"), selection: $settings.subtitleTranslateMode) {
+                        ForEach(SubtitleTranslateMode.allCases) { m in
+                            Text(m.localizedDisplayName(lang)).tag(m)
+                        }
+                    }
+                    Picker(t("目标语言", "Target"), selection: $settings.translationTargetLang) {
+                        ForEach(TranslationLanguage.allCases) { l in
+                            Text(l.displayName).tag(l)
+                        }
+                    }
+                }
+            case .subSpeakers:
+                Toggle(t("标注说话人", "Label speakers"), isOn: $settings.subtitleSpeakerLabels)
+                    .controlSize(.small)
+            default:
+                EmptyView()
+            }
+        }
     }
 
     private func pickMediaFiles() {

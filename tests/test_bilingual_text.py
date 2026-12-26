@@ -22,6 +22,9 @@ DATA = {
     "说话人 \\(n)",  # written into the subtitle file
     "MeSH 医学主题词（英文）",  # the pack's stored name
     "日本語", "日本語 (ja)", "（无文本）", "失败",
+    # Internal backend stage keyword matchers (BatchOCRManager.resolveStageID / SubtitleManager VAD check)
+    "解包", "准备", "排队", "气泡", "版面", "文字区域", "小字", "补读",
+    "擦字", "补画", "合成", "翻译", "精翻", "导出", "打包", "已完成", "人声",
 }
 
 

@@ -457,6 +457,7 @@ struct SettingsView: View {
                         glossaryStore: glossaryStore,
                         state: uiState.lexiconBrowser,
                         actions: uiState.lexiconActions,
+                        pipelineUI: uiState.lexiconPipelineUI,
                         onLexiconChanged: { Task { await lanProxy.syncArchiveDirectoryIfRunning() } }
                     )
                     .padding(.bottom, 8)

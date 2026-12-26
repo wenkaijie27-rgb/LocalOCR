@@ -61,6 +61,7 @@ public final class SubtitleManager {
     public private(set) var jobState: SubtitleJobState = .idle
     public var onProgressChanged: ((SubtitleJobState) -> Void)?
     public var onCompletedSound: (() -> Void)?
+    public var telemetry: PipelineTelemetryStore?
 
     private let settings: AppSettings
     public let mlxManager: MLXServerManager?
@@ -313,8 +314,16 @@ public final class SubtitleManager {
         let maxSegmentSeconds = settings.speechMaxSegmentSeconds
 
         var completedCount = 0
+        var totalOutputsCount = 0
         var lastOutputDirSummary = L10n.now("原视频所在目录", "the folder of each video")
         let pCores = LocalModelScanner.performanceCoreCount()
+        let blueprint = PipelineBlueprintFactory.subtitles(
+            settings: settings,
+            ffmpegReady: true,
+            whisperReady: true,
+            lexiconCount: lexiconStore?.selectedCount(scope: .subtitle) ?? 0
+        )
+        telemetry?.beginRun(.subtitles, blueprint: blueprint, inputCount: items.count)
 
         defer {
             prefetchedAudio?.task.cancel()
@@ -370,6 +379,13 @@ public final class SubtitleManager {
             }
 
             items[nextIdx].status = item.isSubtitleFile ? .transcribing(percent: 25) : .extractingAudio
+            telemetry?.enterStage(
+                .subtitles,
+                stage: item.isSubtitleFile ? .subTranslate : .subExtractAudio,
+                blueprint: blueprint,
+                progress: item.isSubtitleFile ? 0.25 : 0.05,
+                detail: item.fileName
+            )
             updateRunningProgress(
                 completedFiles: completedCount,
                 totalFiles: totalCount,
@@ -431,8 +447,23 @@ public final class SubtitleManager {
                                 // Below 10 the audio is still being extracted; from 10 on whisper is running.
                                 if pct < 10 {
                                     self.items[idx].status = .extractingAudio
+                                    let isVAD = stage.contains("VAD") || stage.contains("人声") || stage.lowercased().contains("speech")
+                                    self.telemetry?.enterStage(
+                                        .subtitles,
+                                        stage: isVAD ? .subVAD : .subExtractAudio,
+                                        blueprint: blueprint,
+                                        progress: Double(pct) / 100.0,
+                                        detail: stage
+                                    )
                                 } else {
                                     self.items[idx].status = .transcribing(percent: pct)
+                                    self.telemetry?.enterStage(
+                                        .subtitles,
+                                        stage: .subTranscribe,
+                                        blueprint: blueprint,
+                                        progress: Double(pct) / 100.0,
+                                        detail: stage
+                                    )
                                 }
                                 self.updateRunningProgress(
                                     completedFiles: doneSoFar,
@@ -462,6 +493,7 @@ public final class SubtitleManager {
                         var candidateTerms: [String] = []
 
                         if phoneticEnabled && !cues.isEmpty {
+                            telemetry?.enterStage(.subtitles, stage: .subPhoneticFix, blueprint: blueprint, progress: 0.92, detail: L10n.now("同音纠错中", "Sound-alike fix"))
                             updateRunningProgress(
                                 completedFiles: doneSoFar,
                                 totalFiles: max(1, items.count),
@@ -489,6 +521,7 @@ public final class SubtitleManager {
                         if llmProofreadMode != .off && !cues.isEmpty {
                             let shouldRunLLM = (llmProofreadMode == .always) || !suspectIndices.isEmpty
                             if shouldRunLLM {
+                                telemetry?.enterStage(.subtitles, stage: .subLLMProofread, blueprint: blueprint, progress: 0.95, detail: L10n.now("上下文精校中", "Proofreading"))
                                 updateRunningProgress(
                                     completedFiles: doneSoFar,
                                     totalFiles: max(1, items.count),
@@ -543,6 +576,7 @@ public final class SubtitleManager {
                     var speakerNames: [String] = []
                     switch speakerOutcome {
                     case .labelled(let result, let notice):
+                        telemetry?.enterStage(.subtitles, stage: .subSpeakers, blueprint: blueprint, progress: 0.90, detail: L10n.now("标注说话人", "Labelling speakers"))
                         if let srtURL = internalSRT {
                             speakerNames = Self.applySpeakers(result, to: srtURL, formats: effectiveFormats, chinese: language == .zh)
                         }
@@ -554,6 +588,7 @@ public final class SubtitleManager {
                     }
 
                     if trMode != .none, let srtURL = internalSRT {
+                        telemetry?.enterStage(.subtitles, stage: .subTranslate, blueprint: blueprint, progress: 0.97, detail: L10n.now("翻译字幕中", "Translating"))
                         updateRunningProgress(
                             completedFiles: doneSoFar,
                             totalFiles: max(1, items.count),
@@ -593,11 +628,14 @@ public final class SubtitleManager {
                 if let idx = items.firstIndex(where: { $0.id == itemID }) {
                     items[idx].status = .done(elapsedSec: fileElapsed, outputs: outputs)
                 }
+                totalOutputsCount += outputs.count
                 completedCount += 1
             } catch is CancellationError {
+                telemetry?.reset(.subtitles)
                 setJobState(.cancelled)
                 return
             } catch {
+                telemetry?.failStage(.subtitles, stage: .subTranscribe, message: error.localizedDescription)
                 if let idx = items.firstIndex(where: { $0.id == itemID }) {
                     items[idx].status = .error(error.localizedDescription)
                 }
@@ -607,6 +645,9 @@ public final class SubtitleManager {
 
         let totalElapsed = CFAbsoluteTimeGetCurrent() - jobStart
         let doneCount = items.filter { if case .done = $0.status { return true }; return false }.count
+        if doneCount > 0 {
+            telemetry?.finishRun(.subtitles, blueprint: blueprint, outputCount: max(doneCount, totalOutputsCount))
+        }
         setJobState(.completed(
             completed: doneCount,
             total: items.count,

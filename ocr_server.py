@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import atexit
 import gc
 import hmac
@@ -23,7 +24,7 @@ from typing import Dict, List, Optional
 
 import anyio
 from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 from mlx_memory import BUDGET as _MEMORY_BUDGET
@@ -129,6 +130,7 @@ _LAN_PUBLIC_ROUTES = [
     ("GET", re.compile(r"^/api/subtitles/models$")),
     ("POST", re.compile(r"^/api/batch$")),
     ("GET", re.compile(r"^/api/batch/[0-9a-f]{32}$")),
+    ("GET", re.compile(r"^/api/batch/[0-9a-f]{32}/events$")),
     ("POST", re.compile(r"^/api/batch/[0-9a-f]{32}/cancel$")),
     ("GET", re.compile(r"^/api/batch/[0-9a-f]{32}/download$")),
     ("POST", re.compile(r"^/api/subtitles/upload$")),
@@ -961,6 +963,32 @@ def _run_mlx_single_image(
             return mlx_engine.process_image(im, page_num=page_num)
 
 
+def infer_batch_stage_id(stage_label: str, default: str = "batchRecognize") -> str:
+    """Map human-readable batch progress text to a structured PipelineStageID string."""
+    s = (stage_label or "").strip()
+    if any(k in s for k in ("解包", "准备", "排队", "Prepar", "Queue")):
+        return "batchIngest"
+    if any(k in s for k in ("气泡", "版面", "文字区域", "Layout", "bubble")):
+        return "batchLayout"
+    if any(k in s for k in ("小字", "补读", "crop", "Crop")):
+        return "batchCropText"
+    if any(k in s for k in ("擦字", "补画", "合成", "inpaint", "Inpaint")):
+        return "batchInpaint"
+    if any(k in s for k in ("翻译", "精翻", "Translat")):
+        return "batchTranslate"
+    if any(k in s for k in ("导出", "打包", "ZIP", "已完成", "Export", "Complet")):
+        return "batchExport"
+    return default
+
+
+def _bump_batch_job(job: dict, stage: Optional[str] = None, stage_id: Optional[str] = None) -> None:
+    if stage is not None:
+        job["stage"] = stage
+    resolved = stage_id or infer_batch_stage_id(str(job.get("stage", "")))
+    job["stage_id"] = resolved
+    job["seq"] = int(job.get("seq", 0)) + 1
+
+
 def _process_file_streaming(
     job_id: str,
     file_idx: int,
@@ -996,7 +1024,6 @@ def _process_file_streaming(
             j["current_page"] = page_num
             j["total_pages"] = total_pages
             j["current_engine"] = current_engine
-            j["stage"] = stage
             j["overall_percent"] = overall_pct
             j["elapsed_sec"] = round(elapsed, 2)
             j["eta_sec"] = eta_sec
@@ -1006,6 +1033,7 @@ def _process_file_streaming(
                 j["mlx_pages"] = j.get("mlx_pages", 0) + 1
             j["items"][file_idx]["current_page"] = page_num
             j["items"][file_idx]["total_pages"] = total_pages
+            _bump_batch_job(j, stage=stage, stage_id="batchRecognize")
 
     if engine_mode == "mlx" or not VISION_BIN.is_file():
         total_pages = get_pdf_page_count(file_path) if is_pdf else 1
@@ -1152,7 +1180,7 @@ def _run_batch_worker(
         with _batch_lock:
             job = _batch_jobs[job_id]
             job["status"] = "running"
-            job["stage"] = "准备中"
+            _bump_batch_job(job, stage="准备中", stage_id="batchIngest")
 
         all_written: List[Path] = []
         preview_chunks: List[str] = []
@@ -1175,7 +1203,7 @@ def _run_batch_worker(
                     if file_path.suffix.lower() == ".cbz":
                         from comic_translator import extract_cbz_to_temp_pdf
                         with _batch_lock:
-                            _batch_jobs[job_id]["stage"] = f"正在解包漫画归档 {file_path.name}…"
+                            _bump_batch_job(_batch_jobs[job_id], stage=f"正在解包漫画归档 {file_path.name}…", stage_id="batchIngest")
                         temp_pdf = Path(cbz_tmp_ctx.name) / f"{file_path.stem}.pdf"
                         n_pages = extract_cbz_to_temp_pdf(file_path, temp_pdf)
                         with _batch_lock:
@@ -1204,7 +1232,7 @@ def _run_batch_worker(
                         return
 
                     with _batch_lock:
-                        _batch_jobs[job_id]["stage"] = "正在生成导出文件…"
+                        _bump_batch_job(_batch_jobs[job_id], stage="正在生成导出文件…", stage_id="batchExport")
 
                     target_out = out_dir if out_dir is not None else file_path.parent
                     written = export_document(doc_res, formats=formats, out_dir=target_out)
@@ -1230,17 +1258,18 @@ def _run_batch_worker(
                             pct = min(97, max(71, int(round(71.0 + frac * 25.0))))
                             with _batch_lock:
                                 j = _batch_jobs[job_id]
-                                j["stage"] = f"{stage_label} ({done_units}/{total_units})"
                                 j["overall_percent"] = pct
                                 j["elapsed_sec"] = round(elapsed, 2)
+                                _bump_batch_job(j, stage=f"{stage_label} ({done_units}/{total_units})")
 
                         def _tr_cancelled() -> bool:
                             with _batch_lock:
                                 return bool(_batch_jobs[job_id].get("cancel_requested"))
 
                         with _batch_lock:
-                            _batch_jobs[job_id]["stage"] = "正在批量翻译并合成漫画面板…"
-                            _batch_jobs[job_id]["overall_percent"] = max(70, _batch_jobs[job_id].get("overall_percent", 70))
+                            j = _batch_jobs[job_id]
+                            j["overall_percent"] = max(70, j.get("overall_percent", 70))
+                            _bump_batch_job(j, stage="正在批量翻译并合成漫画面板…", stage_id="batchTranslate")
                         safe_lang = re.sub(r"[^a-zA-Z0-9_-]", "", translate_target_lang) or "tr"
                         tr_pdf_path = safe_output_path(target_out, file_path.stem, f"_translated_{safe_lang}.pdf") if want_tr_pdf else None
                         tr_cbz_path = safe_output_path(target_out, file_path.stem, f"_translated_{safe_lang}.cbz") if want_tr_cbz else None
@@ -1278,7 +1307,7 @@ def _run_batch_worker(
 
                 if translate_enabled and md_text.strip():
                     with _batch_lock:
-                        _batch_jobs[job_id]["stage"] = "正在翻译 Markdown 文档…"
+                        _bump_batch_job(_batch_jobs[job_id], stage="正在翻译 Markdown 文档…", stage_id="batchTranslate")
                     tr_res = translate_text(
                         md_text,
                         target_lang=translate_target_lang,
@@ -1324,7 +1353,7 @@ def _run_batch_worker(
         zip_path: Optional[Path] = None
         if create_zip and zip_root is not None and all_written:
             with _batch_lock:
-                _batch_jobs[job_id]["stage"] = "正在打包 ZIP…"
+                _bump_batch_job(_batch_jobs[job_id], stage="正在打包 ZIP…", stage_id="batchExport")
             zip_path = zip_root / f"LocalOCR_Batch_{job_id[:8]}.zip"
             with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
                 for out_p in all_written:
@@ -1333,24 +1362,26 @@ def _run_batch_worker(
                         zf.write(out_p, arcname=arcname)
 
         with _batch_lock:
-            if _batch_jobs[job_id].get("cancel_requested"):
-                _batch_jobs[job_id]["status"] = "cancelled"
-                _batch_jobs[job_id]["stage"] = "已停止"
+            j = _batch_jobs[job_id]
+            if j.get("cancel_requested"):
+                j["status"] = "cancelled"
+                _bump_batch_job(j, stage="已停止")
             else:
-                _batch_jobs[job_id]["status"] = "completed"
-                _batch_jobs[job_id]["stage"] = "已完成"
-                _batch_jobs[job_id]["current_file"] = ""
-                _batch_jobs[job_id]["overall_percent"] = 100
-                _batch_jobs[job_id]["eta_sec"] = 0.0
-                _batch_jobs[job_id]["elapsed_sec"] = round(time.perf_counter() - job_t0, 2)
+                j["status"] = "completed"
+                j["current_file"] = ""
+                j["overall_percent"] = 100
+                j["eta_sec"] = 0.0
+                j["elapsed_sec"] = round(time.perf_counter() - job_t0, 2)
                 if zip_path and zip_path.is_file():
-                    _batch_jobs[job_id]["zip_path"] = str(zip_path)
-                    _batch_jobs[job_id]["zip_ready"] = True
+                    j["zip_path"] = str(zip_path)
+                    j["zip_ready"] = True
+                _bump_batch_job(j, stage="已完成", stage_id="batchExport")
     except Exception as exc:
         with _batch_lock:
-            _batch_jobs[job_id]["status"] = "error"
-            _batch_jobs[job_id]["stage"] = "失败"
-            _batch_jobs[job_id]["error"] = str(exc)
+            j = _batch_jobs[job_id]
+            j["status"] = "error"
+            j["error"] = str(exc)
+            _bump_batch_job(j, stage="失败")
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -1389,6 +1420,8 @@ def start_batch_local(req: BatchLocalRequest) -> dict:
             "job_id": job_id,
             "status": "queued",
             "stage": "排队中",
+            "stage_id": "batchIngest",
+            "seq": 0,
             "total": len(files),
             "completed": 0,
             "current_file": files[0].name,
@@ -1510,6 +1543,8 @@ async def start_batch_upload(
             "job_id": job_id,
             "status": "queued",
             "stage": "排队中",
+            "stage_id": "batchIngest",
+            "seq": 0,
             "total": len(saved_paths),
             "completed": 0,
             "current_file": saved_paths[0].name,
@@ -1569,6 +1604,47 @@ def get_batch_status(job_id: str) -> dict:
         if not job:
             raise HTTPException(status_code=404, detail="未找到批量任务")
         return json.loads(json.dumps(job, ensure_ascii=False))
+
+
+@app.get("/api/batch/{job_id}/events")
+async def stream_batch_events(job_id: str, request: Request):
+    with _batch_lock:
+        if job_id not in _batch_jobs:
+            raise HTTPException(status_code=404, detail="未找到批量任务")
+
+    async def _stream():
+        last_seq = -1
+        last_status = None
+        idle_ticks = 0
+        while True:
+            with _batch_lock:
+                job = _batch_jobs.get(job_id)
+                if job is None:
+                    break
+                cur_seq = int(job.get("seq", 0))
+                cur_status = job.get("status")
+                payload = json.dumps(job, ensure_ascii=False) if (cur_seq != last_seq or cur_status != last_status) else None
+            if payload is not None:
+                last_seq = cur_seq
+                last_status = cur_status
+                idle_ticks = 0
+                yield f"data: {payload}\n\n"
+                if cur_status in {"completed", "cancelled", "error"}:
+                    break
+            else:
+                idle_ticks += 1
+                if idle_ticks >= 200:
+                    idle_ticks = 0
+                    yield ": ping\n\n"
+            if await request.is_disconnected():
+                break
+            await asyncio.sleep(0.05)
+
+    return StreamingResponse(
+        _stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.post("/api/batch/{job_id}/cancel")
@@ -2017,6 +2093,8 @@ async def start_subtitle_upload(
             "job_id": job_id,
             "status": "queued",
             "stage": "排队中",
+            "stage_id": "batchIngest",
+            "seq": 0,
             "total": len(saved_paths),
             "completed": 0,
             "current_file": saved_paths[0].name,

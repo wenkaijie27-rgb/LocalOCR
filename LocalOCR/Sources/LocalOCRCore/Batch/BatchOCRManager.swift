@@ -56,6 +56,7 @@ private struct BatchPollResponse: Decodable {
     let job_id: String
     let status: String
     let stage: String?
+    let stage_id: String?
     let total: Int
     let completed: Int
     let current_file: String?
@@ -79,6 +80,7 @@ public final class BatchOCRManager {
     public private(set) var jobState: BatchJobState = .idle
     public private(set) var activeJobID: String?
     public var onProgressChanged: ((BatchJobState) -> Void)?
+    public var telemetry: PipelineTelemetryStore?
 
     private let settings: AppSettings
     private let mlxManager: MLXServerManager
@@ -238,7 +240,112 @@ public final class BatchOCRManager {
         return matchesByName.count == 1 ? matchesByName[0] : nil
     }
 
+    public nonisolated static func parseSSEDataLine(_ line: String) -> Data? {
+        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("data:") else { return nil }
+        let payload = trimmed.dropFirst("data:".count).trimmingCharacters(in: .whitespaces)
+        guard !payload.isEmpty else { return nil }
+        return payload.data(using: .utf8)
+    }
+
+    public nonisolated static func resolveStageID(stageID: String?, stageText: String?) -> PipelineStageID {
+        if let raw = stageID?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !raw.isEmpty,
+           let parsed = PipelineStageID(rawValue: raw) {
+            return parsed
+        }
+        let s = (stageText ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.contains("解包") || s.contains("准备") || s.contains("排队") { return .batchIngest }
+        if s.contains("气泡") || s.contains("版面") || s.contains("文字区域") { return .batchLayout }
+        if s.contains("小字") || s.contains("补读") { return .batchCropText }
+        if s.contains("擦字") || s.contains("补画") || s.contains("合成") { return .batchInpaint }
+        if s.contains("翻译") || s.contains("精翻") { return .batchTranslate }
+        if s.contains("导出") || s.contains("打包") || s.contains("ZIP") || s.contains("已完成") { return .batchExport }
+        return .batchRecognize
+    }
+
+    private func applyBatchPollResponse(_ status: BatchPollResponse, blueprint: PipelineBlueprint) -> Bool {
+        for meta in status.items {
+            guard let idx = Self.matchingItemIndex(forSourcePath: meta.source_path, in: items) else { continue }
+            switch meta.status {
+            case "running":
+                items[idx].status = .running(
+                    currentPage: meta.current_page ?? 0,
+                    totalPages: max(1, meta.total_pages ?? 1)
+                )
+            case "done":
+                let outs = (meta.outputs ?? []).map { BatchOutputFile(name: $0.name, path: $0.path) }
+                items[idx].status = .done(elapsedSec: meta.elapsed_sec ?? 0, outputs: outs)
+            case "error":
+                items[idx].status = .error(meta.error ?? L10n.now("失败", "Failed"))
+            default:
+                items[idx].status = .queued
+            }
+        }
+
+        let stageID = Self.resolveStageID(stageID: status.stage_id, stageText: status.stage)
+
+        switch status.status {
+        case "completed":
+            let outputCount = items.reduce(0) { acc, item in
+                if case .done(_, let outs) = item.status { return acc + outs.count }
+                return acc
+            }
+            telemetry?.finishRun(.batchOCR, blueprint: blueprint, outputCount: max(status.completed, outputCount))
+            activeJobID = nil
+            setJobState(.completed(
+                completed: status.completed,
+                total: status.total,
+                elapsedSec: status.elapsed_sec ?? 0,
+                visionPages: status.vision_pages ?? 0,
+                mlxPages: status.mlx_pages ?? 0,
+                outputSummary: status.output_dir ?? L10n.now("原文件所在目录", "the folder of each original")
+            ))
+            return true
+        case "cancelled":
+            telemetry?.reset(.batchOCR)
+            activeJobID = nil
+            setJobState(.cancelled)
+            return true
+        case "error":
+            let msg = status.error ?? L10n.now("批量任务失败", "The batch job failed")
+            telemetry?.failStage(.batchOCR, stage: stageID, message: msg)
+            activeJobID = nil
+            setJobState(.failed(msg))
+            return true
+        default:
+            let frac = Double(status.overall_percent ?? 0) / 100.0
+            telemetry?.enterStage(
+                .batchOCR,
+                stage: stageID,
+                blueprint: blueprint,
+                progress: min(0.99, max(0.02, frac)),
+                detail: status.stage
+            )
+            setJobState(.running(BatchRunningProgress(
+                completedFiles: status.completed,
+                totalFiles: status.total,
+                currentFile: status.current_file ?? "",
+                currentPage: status.current_page ?? 0,
+                totalPages: max(1, status.total_pages ?? 1),
+                overallPercent: status.overall_percent ?? 0,
+                currentEngine: status.current_engine ?? "vision",
+                stage: status.stage ?? L10n.now("识别中", "Recognising"),
+                elapsedSec: status.elapsed_sec ?? 0,
+                etaSec: status.eta_sec
+            )))
+            return false
+        }
+    }
+
     private func runBatchFlow() async {
+        let blueprint = PipelineBlueprintFactory.batchOCR(
+            settings: settings,
+            mlxReady: true,
+            lexiconCount: lexiconStore?.selectedCount(scope: .ocr) ?? 0
+        )
+        telemetry?.beginRun(.batchOCR, blueprint: blueprint, inputCount: items.count)
+        telemetry?.enterStage(.batchOCR, stage: .batchIngest, blueprint: blueprint, progress: 0.05, detail: L10n.now("准备中", "Preparing"))
         do {
             let baseURL = try await mlxManager.ensureRunning()
             mlxManager.touchActivity()
@@ -312,6 +419,26 @@ public final class BatchOCRManager {
                 etaSec: nil
             )))
 
+            // Prefer real-time SSE events from /api/batch/{job_id}/events; fall back cleanly to 400ms polling.
+            var sseReq = BackendAuth.authorizedRequest(url: baseURL.appendingPathComponent("api/batch/\(started.job_id)/events"))
+            sseReq.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+            sseReq.timeoutInterval = 300
+            if let (byteStream, sseResp) = try? await URLSession.shared.bytes(for: sseReq),
+               let sseHTTP = sseResp as? HTTPURLResponse,
+               (200...299).contains(sseHTTP.statusCode) {
+                for try await line in byteStream.lines {
+                    if Task.isCancelled { break }
+                    guard let jsonData = Self.parseSSEDataLine(line),
+                          let status = try? JSONDecoder().decode(BatchPollResponse.self, from: jsonData) else {
+                        continue
+                    }
+                    mlxManager.touchActivity()
+                    if applyBatchPollResponse(status, blueprint: blueprint) {
+                        return
+                    }
+                }
+            }
+
             while !Task.isCancelled {
                 try await Task.sleep(for: .milliseconds(400))
                 mlxManager.touchActivity()
@@ -322,64 +449,16 @@ public final class BatchOCRManager {
                     continue
                 }
                 let status = try JSONDecoder().decode(BatchPollResponse.self, from: pollData)
-
-                for meta in status.items {
-                    guard let idx = Self.matchingItemIndex(forSourcePath: meta.source_path, in: items) else { continue }
-                    switch meta.status {
-                    case "running":
-                        items[idx].status = .running(
-                            currentPage: meta.current_page ?? 0,
-                            totalPages: max(1, meta.total_pages ?? 1)
-                        )
-                    case "done":
-                        let outs = (meta.outputs ?? []).map { BatchOutputFile(name: $0.name, path: $0.path) }
-                        items[idx].status = .done(elapsedSec: meta.elapsed_sec ?? 0, outputs: outs)
-                    case "error":
-                        items[idx].status = .error(meta.error ?? L10n.now("失败", "Failed"))
-                    default:
-                        items[idx].status = .queued
-                    }
-                }
-
-                switch status.status {
-                case "completed":
-                    activeJobID = nil
-                    setJobState(.completed(
-                        completed: status.completed,
-                        total: status.total,
-                        elapsedSec: status.elapsed_sec ?? 0,
-                        visionPages: status.vision_pages ?? 0,
-                        mlxPages: status.mlx_pages ?? 0,
-                        outputSummary: status.output_dir ?? L10n.now("原文件所在目录", "the folder of each original")
-                    ))
+                if applyBatchPollResponse(status, blueprint: blueprint) {
                     return
-                case "cancelled":
-                    activeJobID = nil
-                    setJobState(.cancelled)
-                    return
-                case "error":
-                    activeJobID = nil
-                    setJobState(.failed(status.error ?? L10n.now("批量任务失败", "The batch job failed")))
-                    return
-                default:
-                    setJobState(.running(BatchRunningProgress(
-                        completedFiles: status.completed,
-                        totalFiles: status.total,
-                        currentFile: status.current_file ?? "",
-                        currentPage: status.current_page ?? 0,
-                        totalPages: max(1, status.total_pages ?? 1),
-                        overallPercent: status.overall_percent ?? 0,
-                        currentEngine: status.current_engine ?? "vision",
-                        stage: status.stage ?? L10n.now("识别中", "Recognising"),
-                        elapsedSec: status.elapsed_sec ?? 0,
-                        etaSec: status.eta_sec
-                    )))
                 }
             }
         } catch is CancellationError {
+            telemetry?.reset(.batchOCR)
             activeJobID = nil
             setJobState(.cancelled)
         } catch {
+            telemetry?.failStage(.batchOCR, stage: .batchRecognize, message: error.localizedDescription)
             activeJobID = nil
             setJobState(.failed(error.localizedDescription))
         }

@@ -247,6 +247,13 @@ final class UIInteractionState {
 
     // v1.4.0 Appearance preview, Backup & Subtitle Term Pack UI state
     let appearancePreviewParallax = ParallaxHoverStore()
+    let pipelineTelemetry = PipelineTelemetryStore()
+    let capturePipelineUI = PipelineStripUIState()
+    let batchPipelineUI = PipelineStripUIState()
+    let subtitlePipelineUI = PipelineStripUIState()
+    let mediaPipelineUI = PipelineStripUIState()
+    let documentPipelineUI = PipelineStripUIState()
+    let lexiconPipelineUI = PipelineStripUIState()
     var backupIncludeGlossaries: Bool = true
     var backupStatusMessage: String? = nil
     var backupErrorMessage: String? = nil

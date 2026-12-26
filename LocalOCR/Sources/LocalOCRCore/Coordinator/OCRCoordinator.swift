@@ -14,6 +14,7 @@ public final class OCRCoordinator {
     public var onStatusChanged: ((OCRStatus) -> Void)?
     public var onRequestHideMainWindow: (() -> Bool)?
     public var onTranslationAnnounced: ((_ itemID: UUID, _ announcement: TranslationAnnouncement) -> Void)?
+    public var telemetry: PipelineTelemetryStore?
     /// The last run started from a screenshot (not a dropped file), so capturing again makes sense.
     public private(set) var lastInputWasCapture = false
 
@@ -300,6 +301,8 @@ public final class OCRCoordinator {
                     entry.translationTargetLang = targetLang.displayName
                     entry.isTranslating = false
                 }
+                let shotBP = PipelineBlueprintFactory.screenshotOCR(settings: self.settings, isLite: false, mlxReady: true)
+                self.telemetry?.finishRun(.screenshotOCR, blueprint: shotBP, outputCount: 1)
                 let copied = overwriteClipboardIfConfigured && self.settings.copyTranslationToClipboard && !res.translatedText.isEmpty
                 if copied {
                     self.clipboard.write(res.translatedText)
@@ -430,6 +433,12 @@ public final class OCRCoordinator {
     }
 
     private func runImagePipeline(fileURL: URL, pixelWidth: Int, pixelHeight: Int, cgImage: CGImage? = nil) async {
+        let shotBP = PipelineBlueprintFactory.screenshotOCR(settings: settings, isLite: false, mlxReady: true)
+        telemetry?.beginRun(.screenshotOCR, blueprint: shotBP, inputCount: 1)
+        if settings.freezeScreenOnCapture {
+            telemetry?.enterStage(.screenshotOCR, stage: .shotFreeze, blueprint: shotBP, progress: 0.25, detail: nil)
+        }
+        telemetry?.enterStage(.screenshotOCR, stage: .shotVision, blueprint: shotBP, progress: 0.5, detail: nil)
         setStatus(.analyzingVision)
 
         let visionResult: VisionAnalysisResult
@@ -517,7 +526,10 @@ public final class OCRCoordinator {
                 preview: Self.makePreview(visionText)
             ))
             if settings.autoTranslateScreenshot {
+                telemetry?.enterStage(.screenshotOCR, stage: .shotTranslate, blueprint: shotBP, progress: 0.85, detail: nil)
                 translateHistoryItem(id: item.id, overwriteClipboardIfConfigured: true, origin: .automatic)
+            } else {
+                telemetry?.finishRun(.screenshotOCR, blueprint: shotBP, outputCount: 1)
             }
             scheduleIdleReset(after: .seconds(2.4))
             return
@@ -576,6 +588,8 @@ public final class OCRCoordinator {
         preferMarkdown: Bool,
         visionClipboardChangeCount: Int?
     ) async {
+        let shotBP = PipelineBlueprintFactory.screenshotOCR(settings: settings, isLite: false, mlxReady: true)
+        telemetry?.enterStage(.screenshotOCR, stage: .shotFineMLX, blueprint: shotBP, progress: 0.65, detail: nil)
         do {
             // Chain layout -> fineOCR, each from its role's current model (with the fallback chain).
             let vlmModel = ModelResolver.modelArgument(.fineOCR, settings: settings)
@@ -675,13 +689,17 @@ public final class OCRCoordinator {
                 let alreadyTranslatedSame = (existing?.translatedText?.isEmpty == false)
                     && normalizedVision == normalizedChosen
                 if alreadyTranslatedSame, let tr = existing?.translatedText {
+                    telemetry?.finishRun(.screenshotOCR, blueprint: shotBP, outputCount: 1)
                     if settings.copyTranslationToClipboard {
                         clipboard.write(tr)
                         onTranslationAnnounced?(itemID, .done(text: tr, engineLabel: existing?.translationEngineLabel ?? "", copied: true))
                     }
                 } else {
+                    telemetry?.enterStage(.screenshotOCR, stage: .shotTranslate, blueprint: shotBP, progress: 0.85, detail: nil)
                     translateHistoryItem(id: itemID, overwriteClipboardIfConfigured: true, origin: .automatic)
                 }
+            } else {
+                telemetry?.finishRun(.screenshotOCR, blueprint: shotBP, outputCount: 1)
             }
             scheduleIdleReset(after: .seconds(4.0))
         } catch is CancellationError {

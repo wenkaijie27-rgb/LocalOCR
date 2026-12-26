@@ -377,6 +377,7 @@ public final class MediaConverterService {
     public private(set) var availableEncoders: Set<String> = []
     public private(set) var customPresets: [MediaConversionPreset] = []
     public var onCompletedItem: ((URL) -> Void)?
+    public var telemetry: PipelineTelemetryStore?
 
     private var runTask: Task<Void, Never>?
     private var activeProcess: Process?
@@ -949,6 +950,13 @@ public final class MediaConverterService {
         cancelledItemIDs.removeAll()
         isRunning = true
         let encoders = availableEncoders
+        let blueprint = PipelineBlueprintFactory.mediaConvert(
+            options: options,
+            ffmpegReady: true,
+            hwAccelReady: encoders.contains("h264_videotoolbox"),
+            lang: L10n.currentLanguage
+        )
+        telemetry?.beginRun(.mediaConvert, blueprint: blueprint, inputCount: targetIDs.count)
 
         runTask = Task { [weak self] in
             guard let self else { return }
@@ -964,6 +972,11 @@ public final class MediaConverterService {
 
                 self.items[idx].outputURL = outputURL
                 self.items[idx].status = .converting(progress: 0, speed: "—", etaSeconds: nil)
+                self.telemetry?.enterStage(.mediaConvert, stage: .mediaProbe, blueprint: blueprint, progress: 0.1, detail: inputURL.lastPathComponent)
+                if options.trimStartSeconds != nil || options.trimEndSeconds != nil {
+                    self.telemetry?.enterStage(.mediaConvert, stage: .mediaTrim, blueprint: blueprint, progress: 0.2, detail: inputURL.lastPathComponent)
+                }
+                self.telemetry?.enterStage(.mediaConvert, stage: .mediaTranscode, blueprint: blueprint, progress: 0.05, detail: inputURL.lastPathComponent)
 
                 let args = Self.buildFFmpegArguments(
                     inputURL: inputURL,
@@ -988,6 +1001,7 @@ public final class MediaConverterService {
                     try? FileManager.default.removeItem(at: outputURL)
                     self.items[postIdx].status = .cancelled
                 } else if result.exitCode == 0 {
+                    self.telemetry?.enterStage(.mediaConvert, stage: .mediaMux, blueprint: blueprint, progress: 0.95, detail: outputURL.lastPathComponent)
                     let outSize = (try? FileManager.default.attributesOfItem(atPath: outputURL.path)[.size] as? NSNumber)?.int64Value ?? 0
                     self.items[postIdx].status = .completed(outputURL: outputURL, outputSizeBytes: outSize, elapsedMs: elapsedMs)
                     completedCount += 1
@@ -1015,7 +1029,12 @@ public final class MediaConverterService {
             self.isRunning = false
             self.activeProcess = nil
             if completedCount > 0 {
+                self.telemetry?.finishRun(.mediaConvert, blueprint: blueprint, outputCount: completedCount)
                 SoundFeedbackService.shared.play(.ocrComplete, enabled: playSound)
+            } else if !self.cancelledItemIDs.isEmpty {
+                self.telemetry?.reset(.mediaConvert)
+            } else {
+                self.telemetry?.failStage(.mediaConvert, stage: .mediaTranscode, message: L10n.now("转码失败", "Conversion failed"))
             }
         }
     }
@@ -1109,6 +1128,7 @@ public final class MediaConverterService {
                             speed: parsed.speed,
                             etaSeconds: parsed.etaSeconds
                         )
+                        self.telemetry?.updateStageProgress(.mediaConvert, stage: .mediaTranscode, progress: parsed.progress, detail: parsed.speed)
                     }
                 }
             }

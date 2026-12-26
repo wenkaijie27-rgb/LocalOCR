@@ -47,6 +47,9 @@ final class LiteAppLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate,
         let coordinator = LiteOCRCoordinator(settings: settings, captureProvider: captureProvider)
         self.settings = settings
         self.coordinator = coordinator
+        coordinator.telemetry = uiState.pipelineTelemetry
+        mediaConverter.telemetry = uiState.pipelineTelemetry
+        documentConverter.telemetry = uiState.pipelineTelemetry
         self.scrollCaptureController = ScrollCaptureController(settings: settings, streamingOCRHandler: nil)
         self.uiState.byokAPIKeyDraft = KeychainStore.loadAPIKey() ?? ""
         let liteState = self.uiState

@@ -703,6 +703,7 @@ public final class DocumentConverterService {
     public private(set) var installingFramework: DocumentParseFramework? = nil
     public private(set) var frameworkInstallMessage: String? = nil
     public private(set) var customPresets: [DocumentConversionPreset] = []
+    public var telemetry: PipelineTelemetryStore?
 
     private var runTask: Task<Void, Never>?
     private var activeProcess: Process?
@@ -1633,10 +1634,20 @@ public final class DocumentConverterService {
         let textutilBin = textutilPath
         let hasMarkItDown = isMarkItDownAvailable
         let hasDocling = isDoclingAvailable
+        let blueprint = PipelineBlueprintFactory.documentConvert(
+            settings: context?.settings ?? AppSettings(),
+            options: optsSnapshot,
+            isLite: isLite,
+            pandocReady: pandocBin != nil,
+            typstReady: typstBin != nil,
+            lang: lang
+        )
+        telemetry?.beginRun(.documentConvert, blueprint: blueprint, inputCount: pendingIDs.count)
 
         runTask = Task { @MainActor [weak self] in
             guard let self else { return }
             var successCount = 0
+            var lastErrorMsg: String?
             for id in pendingIDs {
                 if Task.isCancelled || self.cancelledItemIDs.contains(id) {
                     self.markItemStatus(id, .cancelled)
@@ -1659,6 +1670,7 @@ public final class DocumentConverterService {
                     )
                     let plan = try planResult.get()
                     self.markItemStatus(id, .converting(stage: plan.route.badgeLabel(lang)))
+                    self.telemetry?.enterStage(.documentConvert, stage: .docParse, blueprint: blueprint, progress: 0.25, detail: inputURL.lastPathComponent)
 
                     let effectiveRoute = try await self.executePlan(
                         itemID: id,
@@ -1689,6 +1701,7 @@ public final class DocumentConverterService {
                     if case .cancelled = err {
                         self.markItemStatus(id, .cancelled)
                     } else {
+                        lastErrorMsg = err.localizedMessage(lang)
                         self.markItemStatus(id, .failed(err.localizedMessage(lang)))
                         DiagnosticSessionStore.shared.record(
                             level: .error,
@@ -1698,6 +1711,7 @@ public final class DocumentConverterService {
                         )
                     }
                 } catch {
+                    lastErrorMsg = error.localizedDescription
                     self.markItemStatus(id, .failed(error.localizedDescription))
                     DiagnosticSessionStore.shared.record(
                         level: .error,
@@ -1711,8 +1725,15 @@ public final class DocumentConverterService {
             self.activeProcess = nil
             self.isRunning = false
             self.runTask = nil
-            if playSound && successCount > 0 {
-                SoundFeedbackService.shared.play(.ocrComplete, enabled: true)
+            if successCount > 0 {
+                self.telemetry?.finishRun(.documentConvert, blueprint: blueprint, outputCount: successCount)
+                if playSound {
+                    SoundFeedbackService.shared.play(.ocrComplete, enabled: true)
+                }
+            } else if let lastErrorMsg {
+                self.telemetry?.failStage(.documentConvert, stage: .docExport, message: lastErrorMsg)
+            } else {
+                self.telemetry?.reset(.documentConvert)
             }
         }
     }
@@ -1855,6 +1876,15 @@ public final class DocumentConverterService {
 
         // Stage 2: Optional AI Layout Polishing
         if options.aiPolishLayout, let context {
+            let docBP = PipelineBlueprintFactory.documentConvert(
+                settings: context.settings,
+                options: options,
+                isLite: isLite,
+                pandocReady: pandocPath != nil,
+                typstReady: typstPath != nil,
+                lang: lang
+            )
+            telemetry?.enterStage(.documentConvert, stage: .docPolish, blueprint: docBP, progress: 0.45, detail: L10n.t("排版精修中", "Polishing", lang))
             markdown = try await polishMarkdownWithAI(
                 itemID: itemID,
                 markdown: markdown,
@@ -1872,6 +1902,15 @@ public final class DocumentConverterService {
 
         // Stage 3: Optional Convert + Translate (single / bilingual)
         if options.translateMode != .off, let context {
+            let docBP = PipelineBlueprintFactory.documentConvert(
+                settings: context.settings,
+                options: options,
+                isLite: isLite,
+                pandocReady: pandocPath != nil,
+                typstReady: typstPath != nil,
+                lang: lang
+            )
+            telemetry?.enterStage(.documentConvert, stage: .docTranslate, blueprint: docBP, progress: 0.72, detail: L10n.t("翻译文档中", "Translating", lang))
             markdown = try await translateMarkdownBlocks(
                 itemID: itemID,
                 markdown: markdown,
@@ -1886,6 +1925,15 @@ public final class DocumentConverterService {
         }
 
         // Stage 4: Export processed Markdown to target Layer 1/2 format
+        let docExportBP = PipelineBlueprintFactory.documentConvert(
+            settings: context?.settings ?? AppSettings(),
+            options: options,
+            isLite: isLite,
+            pandocReady: pandocPath != nil,
+            typstReady: typstPath != nil,
+            lang: lang
+        )
+        telemetry?.enterStage(.documentConvert, stage: .docExport, blueprint: docExportBP, progress: 0.90, detail: options.outputFormat.shortBadge)
         let processedMD = tempDir.appendingPathComponent("processed.md")
         try markdown.write(to: processedMD, atomically: true, encoding: .utf8)
 

@@ -211,6 +211,10 @@ public final class LiteInteractionState {
     var isTestingTranslation: Bool = false
 
     let appearancePreviewParallax = ParallaxHoverStore()
+    let pipelineTelemetry = PipelineTelemetryStore()
+    let capturePipelineUI = PipelineStripUIState()
+    let mediaPipelineUI = PipelineStripUIState()
+    let documentPipelineUI = PipelineStripUIState()
     var backupIncludePresets: Bool = true
     var backupStatusMessage: String? = nil
     var backupErrorMessage: String? = nil
@@ -252,6 +256,7 @@ public final class LiteOCRCoordinator {
     /// A translation started or ended: the status bar redraws, the HUD does not start over.
     public var onTranslatingChanged: (() -> Void)?
     public var onTranslationAnnounced: ((_ itemID: UUID, _ announcement: TranslationAnnouncement) -> Void)?
+    public var telemetry: PipelineTelemetryStore?
     /// The last run started from a screenshot (not a dropped file), so capturing again makes sense.
     public private(set) var lastInputWasCapture = false
 
@@ -367,6 +372,12 @@ public final class LiteOCRCoordinator {
     }
 
     private func recognize(_ url: URL, owned: Bool, cgImage: CGImage? = nil) async {
+        let shotBP = PipelineBlueprintFactory.screenshotOCR(settings: settings, isLite: true, mlxReady: false)
+        telemetry?.beginRun(.screenshotOCR, blueprint: shotBP, inputCount: 1)
+        if settings.freezeScreenOnCapture {
+            telemetry?.enterStage(.screenshotOCR, stage: .shotFreeze, blueprint: shotBP, progress: 0.25, detail: nil)
+        }
+        telemetry?.enterStage(.screenshotOCR, stage: .shotVision, blueprint: shotBP, progress: 0.55, detail: nil)
         setStatus(.analyzing)
         do {
             let res: VisionAnalysisResult
@@ -415,7 +426,10 @@ public final class LiteOCRCoordinator {
             setStatus(.completed(elapsedMs: res.elapsedMs, charCount: chars, isVerticalJP: res.isVerticalJapanese))
 
             if settings.autoTranslateScreenshot {
+                telemetry?.enterStage(.screenshotOCR, stage: .shotTranslate, blueprint: shotBP, progress: 0.85, detail: nil)
                 translateItem(id: item.id, overwriteClipboardIfConfigured: true, origin: .automatic)
+            } else {
+                telemetry?.finishRun(.screenshotOCR, blueprint: shotBP, outputCount: 1)
             }
             scheduleIdleReset(after: .seconds(2.4))
         } catch {
@@ -493,6 +507,8 @@ public final class LiteOCRCoordinator {
                     entry.isTranslating = false
                 }
                 self.onTranslatingChanged?()
+                let shotBP = PipelineBlueprintFactory.screenshotOCR(settings: self.settings, isLite: true, mlxReady: false)
+                self.telemetry?.finishRun(.screenshotOCR, blueprint: shotBP, outputCount: 1)
                 DiagnosticSessionStore.shared.record(
                     level: .info,
                     domain: .translationAndComic,

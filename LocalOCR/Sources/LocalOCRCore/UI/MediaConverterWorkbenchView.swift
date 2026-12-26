@@ -58,6 +58,8 @@ public struct MediaConverterWorkbenchView: View {
     public let showHeader: Bool
     public let onSendToSubtitles: ((URL) -> Void)?
     public let onRoutedDocumentURLs: (([URL]) -> Void)?
+    public let pipelineTelemetry: PipelineTelemetryStore?
+    public let pipelineUI: PipelineStripUIState?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(
@@ -65,6 +67,8 @@ public struct MediaConverterWorkbenchView: View {
         uiState: MediaConverterUIState,
         settings: AppSettings,
         showHeader: Bool = true,
+        pipelineTelemetry: PipelineTelemetryStore? = nil,
+        pipelineUI: PipelineStripUIState? = nil,
         onSendToSubtitles: ((URL) -> Void)? = nil,
         onRoutedDocumentURLs: (([URL]) -> Void)? = nil
     ) {
@@ -72,6 +76,8 @@ public struct MediaConverterWorkbenchView: View {
         self.uiState = uiState
         self.settings = settings
         self.showHeader = showHeader
+        self.pipelineTelemetry = pipelineTelemetry
+        self.pipelineUI = pipelineUI
         self.onSendToSubtitles = onSendToSubtitles
         self.onRoutedDocumentURLs = onRoutedDocumentURLs
     }
@@ -92,6 +98,9 @@ public struct MediaConverterWorkbenchView: View {
                 VStack(alignment: .leading, spacing: DS.Space.m) {
                     if !service.isFFmpegAvailable {
                         missingFFmpegBanner
+                    }
+                    if let pipelineUI {
+                        mediaPipelineStrip(ui: pipelineUI)
                     }
                     presetStrip
                     dropZoneCard
@@ -739,6 +748,64 @@ public struct MediaConverterWorkbenchView: View {
     }
 
     // MARK: - File Helpers
+
+    private func mediaPipelineStrip(ui: PipelineStripUIState) -> some View {
+        let bp = PipelineBlueprintFactory.mediaConvert(
+            options: uiState.options,
+            ffmpegReady: service.isFFmpegAvailable,
+            hwAccelReady: service.availableEncoders.contains("h264_videotoolbox"),
+            lang: lang
+        )
+        let snap = pipelineTelemetry?.snapshot(for: .mediaConvert) ?? .idle
+        return InteractivePipelineView(
+            blueprint: bp,
+            snapshot: snap,
+            uiState: ui,
+            lang: lang,
+            hoverStyle: settings.buttonHoverStyle,
+            onToggleNode: { stage, enabled in
+                if stage == .mediaTrim {
+                    if enabled {
+                        uiState.showTrimSection = true
+                        if uiState.options.trimStartSeconds == nil { uiState.options.trimStartSeconds = 0 }
+                    } else {
+                        uiState.options.trimStartSeconds = nil
+                        uiState.options.trimEndSeconds = nil
+                        uiState.trimStartText = ""
+                        uiState.trimEndText = ""
+                    }
+                }
+            },
+            onDropInputURLs: { urls in service.addInputsAsync(urls) },
+            onPickInput: { chooseFiles() },
+            onRun: {
+                if service.items.isEmpty { chooseFiles() }
+                else { service.startConversion(options: uiState.options, playSound: settings.playSound) }
+            },
+            onStop: { service.cancelAll() }
+        ) { node in
+            switch node.id {
+            case .mediaTranscode:
+                VStack(alignment: .leading, spacing: DS.Space.s) {
+                    Picker(t("视频编码", "Video codec"), selection: $uiState.options.videoEncoder) {
+                        ForEach(MediaVideoEncoder.allCases) { enc in
+                            Text(enc.localizedLabel(lang)).tag(enc)
+                        }
+                    }
+                    Toggle(t("响度归一化", "Normalize loudness"), isOn: $uiState.options.loudnessNormalize)
+                        .controlSize(.small)
+                }
+            case .mediaMux:
+                Picker(t("目标容器", "Container"), selection: $uiState.options.container) {
+                    ForEach(MediaOutputContainer.allCases) { c in
+                        Text(c.fileExtension.uppercased()).tag(c)
+                    }
+                }
+            default:
+                EmptyView()
+            }
+        }
+    }
 
     private func chooseFiles() {
         let panel = NSOpenPanel()

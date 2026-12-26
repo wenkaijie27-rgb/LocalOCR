@@ -58,6 +58,7 @@ class LanGuardTests(unittest.TestCase):
         self.assertEqual(self.client.get("/health").status_code, 200)
         # Unknown job ids are 404 (route reachable), not 403.
         self.assertEqual(self.client.get(f"/api/batch/{JOB}").status_code, 404)
+        self.assertEqual(self.client.get(f"/api/batch/{JOB}/events").status_code, 404)
         self.assertEqual(self.client.get(f"/api/subtitles/{JOB}").status_code, 404)
 
     def test_lan_visitor_cannot_choose_save_dir(self) -> None:

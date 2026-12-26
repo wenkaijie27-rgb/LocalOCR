@@ -106,6 +106,11 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
             transcribeBasePath: settings.transcribeBasePath
         )
         state.byokAPIKeyDraft = KeychainStore.loadAPIKey() ?? ""
+        coordinator.telemetry = state.pipelineTelemetry
+        batchManager.telemetry = state.pipelineTelemetry
+        subtitleManager.telemetry = state.pipelineTelemetry
+        mediaConverter.telemetry = state.pipelineTelemetry
+        documentConverter.telemetry = state.pipelineTelemetry
         self.uiState = state
         let versionStr = appUpdater.currentVersion.formatted
         self.localMCPServer = PicktypeLocalMCPServer(

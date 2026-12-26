@@ -24,6 +24,7 @@ struct BatchOCRWindowView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    batchPipelineStrip
                     dropZone
                     engineModeSection
                     formatSelectionSection
@@ -503,6 +504,84 @@ struct BatchOCRWindowView: View {
             parts.append(String(format: t("剩余 ~%.0fs", "ETA ~%.0fs"), eta))
         }
         return parts.joined(separator: " · ")
+    }
+
+    private var batchPipelineStrip: some View {
+        let lexCount = lexiconStore?.selectedCount(scope: .ocr) ?? 0
+        let bp = PipelineBlueprintFactory.batchOCR(
+            settings: settings,
+            mlxReady: uiState.envStatusPythonOK,
+            lexiconCount: lexCount
+        )
+        let snap = uiState.pipelineTelemetry.snapshot(for: .batchOCR)
+        return InteractivePipelineView(
+            blueprint: bp,
+            snapshot: snap,
+            uiState: uiState.batchPipelineUI,
+            lang: lang,
+            hoverStyle: settings.buttonHoverStyle,
+            onToggleNode: { stage, enabled in
+                switch stage {
+                case .batchLayout:
+                    settings.selectedLayoutModel = enabled ? AppSettings.defaultLayoutModel : ""
+                case .batchCropText:
+                    settings.selectedCropTextModel = enabled ? ModelCatalog.defaultModelID(for: .cropText) : ""
+                case .batchLexiconTM:
+                    settings.translationMemoryEnabled = enabled
+                case .batchInpaint:
+                    settings.selectedInpaintModel = enabled ? ModelCatalog.defaultModelID(for: .inpaint) : ""
+                case .batchTranslate:
+                    settings.batchTranslateEnabled = enabled
+                default:
+                    break
+                }
+            },
+            onDropInputURLs: { urls in batchManager.addInputsAsync(urls) },
+            onPickInput: { pickFilesAndFolders() },
+            onRun: {
+                if batchManager.items.isEmpty { pickFilesAndFolders() }
+                else { batchManager.startBatch() }
+            },
+            onStop: { batchManager.cancelBatch() }
+        ) { node in
+            switch node.id {
+            case .batchIngest, .batchRecognize:
+                Picker(t("识别引擎", "OCR Engine"), selection: $settings.batchEngineMode) {
+                    ForEach(BatchEngineMode.allCases) { m in
+                        Text(m.localizedDisplayName(lang)).tag(m)
+                    }
+                }
+            case .batchLexiconTM:
+                VStack(alignment: .leading, spacing: DS.Space.s) {
+                    Toggle(t("翻译记忆缓存", "Translation memory"), isOn: $settings.translationMemoryEnabled)
+                        .controlSize(.small)
+                    if let openLexicon {
+                        Button(t("打开领域词库…", "Open Lexicon…")) {
+                            uiState.batchPipelineUI.closeConfig()
+                            openLexicon()
+                        }
+                        .controlSize(.small)
+                    }
+                }
+            case .batchTranslate:
+                VStack(alignment: .leading, spacing: DS.Space.s) {
+                    Picker(t("翻译引擎", "Engine"), selection: $settings.translationEngine) {
+                        ForEach(TranslationEngine.allCases) { e in
+                            Text(e.localizedShortLabel(lang)).tag(e)
+                        }
+                    }
+                    Picker(t("目标语言", "Target"), selection: $settings.translationTargetLang) {
+                        ForEach(TranslationLanguage.allCases) { l in
+                            Text(l.displayName).tag(l)
+                        }
+                    }
+                    Toggle(t("漫画竖排排版", "Vertical comic typesetting"), isOn: $settings.comicVerticalTypesetting)
+                        .controlSize(.small)
+                }
+            default:
+                EmptyView()
+            }
+        }
     }
 
     private func pickFilesAndFolders() {

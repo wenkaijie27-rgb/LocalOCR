@@ -38,6 +38,8 @@ public struct DocumentConverterWorkbenchView: View {
     public let lexiconStore: LexiconStore?
     public let onOpenTranslationSettings: (() -> Void)?
     public let onRoutedMediaURLs: (([URL]) -> Void)?
+    public let pipelineTelemetry: PipelineTelemetryStore?
+    public let pipelineUI: PipelineStripUIState?
 
     public init(
         service: DocumentConverterService,
@@ -47,6 +49,8 @@ public struct DocumentConverterWorkbenchView: View {
         isLite: Bool = false,
         mlxManager: MLXServerManager? = nil,
         lexiconStore: LexiconStore? = nil,
+        pipelineTelemetry: PipelineTelemetryStore? = nil,
+        pipelineUI: PipelineStripUIState? = nil,
         onOpenTranslationSettings: (() -> Void)? = nil,
         onRoutedMediaURLs: (([URL]) -> Void)? = nil
     ) {
@@ -57,6 +61,8 @@ public struct DocumentConverterWorkbenchView: View {
         self.isLite = isLite
         self.mlxManager = mlxManager
         self.lexiconStore = lexiconStore
+        self.pipelineTelemetry = pipelineTelemetry
+        self.pipelineUI = pipelineUI
         self.onOpenTranslationSettings = onOpenTranslationSettings
         self.onRoutedMediaURLs = onRoutedMediaURLs
     }
@@ -77,6 +83,9 @@ public struct DocumentConverterWorkbenchView: View {
                 VStack(alignment: .leading, spacing: DS.Space.m) {
                     if !service.isPandocAvailable {
                         missingPandocBanner
+                    }
+                    if let pipelineUI {
+                        documentPipelineStrip(ui: pipelineUI)
                     }
                     presetStrip
                     dropZoneCard
@@ -787,6 +796,78 @@ public struct DocumentConverterWorkbenchView: View {
     }
 
     // MARK: - File Pickers & Drop
+
+    private func documentPipelineStrip(ui: PipelineStripUIState) -> some View {
+        let bp = PipelineBlueprintFactory.documentConvert(
+            settings: settings,
+            options: uiState.options,
+            isLite: isLite,
+            pandocReady: service.isPandocAvailable,
+            typstReady: service.isTypstAvailable,
+            lang: lang
+        )
+        let snap = pipelineTelemetry?.snapshot(for: .documentConvert) ?? .idle
+        return InteractivePipelineView(
+            blueprint: bp,
+            snapshot: snap,
+            uiState: ui,
+            lang: lang,
+            hoverStyle: settings.buttonHoverStyle,
+            onToggleNode: { stage, enabled in
+                switch stage {
+                case .docPolish:
+                    uiState.options.aiPolishLayout = enabled
+                case .docTranslate:
+                    uiState.options.translateMode = enabled ? .bilingual : .off
+                default:
+                    break
+                }
+            },
+            onDropInputURLs: { urls in service.addInputsAsync(urls) },
+            onPickInput: { chooseFiles() },
+            onRun: {
+                if service.items.isEmpty {
+                    chooseFiles()
+                } else {
+                    let ctx = DocumentConversionRuntimeContext(
+                        settings: settings,
+                        isLite: isLite,
+                        mlxManager: mlxManager,
+                        lexiconStore: lexiconStore
+                    )
+                    service.startConversion(options: uiState.options, context: ctx, lang: lang, playSound: settings.playSound)
+                }
+            },
+            onStop: { service.cancelAll() }
+        ) { node in
+            switch node.id {
+            case .docParse:
+                VStack(alignment: .leading, spacing: DS.Space.s) {
+                    Picker(t("解析框架", "Framework"), selection: $uiState.options.parseFramework) {
+                        ForEach(DocumentParseFramework.allCases.filter { !isLite || !$0.isFullOnly }) { fw in
+                            Text(fw.localizedLabel(lang)).tag(fw)
+                        }
+                    }
+                    Toggle(t("跳过页眉页脚", "Skip headers/footers"), isOn: $uiState.options.skipHeadersFooters)
+                        .controlSize(.small)
+                }
+            case .docTranslate:
+                Picker(t("翻译模式", "Mode"), selection: $uiState.options.translateMode) {
+                    ForEach(DocumentTranslateMode.allCases) { m in
+                        Text(m.localizedLabel(lang)).tag(m)
+                    }
+                }
+            case .docExport:
+                Picker(t("目标格式", "Output"), selection: $uiState.options.outputFormat) {
+                    ForEach(DocumentOutputFormat.allCases) { f in
+                        Text(f.shortBadge).tag(f)
+                    }
+                }
+            default:
+                EmptyView()
+            }
+        }
+    }
 
     private func chooseFiles() {
         let panel = NSOpenPanel()

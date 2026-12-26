@@ -36,6 +36,9 @@ public struct FormatConverterWorkbenchView: View {
     public let lexiconStore: LexiconStore?
     public let onOpenTranslationSettings: (() -> Void)?
     public let onSendToSubtitles: ((URL) -> Void)?
+    public let pipelineTelemetry: PipelineTelemetryStore?
+    public let mediaPipelineUI: PipelineStripUIState?
+    public let documentPipelineUI: PipelineStripUIState?
 
     public init(
         mediaService: MediaConverterService,
@@ -45,6 +48,9 @@ public struct FormatConverterWorkbenchView: View {
         isLite: Bool = false,
         mlxManager: MLXServerManager? = nil,
         lexiconStore: LexiconStore? = nil,
+        pipelineTelemetry: PipelineTelemetryStore? = nil,
+        mediaPipelineUI: PipelineStripUIState? = nil,
+        documentPipelineUI: PipelineStripUIState? = nil,
         onOpenTranslationSettings: (() -> Void)? = nil,
         onSendToSubtitles: ((URL) -> Void)? = nil
     ) {
@@ -55,6 +61,9 @@ public struct FormatConverterWorkbenchView: View {
         self.isLite = isLite
         self.mlxManager = mlxManager
         self.lexiconStore = lexiconStore
+        self.pipelineTelemetry = pipelineTelemetry
+        self.mediaPipelineUI = mediaPipelineUI
+        self.documentPipelineUI = documentPipelineUI
         self.onOpenTranslationSettings = onOpenTranslationSettings
         self.onSendToSubtitles = onSendToSubtitles
     }
@@ -78,6 +87,8 @@ public struct FormatConverterWorkbenchView: View {
                     uiState: uiState.mediaUI,
                     settings: settings,
                     showHeader: false,
+                    pipelineTelemetry: pipelineTelemetry,
+                    pipelineUI: mediaPipelineUI,
                     onSendToSubtitles: onSendToSubtitles,
                     onRoutedDocumentURLs: { urls in
                         documentService.addInputsAsync(urls)
@@ -93,6 +104,8 @@ public struct FormatConverterWorkbenchView: View {
                     isLite: isLite,
                     mlxManager: mlxManager,
                     lexiconStore: lexiconStore,
+                    pipelineTelemetry: pipelineTelemetry,
+                    pipelineUI: documentPipelineUI,
                     onOpenTranslationSettings: onOpenTranslationSettings,
                     onRoutedMediaURLs: { urls in
                         mediaService.addInputsAsync(urls)
